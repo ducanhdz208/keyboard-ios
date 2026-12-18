@@ -1,0 +1,1862 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package hu.keyboard.proof;
+
+import android.content.Context;
+import android.graphics.*;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
+import android.view.View;
+import android.widget.Toast;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import org.json.*;
+
+/** Native Canvas keyboard. Layouts are generated from row rules; labels use the Inter font. */
+public final class KeyboardProofView extends View {
+  private static final float W = 1179, H = 2556, PANEL_TOP = 1650, ROW = 162;
+  /** The suggestion strip above the board; it also uses the board's top margin below it. */
+  static final float STRIP = 58;
+  /** Height the optional number row adds: square keys as wide as the letter keys plus a row gap. */
+  static final float NUMBER_ROW = 130;
+  /** Height of the four letter rows in layout units; the number row adds {@link #NUMBER_ROW}. */
+  static final float BOARD_UNITS = 906;
+  /** Compact board height in landscape (no bottom globe/mic bar below row 3). */
+  static final float LANDSCAPE_BOARD_UNITS = KeyboardLayoutMetrics.LANDSCAPE_BOARD_UNITS;
+  /** Design-space bottom edge in landscape (58 units below row 3 at 2346, clearing gesture nav). */
+  static final float LANDSCAPE_BOTTOM = PANEL_TOP + LANDSCAPE_BOARD_UNITS;
+  /** Tighter letter tracking for suggestion words to match iOS strip typography. */
+  private static final float STRIP_LETTER_SPACING = -0.039f;
+  /** Nominal radius of the top-left and top-right continuous corners in 1179-unit design space. */
+  static final float SURFACE_RADIUS = 86;
+  private static final int BOARD = Color.rgb(226, 227, 232);
+  private static final Set<String> ICON_KEYS =
+      Set.of("shift", "delete", "return", "space", "emoji", "globe");
+  private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+  private final Handler handler = new Handler(Looper.getMainLooper());
+  private final Map<String, List<Key>> states = new HashMap<>(), pages = new HashMap<>();
+  private final List<Key> numberRowKeys = new ArrayList<>();
+  private final KeyboardSettings settings;
+  private final android.content.SharedPreferences.OnSharedPreferenceChangeListener
+      settingsListener =
+          (prefs, key) -> {
+            if (Looper.myLooper() == Looper.getMainLooper()) invalidate();
+            else post(this::invalidate);
+          };
+
+  public interface Output {
+    default void key(String value, int x, int y) {
+      text(value);
+    }
+
+    void text(String value);
+
+    void delete();
+
+    void enter();
+
+    void emoji();
+
+    void settings();
+
+    void next();
+
+    void cursor(int direction);
+
+    void popup(boolean shown);
+
+    default void deleteWord() {
+      delete();
+    }
+
+    /** A suggestion strip slot was tapped; null (the idle middle) opens the clipboard list. */
+    default void pick(String value) {}
+
+    /** Re-reads the editor's capitalization after a held key that suppressed it. */
+    default void shiftCheck() {}
+
+    /** The microphone key: starts dictation, or stops the running one. */
+    default void dictate() {}
+
+    /** Holding the emoji key lists the other keyboards, like holding the iOS globe key. */
+    default void keyboardPicker() {}
+  }
+
+  private Output output;
+  private boolean imeMode, privateEditor, numericEditor, stripShown, addressKeys, emojiSearch;
+  private String enterLabel = "";
+  // Search, Go, Send and Done draw as a blue key with a white label, as on iOS.
+  private boolean primaryEnter;
+  // After a language switch the space bar shows the language name for a moment, as on iOS.
+  private String spaceLabel;
+  private long spaceLabelUntil;
+  private static final long SPACE_LABEL_MS = 1300, SPACE_LABEL_FADE_MS = 300;
+  private float imeBoardPixels;
+  private Boolean landscapeOverride;
+  private CompositionSession.Suggestions suggestions = CompositionSession.Suggestions.NONE;
+  private String clipPreview, dictation;
+  // True while the window blurs what is behind it; the tint then can be lighter (frosted glass).
+  private boolean blurred;
+  private int stripSlot = -1, deleteRepeats;
+
+  /** Reserves the strip area above the keys; accent popups and key previews draw inside it. */
+  public void setSuggestionStrip(boolean shown) {
+    stripShown = shown;
+    invalidate();
+  }
+
+  private boolean isLandscape() {
+    if (landscapeOverride != null) return landscapeOverride;
+    android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+    return dm.widthPixels > dm.heightPixels;
+  }
+
+  /**
+   * The strip keeps its room for the whole field, as on iOS, so the keyboard never jumps between
+   * words. Sensitive editors and emoji search have none. Landscape hides the idle/clipboard strip
+   * to keep vertical space compact.
+   */
+  public boolean stripVisible() {
+    if (!imeMode || privateEditor || emojiSearch) return false;
+    if (isLandscape()) {
+      if (numericEditor) return false;
+      return dictation != null
+          || (stripShown && (!suggestions.typed().isEmpty() || !suggestions.others().isEmpty()));
+    }
+    return dictation != null || stripShown;
+  }
+
+  public void setBlurred(boolean value) {
+    if (blurred != value) {
+      blurred = value;
+      invalidate();
+    }
+  }
+
+  /** Liquid Glass tints apply only while the window really blurs what is behind it. */
+  private boolean glass() {
+    return blurred && settings.liquidGlass();
+  }
+
+  // Liquid Glass: a translucent board whose keys replace it rather than stack on it, so each key lies
+  // straight on the blurred app and keeps its colour (deep purple over a purple chat) instead of a
+  // flat grey. Light glass stays light over dark apps; dark glass is a near-black veil.
+  static final int GLASS_BOARD_LIGHT = 0x94f2f2f5, GLASS_BOARD_DARK = 0x990a0a0c;
+  static final int GLASS_FILL_LIGHT = 0xc4ffffff, GLASS_FILL_DOWN_LIGHT = 0xc4cfd0d5;
+  static final int GLASS_FILL_DARK = 0xa8464649, GLASS_FILL_DOWN_DARK = 0xb86c6c70;
+
+  /** Fill of a Liquid Glass key, field or card. */
+  private static final PorterDuffXfermode REPLACE = new PorterDuffXfermode(PorterDuff.Mode.SRC);
+
+  static int glassFill(boolean dark) {
+    return dark ? GLASS_FILL_DARK : GLASS_FILL_LIGHT;
+  }
+
+  static int glassFillDown(boolean dark) {
+    return dark ? GLASS_FILL_DOWN_DARK : GLASS_FILL_DOWN_LIGHT;
+  }
+
+  /** Dictation status or live text in the strip; null when not dictating. */
+  public void setDictation(String value) {
+    dictation = value;
+    invalidate();
+  }
+
+  public void setFieldLayout(boolean address, boolean search) {
+    addressKeys = address;
+    emojiSearch = search;
+    invalidate();
+  }
+
+  public void showSuggestions(CompositionSession.Suggestions value, String clip) {
+    suggestions = value == null ? CompositionSession.Suggestions.NONE : value;
+    clipPreview = clip;
+    invalidate();
+  }
+
+  /** Applies the editor's capitalization mode unless Caps Lock or a gesture is active. */
+  public void autoShift(boolean capitals) {
+    if (caps || !page.equals("letters") || pressed != null || popupKey != null) return;
+    if (upper != capitals) {
+      upper = capitals;
+      invalidate();
+    }
+  }
+
+  public void setImeBoardPixels(float pixels) {
+    imeBoardPixels = pixels;
+    landscapeOverride = null;
+    invalidate();
+  }
+
+  public void setImeBoardPixels(float pixels, boolean landscape) {
+    imeBoardPixels = pixels;
+    landscapeOverride = landscape;
+    invalidate();
+  }
+
+  private float spaceX, touchX, touchY;
+  private int activePointer = -1;
+
+  public void setOutput(Output value) {
+    output = value;
+    imeMode = value != null;
+    setContentDescription(getContext().getString(R.string.keyboard_description));
+  }
+
+  /** Shows the typing language's name inside the space bar after it changes. */
+  public void showLanguage(String name) {
+    spaceLabel = name;
+    spaceLabelUntil = android.os.SystemClock.uptimeMillis() + SPACE_LABEL_MS + SPACE_LABEL_FADE_MS;
+    announceForAccessibility(name);
+    invalidate();
+  }
+
+  public void startEditor(
+      boolean capitals, boolean numbers, boolean sensitive, String action, boolean primary) {
+    startEditor(
+        capitals,
+        numbers ? KeyboardLayoutMetrics.NumpadMode.PLAIN : KeyboardLayoutMetrics.NumpadMode.NONE,
+        sensitive,
+        action,
+        primary);
+  }
+
+  public void startEditor(
+      boolean capitals,
+      KeyboardLayoutMetrics.NumpadMode numpad,
+      boolean sensitive,
+      String action,
+      boolean primary) {
+    primaryEnter = primary;
+    globeDown = false;
+    handler.removeCallbacksAndMessages(null);
+    pressed = null;
+    popupKey = null;
+    input.setLength(0);
+    upper = capitals;
+    caps = false;
+    privateEditor = sensitive;
+    numpadMode = numpad == null ? KeyboardLayoutMetrics.NumpadMode.NONE : numpad;
+    numericEditor = numpadMode != KeyboardLayoutMetrics.NumpadMode.NONE;
+    stripSlot = -1;
+    suggestions = CompositionSession.Suggestions.NONE;
+    enterLabel = action;
+    page = numericEditor ? "numpad" : "letters";
+    invalidate();
+  }
+
+  /** Board height in layout units for these settings: four rows, or five with the number row. */
+  static float boardUnits(KeyboardSettings settings) {
+    return boardUnits(settings, false);
+  }
+
+  static float boardUnits(KeyboardSettings settings, boolean landscape) {
+    return KeyboardLayoutMetrics.boardUnits(settings.enabled("number_row", false), landscape);
+  }
+
+  static float boardBottom(boolean landscape) {
+    return landscape ? LANDSCAPE_BOTTOM : H;
+  }
+
+  private float boardBottom() {
+    return boardBottom(isLandscape());
+  }
+
+  private float extra() {
+    return settings.enabled("number_row", false) ? NUMBER_ROW : 0;
+  }
+
+  /** Top of the key area; the strip sits above it. */
+  private float boardTop() {
+    return PANEL_TOP - extra();
+  }
+
+  private float stripTop() {
+    return boardTop() - STRIP;
+  }
+
+  /** The emoji key next to 123; iOS leaves it out of password fields. */
+  private boolean emojiKey() {
+    return settings.enabled("emoji", true) && !privateEditor && !emojiSearch;
+  }
+
+  private float cornerFactor() {
+    return KeyboardLayoutMetrics.cornerFactor(boardHeight);
+  }
+
+  private float glyphFactor() {
+    return KeyboardLayoutMetrics.glyphFactor(boardHeight);
+  }
+
+  /** Draws upright inside the vertically scaled board, so glyphs keep their shape at any height. */
+  private int unstretch(Canvas c, float cx, float cy) {
+    float g = glyphFactor();
+    int saved = c.save();
+    c.scale(g, g / boardHeight, cx, cy);
+    return saved;
+  }
+
+  private void emit(String value) {
+    if (imeMode) output.key(value, Math.round(touchX), Math.round(touchY - PANEL_TOP));
+    else input.append(value);
+  }
+
+  private boolean drawingBoard, emojiMode, slidingText, globeDown;
+  private float boardHeight = 1;
+  private final Typeface font;
+  /** Medium weight for Return action labels (Search, Go, Send, Done), matching iOS. */
+  private final Typeface mediumFont;
+  /** Semibold weight for the space bar's language code. */
+  private final Typeface codeFont;
+  private final StringBuilder input = new StringBuilder();
+  private KeyboardLayoutMetrics.NumpadMode numpadMode = KeyboardLayoutMetrics.NumpadMode.NONE;
+  private String page = "letters", popupKey;
+  private Key pressed;
+  private int popupSelection;
+  private boolean upper = true, caps = false, longPressed = false;
+  private float scale = 1, shiftY = 0;
+  private long lastShift;
+  private static final String[] CONTROLS = {"ABC", "123", "#+=", "Á", "É", "Ő", "Ű"};
+  private static final Map<String, String> NUMPAD_LETTERS =
+      Map.of(
+          "1", "JIM",
+          "2", "ABC",
+          "3", "DEF",
+          "4", "GHI",
+          "5", "JKL",
+          "6", "MNO",
+          "7", "PQRS",
+          "8", "TUV",
+          "9", "WXYZ");
+
+  private static final class Key {
+    final String label;
+    final RectF rect;
+
+    Key(JSONObject obj) throws JSONException {
+      label = obj.getString("label");
+      rect = rect(obj.getJSONArray("rect"));
+    }
+
+    /** A key whose label is drawn with the font. */
+    Key(String label, RectF rect) {
+      this.label = label;
+      this.rect = rect;
+    }
+  }
+
+  private static final class Popup {
+    final RectF rect;
+    final List<Key> cells = new ArrayList<>();
+    final int initial;
+
+    /** Accent choices are laid out from the active key and its language definition. */
+    Popup(Key key, List<String> labels) {
+      float cellWidth = Math.min(110, (W - 96) / labels.size());
+      float width = 56 + labels.size() * cellWidth;
+      initial = labels.indexOf(key.label);
+      float left = key.rect.centerX() - 28 - (initial + 0.5f) * cellWidth;
+      left = Math.max(20, Math.min(W - 20 - width, left));
+      float top = key.rect.top - 214;
+      rect = new RectF(left, top, left + width, top + 206);
+      for (int i = 0; i < labels.size(); i++)
+        cells.add(new Key(labels.get(i), new RectF(left + 28 + i * cellWidth, top + 30,
+            left + 28 + (i + 1) * cellWidth, top + 176)));
+    }
+  }
+
+  private static RectF rect(JSONArray a) throws JSONException {
+    return new RectF(
+        (float) a.getDouble(0),
+        (float) a.getDouble(1),
+        (float) a.getDouble(2),
+        (float) a.getDouble(3));
+  }
+
+  public KeyboardProofView(Context context) {
+    super(context);
+    settings = new KeyboardSettings(context);
+    font =
+        new Typeface.Builder(context.getAssets(), "fonts/Inter.ttf")
+            .setFontVariationSettings("'wght' 460, 'opsz' 20")
+            .build();
+    mediumFont =
+        new Typeface.Builder(context.getAssets(), "fonts/Inter.ttf")
+            .setFontVariationSettings("'wght' 540, 'opsz' 20")
+            .build();
+    codeFont =
+        new Typeface.Builder(context.getAssets(), "fonts/Inter.ttf")
+            .setFontVariationSettings("'wght' 560, 'opsz' 24")
+            .build();
+    try {
+      String json =
+          new String(
+              context.getAssets().open("geometry.json").readAllBytes(), StandardCharsets.UTF_8);
+      JSONObject data = new JSONObject(json);
+      JSONObject layouts = data.getJSONObject("states");
+      for (String state : List.of("letters", "numbers", "symbols", "numpad")) {
+        JSONArray arr = layouts.getJSONArray(state);
+        List<Key> keys = new ArrayList<>();
+        for (int i = 0; i < arr.length(); i++) keys.add(new Key(arr.getJSONObject(i)));
+        states.put(state, keys);
+      }
+      JSONArray digits = data.getJSONArray("numberRow");
+      for (int i = 0; i < digits.length(); i++) numberRowKeys.add(new Key(digits.getJSONObject(i)));
+    } catch (Exception ex) {
+      throw new IllegalStateException("Invalid generated keyboard geometry", ex);
+    }
+    setFocusable(true);
+    setContentDescription("Keyboard iOS, interactive keyboard preview");
+  }
+
+  public void showPreview(String name) {
+    handler.removeCallbacksAndMessages(null);
+    popupKey = null;
+    pressed = null;
+    upper = true;
+    caps = false;
+    input.setLength(0);
+    page =
+        name != null && (name.equals("numbers") || name.equals("symbols") || name.equals("numpad"))
+            ? name
+            : "letters";
+    if (page.equals("numpad") && numpadMode == KeyboardLayoutMetrics.NumpadMode.NONE)
+      numpadMode = KeyboardLayoutMetrics.NumpadMode.PLAIN;
+    if (name != null && name.startsWith("accent-"))
+      openPopup(name.substring(7).toUpperCase(Locale.ROOT));
+    invalidate();
+  }
+
+  @Override
+  protected void onDraw(Canvas c) {
+    super.onDraw(c);
+    if (getWidth() <= 0 || getHeight() <= 0) return;
+    boolean landscape = isLandscape();
+    float bottom = boardBottom(landscape);
+    float units = boardUnits(settings, landscape);
+    scale = getWidth() / W;
+    shiftY = getHeight() / scale - bottom;
+    boardHeight =
+        Math.max(
+            0.05f,
+            imeMode
+                ? imeBoardPixels / (units * scale)
+                : settings.heightScale());
+    if (imeMode) c.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR);
+    else c.drawColor(Color.rgb(252, 252, 252));
+    c.save();
+    c.scale(scale, scale);
+    if (!imeMode) drawHost(c);
+    c.translate(0, shiftY + bottom * (1 - boardHeight));
+    c.scale(1, boardHeight);
+    drawingBoard = true;
+
+    drawBoard(c);
+    if (popupKey != null) drawPopup(c);
+    drawingBoard = false;
+    c.restore();
+  }
+
+  public void refreshSettings() {
+    handler.removeCallbacksAndMessages(null);
+    globeDown = false;
+    pressed = null;
+    popupKey = null;
+    invalidate();
+  }
+
+  private boolean isDark() {
+    String theme = settings.text("theme", "system");
+    return theme.equals("dark")
+        || (theme.equals("system")
+            && (getResources().getConfiguration().uiMode
+                    & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES);
+  }
+
+  private String layoutKey = "";
+  private List<Key> letters = List.of();
+  private final Map<String, Popup> languagePopups = new HashMap<>();
+
+  private static final Map<String, Map<String, String>> MOVES =
+      Map.of(
+          "QWERTZ", Map.of(),
+          "QWERTY", Map.of("Z", "Y", "Y", "Z"),
+          "AZERTY", Map.of("Q", "A", "W", "Z", "Z", "Y", "A", "Q", "Y", "W", "M", "'"));
+
+  /** Applies the active language to the generated base rows and builds accent choices. */
+  private void ensureLayout() {
+    Languages.Language language = settings.current();
+    boolean numberRow = extra() > 0, emoji = emojiKey(), landscape = isLandscape();
+    boolean landscapeGlobe = landscape && !emojiSearch;
+    String layout = settings.layout(),
+        wanted =
+            language.code()
+                + layout
+                + addressKeys
+                + numberRow
+                + emoji
+                + numpadMode
+                + landscape
+                + emojiSearch;
+    if (wanted.equals(layoutKey)) return;
+    layoutKey = wanted;
+    Map<String, String> moves = MOVES.get(layout);
+    String extra = layout.equals("AZERTY") ? "M" : language.extra();
+    List<Key> baseRows = states.get("letters"), result = new ArrayList<>(), top = new ArrayList<>();
+    List<Key> middle = new ArrayList<>();
+    for (Key k : baseRows) {
+      if (k.rect.top < 1800) top.add(k);
+      else if (k.rect.top < 1950) middle.add(k);
+    }
+    for (Key k : baseRows) {
+      if (addressKeys && k.label.equals("space")) {
+        // Keep the outside controls fixed. Drawing and hit testing share these bounds.
+        RectF r = k.rect;
+        result.add(new Key("space", new RectF(r.left, r.top, r.right - 268, r.bottom)));
+        result.add(new Key("@", new RectF(r.right - 252, r.top, r.right - 134, r.bottom)));
+        result.add(new Key(".", new RectF(r.right - 118, r.top, r.right, r.bottom)));
+        continue;
+      }
+      String label = moves.getOrDefault(k.label, k.label);
+      if (extra != null && middle.contains(k)) continue;
+      result.add(label.equals(k.label) ? k : new Key(label, k.rect));
+    }
+    if (extra != null) {
+      for (int i = 0; i < 10; i++) {
+        String label = i < middle.size()
+            ? moves.getOrDefault(middle.get(i).label, middle.get(i).label)
+            : extra;
+        RectF rect =
+            new RectF(top.get(i).rect.left, middle.get(0).rect.top, top.get(i).rect.right,
+                middle.get(0).rect.bottom);
+        result.add(new Key(label, rect));
+      }
+    }
+    result = bottomRow(result, emoji, landscapeGlobe);
+    if (numberRow) result.addAll(0, numberRowKeys);
+    letters = result;
+    for (String name : List.of("numbers", "symbols")) {
+      List<Key> keys = bottomRow(states.get(name), emoji, landscapeGlobe);
+      pages.put(name, numberRow ? stretched(keys) : keys);
+    }
+    pages.put("numpad", buildNumpad(numpadMode, numberRow, landscape));
+    languagePopups.clear();
+    Map<String, String> accents = language.accentMap();
+    for (Key k : letters) {
+      String variants = accents.get(k.label);
+      if (variants != null) languagePopups.put(k.label, new Popup(k, language.popupLabels(k.label, k.rect.centerX() < W / 2)));
+    }
+  }
+
+  private List<Key> keys(String name) {
+    ensureLayout();
+    return name.equals("letters") ? letters : pages.get(name);
+  }
+
+  /**
+   * Portrait keeps the emoji key next to 123/ABC (or widens 123/ABC when hidden). Landscape drops
+   * the bottom globe/mic bar and puts the globe key in the emoji slot instead.
+   */
+  private static List<Key> bottomRow(List<Key> keys, boolean emoji, boolean landscapeGlobe) {
+    Key emojiKey = null;
+    for (Key k : keys) if (k.label.equals("emoji")) emojiKey = k;
+    if (emojiKey == null) return new ArrayList<>(keys);
+    boolean keepSlot = landscapeGlobe || emoji;
+    List<Key> result = new ArrayList<>();
+    for (Key k : keys) {
+      if (k == emojiKey) {
+        if (landscapeGlobe) result.add(new Key("globe", k.rect));
+        else if (emoji) result.add(k);
+        continue;
+      }
+      boolean pageKey =
+          (k.label.equals("123") || k.label.equals("ABC"))
+              && Math.abs(k.rect.top - emojiKey.rect.top) < 1;
+      result.add(
+          pageKey && !keepSlot
+              ? new Key(k.label, new RectF(k.rect.left, k.rect.top, emojiKey.rect.right, k.rect.bottom))
+              : k);
+    }
+    return result;
+  }
+
+  private List<Key> buildNumpad(
+      KeyboardLayoutMetrics.NumpadMode mode, boolean numberRow, boolean landscape) {
+    List<Key> base = states.get("numpad");
+    List<Key> result = new ArrayList<>();
+    for (Key k : base) {
+      if (k.label.length() == 1 && Character.isDigit(k.label.charAt(0))) result.add(k);
+    }
+    RectF col0Row3 = new RectF(36, 2274, 391, 2434);
+    RectF col2Row3 = new RectF(788, 2274, 1143, 2434);
+    KeyboardLayoutMetrics.NumpadMode active =
+        mode == null || mode == KeyboardLayoutMetrics.NumpadMode.NONE
+            ? KeyboardLayoutMetrics.NumpadMode.PLAIN
+            : mode;
+    switch (active) {
+      case DECIMAL, SIGNED_DECIMAL -> result.add(new Key(".", col0Row3));
+      case SIGNED -> result.add(new Key("-", col0Row3));
+      case PHONE -> result.add(new Key("+", col0Row3));
+      case DATETIME -> result.add(new Key("/", col0Row3));
+      default -> {}
+    }
+    result.add(new Key("delete", col2Row3));
+    if (!numberRow && !landscape) return result;
+    float targetTop = numberRow ? 1728f - NUMBER_ROW : 1728f;
+    float targetBottom = landscape ? 2346f : 2434f;
+    return fitVertical(result, 1728f, 2434f, targetTop, targetBottom);
+  }
+
+  /** With the number row on, the 123 and #+= pages spread their four rows over five. */
+  private static List<Key> stretched(List<Key> keys) {
+    float top = 1728f, bottom = top + 3 * ROW + 132;
+    return fitVertical(keys, top, bottom, top - NUMBER_ROW, bottom);
+  }
+
+  private static List<Key> fitVertical(
+      List<Key> keys, float fromTop, float fromBottom, float toTop, float toBottom) {
+    float factor = (toBottom - toTop) / (fromBottom - fromTop);
+    List<Key> result = new ArrayList<>();
+    for (Key k : keys)
+      result.add(
+          new Key(
+              k.label,
+              new RectF(
+                  k.rect.left,
+                  toTop + (k.rect.top - fromTop) * factor,
+                  k.rect.right,
+                  toTop + (k.rect.bottom - fromTop) * factor)));
+    return result;
+  }
+
+  private Map<String, Popup> popups() {
+    ensureLayout();
+    return languagePopups;
+  }
+
+  private Locale locale() {
+    return settings.current().locale();
+  }
+
+  private void fill(int color) {
+    paint.reset();
+    paint.setAntiAlias(true);
+    paint.setSubpixelText(true);
+    if (drawingBoard && isDark()) {
+      if (color == Color.BLACK) color = Color.WHITE;
+      else if (color == Color.WHITE) color = 0xe84f4f4f;
+      else if (color == BOARD) color = glass() ? GLASS_BOARD_DARK : blurred ? 0xe02b2b2b : 0xf82a2a2a;
+      else if (color == Color.rgb(183, 184, 190)) color = 0x77515151;
+      else if (color == Color.rgb(230, 231, 235)) color = 0xb86b6b6b;
+      else if (color == Color.rgb(211, 212, 218)) color = 0x995c5c5c;
+      else if (color == Color.rgb(230, 230, 234)) color = 0xb8656565;
+    } else if (drawingBoard && color == BOARD)
+      color = glass() ? GLASS_BOARD_LIGHT : blurred ? 0xc4e0e1e5 : 0xf8e2e3e6;
+    paint.setColor(color);
+    paint.setStyle(Paint.Style.FILL);
+    paint.setTextAlign(Paint.Align.LEFT);
+  }
+
+  private void text(Canvas c, String value, float x, float baseline, float size, int color) {
+    fill(color);
+    paint.setTypeface(font);
+    paint.setTextSize(size);
+    c.drawText(value, x, baseline, paint);
+  }
+
+  private void drawHost(Canvas c) {
+    float top =
+        Math.max(
+            140,
+            getRootWindowInsets() == null
+                ? 140
+                : getRootWindowInsets().getDisplayCutout() == null
+                    ? 140
+                    : getRootWindowInsets().getDisplayCutout().getSafeInsetTop() / scale + 80);
+    text(c, "Keyboard iOS", 56, top + 35, 65, Color.BLACK);
+    text(c, getContext().getString(R.string.interactive_preview), 58, top + 102, 32, Color.rgb(112, 112, 120));
+    for (int i = 0; i < CONTROLS.length; i++) {
+      RectF r = controlRect(i);
+      boolean active =
+          (i == 0 && page.equals("letters") && popupKey == null)
+              || (i == 1 && page.equals("numbers"))
+              || (i == 2 && page.equals("symbols"))
+              || (popupKey != null
+                  && i >= 3
+                  && "AE OU".contains(popupKey)
+                  && controlPopup(i).equals(popupKey));
+      fill(active ? Color.BLACK : Color.rgb(235, 235, 239));
+      c.drawRoundRect(r, 31, 31, paint);
+      fill(active ? Color.WHITE : Color.BLACK);
+      paint.setTypeface(font);
+      paint.setTextSize(35);
+      paint.setTextAlign(Paint.Align.CENTER);
+      c.drawText(CONTROLS[i], r.centerX(), r.centerY() + 12, paint);
+    }
+    text(c, getContext().getString(R.string.preview_instruction), 58, 605, 31, Color.rgb(108, 108, 118));
+    text(
+        c,
+        "⚙ " + getContext().getString(R.string.settings) + " · "
+            + settings.language().toUpperCase(Locale.ROOT)
+            + " · "
+            + settings.layout(),
+        58,
+        710,
+        34,
+        Color.rgb(20, 95, 195));
+    float composerY = (emojiMode ? 1090 : 1320) + shiftY - extra();
+    fill(Color.WHITE);
+    c.drawRoundRect(new RectF(36, composerY, 1143, composerY + 180), 48, 48, paint);
+    fill(Color.rgb(220, 220, 226));
+    paint.setStyle(Paint.Style.STROKE);
+    paint.setStrokeWidth(1.5f);
+    c.drawRoundRect(new RectF(36, composerY, 1143, composerY + 180), 48, 48, paint);
+    String value = input.length() == 0 ? getContext().getString(R.string.type_here) : input.toString();
+    fill(input.length() == 0 ? Color.rgb(150, 150, 158) : Color.BLACK);
+    paint.setTypeface(font);
+    paint.setTextSize(43);
+    c.save();
+    c.clipRect(74, composerY + 16, 1106, composerY + 164);
+    String[] lines = value.split("\n", -1);
+    c.drawText(lines[lines.length - 1], 78, composerY + 107, paint);
+    float end = 78 + paint.measureText(lines[lines.length - 1]);
+    fill(Color.rgb(0, 174, 239));
+    c.drawRoundRect(
+        new RectF(
+            Math.min(end + 5, 1100), composerY + 57, Math.min(end + 8, 1103), composerY + 113),
+        1,
+        1,
+        paint);
+    c.restore();
+  }
+
+  private RectF controlRect(int i) {
+    return new RectF(56 + i * 154, 390, 194 + i * 154, 478);
+  }
+
+  private String controlPopup(int i) {
+    return new String[] {"A", "E", "O", "U"}[i - 3];
+  }
+
+  // Coordinates use the same 1179-unit width on the keyboard, emoji and clipboard panels.
+  static void drawSurface(Canvas c, float top, float bottom, int tint, boolean dark, boolean joined) {
+    drawSurface(c, top, bottom, tint, dark, joined, 1f);
+  }
+
+  /**
+   * Draws the keyboard surface with symmetric, curvature-continuous (G2) top corners matching iOS.
+   * {@code scaleY} compensates for any vertical board scaling on the canvas so the rendered corners
+   * stay circularly symmetric at every keyboard height.
+   */
+  static void drawSurface(
+      Canvas c, float top, float bottom, int tint, boolean dark, boolean joined, float scaleY) {
+    Path outline = new Path();
+    float sy = Math.max(0.05f, scaleY);
+    float cf = Math.min(1f, sy);
+    if (joined) {
+      outline.addRect(0, top, W, bottom, Path.Direction.CW);
+    } else {
+      // Exact G2 transition (30° cubic lead-in + 30° circular arc + 30° cubic lead-out):
+      // curvature ramps smoothly from 0 on the straight edges to 1/R on the arc with no kink.
+      float rx = Math.min(SURFACE_RADIUS * cf, Math.max(0f, (bottom - top) * sy * 0.095f));
+      float ry = rx / sy;
+      float u0 = 1.022828f, u1 = 0.947441f, u2 = 0.732051f, u3 = 0.5f, v3 = 0.133975f;
+      outline.moveTo(0, top + u0 * ry);
+      outline.cubicTo(0, top + u1 * ry, 0, top + u2 * ry, v3 * rx, top + u3 * ry);
+      outline.arcTo(0, top, 2 * rx, top + 2 * ry, 210, 30, false);
+      outline.cubicTo(u2 * rx, top, u1 * rx, top, u0 * rx, top);
+      outline.lineTo(W - u0 * rx, top);
+      outline.cubicTo(W - u1 * rx, top, W - u2 * rx, top, W - u3 * rx, top + v3 * ry);
+      outline.arcTo(W - 2 * rx, top, W, top + 2 * ry, 300, 30, false);
+      outline.cubicTo(W, top + u2 * ry, W, top + u1 * ry, W, top + u0 * ry);
+      // The bottom fills the screen edge to edge; the display's own corners round it, as on iOS.
+      outline.lineTo(W, bottom);
+      outline.lineTo(0, bottom);
+      outline.close();
+    }
+    Paint surface = new Paint(Paint.ANTI_ALIAS_FLAG);
+    if (dark) {
+      // A slightly darker, denser foot under the tint's own colour.
+      int alpha = (tint >>> 24) & 0xff;
+      int topColor = (alpha << 24) | (tint & 0xffffff);
+      int bottomColor =
+          (Math.min(255, alpha + 8) << 24)
+              | Math.round(Color.red(tint) * 0.86f) << 16
+              | Math.round(Color.green(tint) * 0.86f) << 8
+              | Math.round(Color.blue(tint) * 0.86f);
+      surface.setShader(
+          new LinearGradient(0, top, 0, bottom, topColor, bottomColor, Shader.TileMode.CLAMP));
+    } else {
+      surface.setColor(tint);
+    }
+    c.drawPath(outline, surface);
+    if (joined) return;
+    // Clip the subtle glass rim highlight strictly inside the surface so it never fringes outside.
+    c.save();
+    c.clipPath(outline);
+    surface.setStyle(Paint.Style.STROKE);
+    surface.setStrokeWidth(2.6f * cf);
+    surface.setShader(
+        new LinearGradient(
+            0,
+            top,
+            0,
+            top + 140f * cf / sy,
+            dark ? 0x28e2e2e2 : 0x99ffffff,
+            0x00ffffff,
+            Shader.TileMode.CLAMP));
+    c.drawPath(outline, surface);
+    c.restore();
+  }
+
+  private void drawBoard(Canvas c) {
+    boolean dark = isDark(), landscape = isLandscape();
+    float top = emojiSearch ? PANEL_TOP - extra() : boardTop() - (stripVisible() ? STRIP : 0);
+    boolean numpad = page.equals("numpad");
+    float cf = cornerFactor();
+    float rx = (numpad ? 32f : 26f) * cf, ry = rx / boardHeight;
+    fill(BOARD);
+    drawSurface(c, top, boardBottom(landscape), paint.getColor(), dark, emojiSearch, boardHeight);
+    if (stripVisible()) drawStrip(c, dark);
+    for (Key k : keys(page)) {
+      boolean down = pressed == k || (popupKey != null && k.label.equals(popupKey));
+      boolean secondaryNumpad =
+          numpad && !(k.label.length() == 1 && Character.isDigit(k.label.charAt(0)));
+      boolean frameless = secondaryNumpad && !down;
+      if (!frameless) {
+        int keyColor =
+            glass()
+                ? (down ? glassFillDown(dark) : glassFill(dark))
+                : dark
+                ? (down
+                    ? (secondaryNumpad ? 0x88555555 : 0xf2656565)
+                    : blurred
+                        ? 0xe04f4f4f
+                        : 0xff4f4f4f)
+                : (down
+                    ? (secondaryNumpad ? 0x88c4c5cc : 0xffd1d2d6)
+                    : blurred
+                        ? 0xf0ffffff
+                        : 0xffffffff);
+        boolean blue = blueEnter(k);
+        if (blue) keyColor = down ? (dark ? 0xff0a6fd6 : 0xff0062cc) : (dark ? 0xff0a84ff : 0xff007aff);
+        fill(keyColor);
+        // A glass key replaces the board under it (SRC), so only the key's own translucency covers
+        // the blurred app there; anti-aliased edges blend into the board without a seam.
+        if (glass() && !blue) paint.setXfermode(REPLACE);
+        c.drawRoundRect(k.rect, rx, ry, paint);
+        paint.setXfermode(null);
+        if (down && !blue && !secondaryNumpad) {
+          paint.setStyle(Paint.Style.STROKE);
+          paint.setStrokeWidth(0.7f * cf);
+          paint.setColor(dark ? 0x88909090 : 0x99c7c7ca);
+          c.drawRoundRect(k.rect, rx, ry, paint);
+        }
+      }
+      if (ICON_KEYS.contains(k.label)) {
+        if (k.label.equals("space")) {
+          drawLanguageCode(c, k, dark);
+          drawSpaceLabel(c, k, dark);
+        }
+        else drawKeyIcon(c, k);
+      } else drawKeyLabel(c, k);
+    }
+    if (!landscape && !emojiSearch && !numpad) drawGlobe(c);
+    if (!landscape && !privateEditor && !emojiSearch && !numpad) drawMicrophone(c);
+    if (pressed != null && popupKey == null) drawKeyPreview(c, pressed, dark);
+  }
+
+  private boolean blueEnter(Key k) {
+    return imeMode && primaryEnter && !enterLabel.isEmpty() && k.label.equals("return");
+  }
+
+  /** The typing language's short code (EN, VI) in the space bar's lower right corner, as on iOS. */
+  private void drawLanguageCode(Canvas c, Key k, boolean dark) {
+    if (emojiSearch || k.rect.width() < 300) return;
+    String code = settings.current().code().toUpperCase(Locale.ROOT);
+    fill(dark ? 0xffb8b8b8 : 0xff828388);
+    paint.setTypeface(codeFont);
+    paint.setTextSize(37);
+    paint.setTextScaleX(0.68f);
+    paint.setTextAlign(Paint.Align.RIGHT);
+    float x = k.rect.right - 22, y = k.rect.bottom - 22;
+    int saved = unstretch(c, x, y);
+    c.drawText(code, x, y, paint);
+    c.restoreToCount(saved);
+  }
+
+  /** The language name in the space bar after a switch; it fades out like the iOS label. */
+  private void drawSpaceLabel(Canvas c, Key k, boolean dark) {
+    if (spaceLabel == null) return;
+    long left = spaceLabelUntil - android.os.SystemClock.uptimeMillis();
+    if (left <= 0) {
+      spaceLabel = null;
+      return;
+    }
+    float alpha = Math.min(1f, left / (float) SPACE_LABEL_FADE_MS);
+    int base = dark ? 0xd8d8dc : 0x6c6c72;
+    fill((Math.round(alpha * 255) << 24) | base);
+    paint.setTypeface(font);
+    paint.setTextSize(40);
+    paint.setTextAlign(Paint.Align.CENTER);
+    String value = spaceLabel;
+    float room = k.rect.width() / glyphFactor() - 48f;
+    if (paint.measureText(value) > room && room > 0)
+      paint.setTextSize(40 * room / paint.measureText(value));
+    Paint.FontMetrics metrics = paint.getFontMetrics();
+    int saved = unstretch(c, k.rect.centerX(), k.rect.centerY());
+    c.drawText(value, k.rect.centerX(), k.rect.centerY() - (metrics.ascent + metrics.descent) / 2, paint);
+    c.restoreToCount(saved);
+    if (left > SPACE_LABEL_FADE_MS) postInvalidateDelayed(left - SPACE_LABEL_FADE_MS);
+    else postInvalidateOnAnimation();
+  }
+
+  private String[] stripSlots() {
+    if (privateEditor) return new String[3];
+    if (dictation != null) return new String[] {null, dictation, null};
+    if (predicting()) {
+      List<String> next = suggestions.others();
+      return new String[] {
+        next.size() > 1 ? next.get(1) : null, next.get(0), next.size() > 2 ? next.get(2) : null
+      };
+    }
+    if (suggestions.typed().isEmpty())
+      return new String[] {null, clipPreview, null};
+    List<String> rest = new ArrayList<>(suggestions.others());
+    String middle =
+        suggestions.correction() != null
+            ? suggestions.correction()
+            : rest.isEmpty() ? null : rest.remove(0);
+    return new String[] {
+      settings.current().quote(suggestions.typed()), middle, rest.isEmpty() ? null : rest.get(0)
+    };
+  }
+
+  /** After a word and a space: the next words the language model expects, as on iOS. */
+  private boolean predicting() {
+    return suggestions.typed().isEmpty() && !suggestions.others().isEmpty();
+  }
+
+  private void drawStrip(Canvas c, boolean dark) {
+    // The strip also uses the gap above the first key row.
+    float top = stripTop() + 4, bottom = stripTop() + STRIP + 60, slot = W / 3;
+    String[] slots = stripSlots();
+    // Dictation status is one long line; everything else is three equal cells, as on iOS.
+    boolean wide = dictation != null;
+    boolean idle = suggestions.typed().isEmpty() && !predicting();
+    float cf = cornerFactor();
+    float g = glyphFactor();
+    for (int i = 0; i < 3; i++) {
+      if (slots[i] == null) continue;
+      RectF cell =
+          wide
+              ? new RectF(150, top + 8, W - 150, bottom - 8)
+              : new RectF(i * slot + 12, top + 8, (i + 1) * slot - 12, bottom - 8);
+      boolean highlight =
+          i == stripSlot || (i == 1 && (wide || suggestions.correction() != null));
+      if (highlight) {
+        boolean glass = glass();
+        fill(glass ? glassFill(dark) : dark ? 0xa05b5b5b : 0xe0ffffff);
+        if (i == stripSlot) fill(glass ? glassFillDown(dark) : dark ? 0xc0707070 : 0xe6d9d9dc);
+        c.drawRoundRect(cell, 30f * cf, 30f * cf / boardHeight, paint);
+      }
+      if (idle && !wide && i == 1) {
+        // Before typing, the middle holds only the clipboard symbol; it opens the clipboard list.
+        drawClipboardGlyph(c, cell.centerX(), cell.centerY(), dark);
+        continue;
+      }
+      float size = 46;
+      fill(Color.BLACK);
+      paint.setTypeface(font);
+      paint.setTextSize(size);
+      paint.setLetterSpacing(STRIP_LETTER_SPACING);
+      float room = cell.width() / g - 36f;
+      String value = slots[i];
+      while (paint.measureText(value) > room && size > 30) paint.setTextSize(size -= 2);
+      if (paint.measureText(value) > room) {
+        while (value.length() > 1 && paint.measureText(value + "…") > room)
+          value = value.substring(0, value.length() - 1);
+        value += "…";
+      }
+      float textWidth = paint.measureText(value);
+      float textLeft = cell.centerX() - textWidth / 2;
+      fill(Color.BLACK);
+      // iOS sets suggestions in a dark grey rather than black.
+      if (!dark) paint.setColor(0xff404144);
+      paint.setTypeface(font);
+      paint.setTextSize(size);
+      paint.setLetterSpacing(STRIP_LETTER_SPACING);
+      paint.setTextAlign(Paint.Align.LEFT);
+      int saved = unstretch(c, cell.centerX(), cell.centerY());
+      c.drawText(value, textLeft, cell.centerY() + size * 0.36f, paint);
+      c.restoreToCount(saved);
+    }
+    boolean hasSlot = slots[0] != null || slots[1] != null || slots[2] != null;
+    if (!wide && hasSlot) {
+      float div = Math.max(0.5f, cf);
+      for (int i = 1; i < 3; i++) {
+        boolean besideHighlight =
+            (suggestions.correction() != null && (i == 1 || i == 2))
+                || stripSlot == i
+                || stripSlot == i - 1;
+        if (besideHighlight) continue;
+        fill(glass() ? (dark ? 0x30ffffff : 0x383c3c43) : dark ? 0x884f4f4f : 0xffd0d1d5);
+        c.drawRect(i * slot - div, top + 26, i * slot + div, bottom - 26, paint);
+      }
+    }
+  }
+
+  /** The iOS-style clipboard symbol (a board with a clip and listed lines) in the idle strip. */
+  private void drawClipboardGlyph(Canvas c, float cx, float cy, boolean dark) {
+    int saved = unstretch(c, cx, cy);
+    c.translate(cx, cy);
+    c.scale(1.18f, 1.18f);
+    stroke(3.6f);
+    paint.setColor(dark ? 0xffe5e5ea : 0xff404144);
+    ClipboardPanel.ClipboardGlyph.draw(c, paint, 3.6f);
+    c.restoreToCount(saved);
+  }
+
+  private int stripSlotAt(float x, float y) {
+    if (!stripVisible() || y < stripTop() || y >= stripTop() + STRIP + 44) return -1;
+    String[] slots = stripSlots();
+    if (dictation != null) return slots[1] == null ? -1 : 1;
+    int i = Math.max(0, Math.min(2, (int) (x / (W / 3))));
+    return slots[i] == null ? -1 : i;
+  }
+
+  private void selectStripSlot(int i) {
+    if (dictation != null) {
+      output.dictate();
+      return;
+    }
+    if (predicting()) {
+      String value = stripSlots()[i];
+      if (value != null) output.pick(value);
+      return;
+    }
+    if (suggestions.typed().isEmpty()) {
+      if (i == 1) output.pick(null);
+      return;
+    }
+    if (i == 0) output.pick(suggestions.typed());
+    else {
+      String value = stripSlots()[i];
+      if (value != null) output.pick(value);
+    }
+  }
+
+  /** iPhone-style callout above a pressed character key. */
+  private void drawKeyPreview(Canvas c, Key k, boolean dark) {
+    if (privateEditor || !settings.enabled("key_preview", true) || page.equals("numpad")) return;
+    String label = k.label;
+    if (ICON_KEYS.contains(k.label) || label.length() > 2 || List.of(CONTROLS).contains(label))
+      return;
+    if (page.equals("letters") && !upper) label = label.toLowerCase(locale());
+    float cf = cornerFactor();
+    float keyHeight = k.rect.height();
+    float minTop = boardTop() - (stripVisible() ? STRIP : 0) + (stripVisible() ? 10f : 6f);
+    float headTop = Math.max(minTop, k.rect.top - keyHeight * 1.18f);
+    float headBottom =
+        Math.min(
+            k.rect.bottom - 30f,
+            Math.max(k.rect.top + keyHeight * 0.06f, headTop + Math.min(118f, keyHeight * 0.92f)));
+    if (headBottom - headTop < 64f) return;
+    float half = Math.min(k.rect.width() * 0.78f, k.rect.width() * 0.5f + 28f * cf);
+    float left = Math.max(10f, k.rect.centerX() - half), right = Math.min(W - 10f, left + 2 * half);
+    left = right - 2 * half;
+    float neckJoinY = Math.min(k.rect.bottom - 28f, Math.max(k.rect.top + 40f, headBottom + 24f));
+    float headRx = 34f * cf, headRy = headRx / boardHeight;
+    float baseRx = 26f * cf, baseRy = baseRx / boardHeight;
+    Path p = new Path();
+    p.addRoundRect(new RectF(left, headTop, right, headBottom), headRx, headRy, Path.Direction.CW);
+    Path neck = new Path();
+    neck.moveTo(left + 6, headBottom - 30);
+    neck.lineTo(right - 6, headBottom - 30);
+    neck.cubicTo(
+        right - 6, headBottom + 10, k.rect.right, headBottom + 6, k.rect.right, neckJoinY);
+    neck.lineTo(k.rect.right, k.rect.bottom - baseRy);
+    neck.quadTo(k.rect.right, k.rect.bottom, k.rect.right - baseRx, k.rect.bottom);
+    neck.lineTo(k.rect.left + baseRx, k.rect.bottom);
+    neck.quadTo(k.rect.left, k.rect.bottom, k.rect.left, k.rect.bottom - baseRy);
+    neck.lineTo(k.rect.left, neckJoinY);
+    neck.cubicTo(k.rect.left, headBottom + 6, left + 6, headBottom + 10, left + 6, headBottom - 30);
+    neck.close();
+    p.op(neck, Path.Op.UNION);
+    fill(dark ? 0xff626262 : Color.WHITE);
+    paint.setShadowLayer(16 * cf, 0, 4 * cf, dark ? 0x66000000 : 0x33000000);
+    c.drawPath(p, paint);
+    paint.clearShadowLayer();
+    fill(Color.BLACK);
+    paint.setTypeface(font);
+    float headHeight = headBottom - headTop;
+    float textScale = Math.min(1f, Math.min(keyHeight / 132f, headHeight / 148f));
+    paint.setTextSize(108 * textScale);
+    paint.setTextAlign(Paint.Align.CENTER);
+    Paint.FontMetrics metrics = paint.getFontMetrics();
+    float labelY = headTop + headHeight * 0.48f;
+    int saved = c.save();
+    c.scale(cf, cf / boardHeight, (left + right) / 2, labelY);
+    c.drawText(
+        label, (left + right) / 2, labelY - (metrics.ascent + metrics.descent) / 2f, paint);
+    c.restoreToCount(saved);
+  }
+
+  private void drawKeyLabel(Canvas c, Key k) {
+    String label = k.label;
+    if (page.equals("letters") && label.length() == 1 && !upper)
+      label = label.toLowerCase(locale());
+    if (page.equals("numpad")) {
+      boolean digit = label.length() == 1 && Character.isDigit(label.charAt(0));
+      String sub = digit ? NUMPAD_LETTERS.get(label) : null;
+      boolean showSub = sub != null && boardHeight >= 0.65f;
+      boolean topRowsPortrait = digit && !label.equals("0") && boardHeight >= 0.65f;
+      fill(Color.BLACK);
+      paint.setTypeface(mediumFont);
+      paint.setTextSize(digit ? 80 : 76);
+      paint.setTextAlign(Paint.Align.CENTER);
+      Paint.FontMetrics metrics = paint.getFontMetrics();
+      float cy = topRowsPortrait ? k.rect.centerY() - 16f : k.rect.centerY();
+      int saved = unstretch(c, k.rect.centerX(), k.rect.centerY());
+      c.drawText(label, k.rect.centerX(), cy - (metrics.ascent + metrics.descent) / 2f, paint);
+      if (showSub) {
+        fill(isDark() ? 0xffdfdfdf : 0xff45464a);
+        paint.setTypeface(mediumFont);
+        paint.setTextSize(24);
+        paint.setLetterSpacing(0.14f);
+        paint.setTextAlign(Paint.Align.CENTER);
+        Paint.FontMetrics subMetrics = paint.getFontMetrics();
+        c.drawText(
+            sub,
+            k.rect.centerX(),
+            k.rect.centerY() + 42f - (subMetrics.ascent + subMetrics.descent) / 2f,
+            paint);
+      }
+      c.restoreToCount(saved);
+      return;
+    }
+    fill(Color.BLACK);
+    paint.setTypeface(font);
+    paint.setTextSize(label.length() > 2 ? 42 : numberRowKeys.contains(k) ? 50 : 66);
+    paint.setTextAlign(Paint.Align.CENTER);
+    Paint.FontMetrics metrics = paint.getFontMetrics();
+    int saved = unstretch(c, k.rect.centerX(), k.rect.centerY());
+    c.drawText(label, k.rect.centerX(), k.rect.centerY() - (metrics.ascent + metrics.descent) / 2, paint);
+    c.restoreToCount(saved);
+  }
+
+  private void stroke(float width) {
+    fill(Color.BLACK);
+    paint.setStyle(Paint.Style.STROKE);
+    paint.setStrokeWidth(width);
+    paint.setStrokeCap(Paint.Cap.ROUND);
+    paint.setStrokeJoin(Paint.Join.ROUND);
+  }
+
+  private void drawKeyIcon(Canvas c, Key k) {
+    float g = glyphFactor();
+    if (page.equals("numpad") && k.label.equals("delete")) g *= 1.20f;
+    c.save();
+    c.translate(k.rect.centerX(), k.rect.centerY());
+    c.scale(g, g / boardHeight);
+    switch (k.label) {
+      case "emoji":
+        drawEmojiGlyph(c, 27);
+        break;
+      case "globe":
+        fill(Color.BLACK);
+        drawGlobeGlyph(c, paint, 26f, paint.getColor(), 3.6f);
+        break;
+      case "shift":
+        {
+          // Rounded arrow as on iOS: outlined when off, filled for one capital, filled and
+          // lifted above a bar for Caps Lock.
+          float lift = caps ? -5 : 0;
+          Path p = new Path();
+          p.moveTo(0, -25 + lift);
+          p.lineTo(27, 2 + lift);
+          p.lineTo(11, 2 + lift);
+          p.lineTo(11, (caps ? 18 : 25) + lift);
+          p.lineTo(-11, (caps ? 18 : 25) + lift);
+          p.lineTo(-11, 2 + lift);
+          p.lineTo(-27, 2 + lift);
+          p.close();
+          if (upper) {
+            // Filled, with the outline drawn too so it keeps the same size as the outlined arrow.
+            fill(Color.BLACK);
+            paint.setPathEffect(new CornerPathEffect(4));
+            c.drawPath(p, paint);
+          }
+          stroke(4.8f);
+          paint.setPathEffect(new CornerPathEffect(4));
+          c.drawPath(p, paint);
+          paint.setPathEffect(null);
+          if (caps) {
+            fill(Color.BLACK);
+            c.drawRoundRect(new RectF(-13, 21, 13, 27), 2.5f, 2.5f, paint);
+          }
+          break;
+        }
+      case "delete":
+        {
+          Path p = new Path();
+          p.moveTo(-30, 0);
+          p.lineTo(-12, -22);
+          p.quadTo(-9, -25, -5, -25);
+          p.lineTo(24, -25);
+          p.quadTo(31, -25, 31, -18);
+          p.lineTo(31, 18);
+          p.quadTo(31, 25, 24, 25);
+          p.lineTo(-5, 25);
+          p.quadTo(-9, 25, -12, 22);
+          p.close();
+          stroke(4.8f);
+          paint.setPathEffect(new CornerPathEffect(5));
+          c.drawPath(p, paint);
+          paint.setPathEffect(null);
+          c.drawLine(-1, -8.5f, 15, 7.5f, paint);
+          c.drawLine(-1, 7.5f, 15, -8.5f, paint);
+          break;
+        }
+      case "return":
+        {
+          if (imeMode && !enterLabel.isEmpty()) {
+            // 0xfffffffe: pure white on the blue key, outside the dark-theme colour mapping.
+            fill(blueEnter(k) ? 0xfffffffe : Color.BLACK);
+            paint.setTypeface(mediumFont);
+            float size = 40f;
+            paint.setTextSize(size);
+            float room = k.rect.width() / g - 28f;
+            float measured = paint.measureText(enterLabel);
+            if (measured > room && room > 0) paint.setTextSize(size * room / measured);
+            paint.setTextAlign(Paint.Align.CENTER);
+            Paint.FontMetrics fm = paint.getFontMetrics();
+            c.drawText(enterLabel, 0, -(fm.ascent + fm.descent) / 2f, paint);
+            break;
+          }
+          // Bold, clean iOS return-left arrow: straight vertical stem rounding into a horizontal
+          // left shaft and symmetric chevron arrowhead.
+          stroke(5.6f);
+          Path p = new Path();
+          p.moveTo(25, -16);
+          p.lineTo(25, -3);
+          p.quadTo(25, 6, 16, 6);
+          p.lineTo(-24, 6);
+          c.drawPath(p, paint);
+          Path head = new Path();
+          head.moveTo(-9, -9);
+          head.lineTo(-24, 6);
+          head.lineTo(-9, 21);
+          c.drawPath(head, paint);
+          break;
+        }
+    }
+    c.restore();
+  }
+
+  /**
+   * The emoji key's face, drawn in code at the origin: an outlined circle, two upright oval eyes
+   * and a grinning mouth whose lower part is filled, leaving a band of teeth in the key colour.
+   */
+  private void drawEmojiGlyph(Canvas c, float radius) {
+    c.save();
+    c.scale(radius / 27f, radius / 27f);
+    stroke(4.6f);
+    c.drawCircle(0, 0, 25, paint);
+    fill(Color.BLACK);
+    c.drawOval(new RectF(-11.5f, -13.5f, -5, -2.5f), paint);
+    c.drawOval(new RectF(5, -13.5f, 11.5f, -2.5f), paint);
+    Path mouth = new Path();
+    mouth.moveTo(-15.5f, 3);
+    mouth.quadTo(0, 6, 15.5f, 3);
+    mouth.cubicTo(15, 14.5f, 8, 18.5f, 0, 18.5f);
+    mouth.cubicTo(-8, 18.5f, -15, 14.5f, -15.5f, 3);
+    mouth.close();
+    c.save();
+    c.clipPath(mouth);
+    Path lower = new Path();
+    lower.moveTo(-20, 9);
+    lower.quadTo(0, 12.5f, 20, 9);
+    lower.lineTo(20, 24);
+    lower.lineTo(-20, 24);
+    lower.close();
+    c.drawPath(lower, paint);
+    c.restore();
+    stroke(3.4f);
+    c.drawPath(mouth, paint);
+    c.restore();
+  }
+
+  /** Grey of the globe and microphone below the keys, lighter in dark mode, as on iOS. */
+  static int bottomGlyphColor(boolean dark) {
+    return dark ? 0xffcccccc : 0xff505155;
+  }
+
+  private int glyphGrey() {
+    return bottomGlyphColor(isDark(), glass());
+  }
+
+  /** Light glass can turn mid-grey over dark apps, so its globe and microphone go darker. */
+  static int bottomGlyphColor(boolean dark, boolean glass) {
+    return glass && !dark ? 0xff2c2c2e : bottomGlyphColor(dark);
+  }
+
+  private void greyStroke(float width) {
+    stroke(width);
+    paint.setColor(glyphGrey());
+  }
+
+  /** Draws the iOS globe centered at the origin with radius {@code r}. */
+  static void drawGlobeGlyph(Canvas c, Paint p, float r, int color, float strokeWidth) {
+    float y = r * 0.5f, half = (float) Math.sqrt(r * r - y * y);
+    p.setColor(color);
+    p.setStyle(Paint.Style.STROKE);
+    p.setStrokeWidth(strokeWidth);
+    p.setStrokeCap(Paint.Cap.ROUND);
+    p.setStrokeJoin(Paint.Join.ROUND);
+    c.drawCircle(0, 0, r, p);
+    c.drawOval(-r * (14.5f / 33f), -r, r * (14.5f / 33f), r, p);
+    c.drawLine(0, -r, 0, r, p);
+    c.drawLine(-r, 0, r, 0, p);
+    c.drawLine(-half, -y, half, -y, p);
+    c.drawLine(-half, y, half, y, p);
+  }
+
+  /** Draws the iOS outline microphone centered at the origin in 1179-unit design scale. */
+  static void drawMicrophoneOutline(Canvas c, Paint p, int color, float strokeWidth) {
+    p.setColor(color);
+    p.setStyle(Paint.Style.STROKE);
+    p.setStrokeWidth(strokeWidth);
+    p.setStrokeCap(Paint.Cap.ROUND);
+    p.setStrokeJoin(Paint.Join.ROUND);
+    c.drawRoundRect(new RectF(-11, -40, 11, 8), 11, 11, p);
+    Path stand = new Path();
+    stand.moveTo(-23, -10);
+    stand.lineTo(-23, -2);
+    stand.cubicTo(-23, 29, 23, 29, 23, -2);
+    stand.lineTo(23, -10);
+    c.drawPath(stand, p);
+    c.drawLine(0, 21, 0, 37, p);
+    c.drawLine(-16, 37, 16, 37, p);
+  }
+
+  /** The globe below the keys: tap for the next typing language, hold for other keyboards. */
+  private void drawGlobe(Canvas c) {
+    int saved = unstretch(c, 124, 2436);
+    c.translate(124, 2436);
+    drawGlobeGlyph(c, paint, 33, glyphGrey(), 4.6f);
+    c.restoreToCount(saved);
+  }
+
+  private void drawMicrophone(Canvas c) {
+    // iOS keeps the dictation key neutral while listening (no red): the glyph fills in and sits
+    // on a key-coloured disc, and the strip shows the listening status.
+    boolean listening = dictation != null;
+    int saved = unstretch(c, 1051, 2436);
+    c.translate(1051, 2436);
+    c.scale(0.88f, 0.88f);
+    if (listening) {
+      fill(Color.WHITE);
+      paint.setShadowLayer(3, 0, 1.5f, 0x40000000);
+      c.drawCircle(0, -2, 56, paint);
+      paint.clearShadowLayer();
+      fill(Color.BLACK);
+      c.drawRoundRect(new RectF(-12, -41, 12, 9), 12, 12, paint);
+    }
+    int color = listening ? (isDark() ? Color.WHITE : Color.BLACK) : glyphGrey();
+    drawMicrophoneOutline(c, paint, color, 5.2f);
+    c.restoreToCount(saved);
+  }
+
+  private void drawPopup(Canvas c) {
+    Popup popup = popups().get(popupKey);
+    if (popup == null) return;
+    float cf = cornerFactor();
+    float outerRx = 52f * cf, outerRy = outerRx / boardHeight;
+    float cellRx = 32f * cf, cellRy = cellRx / boardHeight;
+    fill(isDark() ? 0xff414141 : Color.WHITE);
+    paint.setShadowLayer(14 * cf, 0, 3 * cf, 0x40000000);
+    c.drawRoundRect(popup.rect, outerRx, outerRy, paint);
+    paint.clearShadowLayer();
+    paint.setStyle(Paint.Style.STROKE);
+    paint.setStrokeWidth(1.5f * cf);
+    paint.setColor(isDark() ? 0x30ffffff : 0x16000000);
+    c.drawRoundRect(popup.rect, outerRx, outerRy, paint);
+    for (int i = 0; i < popup.cells.size(); i++) {
+      Key cell = popup.cells.get(i);
+      if (i == popupSelection) {
+        fill(Color.rgb(230, 230, 234));
+        c.drawRoundRect(cell.rect, cellRx, cellRy, paint);
+      }
+      String value = upper ? cell.label : cell.label.toLowerCase(locale());
+      fill(Color.BLACK);
+      paint.setTypeface(font);
+      paint.setTextSize(64);
+      paint.setTextAlign(Paint.Align.CENTER);
+      Paint.FontMetrics metrics = paint.getFontMetrics();
+      int saved = unstretch(c, cell.rect.centerX(), cell.rect.centerY());
+      c.drawText(value, cell.rect.centerX(), cell.rect.centerY() - (metrics.ascent + metrics.descent) / 2, paint);
+      c.restoreToCount(saved);
+    }
+  }
+
+  private void openPopup(String key) {
+    if (!popups().containsKey(key)) return;
+    popupKey = key;
+    popupSelection = popups().get(key).initial;
+    longPressed = true;
+    if (imeMode) output.popup(true);
+    invalidate();
+  }
+
+  private long emojiHoldMs() {
+    return Math.max(450, settings.number("long_press", 360));
+  }
+
+  /** Cover row gaps with deterministic nearest-key targets, independently of the drawn caps. */
+  public int[][] correctionLayout() {
+    List<Integer> codes = new ArrayList<>(), rectangles = new ArrayList<>();
+    for (Key k : keys("letters")) {
+      String label = k.label;
+      if (label.equals("space")) label = " ";
+      if (label.length() != 1 || Character.isDigit(label.charAt(0))) continue;
+      codes.add((int) Character.toLowerCase(label.charAt(0)));
+      Collections.addAll(
+          rectangles,
+          Math.round(k.rect.left),
+          Math.round(k.rect.top - PANEL_TOP),
+          Math.round(k.rect.width()),
+          Math.round(k.rect.height()));
+    }
+    return new int[][] {
+      codes.stream().mapToInt(Integer::intValue).toArray(),
+      rectangles.stream().mapToInt(Integer::intValue).toArray()
+    };
+  }
+
+  private Key hit(float x, float y) {
+    boolean landscape = isLandscape();
+    float maxY = landscape ? boardBottom(true) : (page.equals("numpad") ? 2460 : 2355);
+    if (x < 0 || x > W || y < 1696 - extra() || y >= maxY) return null;
+    List<Key> keys = keys(page);
+    if (page.equals("numpad")) {
+      for (Key key : keys) {
+        if (key.rect.contains(x, y)) return key;
+      }
+      Key nearest = null;
+      float bestDist = Float.MAX_VALUE;
+      for (Key key : keys) {
+        float dx = Math.max(0f, Math.max(key.rect.left - x, x - key.rect.right));
+        float dy = Math.max(0f, Math.max(key.rect.top - y, y - key.rect.bottom));
+        if (dx > 20f || dy > 24f) continue;
+        float dist = dx * dx + dy * dy;
+        if (dist < bestDist) {
+          bestDist = dist;
+          nearest = key;
+        }
+      }
+      return nearest;
+    }
+    float rowY = 0, bestY = Float.MAX_VALUE;
+    for (Key key : keys) {
+      float dy = Math.abs(y - key.rect.centerY());
+      if (dy < bestY) {
+        bestY = dy;
+        rowY = key.rect.centerY();
+      }
+    }
+    Key nearest = null;
+    float bestEdge = Float.MAX_VALUE, bestCenter = Float.MAX_VALUE;
+    for (Key key : keys) {
+      if (Math.abs(key.rect.centerY() - rowY) > 1) continue;
+      float edge = Math.max(0, Math.max(key.rect.left - x, x - key.rect.right));
+      float center = Math.abs(x - key.rect.centerX());
+      if (edge < bestEdge || (edge == bestEdge && center < bestCenter)) {
+        nearest = key;
+        bestEdge = edge;
+        bestCenter = center;
+      }
+    }
+    return nearest;
+  }
+
+  private void scheduleAccent(Key key) {
+    if (page.equals("numpad")) return;
+    if (key != null && popups().containsKey(key.label))
+      handler.postDelayed(
+          () -> {
+            if (pressed == key && !longPressed) openPopup(key.label);
+          },
+          settings.number("long_press", 360));
+  }
+
+  private final Runnable repeatDelete =
+      new Runnable() {
+        @Override
+        public void run() {
+          if (pressed != null && pressed.label.equals("delete")) {
+            boolean words = imeMode && !privateEditor && !page.equals("numpad") && ++deleteRepeats > 14;
+            if (words) output.deleteWord();
+            else erase();
+            int delay = settings.number("delete_repeat", 65);
+            handler.postDelayed(this, words ? Math.max(delay, 190) : delay);
+          }
+        }
+      };
+
+  private void erase() {
+    if (imeMode) {
+      output.delete();
+      return;
+    }
+    if (input.length() > 0) {
+      java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("\\X").matcher(input);
+      int start = 0;
+      while (matcher.find()) start = matcher.start();
+      input.delete(start, input.length());
+    }
+    updateDescription();
+    invalidate();
+  }
+
+  private void updateDescription() {
+    setContentDescription(
+        imeMode ? getContext().getString(R.string.keyboard_description) : getContext().getString(R.string.preview_input_description, input));
+  }
+
+  private void commit(Key key) {
+    switch (key.label) {
+      case "shift":
+        {
+          long now = System.currentTimeMillis();
+          if (now - lastShift < settings.number("shift_double", 330)) {
+            caps = true;
+            upper = true;
+          } else {
+            upper = !upper;
+            caps = false;
+          }
+          lastShift = now;
+          break;
+        }
+      case "delete":
+        break; // initial deletion happens on DOWN, then repeat
+      case "space":
+        emit(" ");
+        if (!numericEditor && !page.equals("letters")) page = "letters";
+        break;
+      case "return":
+        if (imeMode) output.enter();
+        else emit("\n");
+        upper = true;
+        break;
+      case "123":
+        page = "numbers";
+        break;
+      case "#+=":
+        page = "symbols";
+        break;
+      case "ABC":
+        page = "letters";
+        break;
+      case "emoji":
+        if (imeMode) output.emoji();
+        else openPreviewEmoji();
+        break;
+      case "globe":
+        break; // handled at ACTION_UP via globeDown (tap = next language, hold = keyboard picker)
+      default:
+        emit(
+            upper || !page.equals("letters")
+                ? key.label
+                : key.label.toLowerCase(locale()));
+        if (!caps) upper = false;
+    }
+    updateDescription();
+    invalidate();
+  }
+
+  @Override
+  public boolean onTouchEvent(MotionEvent e) {
+    int action = e.getActionMasked(), index = e.getActionIndex();
+    if (action == MotionEvent.ACTION_MOVE) {
+      index = e.findPointerIndex(activePointer);
+      if (index < 0) return true;
+    }
+    if (action == MotionEvent.ACTION_POINTER_DOWN) {
+      if (popupKey != null) return true;
+      handler.removeCallbacksAndMessages(null);
+      if (globeDown) {
+        globeDown = false;
+        pressed = null;
+        invalidate();
+        if (imeMode) output.next();
+        else previewNextLanguage();
+        return true;
+      }
+      if (pressed != null && !longPressed) commit(pressed);
+      pressed = null;
+      action = MotionEvent.ACTION_DOWN;
+    } else if (action == MotionEvent.ACTION_POINTER_UP) {
+      if (e.getPointerId(index) != activePointer) return true;
+      action = MotionEvent.ACTION_UP;
+    }
+    if (action == MotionEvent.ACTION_UP
+        && activePointer >= 0
+        && e.getPointerId(index) != activePointer) return true;
+    boolean landscape = isLandscape();
+    float bottom = boardBottom(landscape);
+    float x = e.getX(index) / scale,
+        screenY = e.getY(index) / scale,
+        y = (screenY - shiftY - bottom * (1 - boardHeight)) / boardHeight;
+    touchX = x;
+    touchY = y;
+    if (action == MotionEvent.ACTION_DOWN) {
+      activePointer = e.getPointerId(index);
+      if (!imeMode && screenY >= 650 && screenY <= 750) {
+        getContext()
+            .startActivity(new android.content.Intent(getContext(), SettingsActivity.class));
+        return true;
+      }
+      if (!imeMode && screenY >= 390 && screenY <= 478) {
+        for (int i = 0; i < CONTROLS.length; i++)
+          if (controlRect(i).contains(x, screenY)) {
+            if (i < 3) showPreview(new String[] {"letters", "numbers", "symbols"}[i]);
+            else showPreview("accent-" + controlPopup(i).toLowerCase(Locale.ROOT));
+            performClick();
+            return true;
+          }
+      }
+
+      if (popupKey != null) {
+        updatePopupSelection(x);
+        invalidate();
+        return true;
+      }
+      stripSlot = stripSlotAt(x, y);
+      if (stripSlot >= 0) {
+        pressed = null;
+        if (settings.enabled("haptic", false))
+          performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+        invalidate();
+        return true;
+      }
+      if (!landscape && !page.equals("numpad") && y >= 2370) {
+        if (x > 970 && imeMode) {
+          if (!privateEditor && !emojiSearch) output.dictate();
+        } else if (x > 970)
+          Toast.makeText(
+                  getContext(), getContext().getString(R.string.preview_no_dictation), Toast.LENGTH_SHORT)
+              .show();
+        else if (x < 240 && !emojiSearch) {
+          if (imeMode) {
+            // Next language on release; a hold lists the other keyboards, like the iOS globe. The
+            // choice is made at release from the touch's own timestamps, so a busy main thread
+            // that delivers the release late cannot turn a tap into a hold.
+            globeDown = true;
+            longPressed = false;
+            if (settings.enabled("haptic", false))
+              performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            handler.postDelayed(
+                () -> {
+                  if (globeDown) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                },
+                emojiHoldMs());
+          } else previewNextLanguage();
+        }
+        return true;
+      }
+      pressed = hit(x, y);
+      longPressed = false;
+      spaceX = x;
+      slidingText = pressed != null && pressed.label.length() == 1;
+      if (pressed != null) {
+        if (settings.enabled("haptic", false))
+          performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+        if (settings.enabled("sound", false))
+          ((android.media.AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE))
+              .playSoundEffect(android.media.AudioManager.FX_KEY_CLICK, 0.3f);
+        if (pressed.label.equals("delete")) {
+          deleteRepeats = 0;
+          erase();
+          handler.postDelayed(repeatDelete, settings.number("delete_delay", 380));
+        } else if (pressed.label.equals("globe")) {
+          globeDown = true;
+          if (imeMode)
+            handler.postDelayed(
+                () -> {
+                  if (globeDown) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                },
+                emojiHoldMs());
+        } else if (imeMode && pressed.label.equals("space"))
+          handler.postDelayed(
+              () -> {
+                if (pressed != null && pressed.label.equals("space") && !longPressed) {
+                  longPressed = true;
+                  output.next();
+                }
+              },
+              Math.max(450, settings.number("long_press", 360)));
+        else scheduleAccent(pressed);
+        invalidate();
+      }
+      return true;
+    }
+    if (action == MotionEvent.ACTION_MOVE) {
+      if (stripSlot >= 0) {
+        if (stripSlotAt(x, y) != stripSlot) {
+          stripSlot = -1;
+          invalidate();
+        }
+        return true;
+      }
+      if (popupKey != null) {
+        updatePopupSelection(x);
+        invalidate();
+      } else if (imeMode
+          && pressed != null
+          && pressed.label.equals("space")
+          && Math.abs(x - spaceX) > 42) {
+        int direction = x > spaceX ? 1 : -1;
+        output.cursor(direction);
+        spaceX = x;
+        longPressed = true;
+      } else if (slidingText && !longPressed) {
+        // Keep slight drift on the same key; allow intentional correction to its neighbour.
+        if (pressed == null
+            || x < pressed.rect.left - 22
+            || x > pressed.rect.right + 22
+            || y < pressed.rect.top - 28
+            || y > pressed.rect.bottom + 28) {
+          Key next = hit(x, y);
+          if (next != null && next.label.length() != 1) next = null;
+          if (next != pressed) {
+            handler.removeCallbacksAndMessages(null);
+            pressed = next;
+            scheduleAccent(next);
+            invalidate();
+          }
+        }
+      } else if (pressed != null
+          && (x < pressed.rect.left - 30
+              || x > pressed.rect.right + 30
+              || y < pressed.rect.top - 35
+              || y > pressed.rect.bottom + 35)) {
+        handler.removeCallbacksAndMessages(null);
+        if (pressed.label.equals("globe")) globeDown = false;
+        pressed = null;
+        invalidate();
+      }
+      return true;
+    }
+    if (action == MotionEvent.ACTION_UP) {
+      handler.removeCallbacksAndMessages(null);
+      if (globeDown) {
+        globeDown = false;
+        pressed = null;
+        activePointer = -1;
+        invalidate();
+        if (!imeMode) previewNextLanguage();
+        else if (e.getEventTime() - e.getDownTime() >= emojiHoldMs()) output.keyboardPicker();
+        else output.next();
+        return true;
+      }
+      if (stripSlot >= 0) {
+        int slot = stripSlot;
+        stripSlot = -1;
+        activePointer = -1;
+        selectStripSlot(slot);
+        invalidate();
+        return true;
+      }
+      if (popupKey != null) {
+        Popup popup = popups().get(popupKey);
+        String value = popup.cells.get(popupSelection).label;
+        emit(upper ? value : value.toLowerCase(locale()));
+        popupKey = null;
+        if (imeMode) output.popup(false);
+        if (!caps) upper = false;
+        updateDescription();
+      } else if (pressed != null && !longPressed) commit(pressed);
+      boolean deleted = pressed != null && pressed.label.equals("delete");
+      pressed = null;
+      activePointer = -1;
+      if (imeMode && deleted) output.shiftCheck();
+      performClick();
+      invalidate();
+      return true;
+    }
+    if (action == MotionEvent.ACTION_CANCEL) {
+      handler.removeCallbacksAndMessages(null);
+      globeDown = false;
+      stripSlot = -1;
+      pressed = null;
+      activePointer = -1;
+      popupKey = null;
+      if (imeMode) output.popup(false);
+      invalidate();
+      return true;
+    }
+    return true;
+  }
+
+  /** The in-app preview has no IME service; the globe cycles the selected languages here. */
+  private void previewNextLanguage() {
+    List<String> enabled = settings.languages();
+    String next = enabled.get((enabled.indexOf(settings.language()) + 1) % enabled.size());
+    settings.setLanguage(next);
+    showLanguage(Languages.get(next).name());
+  }
+
+  private void openPreviewEmoji() {
+    emojiMode = true;
+    invalidate();
+    EmojiPanel.show(
+        getContext(),
+        settings,
+        value -> {
+          input.append(value);
+          updateDescription();
+          invalidate();
+        },
+        this::erase,
+        () -> {
+          emojiMode = false;
+          invalidate();
+        });
+  }
+
+  private void updatePopupSelection(float x) {
+    Popup popup = popups().get(popupKey);
+    float best = Float.MAX_VALUE;
+    for (int i = 0; i < popup.cells.size(); i++) {
+      float distance = Math.abs(popup.cells.get(i).rect.centerX() - x);
+      if (distance < best) {
+        best = distance;
+        popupSelection = i;
+      }
+    }
+  }
+
+  @Override
+  public boolean performClick() {
+    super.performClick();
+    return true;
+  }
+
+  @Override
+  protected void onAttachedToWindow() {
+    super.onAttachedToWindow();
+    settings.prefs.registerOnSharedPreferenceChangeListener(settingsListener);
+  }
+
+  @Override
+  protected void onDetachedFromWindow() {
+    settings.prefs.unregisterOnSharedPreferenceChangeListener(settingsListener);
+    handler.removeCallbacksAndMessages(null);
+    super.onDetachedFromWindow();
+  }
+}

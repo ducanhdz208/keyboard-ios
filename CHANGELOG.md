@@ -1,0 +1,188 @@
+# Changelog
+
+## Unreleased
+
+- Keyboard iOS is now its own app: application ID `io.github.ducanhdz208.keyboardios` (debug `io.github.ducanhdz208.keyboardios.debug`), so it installs beside the original iOS Keyboard for Android instead of updating it, published at https://github.com/ducanhdz208/keyboard-ios with credit to Yxonyx's original in the README and the bundled notice.
+- Added a Liquid Glass keyboard style (Settings → Keyboard → Appearance → Style): a translucent board over a slightly lighter window blur, also on the emoji panel, emoji search and clipboard sheet. Each key replaces the board under it instead of stacking on it, so keys take on the colour of the app behind (deep purple over a purple chat) rather than turning flat grey. Dark glass is a near-black veil with dim grey keys; light glass stays light over dark apps, with softer keys and darker globe and microphone glyphs. Suggestion highlights, the emoji search fields, clipboard cards and pills use the same tints. It keeps the blur on while an accent popup is open, so the board never flashes opaque. Standard stays the default and is unchanged, and Liquid Glass falls back to it when Android turns cross-window blur off (for example in battery saver). Debug builds add a backdrop screen (`hu.keyboard.proof.debug.GlassBackdropActivity`, with `--es scene stripes|purple|dark|resize`) for checking the blur over colour; `resize` shows an app that paints black under the keyboard, which is what shows in the top corners there (for example in Chrome's dark address-bar suggestions).
+- Dark keyboard: replaced the rose-plum palette with neutral greys of the same brightness (board, keys, strip, popups, emoji panel, emoji search and clipboard sheet).
+- Clipboard: the red delete action now shows only where a row has slid away, instead of sitting under the whole row.
+- Renamed the app and keyboard to "Keyboard iOS" (launcher, input method list, Settings and setup text in all nine languages; the licence notice keeps the upstream project name). New app icon: a frosted mini keyboard with violet keys and a blue space bar on a deep purple gradient, also shown on the Settings card, with a matching themed-icon layer.
+- Settings: Theme and Style share one "Theme & Style" page. The active typing language and the space-bar cycle list became a single "Typing languages" checklist, with a layout row for each checked language that has more than one layout; English and Vietnamese are on by default. Back now returns through sub-pages on Android 13 to 15 too (the app opts in to `OnBackInvokedCallback`), instead of closing Settings. Restyled toward iOS 26: a round glass back button holding only the chevron, rounder groups, capsule switch and slider knobs, and redrawn filled row icons (keyboard, microphone, lock, sparkles, globe) on softly shaded tiles.
+
+## 1.0.2 — 2026-12-18
+
+- Fixed intermittent Vietnamese Telex typing failures: enabled Telex in browser address/search bars (`TYPE_TEXT_VARIATION_URI`) and `TYPE_NULL` custom/WebView inputs while keeping password and email fields literal; synchronized `CompositionSession` synchronously on language switches, `onStartInputView`, preference changes and emoji-search exits; wrapped tail pickup + compose in atomic `InputConnection` batch edits with a commit fallback when editors reject composing spans; preserved active composition across stale pre-compose `onUpdateSelection` callbacks; and handled NFD combining marks and active selections cleanly.
+- Tightened letter spacing (`-0.039em`) on suggestion strip words for a more compact iOS-like look.
+- Redesigned landscape layout: removed the bottom microphone and globe bar below the fourth row so key rows grow ~20% taller while clearing the gesture navigation bar, and placed the language-switch globe key in the emoji key's slot (tap for next language, hold for keyboard picker) across letters, numbers and symbols pages.
+
+## 1.0.1 — 2026-12-18
+
+- Fixed landscape rendering proportions: scaled key glyphs, icons, corner radii and cross-window blur outline cleanly to landscape heights, raised landscape board height to ~54% of the screen, updated layout immediately on orientation changes (`onConfigurationChanged`) and hid the idle/clipboard strip in landscape.
+- Redesigned numeric, phone and date/time fields into an iOS-style 3×4 numpad (`1–9` with T9 sub-labels in portrait including `JIM` under `1`, centered `0`, frameless bottom-right `delete` and bottom-left punctuation, no bottom globe/mic controls, and thicker symmetric side margins).
+- Tuned the space-bar language code (`EN`, `VI`) to a slightly shorter, bolder style.
+
+## 1.0.0 — 2026-12-17
+
+- Recalibrated the keyboard height scale so the former 113% height is now the 100% default
+  (previously saved height values migrate once to preserve their physical height).
+- Smooth, curvature-continuous (G2) top-left and top-right corners across the keyboard,
+  emoji, emoji-search and clipboard surfaces, un-stretched at every keyboard height and
+  matched to the window's cross-window blur outline so no square blur bleeds past the curve.
+- Dark theme palette tuned to a deep rose-plum charcoal gradient (`#372533` to `#2d1f2c`)
+  with warm plum-grey keys (`#554957`) across the keyboard, emoji, emoji-search and
+  clipboard panels.
+- Fixed top-row key preview callouts so top-row keys (`Q`–`P`, `1`–`0`) always pop up
+  cleanly inside the available headroom with optically centered labels.
+- Fixed standard extended Vietnamese Telex rules: lone `w` after `gi-` (`giwx` → `giữ`,
+  `giwax` → `giữa`, `giwongf` → `giường`), extended `w`-as-`ư` inside `ươ` compounds
+  (`ngwoif` → `người`, `ddwocj` → `được`, `twong` → `tương`), open `uơ` vs closed `ươ`
+  (`huow` → `huơ`, `thuowr` → `thuở`, `thuowng` → `thương`) and horn on the first `u` of
+  `ưu` (`luuw` → `lưu`, `cuuws` → `cứu`).
+- Redesigned the clipboard panel as an iOS modal inset-grouped sheet: top grabber pill,
+  centered title with circular dismiss button, scroll-triggered header hairline, elevated
+  16 dp cards, soft orange pin badges, swipe-left trash icon action and symmetrical
+  translucent `ABC` / delete pill controls at the bottom.
+- Redrawn the Return arrow as a bolder, cleaner iOS return-left symbol (`↵`) with heavier
+  medium action labels (`Go`, `Search`, `Send`, `Done`), harmonized Shift/Delete/Emoji
+  stroke weights and crisper emoji category icons (still drawn in code, with no Apple font
+  or proprietary SF Symbols bundled).
+- Redesigned the emoji panel to match iOS: 4 rows of smaller, evenly spaced emoji (~7
+  columns with a peek of the next column), an iOS category bar with `ABC` on the left,
+  compact category icons with a circular selection highlight in the middle and delete on
+  the right, plus bottom-left globe (tap for next language, hold for keyboard picker) and
+  bottom-right microphone aligned to the main keyboard's bottom row.
+- Vietnamese suggestions from a syllable model built from subtitle and Wikipedia counts
+  (CC BY-SA 4.0, see `data/vietnamese/`): typing without marks offers the marked forms
+  (tieng → tiếng, khong → không), a started syllable is completed, the marks you typed are
+  kept, and the previous syllable decides the order (tiếng → việt).
+- Next-word predictions after a space, as on iOS: three words from the dictionary's word
+  pairs (the Vietnamese model for Vietnamese). Tap one to insert it with a space and get
+  the next three. Backspace or moving the cursor clears them; the clipboard symbol shows
+  only when there is nothing to predict.
+- New setting, Vietnamese tone marks at space (off by default): when on, a word typed
+  without marks takes the most likely ones at the space; the first Backspace restores it.
+  When off, the word is kept as typed and the marked forms are only suggested.
+- The emoji panel scrolls as one continuous strip through every category, as on iOS:
+  columns fill top to bottom, each category's title stays at the left edge while it
+  passes, a swipe keeps gliding, the category bar follows the scroll and a category tap
+  glides to it. Page numbers are gone. Each visible emoji stays an accessibility button.
+- A lower suggestion strip (about three quarters of its former height).
+- Settings reduced to three screens: languages and layout, one Keyboard screen
+  (suggestions, text, appearance, feedback, emoji skin tone and font) and dictation, plus
+  privacy and the licenses. The timing sliders, emoji panel options, the in-development
+  list, clearing recent emoji and the full reset are gone; their defaults stay.
+- Keep the suggestion strip for the whole field, as on iOS, so the keyboard no longer
+  jumps between words. It always has three cells; before typing, the middle one opens
+  the clipboard history.
+- Clipboard history, on by default: the clipboard symbol in the middle of the idle strip
+  opens an iOS-style list in place of the keys. Tap an item to paste it, hold it to pin it,
+  swipe it left to delete it. Up to 50 items are kept in private, no-backup storage until
+  deleted; pinned items stay on top. Turning the history off deletes it. Sensitive-marked
+  clips and copies made in password or no-learning fields are not kept. This replaces the
+  single clipboard offer.
+- Fill the keyboard to the screen's bottom edge and corners instead of drawing its own
+  rounded bottom.
+- iPhone-style bottom row: 123, emoji, space and return in the key row; a globe (tap for
+  the next language, hold for other keyboards) and the microphone below. Key labels and
+  icons keep their shape at every keyboard height.
+- Heavier key labels. Emoji, globe, microphone, shift, Caps Lock, delete and return
+  symbols redrawn to the proportions of the iOS keyboard; the globe and microphone are grey.
+- Show the typing language's short code (EN, VI…) in the space bar's lower right corner,
+  in tall, narrow letters as on iOS.
+- iOS light colours: a light grey-blue board, white keys without shadow and dark grey
+  suggestions.
+- Optional number row above the letters, in square keys as wide as the letter keys and
+  with smaller digits; the 123 and #+= pages fill the same height.
+- Key vibration is off by default; it can be turned on under Settings → Keyboard.
+- Vietnamese typing with extended Telex (aa â, aw ă, ee ê, oo ô, ow/[ ơ, uw/w/] ư, dd đ,
+  s f r x j tones, z to remove them, marks anywhere in the word, double key to undo),
+  classic tone placement (hòa, thúy). The strip offers the keys as typed. There is no
+  Vietnamese interface translation yet.
+- Settings redesigned in the iOS style: grouped lists, collapsing large titles, coloured
+  row icons, iOS switches and checkmark choice lists, in light and dark.
+
+## 0.8.4-preview — 2026-12-16
+
+- Refine the keyboard's rounded corners, colours and translucency.
+- Fix the e-mail and password fields' layout.
+- Refine the emoji panel and emoji search.
+- Fix accent popup bubbles for accented letters.
+- Remove the empty suggestion strip: space is reserved only when there is content to show.
+
+## 0.8.3-preview — 2026-11-19
+
+- Decide between an emoji tap and a hold (keyboard picker) from the touch's own
+  timestamps at release, so a busy device that delivers the release late can no longer
+  open the picker from a tap.
+- Autocorrect words typed without their accents (koszonom → köszönöm, kesobb → később,
+  manana → mañana); before, only one changed letter was allowed, so two missing accents
+  were offered in the bar but never applied. A bare form that the dictionary also lists
+  is corrected only when its accented form is clearly preferred (szivesen, perche, wiec,
+  amanha, jo); words like schon, esta, el, tu, la and ou are kept.
+- Apply the dictionary's apostrophe corrections (im → I'm, cant → can't, ill → I'll,
+  lets → let's); its other whitelist entries that would rewrite real words (hid → his)
+  stay suggestions.
+- Add a nine-language correction check on the emulator (100 typed words).
+- Offer the lowercase form of a suggestion mid-sentence when the dictionary also lists a
+  capitalised sentence-start form (köszönöm instead of Köszönöm); names stay capitalised.
+- Quote the typed word in the suggestion bar with the typing language's own marks
+  (“word” in English, „szó” in Hungarian, „Wort“ in German, « mot » in French and so on);
+  it used Hungarian quotes in every language.
+- Leave an empty suggestion cell without a divider, as on iOS; dividers only separate words.
+- Show the dictation approval in the phone's own dialog style (it used a legacy
+  look) with shorter wording and plain Allow / Not now buttons, in all nine languages.
+- Name the debug build "iOS Keyboard (debug)" so system keyboard lists, which merge
+  same-named keyboards on some phones, show it apart from the release build.
+- Keep the microphone key neutral while dictating, as iOS does: a key-coloured disc
+  and a filled microphone glyph replace the red circle.
+- Redraw the emoji key's grinning face with iOS-like proportions (firmer outline,
+  rounder eyes, half-moon mouth with a filled lower part), still drawn in code.
+- Show the new typing language's name inside the space bar after a hold-space switch,
+  fading out, instead of an Android toast. TalkBack announces it.
+- Draw Search, Go, Send and Done return keys blue with a white label (Next and plain
+  return keep the ordinary key), matching iOS.
+- On Android 16, hide the system IME back/switch buttons that were drawn over the
+  emoji and microphone keys; tapping the lower half of the microphone could switch
+  to another keyboard. Holding the emoji key now opens the keyboard picker, like
+  holding the iOS globe key. Emoji opens on release instead of on touch.
+- Correct Hungarian interface wording that described the visual preview as an
+  unfinished "UI test" and dictation there as "not active yet".
+
+- Improve the repository introduction, installation heading and FAQ for people
+  looking for an iPhone-style Android keyboard; add relevant GitHub topics and
+  a direct release-page link to the repository metadata. No app behavior changes.
+
+## 0.8.2-preview — 2026-11-16
+
+- Request one discreet native haptic tap when the recognizer is ready to listen,
+  respecting keyboard and system haptic settings. Document device/provider limits.
+
+- Respect the configured system speech recognizer before Google fallbacks. Guide
+  Android 15+ users to voice-input setup when a downloaded fallback lacks a
+  privileged system binding, instead of repeatedly starting a muted microphone.
+- Report the actual recognizer package in settings and link to system voice input.
+- Add an emulator-only synthetic speech engine to verify partial text appears in
+  the host editor before finalization, without duplicate text or audio recording.
+- Match Hungarian A/E/I/O accent choices and popup placement to the supplied
+  reference, including Ó immediately to the right of O.
+
+## 0.8.1-preview — 2026-11-16
+
+- Publish a signed preview APK with checksum and certificate verification instructions.
+- Wait for writable emulator storage before starting diagnostics, including on the
+  Android 15 16 KB image, whose boot flag can precede storage readiness.
+
+- Fix emoji-grid gestures so horizontal swipes page in both directions without
+  selecting a crossed cell. Add an IME gesture regression test.
+- Show matching emoji while typing a search; page result batches and support the
+  dark theme. Add search-and-insert coverage.
+- Start the heart category with hearts; keep component-only characters out of the
+  standalone grid. Verify catalog reachability through variant selection.
+- Remove the globe control. Keep language switching on a long press of the space
+  bar, with matching instructions in all nine interface languages.
+- Replace the launcher artwork with an original keyboard mark and a monochrome
+  variant for Android themed icons.
+- Document font-dependent emoji limitations and the remaining release-signing,
+  update-channel and physical-device validation work.
+
+This is a signed development preview, with the limitations listed in README.md.

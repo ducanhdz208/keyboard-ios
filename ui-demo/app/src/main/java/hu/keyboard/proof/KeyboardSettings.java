@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package hu.keyboard.proof;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import java.util.ArrayList;
+import java.util.List;
+
+/** Shared persistent configuration for settings and the keyboard preview. */
+public final class KeyboardSettings {
+  /** Default keyboard height percent (100% now equals the former 113% height). */
+  public static final int DEFAULT_HEIGHT = 100;
+  /** Vertical scale of the 100% base height relative to the 906-unit reference layout. */
+  public static final float HEIGHT_BASE = 1.13f;
+
+  public final SharedPreferences prefs;
+  private final Context context;
+
+  public KeyboardSettings(Context context) {
+    this.context = context;
+    prefs = context.getSharedPreferences("keyboard_settings_v1", Context.MODE_PRIVATE);
+    migrateHeight();
+  }
+
+  /** Converts a saved pre-recalibration height percent once so existing users keep their height. */
+  private void migrateHeight() {
+    if (prefs.getBoolean("height_v2", false)) return;
+    SharedPreferences.Editor edit = prefs.edit().putBoolean("height_v2", true);
+    if (prefs.contains("height")) {
+      edit.putInt("height", migrateHeightPercent(prefs.getInt("height", 107)));
+    }
+    edit.apply();
+  }
+
+  static int migrateHeightPercent(int oldPercent) {
+    return Math.max(75, Math.min(115, Math.round(oldPercent / HEIGHT_BASE)));
+  }
+
+  /** Vertical scale factor applied to the base board units for the active height setting. */
+  public float heightScale() {
+    return heightScale(number("height", DEFAULT_HEIGHT));
+  }
+
+  static float heightScale(int percent) {
+    return HEIGHT_BASE * percent / 100f;
+  }
+
+  public int number(String key, int fallback) {
+    return prefs.getInt(key, fallback);
+  }
+
+  public boolean enabled(String key, boolean fallback) {
+    return prefs.getBoolean(key, fallback);
+  }
+
+  public String text(String key, String fallback) {
+    return prefs.getString(key, fallback);
+  }
+
+  /**
+   * The "Liquid Glass" style: translucent keys over a much clearer board, so the blurred app shows
+   * through. It needs the system's cross-window blur; without it the keyboard keeps the standard,
+   * opaque tints.
+   */
+  public boolean liquidGlass() {
+    return text("style", "standard").equals("glass");
+  }
+
+  /** Liquid Glass is chosen and Android currently blurs behind windows (off in battery saver). */
+  public boolean glassActive() {
+    android.view.WindowManager wm = context.getSystemService(android.view.WindowManager.class);
+    return liquidGlass() && wm != null && wm.isCrossWindowBlurEnabled();
+  }
+
+  /** The active typing language; the phone's language on first use when supported. */
+  public String language() {
+    String code = text("language", null);
+    return code != null && Languages.get(code) != null ? code : fallbackLanguage();
+  }
+
+  private String fallbackLanguage() {
+    android.os.LocaleList locales = context.getSystemService(android.app.LocaleManager.class).getSystemLocales();
+    Languages.Language language = locales.isEmpty() ? null : Languages.forLocale(locales.get(0).toLanguageTag());
+    return language == null ? "en" : language.code();
+  }
+
+  Languages.Language current() {
+    return Languages.get(language());
+  }
+
+  /** Typing languages before the user changes the list: English and Vietnamese. */
+  static final String DEFAULT_LANGUAGES = "en,vi";
+
+  /** Languages a long press on the space bar cycles through, in settings order; always includes the active one. */
+  public List<String> languages() {
+    List<String> result = new ArrayList<>();
+    for (String code : text("languages", DEFAULT_LANGUAGES).split(","))
+      if (Languages.get(code) != null && !result.contains(code)) result.add(code);
+    if (!result.contains(language())) result.add(0, language());
+    return result;
+  }
+
+  /** Selecting a typing language also keeps it in the language cycle after later switches. */
+  public void setLanguage(String code) {
+    if (Languages.get(code) == null) throw new IllegalArgumentException("Unsupported language");
+    List<String> enabled = languages();
+    if (!enabled.contains(code)) enabled.add(code);
+    prefs.edit().putString("languages", String.join(",", enabled)).putString("language", code).apply();
+  }
+
+  /** Persist a nonempty, deduplicated language cycle and keep its active language valid. */
+  public void setLanguages(List<String> codes) {
+    List<String> valid = new ArrayList<>();
+    for (String code : codes)
+      if (Languages.get(code) != null && !valid.contains(code)) valid.add(code);
+    if (valid.isEmpty()) throw new IllegalArgumentException("Select at least one supported language");
+    SharedPreferences.Editor edit = prefs.edit().putString("languages", String.join(",", valid));
+    if (!valid.contains(language())) edit.putString("language", valid.get(0));
+    edit.apply();
+  }
+
+  /** QWERTZ, QWERTY or AZERTY for the active language. */
+  public String layout() {
+    Languages.Language language = current();
+    String chosen = text("layout_" + language.code(), language.layouts().get(0));
+    return language.layouts().contains(chosen) ? chosen : language.layouts().get(0);
+  }
+
+  public boolean qwerty() {
+    return layout().equals("QWERTY");
+  }
+}

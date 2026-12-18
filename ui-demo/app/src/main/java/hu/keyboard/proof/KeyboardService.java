@@ -1,0 +1,1221 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package hu.keyboard.proof;
+
+import android.Manifest;
+import android.content.*;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.inputmethodservice.InputMethodService;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.speech.SpeechRecognizer;
+import android.text.InputType;
+import android.view.*;
+import android.view.inputmethod.*;
+import android.widget.*;
+import java.util.List;
+import java.util.regex.*;
+
+/** Real IME. External editor text is never retained in the preview buffer or preferences. */
+public final class KeyboardService extends InputMethodService implements KeyboardProofView.Output {
+  private LinearLayout root;
+  private KeyboardProofView keyboard;
+  private KeyboardSettings settings;
+  private CorrectionManager correction;
+  private VietnameseSuggestions vietnamese;
+  private CompositionSession composition;
+  private boolean sensitive, searching, popupVisible;
+  private String query = "";
+  private TextView queryLabel;
+  private LinearLayout emojiResults;
+  private int emojiResultOffset;
+  private HorizontalScrollView resultScroll;
+  private CompositionSession.Suggestions shown = CompositionSession.Suggestions.NONE;
+  private ClipboardManager clipboard;
+  /** Loaded from private storage on first use; null until then. */
+  private ClipboardHistory clipboardHistory;
+  private boolean inputViewActive;
+  private long lastSpace;
+  private static final long DOUBLE_SPACE_MS = 700;
+  private final ClipboardManager.OnPrimaryClipChangedListener clipListener = this::clipChanged;
+  private Dictation dictation;
+  private final java.util.function.Consumer<Boolean> blurListener = enabled -> applyWindowTheme();
+  // Decided when dictation starts: the space and capital the recognized text needs here.
+  private String dictationSpace = "", dictationPartial = "";
+  private boolean dictationCaps;
+  private final Handler mainHandler = new Handler(Looper.getMainLooper());
+  private final android.content.SharedPreferences.OnSharedPreferenceChangeListener listener =
+      (p, k) -> {
+        if ("emoji_recent".equals(k) || "emoji_category".equals(k)) return;
+        Runnable apply = () -> applyPreferenceChange(k);
+        if (Looper.myLooper() == Looper.getMainLooper()) apply.run();
+        else mainHandler.post(apply);
+      };
+
+  private void applyPreferenceChange(String key) {
+    if (!settings.enabled("dictation", true)
+        || !settings.enabled(MicPermissionActivity.CONSENT_KEY, false))
+      endDictation();
+    if (key == null || "clipboard_suggest".equals(key)) {
+      // Turning the history off deletes it rather than only hiding it.
+      if (!settings.enabled("clipboard_suggest", true)) clearClipboardHistory();
+      clipChanged();
+    }
+    syncComposition(getCurrentInputEditorInfo());
+    if (root == null) return;
+    applyWindowTheme();
+    if (searching) return;
+    if (keyboard != null && keyboard.getParent() == root) {
+      keyboard.setSuggestionStrip(stripEnabled());
+      keyboard.setImeBoardPixels(boardHeight(), isLandscape());
+      keyboard.refreshSettings();
+      refreshStrip();
+    } else {
+      showLetters(false);
+    }
+  }
+
+  private void syncComposition(EditorInfo info) {
+    if (composition == null) return;
+    composition.finish();
+    composition.reset(correctionAllowed(info));
+  }
+
+  @Override
+  public void onCreate() {
+    super.onCreate();
+    settings = new KeyboardSettings(this);
+    correction = new CorrectionManager(this);
+    composition =
+        new CompositionSession(
+            new CompositionSession.Editor() {
+              public boolean compose(String value) {
+                InputConnection ic = getCurrentInputConnection();
+                return ic != null && ic.setComposingText(value, 1);
+              }
+
+              public void commit(String value) {
+                InputConnection ic = getCurrentInputConnection();
+                if (ic != null) ic.commitText(value, 1);
+              }
+
+              public void finish() {
+                InputConnection ic = getCurrentInputConnection();
+                if (ic != null) ic.finishComposingText();
+              }
+
+              public String before(int length) {
+                InputConnection ic = getCurrentInputConnection();
+                CharSequence value = ic == null ? null : ic.getTextBeforeCursor(length, 0);
+                return value == null ? "" : value.toString();
+              }
+
+              public int cursor() {
+                InputConnection ic = getCurrentInputConnection();
+                if (ic == null) return -1;
+                SurroundingText text = ic.getSurroundingText(0, 0, 0);
+                return text == null || text.getOffset() < 0
+                    ? -1
+                    : text.getOffset() + text.getSelectionEnd();
+              }
+
+              public boolean deleteBefore(int length) {
+                InputConnection ic = getCurrentInputConnection();
+                return ic != null && ic.deleteSurroundingText(length, 0);
+              }
+
+              public boolean hasSelection() {
+                InputConnection ic = getCurrentInputConnection();
+                if (ic == null) return false;
+                CharSequence selected = ic.getSelectedText(0);
+                return selected != null && selected.length() > 0;
+              }
+
+              public void beginBatch() {
+                InputConnection ic = getCurrentInputConnection();
+                if (ic != null) ic.beginBatchEdit();
+              }
+
+              public void endBatch() {
+                InputConnection ic = getCurrentInputConnection();
+                if (ic != null) ic.endBatchEdit();
+              }
+            },
+            (word, previous, x, y, callback) -> {
+              if (keyboard == null) return;
+              if (settings.language().equals("vi")) {
+                if (vietnamese == null) vietnamese = new VietnameseSuggestions(this);
+                vietnamese.request(word, previous, callback);
+                return;
+              }
+              correction.request(
+                  settings.language(),
+                  settings.layout(),
+                  keyboard.correctionLayout(),
+                  word,
+                  previous,
+                  x,
+                  y,
+                  callback);
+            });
+    composition.setListener(
+        value -> {
+          shown = value;
+          refreshStrip();
+        });
+    clipboard = getSystemService(ClipboardManager.class);
+    if (clipboard != null) clipboard.addPrimaryClipChangedListener(clipListener);
+    dictation =
+        new Dictation(
+            this,
+            new Dictation.Listener() {
+              public void ready() {
+                if (keyboard != null && settings.enabled("haptic", false))
+                  keyboard.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+              }
+
+              public void status(String value) {
+                showDictation(value);
+              }
+
+              public void partial(String text) {
+                dictationPartial = text;
+                InputConnection ic = getCurrentInputConnection();
+                if (ic != null) ic.setComposingText(dictated(text), 1);
+              }
+
+              public void done(String text) {
+                commitDictation(text.isBlank() ? dictationPartial : text);
+              }
+
+              public void failed(int error) {
+                commitDictation(dictationPartial);
+                dictationError(error);
+              }
+            });
+    settings.prefs.registerOnSharedPreferenceChangeListener(listener);
+    WindowManager wm = getSystemService(WindowManager.class);
+    if (wm != null) wm.addCrossWindowBlurEnabledListener(getMainExecutor(), blurListener);
+  }
+
+  @Override
+  public void onDestroy() {
+    inputViewActive = false;
+    WindowManager wm = getSystemService(WindowManager.class);
+    if (wm != null) wm.removeCrossWindowBlurEnabledListener(blurListener);
+    if (dictation != null) dictation.cancel();
+    if (clipboard != null) clipboard.removePrimaryClipChangedListener(clipListener);
+    settings.prefs.unregisterOnSharedPreferenceChangeListener(listener);
+    if (correction != null) correction.close();
+    if (vietnamese != null) vietnamese.close();
+    super.onDestroy();
+  }
+
+  @Override
+  public boolean onEvaluateInputViewShown() {
+    super.onEvaluateInputViewShown();
+    return true;
+  }
+
+  @Override
+  public boolean onShowInputRequested(int flags, boolean configChange) {
+    super.onShowInputRequested(flags, configChange);
+    return true;
+  }
+
+  @Override
+  public boolean onEvaluateFullscreenMode() {
+    return false;
+  }
+
+  @Override
+  public View onCreateInputView() {
+    root = new LinearLayout(this);
+    root.setOrientation(LinearLayout.VERTICAL);
+    root.setBackgroundColor(Color.TRANSPARENT);
+    applyWindowTheme();
+    showLetters(true);
+    return root;
+  }
+
+  @Override
+  public void onStartInput(EditorInfo info, boolean restarting) {
+    super.onStartInput(info, restarting);
+    endDictation();
+    query = "";
+    searching = false;
+    popupVisible = false;
+    sensitive = isSensitive(info);
+    composition.reset(correctionAllowed(info));
+  }
+
+  @Override
+  public void onStartInputView(EditorInfo info, boolean restarting) {
+    super.onStartInputView(info, restarting);
+    inputViewActive = true;
+    searching = false;
+    sensitive = isSensitive(info);
+    syncComposition(info);
+    applyWindowTheme();
+    hideSystemImeBar();
+    if (root != null) showLetters(true);
+    clipChanged();
+  }
+
+  @Override
+  public void onWindowShown() {
+    super.onWindowShown();
+    hideSystemImeBar();
+  }
+
+  /**
+   * Android 16 draws its own back and keyboard-switch buttons over the bottom of the keyboard,
+   * exactly where the emoji and microphone keys sit (iOS has no such buttons). Tapping the lower
+   * half of the microphone switched keyboards. The IME may hide that bar (captionBar insets);
+   * holding the emoji key then lists the other keyboards, and the back gesture still closes it.
+   */
+  private void hideSystemImeBar() {
+    if (android.os.Build.VERSION.SDK_INT < 36) return;
+    Window window = getWindow() == null ? null : getWindow().getWindow();
+    WindowInsetsController controller = window == null ? null : window.getInsetsController();
+    if (controller != null) controller.hide(WindowInsets.Type.captionBar());
+  }
+
+  @Override
+  public void keyboardPicker() {
+    endDictation();
+    InputMethodManager manager = getSystemService(InputMethodManager.class);
+    if (manager != null) manager.showInputMethodPicker();
+  }
+
+  private boolean stripEnabled() {
+    return settings.enabled("suggestions", true);
+  }
+
+  private boolean privateEditor(EditorInfo info) {
+    return info == null || isSensitive(info)
+        || (info.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0;
+  }
+
+  private boolean isLandscape() {
+    android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+    return dm.widthPixels > dm.heightPixels;
+  }
+
+  private boolean clipboardAllowed() {
+    return inputViewActive && !searching && !isLandscape()
+        && !privateEditor(getCurrentInputEditorInfo())
+        && settings.enabled("clipboard_suggest", true);
+  }
+
+  private record CopiedText(String text, String key) {}
+
+  /**
+   * The current clip's text and a key naming this copy: the system's copy timestamp, or a hash when
+   * it has none. Sensitive-marked clips (passwords from managers) are never read into the list.
+   */
+  private CopiedText readClipboard() {
+    if (clipboard == null) return null;
+    try {
+      ClipData clip = clipboard.getPrimaryClip();
+      if (clip == null || clip.getItemCount() == 0) return null;
+      ClipDescription description = clip.getDescription();
+      if (description.getExtras() != null
+          && description.getExtras().getBoolean(ClipDescription.EXTRA_IS_SENSITIVE)) return null;
+      CharSequence value = clip.getItemAt(0).getText();
+      if (value == null) return null;
+      long stamp = description.getTimestamp();
+      String text = value.toString();
+      return new CopiedText(text, stamp > 0 ? "t" + stamp : "h" + text.hashCode());
+    } catch (SecurityException denied) {
+      return null;
+    }
+  }
+
+  private java.io.File clipboardFile() {
+    return new java.io.File(getNoBackupFilesDir(), "clipboard_history.txt");
+  }
+
+  private ClipboardHistory clipboardHistory() {
+    if (clipboardHistory == null) {
+      String data = null;
+      try {
+        data =
+            new String(
+                new android.util.AtomicFile(clipboardFile()).readFully(),
+                java.nio.charset.StandardCharsets.UTF_8);
+      } catch (java.io.IOException missingOrUnreadable) {
+        // No list yet, or storage is locked: start empty.
+      }
+      clipboardHistory = ClipboardHistory.decode(data);
+    }
+    return clipboardHistory;
+  }
+
+  private void saveClipboardHistory() {
+    if (clipboardHistory == null) return;
+    android.util.AtomicFile file = new android.util.AtomicFile(clipboardFile());
+    java.io.FileOutputStream out = null;
+    try {
+      out = file.startWrite();
+      out.write(clipboardHistory.encode().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      file.finishWrite(out);
+    } catch (java.io.IOException failed) {
+      if (out != null) file.failWrite(out);
+    }
+  }
+
+  private void clearClipboardHistory() {
+    if (clipboardHistory != null) clipboardHistory.clear();
+    clipboardHistory = null;
+    new android.util.AtomicFile(clipboardFile()).delete();
+  }
+
+  /**
+   * Adds a new copy to the list. Copies made while a private field is being edited are skipped and
+   * marked seen, so they are not added later from another field either.
+   */
+  private void recordClipboard() {
+    if (!settings.enabled("clipboard_suggest", true)) return;
+    CopiedText copied = readClipboard();
+    if (copied == null) return;
+    ClipboardHistory history = clipboardHistory();
+    if (history.seen(copied.key())) return;
+    boolean privateField = inputViewActive && privateEditor(getCurrentInputEditorInfo());
+    if (!privateField) history.add(copied.text(), System.currentTimeMillis());
+    saveClipboardHistory();
+  }
+
+  private void clipChanged() {
+    recordClipboard();
+    refreshStrip();
+  }
+
+  private void refreshStrip() {
+    if (keyboard == null) return;
+    // An empty, non-null value shows the clipboard symbol in the middle of the idle strip.
+    String clip = clipboardAllowed() ? "" : null;
+    boolean privateField = !inputViewActive || searching || privateEditor(getCurrentInputEditorInfo());
+    keyboard.showSuggestions(privateField ? CompositionSession.Suggestions.NONE : shown, clip);
+    applyHeight();
+  }
+
+  /** Resizes the window when the strip or the accent popup room appears or goes away. */
+  private void applyHeight() {
+    if (keyboard == null || keyboard.getParent() != root) return;
+    int base = boardHeight();
+    android.view.ViewGroup.LayoutParams lp = keyboard.getLayoutParams();
+    if (lp.height != base + extraHeight(base)) {
+      lp.height = base + extraHeight(base);
+      keyboard.setLayoutParams(lp);
+    }
+  }
+
+  /**
+   * The accent popup room above the keys is left out of the content and touch insets, so the app
+   * neither jumps when a popup opens nor loses touches there.
+   */
+  @Override
+  public void onComputeInsets(Insets insets) {
+    super.onComputeInsets(insets);
+    if (keyboard == null || keyboard.getParent() != root || searching) return;
+    int board = boardHeight(), above = keyboard.getLayoutParams().height - board;
+    int hidden = above - (keyboard.stripVisible() ? Math.round(board * KeyboardProofView.STRIP / boardUnits()) : 0);
+    if (hidden <= 0) return;
+    insets.contentTopInsets += hidden;
+    insets.visibleTopInsets += hidden;
+    insets.touchableInsets = Insets.TOUCHABLE_INSETS_VISIBLE;
+  }
+
+  private void updateShift() {
+    if (keyboard == null || searching) return;
+    keyboard.autoShift(capitalsAtCursor());
+  }
+
+  private static boolean email(EditorInfo info) {
+    if (info == null || (info.inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT)
+      return false;
+    int variation = info.inputType & InputType.TYPE_MASK_VARIATION;
+    return variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        || variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS;
+  }
+
+  private boolean capitalsAtCursor() {
+    EditorInfo info = getCurrentInputEditorInfo();
+    InputConnection ic = getCurrentInputConnection();
+    return !sensitive
+        && !email(info)
+        && !searching
+        && settings.enabled("auto_caps", true)
+        && ic != null
+        && info != null
+        && ic.getCursorCapsMode(info.inputType) != 0;
+  }
+
+  @Override
+  public void onFinishInputView(boolean finishing) {
+    inputViewActive = false;
+    endDictation();
+    if (composition != null) composition.finish();
+    searching = false;
+    query = "";
+    if (keyboard != null) {
+      keyboard.setFieldLayout(false, false);
+      keyboard.startEditor(false, false, true, "", false);
+      keyboard.showSuggestions(CompositionSession.Suggestions.NONE, null);
+    }
+    super.onFinishInputView(finishing);
+  }
+
+  /** Whether Vietnamese Telex should compose in a field with this Android {@code inputType}. */
+  static boolean telexAllowed(int inputType, boolean searching) {
+    if (searching || isSensitiveInputType(inputType)) return false;
+    int cls = inputType & InputType.TYPE_MASK_CLASS;
+    // Allow plain text and TYPE_NULL (WebViews, custom editors, chat/game fields that leave
+    // inputType at 0 while still showing the QWERTY letter board).
+    if (cls != InputType.TYPE_CLASS_TEXT && cls != InputType.TYPE_NULL) return false;
+    if (cls == InputType.TYPE_CLASS_TEXT) {
+      int variation = inputType & InputType.TYPE_MASK_VARIATION;
+      if (variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+          || variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS) return false;
+    }
+    return true;
+  }
+
+  /** Whether words are composed for the strip; autocorrection is a separate opt-in on top. */
+  private boolean correctionAllowed(EditorInfo info) {
+    composition.setAutocorrect(settings.enabled("autocorrect", true));
+    boolean telex = settings.language().equals("vi");
+    composition.setTelex(telex);
+    composition.setAutoTone(settings.enabled("vi_auto_marks", false));
+    composition.setPredictions(stripEnabled());
+    if (info == null) return false;
+    if (telex) return telexAllowed(info.inputType, searching);
+    if (searching || isSensitive(info)) return false;
+    if (!(settings.enabled("autocorrect", true) || stripEnabled())) return false;
+    if ((info.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0) return false;
+    if ((info.inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT
+        || (info.inputType & InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0) return false;
+    int variation = info.inputType & InputType.TYPE_MASK_VARIATION;
+    return variation != InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        && variation != InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
+        && variation != InputType.TYPE_TEXT_VARIATION_URI;
+  }
+
+  @Override
+  public void onUpdateSelection(
+      int oldStart, int oldEnd, int newStart, int newEnd, int candidatesStart, int candidatesEnd) {
+    super.onUpdateSelection(oldStart, oldEnd, newStart, newEnd, candidatesStart, candidatesEnd);
+    if (composition != null) composition.selectionChanged(newStart, newEnd, candidatesEnd);
+    updateShift();
+    refreshStrip();
+  }
+
+  @Override
+  public void key(String value, int x, int y) {
+    endDictation();
+    if (searching) {
+      text(value);
+      return;
+    }
+    EditorInfo info = getCurrentInputEditorInfo();
+    boolean wantTelex = settings.language().equals("vi");
+    if (composition.isTelex() != wantTelex
+        || (wantTelex && !composition.isEnabled() && info != null && telexAllowed(info.inputType, false))) {
+      syncComposition(info);
+    }
+    if (value.equals(" ") && doubleSpacePeriod()) return;
+    composition.type(value, x, y);
+  }
+
+  /** iOS shortcut: a quick second space after a word becomes ". ". */
+  private boolean doubleSpacePeriod() {
+    long now = SystemClock.uptimeMillis(), previous = lastSpace;
+    lastSpace = now;
+    if (sensitive || email(getCurrentInputEditorInfo()) || !settings.enabled("double_space", true) || now - previous > DOUBLE_SPACE_MS)
+      return false;
+    InputConnection ic = getCurrentInputConnection();
+    CharSequence before = ic == null ? null : ic.getTextBeforeCursor(2, 0);
+    if (before == null
+        || before.length() < 2
+        || before.charAt(1) != ' '
+        || !Character.isLetterOrDigit(before.charAt(0))) return false;
+    composition.finish();
+    ic.deleteSurroundingText(1, 0);
+    ic.commitText(". ", 1);
+    lastSpace = 0;
+    return true;
+  }
+
+  static boolean isSensitiveInputType(int inputType) {
+    int cls = inputType & InputType.TYPE_MASK_CLASS;
+    int variation = inputType & InputType.TYPE_MASK_VARIATION;
+    if (cls == InputType.TYPE_CLASS_NUMBER) {
+      return variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD;
+    }
+    if (cls != InputType.TYPE_CLASS_TEXT) return false;
+    return variation == InputType.TYPE_TEXT_VARIATION_PASSWORD
+        || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+        || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD;
+  }
+
+  private boolean isSensitive(EditorInfo info) {
+    return info != null && isSensitiveInputType(info.inputType);
+  }
+
+  /**
+   * Frosted glass: the window blurs only what lies behind its own rounded bounds (FLAG_BLUR_BEHIND
+   * would blur the whole app). Off while an accent popup enlarges the window, since the room above
+   * the board would show as a blurred band, and when the system disables cross-window blur. Liquid
+   * Glass keeps it on: its clear board barely differs from that band, while dropping the blur would
+   * flash the whole board opaque for every accent popup.
+   */
+  private void applyWindowTheme() {
+    if (getWindow() == null || getWindow().getWindow() == null) return;
+    Window window = getWindow().getWindow();
+    WindowManager.LayoutParams attrs = window.getAttributes();
+    attrs.flags &= ~WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+    attrs.setBlurBehindRadius(0);
+    window.setAttributes(attrs);
+    WindowManager wm = getSystemService(WindowManager.class);
+    boolean blur =
+        wm != null && wm.isCrossWindowBlurEnabled() && (!popupVisible || settings.liquidGlass());
+    // Rounded at the top only: extend the RoundRect outline below the bottom edge so Android's
+    // cross-window blur clips smoothly to the top corners while staying square at the bottom.
+    final int radius =
+        KeyboardLayoutMetrics.surfaceRadiusPixels(
+            width(), boardHeight(), settings.enabled("number_row", false), isLandscape());
+    window.setBackgroundDrawable(
+        new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT) {
+          @Override
+          public void getOutline(android.graphics.Outline outline) {
+            android.graphics.Rect b = getBounds();
+            outline.setRoundRect(b.left, b.top, b.right, b.bottom + radius, radius);
+          }
+        });
+    float density = getResources().getDisplayMetrics().density;
+    // Liquid Glass blurs a little less so the colours behind the board read through.
+    int blurDp = settings.liquidGlass() ? 30 : 36;
+    window.setBackgroundBlurRadius(blur ? Math.round(blurDp * density) : 0);
+    if (keyboard != null) keyboard.setBlurred(blur);
+  }
+
+  private int width() {
+    return getResources().getDisplayMetrics().widthPixels;
+  }
+
+  /** Board height in layout units: four rows (compact in landscape), or five with the number row. */
+  private float boardUnits() {
+    return KeyboardProofView.boardUnits(settings, isLandscape());
+  }
+
+  private int boardHeight() {
+    return KeyboardLayoutMetrics.boardPixels(
+        width(), getResources().getDisplayMetrics().heightPixels, settings);
+  }
+
+  private int emojiHeight() {
+    int screenH = getResources().getDisplayMetrics().heightPixels;
+    float cap = width() > screenH ? 0.55f : 0.49f;
+    return Math.min(Math.round(width() * 1152f / 1179f), Math.round(screenH * cap));
+  }
+
+  @Override
+  public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+    super.onConfigurationChanged(newConfig);
+    applyWindowTheme();
+    if (root == null || root.getChildCount() == 0) return;
+    if (keyboard != null && keyboard.getParent() == root) {
+      keyboard.setImeBoardPixels(boardHeight(), isLandscape());
+      refreshStrip();
+      return;
+    }
+    View child = root.getChildAt(0);
+    android.view.ViewGroup.LayoutParams lp = child.getLayoutParams();
+    if (lp == null) return;
+    int wanted = lp.height;
+    if (child instanceof ClipboardPanel) {
+      int board = boardHeight();
+      wanted = board + Math.round(board * KeyboardProofView.STRIP / boardUnits());
+    } else if (child instanceof EmbeddedEmojiView) {
+      wanted = emojiHeight();
+    }
+    if (lp.height != wanted) {
+      lp.height = wanted;
+      child.setLayoutParams(lp);
+    }
+  }
+
+  @Override
+  public void onCurrentInputMethodSubtypeChanged(InputMethodSubtype subtype) {
+    super.onCurrentInputMethodSubtypeChanged(subtype);
+    Languages.Language language =
+        subtype == null ? null : Languages.forLocale(subtype.getLanguageTag());
+    if (language != null) {
+      settings.setLanguage(language.code());
+      syncComposition(getCurrentInputEditorInfo());
+    }
+  }
+
+  private String action() {
+    if (searching) return getString(R.string.search);
+    EditorInfo info = getCurrentInputEditorInfo();
+    if (info == null || (info.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) return "";
+    switch (info.imeOptions & EditorInfo.IME_MASK_ACTION) {
+      case EditorInfo.IME_ACTION_SEARCH:
+        return getString(R.string.search);
+      case EditorInfo.IME_ACTION_NEXT:
+        return getString(R.string.next);
+      case EditorInfo.IME_ACTION_DONE:
+        return getString(R.string.done);
+      case EditorInfo.IME_ACTION_SEND:
+        return getString(R.string.send);
+      case EditorInfo.IME_ACTION_GO:
+        return getString(R.string.go);
+      default:
+        return "";
+    }
+  }
+
+  private void showLetters(boolean reset) {
+    if (root == null) return;
+    root.removeAllViews();
+    if (searching) {
+      boolean dark = settings.text("theme", "system").equals("dark")
+          || (settings.text("theme", "system").equals("system")
+          && (getResources().getConfiguration().uiMode & 48) == 32);
+      int ink = dark ? Color.WHITE : Color.BLACK;
+      final boolean glass = settings.glassActive();
+      final int searchTint =
+          glass
+              ? (dark ? KeyboardProofView.GLASS_BOARD_DARK : KeyboardProofView.GLASS_BOARD_LIGHT)
+              : dark ? 0xf22b2b2b : 0xdde3e3e5;
+      LinearLayout panel =
+          new LinearLayout(this) {
+            @Override
+            protected void onDraw(android.graphics.Canvas canvas) {
+              super.onDraw(canvas);
+              if (getWidth() == 0) return;
+              float scale = getWidth() / 1179f;
+              canvas.save();
+              canvas.scale(scale, scale);
+              KeyboardProofView.drawSurface(
+                  canvas, 0, getHeight() / scale, searchTint, dark, false, 1f);
+              canvas.restore();
+            }
+          };
+      panel.setWillNotDraw(false);
+      panel.setOrientation(LinearLayout.VERTICAL);
+      panel.setPadding(dp(12), dp(11), dp(12), dp(4));
+      LinearLayout row = new LinearLayout(this);
+      row.setGravity(Gravity.CENTER_VERTICAL);
+      queryLabel = new TextView(this);
+      queryLabel.setHint(R.string.search_emoji);
+      queryLabel.setHintTextColor(dark ? 0xffacacac : 0xff626268);
+      queryLabel.setTextColor(ink);
+      queryLabel.setTextSize(16);
+      queryLabel.setSingleLine();
+      queryLabel.setEllipsize(android.text.TextUtils.TruncateAt.START);
+      queryLabel.setGravity(Gravity.CENTER_VERTICAL);
+      queryLabel.setPadding(dp(14), 0, dp(14), 0);
+      queryLabel.setBackground(
+          rounded(glass ? KeyboardProofView.glassFill(dark) : dark ? 0xff444444 : Color.WHITE, 20));
+      queryLabel.setOnClickListener(v -> showEmoji());
+      row.addView(queryLabel, new LinearLayout.LayoutParams(0, -1, 1));
+      TextView cancel = new TextView(this);
+      cancel.setText(R.string.cancel);
+      cancel.setTextColor(dark ? 0xff68b3ff : 0xff0063cd);
+      cancel.setGravity(Gravity.CENTER);
+      cancel.setPadding(dp(10), 0, dp(4), 0);
+      cancel.setOnClickListener(v -> { query = ""; showEmoji(); });
+      row.addView(cancel, new LinearLayout.LayoutParams(-2, -1));
+      panel.addView(row, new LinearLayout.LayoutParams(-1, dp(40)));
+      resultScroll = new HorizontalScrollView(this);
+      resultScroll.setHorizontalScrollBarEnabled(false);
+      emojiResults = new LinearLayout(this);
+      resultScroll.addView(emojiResults);
+      panel.addView(resultScroll, new LinearLayout.LayoutParams(-1, dp(52)));
+      root.addView(panel);
+      emojiResultOffset = 0;
+      updateEmojiResults();
+    }
+    if (keyboard == null) {
+      keyboard = new KeyboardProofView(this);
+      keyboard.setOutput(this);
+      applyWindowTheme();
+    } else if (keyboard.getParent() != null)
+      ((android.view.ViewGroup) keyboard.getParent()).removeView(keyboard);
+    int height = boardHeight();
+    keyboard.setImeBoardPixels(height, isLandscape());
+    keyboard.setSuggestionStrip(stripEnabled());
+    root.addView(keyboard, new LinearLayout.LayoutParams(-1, height + extraHeight(height)));
+    // Height scaling is expressed by the renderer relative to actual width, including landscape.
+    if (reset) {
+      EditorInfo info = getCurrentInputEditorInfo();
+      int cls = info == null ? InputType.TYPE_CLASS_TEXT : info.inputType & InputType.TYPE_MASK_CLASS;
+      KeyboardLayoutMetrics.NumpadMode numpad =
+          KeyboardLayoutMetrics.numpadMode(
+              info == null ? InputType.TYPE_CLASS_TEXT : info.inputType, searching);
+      keyboard.setFieldLayout(!searching && info != null && (email(info)
+          || (cls == InputType.TYPE_CLASS_TEXT && isSensitive(info))), searching);
+      keyboard.startEditor(
+          capitalsAtCursor(),
+          numpad,
+          privateEditor(info),
+          action(),
+          EnterKey.primary(info == null ? 0 : info.imeOptions, searching));
+      refreshStrip();
+    }
+  }
+
+  /** Strip height, plus what an open accent popup needs above it (including shadow clearance). */
+  private int extraHeight(int board) {
+    float strip = keyboard != null && keyboard.stripVisible() ? KeyboardProofView.STRIP : 0;
+    return Math.round(board * (popupVisible ? Math.max(strip, 156) : strip) / boardUnits());
+  }
+
+  @Override
+  public void text(String value) {
+    endDictation();
+    if (searching) {
+      query += value;
+      emojiResultOffset = 0;
+      updateEmojiResults();
+      return;
+    }
+    composition.finish();
+    InputConnection ic = getCurrentInputConnection();
+    if (ic != null) ic.commitText(value, 1);
+  }
+
+  @Override
+  public void delete() {
+    endDictation();
+    if (searching) {
+      query = removeLast(query);
+      emojiResultOffset = 0;
+      updateEmojiResults();
+      return;
+    }
+    InputConnection ic = getCurrentInputConnection();
+    if (ic == null) return;
+    CharSequence selected = ic.getSelectedText(0);
+    if (selected != null && selected.length() > 0) {
+      composition.finish();
+      ic.commitText("", 1);
+      return;
+    }
+    if (!sensitive && composition.delete()) return;
+    if (sensitive) {
+      ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL));
+      ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL));
+      return;
+    }
+    CharSequence before = ic.getTextBeforeCursor(512, 0);
+    if (before == null || before.length() == 0) {
+      ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL));
+      ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL));
+      return;
+    }
+    String value = before.toString();
+    String shortened = removeLast(value);
+    ic.deleteSurroundingText(value.length() - shortened.length(), 0);
+  }
+
+  @Override
+  public void deleteWord() {
+    endDictation();
+    InputConnection ic = getCurrentInputConnection();
+    if (searching || ic == null) {
+      delete();
+      return;
+    }
+    composition.finish();
+    CharSequence selected = ic.getSelectedText(0);
+    CharSequence before = ic.getTextBeforeCursor(64, 0);
+    if ((selected != null && selected.length() > 0) || before == null || before.length() == 0) {
+      delete();
+      return;
+    }
+    String value = before.toString();
+    int end = value.length();
+    while (end > 0 && Character.isWhitespace(value.charAt(end - 1))) end--;
+    int start = end;
+    while (start > 0 && Character.isLetterOrDigit(value.codePointBefore(start)))
+      start = value.offsetByCodePoints(start, -1);
+    if (start == end) start = removeLast(value.substring(0, end)).length();
+    ic.deleteSurroundingText(value.length() - start, 0);
+  }
+
+  @Override
+  public void shiftCheck() {
+    updateShift();
+  }
+
+  @Override
+  public void pick(String value) {
+    endDictation();
+    if (searching) return;
+    if (value != null) {
+      if (!composition.pick(value)) composition.pickPrediction(value);
+      return;
+    }
+    if (clipboardAllowed()) showClipboard();
+  }
+
+  /** The clipboard list in place of the keys, as tall as the keys and strip so nothing jumps. */
+  private void showClipboard() {
+    if (root == null) return;
+    composition.finish();
+    popupVisible = false;
+    int board = boardHeight();
+    int height = board + Math.round(board * KeyboardProofView.STRIP / boardUnits());
+    root.removeAllViews();
+    ClipboardPanel panel =
+        new ClipboardPanel(
+            this,
+            isDarkTheme(),
+            settings.glassActive(),
+            clipboardHistory(),
+            new ClipboardPanel.Actions() {
+              @Override
+              public void paste(String text) {
+                InputConnection ic = getCurrentInputConnection();
+                if (ic != null) ic.commitText(text, 1);
+                showLetters(true);
+              }
+
+              @Override
+              public void changed() {
+                saveClipboardHistory();
+              }
+
+              @Override
+              public void letters() {
+                showLetters(true);
+              }
+
+              @Override
+              public void delete() {
+                KeyboardService.this.delete();
+              }
+            });
+    root.addView(panel, new LinearLayout.LayoutParams(-1, height));
+  }
+
+  private boolean isDarkTheme() {
+    String theme = settings.text("theme", "system");
+    return theme.equals("dark")
+        || (theme.equals("system") && (getResources().getConfiguration().uiMode & 48) == 32);
+  }
+
+  private static String removeLast(String value) {
+    if (value.isEmpty()) return value;
+    Matcher matcher = Pattern.compile("\\X").matcher(value);
+    int start = 0;
+    while (matcher.find()) start = matcher.start();
+    return value.substring(0, start);
+  }
+
+  @Override
+  public void enter() {
+    endDictation();
+    if (searching) {
+      showEmoji();
+      return;
+    }
+    composition.finish();
+    InputConnection ic = getCurrentInputConnection();
+    EditorInfo info = getCurrentInputEditorInfo();
+    if (ic == null || info == null) return;
+    int action = info.imeOptions & EditorInfo.IME_MASK_ACTION;
+    if ((info.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) == 0
+        && action != EditorInfo.IME_ACTION_NONE
+        && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
+      ic.performEditorAction(action);
+    } else ic.commitText("\n", 1);
+  }
+
+  @Override
+  public void emoji() {
+    endDictation();
+    if (!sensitive) {
+      composition.finish();
+      query = "";
+      showEmoji();
+    }
+  }
+
+  private int dp(int value) {
+    return Math.round(value * getResources().getDisplayMetrics().density);
+  }
+
+  private android.graphics.drawable.GradientDrawable rounded(int color, int radius) {
+    var shape = new android.graphics.drawable.GradientDrawable();
+    shape.setColor(color);
+    shape.setCornerRadius(dp(radius));
+    return shape;
+  }
+
+  private void updateEmojiResults() {
+    if (emojiResults == null) return;
+    emojiResults.removeAllViews();
+    queryLabel.setText(query);
+    resultScroll.scrollTo(0, 0);
+    EmojiCatalog catalog = EmojiCatalog.get(this);
+    int shown = 0;
+    int seen = 0;
+    boolean more = false;
+    List<EmojiCatalog.Entry> matches = catalog.filter(settings, 1, query.trim(), settings.language());
+    if (query.trim().isEmpty()) {
+      var recent = catalog.filter(settings, 0, "");
+      if (!recent.isEmpty()) matches = recent;
+    }
+    for (EmojiCatalog.Entry item : catalog.renderable(this, matches)) {
+      if (seen++ < emojiResultOffset) continue;
+      if (shown == 40) { more = true; break; }
+      TextView result = new TextView(this);
+      result.setText(item.emoji);
+      result.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 28);
+      result.setIncludeFontPadding(false);
+      result.setSingleLine();
+      result.setTypeface(EmojiCatalog.font(this));
+      result.setGravity(Gravity.CENTER);
+      result.setContentDescription(item.keywords(settings.language()));
+      result.setOnClickListener(v -> {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic != null) ic.commitText(item.emoji, 1);
+        catalog.remember(settings, item.emoji);
+        query = "";
+        searching = false;
+        composition.reset(correctionAllowed(getCurrentInputEditorInfo()));
+        showLetters(true);
+      });
+      emojiResults.addView(result, new LinearLayout.LayoutParams(
+          Math.round(52 * getResources().getDisplayMetrics().density), -1));
+      shown++;
+    }
+    if (more || emojiResultOffset > 0) {
+      TextView next = new TextView(this);
+      next.setText(more ? "…" : "↺");
+      next.setTextSize(24);
+      next.setTextColor(queryLabel.getCurrentTextColor());
+      next.setGravity(Gravity.CENTER);
+      final boolean hasMore = more;
+      next.setOnClickListener(v -> { emojiResultOffset = hasMore ? emojiResultOffset + 40 : 0; updateEmojiResults(); });
+      emojiResults.addView(next, new LinearLayout.LayoutParams(
+          Math.round(52 * getResources().getDisplayMetrics().density), -1));
+    }
+    if (shown == 0) {
+      TextView empty = new TextView(this);
+      empty.setText(R.string.no_results);
+      empty.setTextColor(queryLabel.getCurrentTextColor());
+      empty.setGravity(Gravity.CENTER_VERTICAL);
+      empty.setPadding(dp(12), 0, 0, 0);
+      emojiResults.addView(empty, new LinearLayout.LayoutParams(-2, -1));
+    }
+  }
+
+  private void showEmoji() {
+    searching = false;
+    popupVisible = false;
+    root.removeAllViews();
+    EmbeddedEmojiView panel =
+        new EmbeddedEmojiView(
+            this,
+            settings,
+            query,
+            value -> {
+              InputConnection ic = getCurrentInputConnection();
+              if (ic != null) ic.commitText(value, 1);
+              if (settings.enabled("emoji_return", false)) {
+                query = "";
+                searching = false;
+                syncComposition(getCurrentInputEditorInfo());
+                showLetters(true);
+              }
+            },
+            this::delete,
+            () -> {
+              query = "";
+              searching = false;
+              composition.reset(correctionAllowed(getCurrentInputEditorInfo()));
+              showLetters(true);
+            },
+            () -> {
+              composition.finish();
+              composition.reset(false);
+              searching = true;
+              showLetters(true);
+            },
+            () -> {
+              query = "";
+              composition.reset(correctionAllowed(getCurrentInputEditorInfo()));
+              showLetters(true);
+              dictate();
+            },
+            () -> {
+              query = "";
+              searching = false;
+              next();
+            },
+            this::keyboardPicker);
+    root.addView(panel, new LinearLayout.LayoutParams(-1, emojiHeight()));
+  }
+
+  @Override
+  public void dictate() {
+    if (dictation.active()) {
+      dictation.stop();
+      return;
+    }
+    if (sensitive || searching) {
+      Toast.makeText(this, getString(R.string.no_dictation_field), Toast.LENGTH_SHORT).show();
+      return;
+    }
+    if (!settings.enabled("dictation", true)) {
+      Toast.makeText(this, getString(R.string.dictation_disabled), Toast.LENGTH_SHORT)
+          .show();
+      return;
+    }
+    if (!settings.enabled(MicPermissionActivity.CONSENT_KEY, false)
+        || checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+        != PackageManager.PERMISSION_GRANTED) {
+      askMicrophone();
+      return;
+    }
+    if (Dictation.needsSetup(this)) {
+      Toast.makeText(this, R.string.recognizer_setup, Toast.LENGTH_LONG).show();
+      Dictation.openSettings(this);
+      return;
+    }
+    composition.finish();
+    InputConnection ic = getCurrentInputConnection();
+    CharSequence before = ic == null ? null : ic.getTextBeforeCursor(1, 0);
+    dictationSpace =
+        before != null && before.length() > 0 && !Character.isWhitespace(before.charAt(0))
+            ? " "
+            : "";
+    dictationCaps = capitalsAtCursor();
+    dictationPartial = "";
+    if (!dictation.start(settings.current().speech()))
+      Toast.makeText(this, getString(R.string.recognizer_missing), Toast.LENGTH_LONG).show();
+  }
+
+  private void askMicrophone() {
+    startActivity(
+        new Intent(this, MicPermissionActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+  }
+
+  private String dictated(String text) {
+    String value = text.strip();
+    if (value.isEmpty()) return "";
+    if (dictationCaps)
+      value =
+          new String(Character.toChars(Character.toUpperCase(value.codePointAt(0))))
+              + value.substring(Character.charCount(value.codePointAt(0)));
+    return dictationSpace + value;
+  }
+
+  private void commitDictation(String text) {
+    InputConnection ic = getCurrentInputConnection();
+    if (ic != null) {
+      String value = dictated(text);
+      if (value.isEmpty()) ic.finishComposingText();
+      else ic.commitText(value, 1);
+    }
+    dictationPartial = "";
+    showDictation(null);
+    updateShift();
+  }
+
+  /** Typing, leaving the field or closing the keyboard keeps what was heard so far. */
+  private void endDictation() {
+    if (dictation == null || !dictation.active()) return;
+    dictation.cancel();
+    InputConnection ic = getCurrentInputConnection();
+    if (ic != null) ic.finishComposingText();
+    dictationPartial = "";
+    showDictation(null);
+  }
+
+  private void showDictation(String status) {
+    if (keyboard == null) return;
+    keyboard.setDictation(status);
+    applyHeight();
+  }
+
+  private void dictationError(int error) {
+    String message;
+    switch (error) {
+      case SpeechRecognizer.ERROR_NO_MATCH:
+      case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:
+        message = getString(R.string.nothing_heard);
+        break;
+      case SpeechRecognizer.ERROR_NETWORK:
+      case SpeechRecognizer.ERROR_NETWORK_TIMEOUT:
+      case SpeechRecognizer.ERROR_SERVER:
+      case SpeechRecognizer.ERROR_SERVER_DISCONNECTED:
+        message = getString(R.string.recognizer_connection);
+        break;
+      case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS:
+        askMicrophone();
+        return;
+      case SpeechRecognizer.ERROR_RECOGNIZER_BUSY:
+        message = getString(R.string.recognizer_busy);
+        break;
+      case SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED:
+      case SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE:
+        message = getString(R.string.speech_language_unavailable);
+        break;
+      case SpeechRecognizer.ERROR_CLIENT:
+        return;
+      default:
+        message = getString(R.string.speech_error, error);
+    }
+    Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+  }
+
+  @Override
+  public void settings() {
+    Intent i = new Intent(this, SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    startActivity(i);
+  }
+
+  @Override
+  public void next() {
+    List<String> enabled = settings.languages();
+    if (enabled.size() == 1) {
+      switchToNextInputMethod(false);
+      return;
+    }
+    String language = enabled.get((enabled.indexOf(settings.language()) + 1) % enabled.size());
+    settings.setLanguage(language);
+    syncComposition(getCurrentInputEditorInfo());
+    // iOS names the new language inside the space bar instead of a separate notice.
+    if (keyboard != null) keyboard.showLanguage(Languages.get(language).name());
+  }
+
+  @Override
+  public void popup(boolean shown) {
+    popupVisible = shown;
+    applyWindowTheme();
+    if (keyboard != null && keyboard.getParent() == root) {
+      applyHeight();
+    }
+  }
+
+  @Override
+  public void cursor(int direction) {
+    endDictation();
+    if (searching) return;
+    composition.finish();
+    InputConnection ic = getCurrentInputConnection();
+    if (ic != null) {
+      int key = direction > 0 ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT;
+      ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, key));
+      ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, key));
+    }
+  }
+}

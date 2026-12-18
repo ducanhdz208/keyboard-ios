@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package hu.keyboard.proof;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
+import java.util.*;
+
+/**
+ * Vietnamese suggestions from a syllable model: how often each syllable is used (subtitles for
+ * conversation, Wikipedia for written text) and which syllable tends to follow which (Wikipedia
+ * pairs, moved toward conversation). Typing completes and adds tone marks to the current syllable
+ * ("tieng" offers tiếng, "vie" offers việt); after a space it predicts the next one. Read-only: it
+ * never learns what is typed.
+ */
+final class VietnameseModel {
+  /** Share of the conversational (subtitle) counts in a syllable's probability. */
+  private static final double SPOKEN = 0.75;
+  /** Weight of the pair model against the syllable model when a previous syllable is known. */
+  private static final double PAIR = 0.6;
+  /** Log-probability cost of each letter a completion adds beyond what was typed. */
+  private static final double COMPLETION_COST = 1.1;
+
+  private final String[] text, base, skeleton;
+  private final int[] tone;
+  private final double[] probability;
+  private final Map<String, Integer> index = new HashMap<>();
+  private final Map<Integer, int[]> nextIds = new HashMap<>();
+  /** P(next | previous) as counted, for completing what is typed. */
+  private final Map<Integer, double[]> nextCounted = new HashMap<>();
+  /** The same moved toward conversation, for predicting the next syllable before any typing. */
+  private final Map<Integer, double[]> nextProbability = new HashMap<>();
+
+  record Suggestion(String text, double probability) {}
+
+  private VietnameseModel(List<String[]> syllables, List<String[]> pairs) {
+    int n = syllables.size();
+    text = new String[n];
+    base = new String[n];
+    skeleton = new String[n];
+    tone = new int[n];
+    probability = new double[n];
+    double spokenTotal = 0, writtenTotal = 0;
+    long[] spoken = new long[n], written = new long[n];
+    for (int i = 0; i < n; i++) {
+      spoken[i] = Long.parseLong(syllables.get(i)[1]);
+      written[i] = Long.parseLong(syllables.get(i)[2]);
+      spokenTotal += spoken[i];
+      writtenTotal += written[i];
+    }
+    for (int i = 0; i < n; i++) {
+      String s = syllables.get(i)[0];
+      Telex.Word parsed = Telex.parse(s);
+      text[i] = s;
+      base[i] = parsed.base();
+      tone[i] = parsed.tone();
+      skeleton[i] = fold(parsed.base());
+      probability[i] =
+          SPOKEN * (spoken[i] + 0.5) / spokenTotal + (1 - SPOKEN) * (written[i] + 0.5) / writtenTotal;
+      index.put(s, i);
+    }
+    Map<Integer, List<double[]>> following = new HashMap<>();
+    for (String[] pair : pairs) {
+      Integer first = index.get(pair[0]), second = index.get(pair[1]);
+      if (first == null || second == null) continue;
+      // The same correction as tools/extract_vietnamese_counts.py: a pair counts more when its
+      // second syllable is more common in conversation than in Wikipedia.
+      double ratio =
+          ((spoken[second] + 1) / spokenTotal) / ((written[second] + 1) / writtenTotal);
+      long count = Long.parseLong(pair[2]);
+      double weight = count * Math.min(Math.max(ratio, 0.1), 20.0);
+      following.computeIfAbsent(first, k -> new ArrayList<>()).add(new double[] {second, weight, count});
+    }
+    for (Map.Entry<Integer, List<double[]>> e : following.entrySet()) {
+      List<double[]> list = e.getValue();
+      list.sort((a, b) -> Double.compare(b[1], a[1]));
+      double total = 0, counted = 0;
+      for (double[] item : list) {
+        total += item[1];
+        counted += item[2];
+      }
+      int[] ids = new int[list.size()];
+      double[] values = new double[list.size()], raw = new double[list.size()];
+      for (int i = 0; i < ids.length; i++) {
+        ids[i] = (int) list.get(i)[0];
+        values[i] = list.get(i)[1] / total;
+        raw[i] = list.get(i)[2] / counted;
+      }
+      nextIds.put(e.getKey(), ids);
+      nextProbability.put(e.getKey(), values);
+      nextCounted.put(e.getKey(), raw);
+    }
+  }
+
+  /** Reads the app's assets/vietnamese/syllables.tsv and pairs.tsv (from data/vietnamese/). */
+  static VietnameseModel load(InputStream syllables, InputStream pairs) throws IOException {
+    return new VietnameseModel(rows(syllables), rows(pairs));
+  }
+
+  private static List<String[]> rows(InputStream in) throws IOException {
+    List<String[]> result = new ArrayList<>();
+    try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+      String line;
+      while ((line = reader.readLine()) != null) {
+        if (line.isEmpty() || line.startsWith("#")) continue;
+        String[] parts = line.split("\t");
+        if (parts.length == 3) result.add(parts);
+      }
+    }
+    return result;
+  }
+
+  int size() {
+    return text.length;
+  }
+
+  boolean known(String word) {
+    return index.containsKey(normalize(word));
+  }
+
+  double probability(String word) {
+    Integer i = index.get(normalize(word));
+    return i == null ? 0 : probability[i];
+  }
+
+  /**
+   * Syllables that complete or add marks to {@code word}, most likely first. Marks the user typed
+   * are kept: "tiê" offers tiếng and tiền but not tìm. The word itself is included when it is a
+   * syllable, so callers can compare it with the alternatives.
+   */
+  List<Suggestion> suggest(String word, String previous, int limit) {
+    Telex.Word typed = Telex.parse(word.toLowerCase(Locale.ROOT));
+    String typedBase = typed.base(), typedSkeleton = fold(typedBase);
+    if (typedSkeleton.isEmpty() || !typedSkeleton.chars().allMatch(Character::isLetter))
+      return List.of();
+    Integer before = index.get(normalize(previous));
+    Map<Integer, Double> pair = new HashMap<>();
+    if (before != null && nextIds.containsKey(before)) {
+      int[] ids = nextIds.get(before);
+      double[] values = nextCounted.get(before);
+      for (int i = 0; i < ids.length; i++) pair.put(ids[i], values[i]);
+    }
+    // The shaped letters the user typed (â ă ê ô ơ ư đ), by position; 0 where any form fits.
+    char[] required = new char[typedBase.length()];
+    for (int k = 0; k < required.length; k++) {
+      char c = typedBase.charAt(k);
+      if (c != typedSkeleton.charAt(k)) required[k] = c;
+    }
+    PriorityQueue<double[]> best = new PriorityQueue<>(Comparator.comparingDouble(a -> a[1]));
+    for (int i = 0; i < text.length; i++) {
+      if (!skeleton[i].startsWith(typedSkeleton) || !keepsMarks(required, typed.tone(), i)) continue;
+      double p =
+          before == null || pair.isEmpty()
+              ? probability[i]
+              : PAIR * pair.getOrDefault(i, 0.0) + (1 - PAIR) * probability[i];
+      double score =
+          Math.log(p) - COMPLETION_COST * (skeleton[i].length() - typedSkeleton.length());
+      best.add(new double[] {i, score, p});
+      if (best.size() > limit) best.poll();
+    }
+    List<double[]> ordered = new ArrayList<>(best);
+    ordered.sort((a, b) -> Double.compare(b[1], a[1]));
+    List<Suggestion> result = new ArrayList<>();
+    for (double[] item : ordered) result.add(new Suggestion(text[(int) item[0]], item[2]));
+    return result;
+  }
+
+  /** The syllables most likely to follow {@code previous}, or none when it is unknown. */
+  List<String> predict(String previous, int limit) {
+    Integer before = index.get(normalize(previous));
+    if (before == null || !nextIds.containsKey(before)) return List.of();
+    int[] ids = nextIds.get(before);
+    List<String> result = new ArrayList<>();
+    for (int i = 0; i < ids.length && result.size() < limit; i++) result.add(text[ids[i]]);
+    return result;
+  }
+
+  /** Every shaped letter (â ă ê ô ơ ư đ) and the tone the user typed must stay. */
+  private boolean keepsMarks(char[] required, int typedTone, int i) {
+    if (typedTone != 0 && tone[i] != typedTone) return false;
+    String candidate = base[i];
+    if (candidate.length() < required.length) return false;
+    for (int k = 0; k < required.length; k++)
+      if (required[k] != 0 && candidate.charAt(k) != required[k]) return false;
+    return true;
+  }
+
+  /** Lowercase, classic tone placement, as the model stores syllables. */
+  static String normalize(String word) {
+    if (word == null || word.isEmpty()) return "";
+    Telex.Word parsed = Telex.parse(word.toLowerCase(Locale.ROOT));
+    return Telex.render(parsed.base(), parsed.tone());
+  }
+
+  /** Letters without any marks: tiếng and tiêng both become tieng, đ becomes d. */
+  static String fold(String value) {
+    String plain =
+        Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
+            .replaceAll("\\p{M}+", "");
+    return plain.replace('đ', 'd');
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "source": "Android 16 emulator captures of Keyboard iOS (debug build), 2026-12-19, downscaled to 540 x 1200",
+  "host_application": "Keyboard iOS debug backdrop screen (GlassBackdropActivity, purple scene); synthetic content, no typed text",
+  "captured_build": "Keyboard iOS 1.0.2 development build: light theme with the Standard style, dark theme with the Liquid Glass style",
+  "files": {
+    "keyboard-dark.png": {
+      "bytes": 99763,
+      "sha256": "6b7f82f3f547f6fdd654e0d2df672839cd1cebd5134c1c06d0fd59b378469751"
+    },
+    "keyboard-light.png": {
+      "bytes": 84447,
+      "sha256": "c991a41ae2f7ee150549f5a642b370e24fa0c5f0125cfb3740f23646552c8b7a"
+    }
+  },
+  "artwork": {
+    "app-icon.svg": {
+      "source": "Keyboard iOS mini-keyboard mark; same geometry as the Android launcher vectors",
+      "license": "GPL-3.0-only",
+      "sha256": "f3bf88f79ad619caab3a399143741d4d7b3c414eeff02165183f4c85b49d1a5a"
+    }
+  }
+}
