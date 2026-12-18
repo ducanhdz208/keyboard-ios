@@ -167,4 +167,12 @@
     <string name="recognizer_setup">"Select a default speech recognizer in Android voice input settings, then tap the microphone again."</string>
     <string name="number_row">"Number row"</string>
     <string name="telex_note">"Vietnamese uses extended Telex: aa â, aw ă, ee ê, oo ô, ow or [ ơ, uw, w or ] ư, dd đ. s f r x j add the tones and z removes them; marks may come at the end of the word, and typing a mark key twice keeps the letter."</string>
+    <string name="donate_title">"Support the developer"</string>
+    <string name="donate_row_subtitle">"Buy me a coffee via VietQR"</string>
+    <string name="donate_message">"Keyboard iOS is free, open-source and ad-free. If you enjoy typing with it, feel free to support development!"</string>
+    <string name="donate_save_qr">"Save QR image"</string>
+    <string name="donate_copy_account">"Copy account number"</string>
+    <string name="donate_qr_saved">"QR image saved to Photos"</string>
+    <string name="donate_qr_save_failed">"Could not save QR image"</string>
+    <string name="donate_account_copied">"Copied: 3602092008 (Techcombank)"</string>
 </resources>

@@ -156,4 +156,12 @@
     <string name="recognizer_setup">"Wähle in den Android-Spracheingabeeinstellungen eine Standard-Spracherkennung und tippe erneut auf das Mikrofon."</string>
     <string name="number_row">"Zahlenreihe"</string>
     <string name="telex_note">"Vietnamesisch nutzt erweitertes Telex: aa â, aw ă, ee ê, oo ô, ow oder [ ơ, uw, w oder ] ư, dd đ. s f r x j setzen die Töne, z entfernt sie; Zeichen dürfen am Wortende folgen, und eine doppelt getippte Zeichentaste behält den Buchstaben."</string>
+    <string name="donate_title">"Entwickler unterstützen"</string>
+    <string name="donate_row_subtitle">"Spendiere mir einen Kaffee per VietQR"</string>
+    <string name="donate_message">"Keyboard iOS ist kostenlos, quelloffen und werbefrei. Wenn dir die Tastatur gefällt, unterstütze gern die Weiterentwicklung!"</string>
+    <string name="donate_save_qr">"QR-Bild speichern"</string>
+    <string name="donate_copy_account">"Kontonummer kopieren"</string>
+    <string name="donate_qr_saved">"QR-Bild in Fotos gespeichert"</string>
+    <string name="donate_qr_save_failed">"QR-Bild konnte nicht gespeichert werden"</string>
+    <string name="donate_account_copied">"Kopiert: 3602092008 (Techcombank)"</string>
 </resources>

@@ -156,4 +156,12 @@
     <string name="recognizer_setup">"Kies een standaard spraakherkenner in de Android-instellingen voor spraakinvoer en tik opnieuw op de microfoon."</string>
     <string name="number_row">"Cijferrij"</string>
     <string name="telex_note">"Vietnamees gebruikt uitgebreid Telex: aa â, aw ă, ee ê, oo ô, ow of [ ơ, uw, w of ] ư, dd đ. s f r x j zetten de tonen en z haalt ze weg; tekens mogen aan het eind van het woord komen, en een tekentoets twee keer typen houdt de letter."</string>
+    <string name="donate_title">"Ontwikkelaar steunen"</string>
+    <string name="donate_row_subtitle">"Trakteer me op een koffie via VietQR"</string>
+    <string name="donate_message">"Keyboard iOS is gratis, opensource en reclamevrij. Als je er graag mee typt, kun je de ontwikkeling steunen!"</string>
+    <string name="donate_save_qr">"QR-afbeelding opslaan"</string>
+    <string name="donate_copy_account">"Rekeningnummer kopiëren"</string>
+    <string name="donate_qr_saved">"QR-afbeelding opgeslagen in Foto’s"</string>
+    <string name="donate_qr_save_failed">"Kon QR-afbeelding niet opslaan"</string>
+    <string name="donate_account_copied">"Gekopieerd: 3602092008 (Techcombank)"</string>
 </resources>

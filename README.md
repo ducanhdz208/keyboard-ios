@@ -54,7 +54,7 @@
 - **Emoji and clipboard.** Emoji categories, recents, skin tones and keyword search in
   one continuous strip, plus a clipboard panel.
 - **Ten typing languages.** Switch with the globe key or by holding the space bar. The
-  interface is available in nine languages.
+  interface is available in all ten languages.
 - **iOS 26-style settings.** Light and dark themes, Standard or Liquid Glass style,
   feedback, keyboard height and typing behavior.
 - **Private by default.** No account, no analytics and no Internet permission.
@@ -74,9 +74,7 @@
 
 For example, `xin chaof` gives **xin chào**. Suggestions come from a syllable model
 counted from film subtitles and Vietnamese Wikipedia (CC BY-SA 4.0, see
-`data/vietnamese/`): words typed without marks are offered with them, and a setting can
-add the most likely marks at the space. The interface is not translated into
-Vietnamese yet.
+`data/vietnamese/`): words typed without marks are offered with them, and a setting can add the most likely marks at the space.
 
 ## Languages
 
@@ -85,8 +83,7 @@ Portuguese, Polish and Dutch. English and Vietnamese are on by default; check ot
 **Settings → Languages and layout**, where languages with more than one layout (such as
 Hungarian QWERTZ or QWERTY) also get a layout choice.
 
-**Interface:** the same languages except Vietnamese. It can follow Android or use its
-own application language.
+**Interface:** all ten languages, following Android or set independently in the app.
 
 ## Install
 

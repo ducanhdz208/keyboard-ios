@@ -22,7 +22,7 @@ public final class LanguageSettingsTest {
   @Test
   public void everyInterfaceLocaleLoadsItsOwnResourcesAndFormatsArguments() {
     String[] titles = {"Settings", "Beállítások", "Einstellungen", "Réglages", "Ajustes",
-        "Impostazioni", "Configurações", "Ustawienia", "Instellingen"};
+        "Impostazioni", "Configurações", "Ustawienia", "Instellingen", "Cài đặt"};
     List<Languages.Language> translated = Languages.interfaceLanguages();
     assertEquals(titles.length, translated.size());
     for (int i = 0; i < translated.size(); i++) {
@@ -62,7 +62,7 @@ public final class LanguageSettingsTest {
     assertEquals(expected, actual);
     LocaleList interfaces = new android.app.LocaleConfig(target).getSupportedLocales();
     assertNotNull(interfaces);
-    assertEquals(9, interfaces.size());
+    assertEquals(10, interfaces.size());
     Set<String> interfaceCodes = new HashSet<>();
     for (int i = 0; i < interfaces.size(); i++) interfaceCodes.add(interfaces.get(i).getLanguage());
     Set<String> typingCodes = new HashSet<>();
@@ -162,6 +162,7 @@ public final class LanguageSettingsTest {
   @SuppressWarnings("deprecation")
   public void settingsSubpagesPopOnLegacyOnBackPressedAndFinishOnlyAtRoot() throws Exception {
     var instrumentation = InstrumentationRegistry.getInstrumentation();
+    new KeyboardSettings(target).prefs.edit().putBoolean("donate_prompt_shown", true).commit();
     Intent intent = new Intent(target, SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     SettingsActivity activity = (SettingsActivity) instrumentation.startActivitySync(intent);
     try {
@@ -187,6 +188,11 @@ public final class LanguageSettingsTest {
         assertFalse(activity.backRegistered);
         assertFalse(activity.isFinishing());
         assertTrue(hasText(activity, activity.getString(R.string.languages_layout)));
+
+        clickRow(activity, activity.getString(R.string.donate_title));
+        assertNotNull(activity.donateDialog);
+        assertTrue(activity.donateDialog.isShowing());
+        activity.donateDialog.dismiss();
       });
 
       instrumentation.runOnMainSync(activity::onBackPressed);

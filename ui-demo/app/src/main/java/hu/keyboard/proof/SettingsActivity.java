@@ -34,6 +34,7 @@ public final class SettingsActivity extends Activity {
   private ArrayList<String> stack = new ArrayList<>();
   private final android.window.OnBackInvokedCallback backCallback = this::navigateBack;
   boolean backRegistered;
+  Dialog donateDialog;
   private int scrollPosition;
   private ScrollView scroll;
   private TextView navTitle, largeTitle;
@@ -63,6 +64,14 @@ public final class SettingsActivity extends Activity {
       if (saved != null) stack = saved;
     }
     build();
+    if (state == null) {
+      int opens = settings.number("settings_opens", 0) + 1;
+      settings.prefs.edit().putInt("settings_opens", opens).apply();
+      if (selected() && opens >= 2 && !settings.enabled("donate_prompt_shown", false)) {
+        settings.prefs.edit().putBoolean("donate_prompt_shown", true).apply();
+        scroll.post(this::showDonateDialog);
+      }
+    }
   }
 
   private Typeface inter(int weight) {
@@ -98,6 +107,7 @@ public final class SettingsActivity extends Activity {
 
   @Override
   protected void onDestroy() {
+    if (donateDialog != null && donateDialog.isShowing()) donateDialog.dismiss();
     if (backRegistered) {
       getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
       backRegistered = false;
@@ -735,6 +745,10 @@ public final class SettingsActivity extends Activity {
         "", () -> open("dictation"), false);
 
     section(null);
+    row("heart", PINK, getString(R.string.donate_title), "", getString(R.string.donate_row_subtitle),
+        this::showDonateDialog, false);
+
+    section(null);
     row("lock", BLUE, getString(R.string.privacy_title), "", "",
         () -> startActivity(new Intent(this, PrivacyActivity.class)), false);
     row("sparkle", PURPLE, getString(R.string.open_source_licenses), "", "",
@@ -944,6 +958,276 @@ public final class SettingsActivity extends Activity {
     } catch (Exception ex) {
       temp.delete();
       Toast.makeText(this, getString(R.string.font_failed), Toast.LENGTH_LONG).show();
+    }
+  }
+
+  // ---- Support / VietQR ----
+
+  private static final String DONATE_BANK = "TECHCOMBANK";
+  private static final String DONATE_HOLDER = "TRUONG CONG DUC ANH";
+  private static final String DONATE_ACCOUNT_DISPLAY = "3602 0920 08";
+  private static final String DONATE_ACCOUNT_RAW = "3602092008";
+  // Static Techcombank VietQR (Napas 247) Version 6 matrix (41x41), rendered offline on Canvas.
+  private static final String[] VIETQR_MATRIX = {
+    "11111110001001100101001110100001001111111",
+    "10000010101011110100001010111000001000001",
+    "10111010000111010110011100001000001011101",
+    "10111010110000101000001010111110101011101",
+    "10111010000010010010000100011001001011101",
+    "10000010110110011110110011011010001000001",
+    "11111110101010101010101010101010101111111",
+    "00000000010100010000111100000000100000000",
+    "11111011100101011110100101011110110101010",
+    "00010100010100100001001110100101001010001",
+    "01110011100000010010110011010010010000010",
+    "00101100010110110000011010110010000010000",
+    "11001111001010010010100010111110110101110",
+    "01110001000000111001011100000001001011001",
+    "01000010111111000100101001110010010111010",
+    "01101001001100001010011010110010000010010",
+    "00111111111111001110100001011000110101110",
+    "10100101110001100101011110100011001010010",
+    "00011011110011110100101011010010000010100",
+    "10101000101111010110010010010010100010010",
+    "00000011101000111000100011011110110101100",
+    "10110001001010010011011100100001001010001",
+    "00100010111000011010010010011010110010110",
+    "00110100111010010011010010010001100010010",
+    "11000111100011011110100101001110110101110",
+    "10100001001000100001011110100001001010000",
+    "01101110001000010010000011110110110110000",
+    "10000001111010100000011010010010101010010",
+    "00100110000110010010100011011000110101100",
+    "11111101011001111001011000100001001010001",
+    "10000111111110000110111000011010110000010",
+    "10101100101100001010010000111011001110001",
+    "10001110111110101110100001011110111111110",
+    "00000000110001100101011110100001100010000",
+    "11111110101011111100110010010101101011000",
+    "10000010011111010111110000010010100010011",
+    "10111010101000101000000001011000111111100",
+    "10111010111010010011111110100010010101001",
+    "10111010101000011010010011010010101010000",
+    "10000010111010110010110010001011110010010",
+    "11111110110000111110100001001110010011100"
+  };
+
+  private void showDonateDialog() {
+    if (isFinishing() || isDestroyed()) return;
+    if (donateDialog != null && donateDialog.isShowing()) donateDialog.dismiss();
+    palette();
+    Dialog dialog = new Dialog(this);
+    dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+    donateDialog = dialog;
+
+    LinearLayout card = column();
+    card.setGravity(Gravity.CENTER_HORIZONTAL);
+    card.setPadding(dp(22), dp(22), dp(22), dp(14));
+    GradientDrawable bg = shape(CARD, 28);
+    if (dark) bg.setStroke(Math.max(1, dp(0.75f)), 0x26ffffff);
+    card.setBackground(bg);
+
+    LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(44), dp(44));
+    badgeLp.setMargins(0, 0, 0, dp(12));
+    card.addView(new Tile("heart", PINK), badgeLp);
+
+    TextView title = text(getString(R.string.donate_title), 20, INK, bold);
+    title.setGravity(Gravity.CENTER);
+    card.addView(title);
+
+    TextView msg = text(getString(R.string.donate_message), 14, SECONDARY, regular);
+    msg.setGravity(Gravity.CENTER);
+    LinearLayout.LayoutParams msgLp = new LinearLayout.LayoutParams(-1, -2);
+    msgLp.setMargins(dp(4), dp(8), dp(4), dp(16));
+    card.addView(msg, msgLp);
+
+    LinearLayout qrCard = column();
+    qrCard.setGravity(Gravity.CENTER_HORIZONTAL);
+    qrCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+    GradientDrawable qrBg = shape(Color.WHITE, 20);
+    qrBg.setStroke(Math.max(1, dp(0.75f)), 0x16000000);
+    qrCard.setBackground(qrBg);
+
+    TextView bank = text(DONATE_BANK, 15, 0xffe51f28, bold);
+    bank.setLetterSpacing(0.04f);
+    bank.setGravity(Gravity.CENTER);
+    qrCard.addView(bank);
+
+    LinearLayout.LayoutParams qrLp = new LinearLayout.LayoutParams(dp(204), dp(204));
+    qrLp.setMargins(0, dp(8), 0, dp(8));
+    qrCard.addView(new QrView(), qrLp);
+
+    TextView holder = text(DONATE_HOLDER, 15, 0xff111111, bold);
+    holder.setGravity(Gravity.CENTER);
+    qrCard.addView(holder);
+
+    TextView account = text(DONATE_ACCOUNT_DISPLAY, 14.5f, 0xff555558, medium);
+    account.setFontFeatureSettings("tnum");
+    account.setGravity(Gravity.CENTER);
+    LinearLayout.LayoutParams accLp = new LinearLayout.LayoutParams(-2, -2);
+    accLp.setMargins(0, dp(3), 0, 0);
+    qrCard.addView(account, accLp);
+
+    LinearLayout.LayoutParams qrCardLp = new LinearLayout.LayoutParams(-1, -2);
+    qrCardLp.setMargins(0, 0, 0, dp(16));
+    card.addView(qrCard, qrCardLp);
+
+    card.addView(
+        donateButton(getString(R.string.donate_save_qr), Color.WHITE, ACCENT, this::saveDonateQrImage),
+        new LinearLayout.LayoutParams(-1, dp(46)));
+
+    LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(-1, dp(46));
+    copyLp.setMargins(0, dp(10), 0, 0);
+    card.addView(
+        donateButton(
+            getString(R.string.donate_copy_account),
+            ACCENT,
+            dark ? 0x290a84ff : 0x18007aff,
+            this::copyDonateAccount),
+        copyLp);
+
+    TextView close = text(getString(R.string.done), 15.5f, SECONDARY, medium);
+    close.setGravity(Gravity.CENTER);
+    close.setFocusable(true);
+    close.setBackground(highlight());
+    close.setOnClickListener(v -> dialog.dismiss());
+    LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(-1, dp(42));
+    closeLp.setMargins(0, dp(6), 0, 0);
+    card.addView(close, closeLp);
+
+    ScrollView wrap = new ScrollView(this);
+    wrap.setVerticalScrollBarEnabled(false);
+    wrap.addView(card);
+    dialog.setContentView(wrap);
+    Window window = dialog.getWindow();
+    if (window != null) {
+      window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+      int width = Math.min(getResources().getDisplayMetrics().widthPixels - dp(36), dp(360));
+      window.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+    dialog.show();
+  }
+
+  private TextView donateButton(String label, int ink, int fill, Runnable action) {
+    TextView button = text(label, 16, ink, semibold);
+    button.setGravity(Gravity.CENTER);
+    button.setBackground(shape(fill, 14));
+    button.setFocusable(true);
+    button.setOnClickListener(v -> action.run());
+    return button;
+  }
+
+  private void copyDonateAccount() {
+    android.content.ClipboardManager cm =
+        (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+    if (cm != null) {
+      cm.setPrimaryClip(android.content.ClipData.newPlainText(DONATE_BANK, DONATE_ACCOUNT_RAW));
+      Toast.makeText(this, R.string.donate_account_copied, Toast.LENGTH_SHORT).show();
+    }
+  }
+
+  private void saveDonateQrImage() {
+    int w = 1080, h = 1360;
+    Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+    Canvas c = new Canvas(bmp);
+    Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    c.drawColor(0xfff2f2f7);
+    p.setColor(Color.WHITE);
+    c.drawRoundRect(72, 72, w - 72, h - 72, 56, 56, p);
+
+    p.setTypeface(bold);
+    p.setTextAlign(Paint.Align.CENTER);
+    p.setTextSize(46);
+    p.setColor(0xffe51f28);
+    c.drawText(DONATE_BANK, w / 2f, 190, p);
+
+    c.save();
+    c.translate(160, 240);
+    drawQrMatrix(c, 760, 760, new Paint());
+    c.restore();
+
+    p.setTypeface(bold);
+    p.setTextSize(40);
+    p.setColor(0xff111111);
+    c.drawText(DONATE_HOLDER, w / 2f, 1085, p);
+
+    p.setTypeface(medium);
+    p.setTextSize(38);
+    p.setColor(0xff555558);
+    c.drawText(DONATE_ACCOUNT_DISPLAY, w / 2f, 1150, p);
+
+    p.setTypeface(regular);
+    p.setTextSize(28);
+    p.setColor(0xff8a8a8e);
+    c.drawText("VietQR · Napas 247 · Keyboard iOS", w / 2f, 1225, p);
+
+    android.content.ContentValues values = new android.content.ContentValues();
+    values.put(
+        android.provider.MediaStore.Images.Media.DISPLAY_NAME,
+        "Keyboard-iOS-VietQR-" + System.currentTimeMillis() + ".png");
+    values.put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png");
+    values.put(
+        android.provider.MediaStore.Images.Media.RELATIVE_PATH,
+        android.os.Environment.DIRECTORY_PICTURES + "/Keyboard iOS");
+    values.put(android.provider.MediaStore.Images.Media.IS_PENDING, 1);
+    android.net.Uri uri = null;
+    try {
+      uri =
+          getContentResolver()
+              .insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+      if (uri == null) throw new java.io.IOException("No MediaStore URI");
+      try (java.io.OutputStream out = getContentResolver().openOutputStream(uri)) {
+        if (out == null || !bmp.compress(Bitmap.CompressFormat.PNG, 100, out))
+          throw new java.io.IOException("PNG write failed");
+      }
+      values.clear();
+      values.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0);
+      getContentResolver().update(uri, values, null, null);
+      Toast.makeText(this, R.string.donate_qr_saved, Toast.LENGTH_SHORT).show();
+    } catch (Exception ex) {
+      if (uri != null) getContentResolver().delete(uri, null, null);
+      Toast.makeText(this, R.string.donate_qr_save_failed, Toast.LENGTH_SHORT).show();
+    } finally {
+      bmp.recycle();
+    }
+  }
+
+  private static void drawQrMatrix(Canvas c, int w, int h, Paint ink) {
+    int n = VIETQR_MATRIX.length;
+    int quiet = 2;
+    int total = n + 2 * quiet;
+    float size = Math.min(w, h);
+    float left0 = (w - size) / 2f, top0 = (h - size) / 2f;
+    ink.setStyle(Paint.Style.FILL);
+    ink.setColor(Color.WHITE);
+    c.drawRect(0, 0, w, h, ink);
+    ink.setColor(Color.BLACK);
+    for (int r = 0; r < n; r++) {
+      String row = VIETQR_MATRIX[r];
+      float y0 = Math.round(top0 + (r + quiet) * size / total);
+      float y1 = Math.round(top0 + (r + quiet + 1) * size / total);
+      for (int col = 0; col < n; col++) {
+        if (row.charAt(col) == '1') {
+          float x0 = Math.round(left0 + (col + quiet) * size / total);
+          float x1 = Math.round(left0 + (col + quiet + 1) * size / total);
+          c.drawRect(x0, y0, x1, y1, ink);
+        }
+      }
+    }
+  }
+
+  private final class QrView extends View {
+    private final Paint ink = new Paint();
+
+    QrView() {
+      super(SettingsActivity.this);
+      setBackgroundColor(Color.WHITE);
+      setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    }
+
+    @Override
+    protected void onDraw(Canvas c) {
+      drawQrMatrix(c, getWidth(), getHeight(), ink);
     }
   }
 
@@ -1257,6 +1541,19 @@ public final class SettingsActivity extends Activity {
           star(p, 10.2f, 13.4f, 7.4f);
           star(p, 17.8f, 5.6f, 3.3f);
           star(p, 18.4f, 17.6f, 2f);
+          c.drawPath(p, pen);
+          break;
+        case "heart":
+          // heart.fill: smooth symmetric iOS heart.
+          solid();
+          p.moveTo(12, 19.6f);
+          p.cubicTo(10.2f, 18.1f, 4.4f, 13.7f, 4.4f, 9.2f);
+          p.cubicTo(4.4f, 6.4f, 6.6f, 4.6f, 9.0f, 4.6f);
+          p.cubicTo(10.5f, 4.6f, 11.5f, 5.4f, 12, 6.4f);
+          p.cubicTo(12.5f, 5.4f, 13.5f, 4.6f, 15.0f, 4.6f);
+          p.cubicTo(17.4f, 4.6f, 19.6f, 6.4f, 19.6f, 9.2f);
+          p.cubicTo(19.6f, 13.7f, 13.8f, 18.1f, 12, 19.6f);
+          p.close();
           c.drawPath(p, pen);
           break;
         case "gear":

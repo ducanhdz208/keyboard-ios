@@ -156,4 +156,12 @@
     <string name="recognizer_setup">"Wybierz domyślną usługę rozpoznawania mowy w ustawieniach wprowadzania głosowego Androida i ponownie dotknij mikrofonu."</string>
     <string name="number_row">"Rząd cyfr"</string>
     <string name="telex_note">"Wietnamski używa rozszerzonego Telexu: aa â, aw ă, ee ê, oo ô, ow lub [ ơ, uw, w lub ] ư, dd đ. s f r x j dodają tony, a z je usuwa; znaki mogą pojawić się na końcu słowa, a dwukrotne naciśnięcie klawisza znaku zostawia literę."</string>
+    <string name="donate_title">"Wesprzyj twórcę"</string>
+    <string name="donate_row_subtitle">"Postaw mi kawę przez VietQR"</string>
+    <string name="donate_message">"Keyboard iOS jest darmowa, otwartoźródłowa i bez reklam. Jeśli dobrze Ci się na niej pisze, wesprzyj jej rozwój!"</string>
+    <string name="donate_save_qr">"Zapisz obraz QR"</string>
+    <string name="donate_copy_account">"Kopiuj numer konta"</string>
+    <string name="donate_qr_saved">"Zapisano obraz QR w Zdjęciach"</string>
+    <string name="donate_qr_save_failed">"Nie udało się zapisać obrazu QR"</string>
+    <string name="donate_account_copied">"Skopiowano: 3602092008 (Techcombank)"</string>
 </resources>

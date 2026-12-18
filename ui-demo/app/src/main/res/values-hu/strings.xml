@@ -156,4 +156,12 @@
     <string name="recognizer_setup">"Válassz alapértelmezett beszédfelismerőt az Android hangbeviteli beállításaiban, majd koppints újra a mikrofonra."</string>
     <string name="number_row">"Számsor"</string>
     <string name="telex_note">"A vietnami bővített Telexet használ: aa â, aw ă, ee ê, oo ô, ow vagy [ ơ, uw, w vagy ] ư, dd đ. Az s f r x j hangjelet tesz, a z eltávolítja; a jelek a szó végén is jöhetnek, és a jelbillentyű kétszeri lenyomása a betűt hagyja meg."</string>
+    <string name="donate_title">"A fejlesztő támogatása"</string>
+    <string name="donate_row_subtitle">"Hívj meg egy kávéra VietQR-kóddal"</string>
+    <string name="donate_message">"A Keyboard iOS ingyenes, nyílt forráskódú és reklámmentes. Ha szívesen használod, támogasd a fejlesztést!"</string>
+    <string name="donate_save_qr">"QR-kép mentése"</string>
+    <string name="donate_copy_account">"Számlaszám másolása"</string>
+    <string name="donate_qr_saved">"QR-kép mentve a Fotókba"</string>
+    <string name="donate_qr_save_failed">"Nem sikerült menteni a QR-képet"</string>
+    <string name="donate_account_copied">"Másolva: 3602092008 (Techcombank)"</string>
 </resources>

@@ -24,7 +24,7 @@ final class Languages {
       return Locale.forLanguageTag(code);
     }
 
-    /** Vietnamese types through extended Telex: no dictionary and no interface translation yet. */
+    /** Vietnamese types through extended Telex rather than a binary dictionary. */
     boolean telex() {
       return code.equals("vi");
     }
@@ -149,7 +149,7 @@ final class Languages {
 
   /** Languages the settings and other interface text are translated into. */
   static List<Language> interfaceLanguages() {
-    return ALL.stream().filter(language -> !language.telex()).collect(java.util.stream.Collectors.toList());
+    return ALL;
   }
 
   private Languages() {}

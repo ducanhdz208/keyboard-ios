@@ -156,4 +156,12 @@
     <string name="recognizer_setup">"Scegli un servizio di riconoscimento vocale predefinito nelle impostazioni di input vocale Android, poi tocca di nuovo il microfono."</string>
     <string name="number_row">"Riga dei numeri"</string>
     <string name="telex_note">"Il vietnamita usa il Telex esteso: aa â, aw ă, ee ê, oo ô, ow o [ ơ, uw, w o ] ư, dd đ. s f r x j aggiungono i toni e z li toglie; i segni possono arrivare a fine parola e premere due volte un tasto segno lascia la lettera."</string>
+    <string name="donate_title">"Sostieni lo sviluppatore"</string>
+    <string name="donate_row_subtitle">"Offrimi un caffè tramite VietQR"</string>
+    <string name="donate_message">"Keyboard iOS è gratuita, open source e senza pubblicità. Se ti piace usarla, puoi sostenere lo sviluppo!"</string>
+    <string name="donate_save_qr">"Salva immagine QR"</string>
+    <string name="donate_copy_account">"Copia numero di conto"</string>
+    <string name="donate_qr_saved">"Immagine QR salvata in Foto"</string>
+    <string name="donate_qr_save_failed">"Impossibile salvare l’immagine QR"</string>
+    <string name="donate_account_copied">"Copiato: 3602092008 (Techcombank)"</string>
 </resources>
