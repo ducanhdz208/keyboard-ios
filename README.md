@@ -17,11 +17,11 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/keyboard-light.png" width="32%" alt="Typing Vietnamese with Telex in light mode, with mark suggestions" />
+  <img src="docs/images/keyboard-light.png" width="31%" alt="Typing Vietnamese with Telex in light mode, with mark suggestions" />
   &nbsp;
-  <img src="docs/images/keyboard-dark.png" width="32%" alt="The Liquid Glass style in dark mode, with word suggestions" />
+  <img src="docs/images/keyboard-dark.png" width="31%" alt="The Liquid Glass style in dark mode, with word suggestions" />
   &nbsp;
-  <img src="docs/images/settings-light.png" width="32%" alt="The Keyboard iOS settings app" />
+  <img src="docs/images/settings-light.png" width="31%" alt="The Keyboard iOS settings app" />
 </p>
 
 <p align="center">
