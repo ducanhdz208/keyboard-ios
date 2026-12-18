@@ -43,6 +43,8 @@ public final class GlassBackdropActivity extends Activity {
     EditText field = new EditText(this);
     field.setHint("Type here");
     field.setBackgroundColor(Color.WHITE);
+    field.setTextColor(Color.BLACK); // the field stays white in dark mode too
+    field.setHintTextColor(Color.GRAY);
     int pad = Math.round(14 * getResources().getDisplayMetrics().density);
     field.setPadding(pad, pad, pad, pad);
     FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);

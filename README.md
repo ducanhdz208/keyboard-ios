@@ -1,81 +1,132 @@
-# Keyboard iOS
+<p align="center">
+  <img src="docs/images/app-icon.svg" width="104" height="104" alt="Keyboard iOS app icon" />
+</p>
 
-<img src="docs/images/app-icon.svg" width="88" height="88" alt="Keyboard iOS app icon" />
+<h1 align="center">Keyboard iOS</h1>
 
-An iPhone-style keyboard for Android 13+, by **Jimmy Truong ([@ducanhdz208](https://github.com/ducanhdz208))**:
-an iOS-inspired layout with an optional translucent Liquid Glass style, Vietnamese extended
-Telex, offline autocorrection, ten typing languages, long-press accents and emoji search.
-Optional dictation uses an external Android speech recognizer.
+<p align="center">
+  <b>An iPhone-style keyboard for Android</b>, with a translucent Liquid Glass style,<br />
+  Vietnamese Telex and offline autocorrection.
+</p>
 
-Keyboard iOS is based on Yxonyx's [iOS Keyboard for Android](https://github.com/Yxonyx/ios-keyboard-for-android) (see [credits](#credits))
-and is developed here as its own app, with its own name, icon and application ID.
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-blue" alt="License: GPL-3.0-only" /></a>
+  <img src="https://img.shields.io/badge/Android-13%2B-3DDC84?logo=android&amp;logoColor=white" alt="Android 13 or newer" />
+  <img src="https://img.shields.io/badge/Internet_permission-none-2ea44f" alt="No Internet permission" />
+  <img src="https://img.shields.io/badge/status-development_preview-orange" alt="Status: development preview" />
+</p>
 
-Licensed under **GPL-3.0-only**, with separately licensed components listed in
-[third-party notices](THIRD_PARTY_NOTICES.md).
+<p align="center">
+  <img src="docs/images/keyboard-light.png" width="250" alt="Typing Vietnamese with Telex in light mode, with mark suggestions" />
+  &nbsp;
+  <img src="docs/images/keyboard-dark.png" width="250" alt="The Liquid Glass style in dark mode, with word suggestions" />
+  &nbsp;
+  <img src="docs/images/settings-light.png" width="250" alt="The Keyboard iOS settings app" />
+</p>
 
-This is a **development preview**, not a stable release. Android 13 or newer is
-required. The default APK includes ARM64 and 32-bit ARM libraries; x86/x86_64 builds are
-available for emulator testing. See the [compatibility matrix](docs/COMPATIBILITY.md)
-for tested configurations and physical-device gaps. It does not bundle Apple fonts, Apple emoji, reference screenshots,
-or traced screenshot artwork. Letter labels use Inter; key rectangles are generated
-from row rules and icons are drawn in code.
+<p align="center">
+  <sub>Vietnamese Telex in light mode · Liquid Glass in dark mode · the settings app<br />
+  Captured on an Android 16 emulator over the debug build's synthetic backdrop screen.</sub>
+</p>
+
+<p align="center">
+  <a href="#features">Features</a> ·
+  <a href="#vietnamese-telex">Vietnamese Telex</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#privacy">Privacy</a> ·
+  <a href="#build-from-source">Build</a> ·
+  <a href="#credits">Credits</a>
+</p>
+
+---
+
+## Features
+
+- **Feels like an iPhone.** iOS-inspired layout and typing, long-press accents, spacebar
+  cursor movement, an iOS-style 3×4 numpad for number and phone fields, and a compact
+  landscape layout.
+- **Liquid Glass.** An optional translucent style: the keys are cut out of a tinted,
+  see-through board, on the keyboard, emoji panel and clipboard sheet.
+- **Vietnamese Telex.** Extended Telex with classic tone placement; words typed
+  without marks are suggested with them.
+- **Offline autocorrection.** AOSP LatinIME correction, a suggestion strip, next-word
+  predictions after a space and Backspace to undo a correction.
+- **Emoji and clipboard.** Emoji categories, recents, skin tones and keyword search in
+  one continuous strip, plus a clipboard panel.
+- **Ten typing languages.** Switch with the globe key or by holding the space bar. The
+  interface is available in nine languages.
+- **iOS 26-style settings.** Light and dark themes, Standard or Liquid Glass style,
+  feedback, keyboard height and typing behavior.
+- **Private by default.** No account, no analytics and no Internet permission.
+  Optional dictation is the one exception; see [privacy](#privacy).
+
+## Vietnamese Telex
+
+| Type | Letter | Type | Tone |
+| :-- | :-: | :-: | :-- |
+| `aa` | â | `s` | sắc (á) |
+| `aw` | ă | `f` | huyền (à) |
+| `ee` | ê | `r` | hỏi (ả) |
+| `oo` | ô | `x` | ngã (ã) |
+| `ow` or `[` | ơ | `j` | nặng (ạ) |
+| `uw`, `w` or `]` | ư | `z` | removes the tone |
+| `dd` | đ | | |
+
+For example, `xin chaof` gives **xin chào**. Suggestions come from a syllable model
+counted from film subtitles and Vietnamese Wikipedia (CC BY-SA 4.0, see
+`data/vietnamese/`): words typed without marks are offered with them, and a setting can
+add the most likely marks at the space. The interface is not translated into
+Vietnamese yet.
+
+## Languages
+
+**Typing:** English, Vietnamese, Hungarian, German, French, Spanish, Italian, Brazilian
+Portuguese, Polish and Dutch. English and Vietnamese are on by default; check others in
+**Settings → Languages and layout**, where languages with more than one layout (such as
+Hungarian QWERTZ or QWERTY) also get a layout choice.
+
+**Interface:** the same languages except Vietnamese. It can follow Android or use its
+own application language.
 
 ## Install
 
-No signed APK has been published from this repository yet. Build one with the
-[pinned toolchain instructions](docs/BUILD.md), install it, open **Keyboard iOS** and
-enable it in Android keyboard settings, then choose it in the system keyboard picker.
-Tap the globe or hold the space bar to switch between the typing languages checked in
-settings (English and Vietnamese by default).
+> [!NOTE]
+> This is a **development preview**, not a stable release, and no signed APK has been
+> published from this repository yet.
 
-The application ID is `io.github.ducanhdz208.keyboardios`, so Keyboard iOS installs next to the original iOS
-Keyboard for Android instead of updating it, and keeps its own settings. See the
+1. Build the APK as described in [build from source](#build-from-source) and install it
+   on a phone running Android 13 or newer.
+2. Open **Keyboard iOS** and enable it in Android's keyboard settings.
+3. Choose **Keyboard iOS** in the system keyboard picker.
+4. Tap the globe, or hold the space bar, to switch between English and Vietnamese.
+
+The application ID is `io.github.ducanhdz208.keyboardios`, so Keyboard iOS installs
+next to the original iOS Keyboard for Android instead of updating it, with its own
+settings. The default APK includes ARM64 and 32-bit ARM libraries; x86/x86_64 builds are
+available for emulator testing. See the [compatibility matrix](docs/COMPATIBILITY.md)
+for tested configurations and physical-device gaps, and the
 [release guide](docs/RELEASE.md) before distributing a signed APK.
 
-## What works
+## Privacy
 
-- A real Android input method: typing into other apps, editor actions, selection
-  replacement, grapheme deletion, accent choices and spacebar cursor movement.
-- Offline AOSP LatinIME correction, a suggestion strip, next-word predictions after a
-  space and immediate Backspace undo.
-- Emoji categories, recents, skin-tone choices and CLDR search keywords. The emoji
-  scroll as one continuous strip through every category; hold an emoji to see its
-  skin-tone variants.
-- Light and dark themes, a Standard or translucent Liquid Glass style, feedback,
-  keyboard-height and typing-behavior settings, in an iOS 26-style settings app.
-- Optional speech recognition through Google's installed recognizer or the system
-  fallback. **Audio may leave the phone.** See [privacy](PRIVACY.md).
+Typing, autocorrection and emoji search run on the phone. There is no account,
+analytics, phone-to-developer server or background GitHub connection, and the keyboard
+has no Internet permission. GitHub hosts the source; it is not a runtime backend.
 
-Language definitions, dictionaries and emoji keywords cover English, Hungarian,
-German, French, Spanish, Italian, Brazilian Portuguese, Polish and Dutch. The
-settings expose all nine typing languages and their layouts, plus a selectable
-language cycle using a long press on the space bar. The interface is translated into the same nine languages
-and can follow Android or use an independent application language.
-Do not interpret the presence of dictionaries as measured correction quality in
-all nine languages. The Portuguese dictionary here is the original OpenBoard
-version, rather than the separately patched variant used in private development.
+**Optional dictation may upload audio** to the installed recognizer, usually Google's.
+It needs separate first-use approval plus microphone permission, and local typing
+continues if you decline it. See [dictation](docs/DICTATION.md) for recognizer setup and
+troubleshooting.
 
-Vietnamese is a tenth typing language, added in Keyboard iOS. It types through extended Telex (aa â, aw ă,
-ee ê, oo ô, ow or [ ơ, uw, w or ] ư, dd đ; s f r x j for the tones and z to remove
-them), with classic tone placement. Its suggestions come from a syllable model counted
-from film subtitles and Vietnamese Wikipedia (CC BY-SA 4.0, see `data/vietnamese/`):
-words typed without marks are offered with them, and a setting can add the most likely
-marks at the space. The interface is not translated into Vietnamese yet.
+Android warns when you enable any third-party keyboard, because an input method can
+receive typed text. That standard warning is not a malware verdict, and it does not
+prove that every APK with this name is safe either: check where your APK came from.
+More in [privacy and warning explanations](PRIVACY.md), also available in the app's
+settings.
 
-## Screenshots
-
-<p>
-  <img src="docs/images/keyboard-light.png" width="280" alt="Keyboard iOS in light mode, Standard style" />
-  <img src="docs/images/keyboard-dark.png" width="280" alt="Keyboard iOS in dark mode, Liquid Glass style" />
-</p>
-
-Light mode with the Standard style, and dark mode with the Liquid Glass style, over the
-debug build's synthetic backdrop screen on an Android 16 emulator.
-
-For recognizer setup, live partial text and microphone troubleshooting, see
-[dictation](docs/DICTATION.md).
-
-## Known limitations
+<details>
+<summary><b>Known limitations</b></summary>
+<br />
 
 - Android 13 or newer; physical validation across manufacturers is still incomplete.
 - The experimental Android 15 16 KB emulator currently fails app-test editor
@@ -85,21 +136,31 @@ For recognizer setup, live partial text and microphone troubleshooting, see
   variant selection. Rendering still depends on the installed emoji font. A check
   with the sampled Xiaomi font reported 19 unsupported sequences; this is not a
   universal count. See [emoji coverage](docs/COMPATIBILITY.md#emoji-coverage).
-- Dictionaries are included for nine languages; correction quality has not been
-  measured equally across those languages.
+- Dictionaries are included for nine languages, but correction quality has not been
+  measured equally across them. The Portuguese dictionary is the original OpenBoard
+  version.
 - Optional dictation uses an external recognizer and may upload audio. It needs a
   compatible, configured provider and microphone permission; language/model,
   connectivity, Android/OEM audio policy and partial-result support vary. The
-  dictation fix was confirmed by the user on a Xiaomi / Android 16 phone, not on
-  every manufacturer. See [dictation evidence and limits](docs/DICTATION.md).
+  dictation fix was confirmed on a Xiaomi / Android 16 phone, not on every
+  manufacturer. See [dictation evidence and limits](docs/DICTATION.md).
+- No local speech engine, swipe typing or personal-dictionary learning; predictions
+  come only from the bundled data.
+- Landscape behavior, accessibility and compatibility with more host apps need further
+  validation. Gboard or iOS parity is not claimed.
+- Public production signing and an update channel have not been established.
 
-## Frequently asked questions
+</details>
+
+<details>
+<summary><b>Frequently asked questions</b></summary>
 
 ### Can I get an iPhone-style keyboard on Android?
 
 That is what this project provides: a separate Android keyboard inspired by the iOS
 layout and typing experience. It is not an Apple product and does not include Apple
-fonts or emoji artwork. Build and install it as described above; Android 13 or newer is required.
+fonts or emoji artwork. Build and install it as described above; Android 13 or newer is
+required.
 
 ### Does this Android keyboard work offline?
 
@@ -109,30 +170,15 @@ network connection and may upload audio. See [privacy](PRIVACY.md).
 
 ### Does it support Vietnamese and accented letters?
 
-Yes. Vietnamese types through extended Telex (for example `aa` → â, `dd` → đ, `s f r x j`
-for the tones), and words typed without marks are suggested with them. The nine other
-languages have long-press accents, for example Hungarian Á, É, Í, Ó, Ö, Ő, Ú, Ü and Ű.
+Yes. Vietnamese types through extended Telex (see the [table](#vietnamese-telex)), and
+words typed without marks are suggested with them. The other languages have long-press
+accents, for example Hungarian Á, É, Í, Ó, Ö, Ő, Ú, Ü and Ű.
 
-## Privacy and the Android keyboard warning
+</details>
 
-Typing, autocorrection and emoji search run locally. There is no account, analytics,
-phone-to-developer server or background GitHub connection. GitHub hosts the source;
-it is not a runtime backend. **Optional external dictation may upload audio to the
-installed recognizer, usually Google**, and needs separate first-use approval plus
-microphone permission. Local typing continues if you decline it.
+## Build from source
 
-Android warns when enabling a third-party keyboard because an input method can
-receive typed text. That standard warning alone is not a malware verdict. It also
-does not prove that any APK with this name is safe: verify the download source and
-the exact warning. Play Protect alerts and signature mismatches must be assessed
-separately. See [privacy and warning explanations](PRIVACY.md), also available
-inside application settings.
-
-## Build and contribute
-
-See [build instructions](docs/BUILD.md), [contributing](CONTRIBUTING.md),
-[architecture](docs/ARCHITECTURE.md), [license review](docs/LICENSING.md),
-and the [publication checklist](docs/OPEN-SOURCE.md).
+See [build instructions](docs/BUILD.md) for the pinned toolchain, then:
 
 ```sh
 python3 tools/verify_engine_sources.py
@@ -141,26 +187,30 @@ cd ui-demo
 ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
-The debug application ID is `io.github.ducanhdz208.keyboardios.debug`, so testing it does not replace a
-release build. Enable it in Android's input-method
-settings, then select it using the system input-method picker.
+The debug APK has application ID `io.github.ducanhdz208.keyboardios.debug`, so it does
+not replace a release build. Enable it in Android's input-method settings, then select
+it using the system input-method picker.
 
-## Limitations
-
-No local speech engine, swipe typing or personal-dictionary learning is implemented;
-predictions come only from the bundled data. Landscape behavior, accessibility and compatibility with
-more host apps need further validation. Gboard or iOS parity is not claimed.
-Public production signing and an update channel have not been established.
-
-This project is independent of Apple, Google, OpenBoard and HeliBoard.
+More: [contributing](CONTRIBUTING.md), [architecture](docs/ARCHITECTURE.md),
+[license review](docs/LICENSING.md), [publication checklist](docs/OPEN-SOURCE.md) and
+the [changelog](CHANGELOG.md).
 
 ## Credits
 
-Keyboard iOS is based on [iOS Keyboard for Android](https://github.com/Yxonyx/ios-keyboard-for-android) by
+Keyboard iOS is based on
+[iOS Keyboard for Android](https://github.com/Yxonyx/ios-keyboard-for-android) by
 [Yxonyx](https://github.com/Yxonyx), which provides the keyboard engine integration,
 layouts, dictionaries, emoji data and most of the app. Jimmy Truong
 ([@ducanhdz208](https://github.com/ducanhdz208)) has modified it since December 2026:
 Vietnamese Telex and suggestions, the Liquid Glass style, landscape and numpad layouts,
 the reworked settings, and the new name and icon (see the [changelog](CHANGELOG.md)).
-Both projects are GPL-3.0-only; third-party components keep their own licenses
-([notices](THIRD_PARTY_NOTICES.md)).
+
+## License
+
+Both projects are **GPL-3.0-only** ([LICENSE](LICENSE)); third-party components keep
+their own licenses ([third-party notices](THIRD_PARTY_NOTICES.md)).
+
+Keyboard iOS does not bundle Apple fonts, Apple emoji, reference screenshots or traced
+screenshot artwork. Letter labels use Inter, key rectangles are generated from row
+rules and icons are drawn in code. This project is independent of Apple, Google,
+OpenBoard and HeliBoard.

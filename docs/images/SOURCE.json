@@ -1,15 +1,19 @@
 {
-  "source": "Android 16 emulator captures of Keyboard iOS (debug build), 2026-12-19, downscaled to 540 x 1200",
-  "host_application": "Keyboard iOS debug backdrop screen (GlassBackdropActivity, purple scene); synthetic content, no typed text",
-  "captured_build": "Keyboard iOS 1.0.2 development build: light theme with the Standard style, dark theme with the Liquid Glass style",
+  "source": "Android 16 emulator captures of Keyboard iOS (debug build), 2026-12-19, downscaled to 540 x 1200 with rounded corners",
+  "host_application": "Keyboard iOS debug backdrop screen (GlassBackdropActivity, purple scene) and Keyboard iOS settings; synthetic text only",
+  "captured_build": "Keyboard iOS 1.0.2 development build: light theme, Standard style, Vietnamese Telex (keyboard-light); dark theme, Liquid Glass style, English (keyboard-dark); light settings home (settings-light)",
   "files": {
     "keyboard-dark.png": {
-      "bytes": 99763,
-      "sha256": "6b7f82f3f547f6fdd654e0d2df672839cd1cebd5134c1c06d0fd59b378469751"
+      "bytes": 125699,
+      "sha256": "abac2972aee12b6d55dc4645cd238a5e8ae7638d1d3542e97eb85c4eba861ae8"
     },
     "keyboard-light.png": {
-      "bytes": 84447,
-      "sha256": "c991a41ae2f7ee150549f5a642b370e24fa0c5f0125cfb3740f23646552c8b7a"
+      "bytes": 104714,
+      "sha256": "8c28d86638c6808b468b56c7e9c5d1a1f61e5f6117061f9cec0dc85d4d207113"
+    },
+    "settings-light.png": {
+      "bytes": 101659,
+      "sha256": "11e0e085e62fa7a56257afcb0acb1a8f37fbab5dc19569c26c9c3dc11b0b47a7"
     }
   },
   "artwork": {
