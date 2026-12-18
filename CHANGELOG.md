@@ -1,27 +1,27 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 — 2026-12-19
 
 - Keyboard iOS is now its own app: application ID `io.github.ducanhdz208.keyboardios` (debug `io.github.ducanhdz208.keyboardios.debug`), so it installs beside the original iOS Keyboard for Android instead of updating it, published at https://github.com/ducanhdz208/keyboard-ios with credit to Yxonyx's original in the README and the bundled notice.
 - Added a Liquid Glass keyboard style (Settings → Keyboard → Appearance → Style): a translucent board over a slightly lighter window blur, also on the emoji panel, emoji search and clipboard sheet. Each key replaces the board under it instead of stacking on it, so keys take on the colour of the app behind (deep purple over a purple chat) rather than turning flat grey. Dark glass is a near-black veil with dim grey keys; light glass stays light over dark apps, with softer keys and darker globe and microphone glyphs. Suggestion highlights, the emoji search fields, clipboard cards and pills use the same tints. It keeps the blur on while an accent popup is open, so the board never flashes opaque. Standard stays the default and is unchanged, and Liquid Glass falls back to it when Android turns cross-window blur off (for example in battery saver). Debug builds add a backdrop screen (`hu.keyboard.proof.debug.GlassBackdropActivity`, with `--es scene stripes|purple|dark|resize`) for checking the blur over colour; `resize` shows an app that paints black under the keyboard, which is what shows in the top corners there (for example in Chrome's dark address-bar suggestions).
 - Dark keyboard: replaced the rose-plum palette with neutral greys of the same brightness (board, keys, strip, popups, emoji panel, emoji search and clipboard sheet).
 - Clipboard: the red delete action now shows only where a row has slid away, instead of sitting under the whole row.
 - Renamed the app and keyboard to "Keyboard iOS" (launcher, input method list, Settings and setup text in all nine languages; the licence notice keeps the upstream project name). New app icon: a frosted mini keyboard with violet keys and a blue space bar on a deep purple gradient, also shown on the Settings card, with a matching themed-icon layer.
-- Settings: Theme and Style share one "Theme & Style" page. The active typing language and the space-bar cycle list became a single "Typing languages" checklist, with a layout row for each checked language that has more than one layout; English and Vietnamese are on by default. Back now returns through sub-pages on Android 13 to 15 too (the app opts in to `OnBackInvokedCallback`), instead of closing Settings. Restyled toward iOS 26: a round glass back button holding only the chevron, rounder groups, capsule switch and slider knobs, and redrawn filled row icons (keyboard, microphone, lock, sparkles, globe) on softly shaded tiles.
+- Settings: Theme and Style share one "Theme & Style" page. The active typing language and the space-bar cycle list became a single "Typing languages" checklist, with a layout row for each checked language that has more than one layout; English and Vietnamese are on by default. Back now walks back through sub-pages across Android 13 to 16 and OEM gesture skins such as OriginOS (via both a sub-page-scoped `OnBackInvokedCallback` that preserves predictive back-to-home at the root screen and an `onBackPressed()` fallback when system predictive back is off), instead of closing Settings. Restyled toward iOS 26: a round glass back button holding only the chevron, rounder groups, capsule switch and slider knobs, and redrawn filled row icons (keyboard, microphone, lock, sparkles, globe) on softly shaded tiles.
 
-## 1.0.2 — 2026-12-18
+## 1.0.2 (pre-rename fork) — 2026-12-18
 
 - Fixed intermittent Vietnamese Telex typing failures: enabled Telex in browser address/search bars (`TYPE_TEXT_VARIATION_URI`) and `TYPE_NULL` custom/WebView inputs while keeping password and email fields literal; synchronized `CompositionSession` synchronously on language switches, `onStartInputView`, preference changes and emoji-search exits; wrapped tail pickup + compose in atomic `InputConnection` batch edits with a commit fallback when editors reject composing spans; preserved active composition across stale pre-compose `onUpdateSelection` callbacks; and handled NFD combining marks and active selections cleanly.
 - Tightened letter spacing (`-0.039em`) on suggestion strip words for a more compact iOS-like look.
 - Redesigned landscape layout: removed the bottom microphone and globe bar below the fourth row so key rows grow ~20% taller while clearing the gesture navigation bar, and placed the language-switch globe key in the emoji key's slot (tap for next language, hold for keyboard picker) across letters, numbers and symbols pages.
 
-## 1.0.1 — 2026-12-18
+## 1.0.1 (pre-rename fork) — 2026-12-18
 
 - Fixed landscape rendering proportions: scaled key glyphs, icons, corner radii and cross-window blur outline cleanly to landscape heights, raised landscape board height to ~54% of the screen, updated layout immediately on orientation changes (`onConfigurationChanged`) and hid the idle/clipboard strip in landscape.
 - Redesigned numeric, phone and date/time fields into an iOS-style 3×4 numpad (`1–9` with T9 sub-labels in portrait including `JIM` under `1`, centered `0`, frameless bottom-right `delete` and bottom-left punctuation, no bottom globe/mic controls, and thicker symmetric side margins).
 - Tuned the space-bar language code (`EN`, `VI`) to a slightly shorter, bolder style.
 
-## 1.0.0 — 2026-12-17
+## 1.0.0 (pre-rename fork) — 2026-12-17
 
 - Recalibrated the keyboard height scale so the former 113% height is now the 100% default
   (previously saved height values migrate once to preserve their physical height).

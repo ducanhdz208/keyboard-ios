@@ -7,6 +7,7 @@ import android.app.LocaleManager;
 import android.content.*;
 import android.content.res.Configuration;
 import android.os.LocaleList;
+import android.view.View;
 import android.view.inputmethod.*;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -130,5 +131,76 @@ public final class LanguageSettingsTest {
             EmojiCatalog.get(target).filter(settings, 1, queries[i]).isEmpty());
       }
     } finally { target.deleteSharedPreferences(name); }
+  }
+
+  private static boolean hasText(SettingsActivity activity, String label) {
+    ArrayList<View> matches = new ArrayList<>();
+    activity.getWindow().getDecorView().findViewsWithText(matches, label, View.FIND_VIEWS_WITH_TEXT);
+    return !matches.isEmpty();
+  }
+
+  private static void clickRow(SettingsActivity activity, String label) {
+    ArrayList<View> matches = new ArrayList<>();
+    activity.getWindow().getDecorView().findViewsWithText(matches, label, View.FIND_VIEWS_WITH_TEXT);
+    View exact = null;
+    for (View v : matches) {
+      if (v instanceof android.widget.TextView && label.contentEquals(((android.widget.TextView) v).getText())) {
+        exact = v;
+        break;
+      }
+    }
+    assertNotNull("Missing exact row label: " + label, exact);
+    View current = exact;
+    while (current != null && !current.isClickable()) {
+      current = current.getParent() instanceof View ? (View) current.getParent() : null;
+    }
+    assertNotNull("No clickable parent for: " + label, current);
+    current.performClick();
+  }
+
+  @Test
+  @SuppressWarnings("deprecation")
+  public void settingsSubpagesPopOnLegacyOnBackPressedAndFinishOnlyAtRoot() throws Exception {
+    var instrumentation = InstrumentationRegistry.getInstrumentation();
+    Intent intent = new Intent(target, SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    SettingsActivity activity = (SettingsActivity) instrumentation.startActivitySync(intent);
+    try {
+      instrumentation.runOnMainSync(() -> {
+        assertFalse(activity.backRegistered);
+
+        clickRow(activity, activity.getString(R.string.keyboard));
+        assertTrue(activity.backRegistered);
+        assertFalse(activity.isFinishing());
+        assertTrue(hasText(activity, activity.getString(R.string.show_suggestions)));
+
+        clickRow(activity, activity.getString(R.string.theme_style));
+        assertTrue(activity.backRegistered);
+        assertFalse(activity.isFinishing());
+        assertTrue(hasText(activity, activity.getString(R.string.liquid_glass)));
+
+        activity.onBackPressed();
+        assertTrue(activity.backRegistered);
+        assertFalse(activity.isFinishing());
+        assertTrue(hasText(activity, activity.getString(R.string.show_suggestions)));
+
+        activity.onBackPressed();
+        assertFalse(activity.backRegistered);
+        assertFalse(activity.isFinishing());
+        assertTrue(hasText(activity, activity.getString(R.string.languages_layout)));
+      });
+
+      instrumentation.runOnMainSync(activity::onBackPressed);
+      boolean exited = false;
+      for (int i = 0; i < 50; i++) {
+        if (activity.isFinishing() || activity.isDestroyed() || !activity.hasWindowFocus()) {
+          exited = true;
+          break;
+        }
+        Thread.sleep(50);
+      }
+      assertTrue("Root onBackPressed should exit or background SettingsActivity", exited);
+    } finally {
+      activity.finish();
+    }
   }
 }

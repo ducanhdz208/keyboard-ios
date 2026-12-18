@@ -1,6 +1,23 @@
 # Validation
 
-## Unreleased: Liquid Glass style, neutral grey dark palette, 2026-12-18
+## 1.0.0: Liquid Glass style, neutral grey dark palette, Settings and release APK, 2026-12-19
+
+Release 1.0.0 and Settings back-navigation fallback, 2026-12-19: added an `onBackPressed()`
+fallback in `SettingsActivity` for Android 13–15 devices and OEM gesture skins (such as OriginOS)
+that disable predictive back or dispatch legacy back events, and scoped `OnBackInvokedCallback`
+registration to non-empty sub-page stacks so the root Settings screen retains predictive
+back-to-home animation. On the API 36 ARM64 `lockin_api36` emulator: `LanguageSettingsTest`
+(including the new `settingsSubpagesPopOnLegacyOnBackPressedAndFinishOnlyAtRoot` regression test)
+and `PrivacyBoundaryTest` passed (7 instrumentation tests); the signed release APK
+(`io.github.ducanhdz208.keyboardios` `1.0.0`, `versionCode 16`) installed cleanly, showed
+`Keyboard iOS 1.0.0`, stepped back through `Theme & Style` → `Keyboard` → `Settings` on edge-swipe
+back and exited to the launcher on the root swipe. 81 JVM unit tests, `lintDebug`/`lintRelease`
+(no errors), `verify_engine_sources.py`, `verify_public_release.py`, `verify_translations.py`,
+`verify_apk_compatibility.py` (debug and signed release APKs), and `apksigner verify` (v2 scheme
+matching the certificate SHA-256 in `docs/RELEASE.md`) passed. A physical OriginOS phone
+was not checked directly during automated validation.
+
+Earlier pre-release checks, 2026-12-18:
 
 Checked on the API 36 ARM64 `lockin_api36` emulator (1080 x 2400 portrait, captures kept outside
 Git), over the debug-only striped backdrop screen: Liquid Glass in light and dark (translucent

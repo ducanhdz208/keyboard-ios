@@ -91,11 +91,13 @@ own application language.
 ## Install
 
 > [!NOTE]
-> This is a **development preview**, not a stable release, and no signed APK has been
-> published from this repository yet.
+> This is an early **development preview**. Download the signed APK from
+> [GitHub Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) or build from
+> source, and check the signing certificate SHA-256 in [docs/RELEASE.md](docs/RELEASE.md).
 
-1. Build the APK as described in [build from source](#build-from-source) and install it
-   on a phone running Android 13 or newer.
+1. Download `Keyboard-iOS-1.0.0.apk` from
+   [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) (or build from
+   [source](#build-from-source)) and install it on a phone running Android 13 or newer.
 2. Open **Keyboard iOS** and enable it in Android's keyboard settings.
 3. Choose **Keyboard iOS** in the system keyboard picker.
 4. Tap the globe, or hold the space bar, to switch between English and Vietnamese.
@@ -148,7 +150,8 @@ settings.
   come only from the bundled data.
 - Landscape behavior, accessibility and compatibility with more host apps need further
   validation. Gboard or iOS parity is not claimed.
-- Public production signing and an update channel have not been established.
+- Signed APKs are published manually on GitHub Releases (see [docs/RELEASE.md](docs/RELEASE.md));
+  there is no Play Store listing or automatic update channel.
 
 </details>
 

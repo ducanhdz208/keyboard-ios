@@ -32,6 +32,8 @@ public final class SettingsActivity extends Activity {
   private Typeface regular, medium, semibold, bold;
   private String screen = "home";
   private ArrayList<String> stack = new ArrayList<>();
+  private final android.window.OnBackInvokedCallback backCallback = this::navigateBack;
+  boolean backRegistered;
   private int scrollPosition;
   private ScrollView scroll;
   private TextView navTitle, largeTitle;
@@ -49,11 +51,6 @@ public final class SettingsActivity extends Activity {
   @Override
   public void onCreate(Bundle state) {
     super.onCreate(state);
-    // Android 13 to 15 call this only because the manifest opts in (enableOnBackInvokedCallback);
-    // without it Back skipped the sub-pages and closed Settings.
-    getOnBackInvokedDispatcher()
-        .registerOnBackInvokedCallback(
-            android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::navigateBack);
     settings = new KeyboardSettings(this);
     regular = inter(400);
     medium = inter(500);
@@ -80,6 +77,47 @@ public final class SettingsActivity extends Activity {
     state.putString("screen", screen);
     state.putInt("scroll", scroll == null ? 0 : scroll.getScrollY());
     state.putStringArrayList("stack", stack);
+  }
+
+  /**
+   * Registers the Android 13+ OnBackInvokedCallback only while inside a sub-page so the root
+   * Settings screen keeps Android's native predictive back-to-home animation.
+   */
+  private void syncBackCallback() {
+    boolean subpage = !stack.isEmpty();
+    if (subpage && !backRegistered) {
+      getOnBackInvokedDispatcher()
+          .registerOnBackInvokedCallback(
+              android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback);
+      backRegistered = true;
+    } else if (!subpage && backRegistered) {
+      getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
+      backRegistered = false;
+    }
+  }
+
+  @Override
+  protected void onDestroy() {
+    if (backRegistered) {
+      getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
+      backRegistered = false;
+    }
+    super.onDestroy();
+  }
+
+  /**
+   * Fallback for Android 13–15 devices and OEM gesture skins (such as OriginOS) that disable
+   * system predictive back or dispatch edge-swipe back through Activity.onBackPressed().
+   */
+  @Override
+  @SuppressWarnings("deprecation")
+  @android.annotation.SuppressLint("GestureBackNavigation")
+  public void onBackPressed() {
+    if (!stack.isEmpty()) {
+      navigateBack();
+      return;
+    }
+    super.onBackPressed();
   }
 
   private void navigateBack() {
@@ -183,6 +221,7 @@ public final class SettingsActivity extends Activity {
     LinearLayout shell = column();
     shell.setBackgroundColor(GROUND);
     setContentView(shell);
+    syncBackCallback();
     shell.setOnApplyWindowInsetsListener(
         (v, insets) -> {
           android.graphics.Insets bars =

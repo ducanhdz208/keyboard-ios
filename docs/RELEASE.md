@@ -2,11 +2,17 @@
 
 ## Current distribution status
 
-No signed APK has been published from this repository yet. Keyboard iOS uses its own
-application ID (`io.github.ducanhdz208.keyboardios`), so it is not an update for the original
-[iOS Keyboard for Android](https://github.com/Yxonyx/ios-keyboard-for-android) releases, and that project's release signing
-certificate does not apply here. When a signed release is published, record its
-certificate SHA-256 in this section.
+Signed GitHub Release APKs for Keyboard iOS (`io.github.ducanhdz208.keyboardios`, starting with
+`v1.0.0`) are published at https://github.com/ducanhdz208/keyboard-ios/releases. Because Keyboard
+iOS uses its own application ID, it is not an update for the original
+[iOS Keyboard for Android](https://github.com/Yxonyx/ios-keyboard-for-android) releases, and that
+project's release signing certificate does not apply here.
+
+Expected maintainer signing certificate SHA-256:
+
+```text
+B9:ED:76:E5:ED:7C:C2:1D:34:0D:A9:8C:03:78:6C:2E:2A:A7:DF:45:A3:1F:49:28:72:2B:1D:3D:68:92:82:A7
+```
 
 ## Candidate checks
 
