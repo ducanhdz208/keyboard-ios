@@ -6,13 +6,11 @@
     <queries><intent><action android:name="android.speech.RecognitionService"/></intent></queries>
     <application android:enableOnBackInvokedCallback="true" android:theme="@style/AppTheme" android:label="Keyboard iOS" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:allowBackup="false" android:supportsRtl="false" android:localeConfig="@xml/locales_config">
         <service android:name=".KeyboardService" android:label="@string/ime_name" android:permission="android.permission.BIND_INPUT_METHOD" android:exported="true"><intent-filter><action android:name="android.view.InputMethod"/></intent-filter><meta-data android:name="android.view.im" android:resource="@xml/input_method"/></service>
-        <activity android:name=".LicensesActivity" android:exported="false"/>
-        <activity android:name=".PrivacyActivity" android:exported="false"/>
-        <activity android:name=".TypingActivity" android:exported="true"/>
+        <activity android:name=".TypingActivity" android:exported="true" android:theme="@style/AppTheme.Pages" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".MicPermissionActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true"/>
         <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="portrait" android:launchMode="singleTask">
             </activity>
-        <activity android:name=".SettingsActivity" android:exported="true">
+        <activity android:name=".SettingsActivity" android:exported="true" android:theme="@style/AppTheme.Pages">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

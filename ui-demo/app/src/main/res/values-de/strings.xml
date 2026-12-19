@@ -20,7 +20,11 @@
     <string name="show_suggestions">"Vorschläge über den Tasten anzeigen"</string>
     <string name="vi_auto_marks">"Vietnamesische Tonzeichen bei Leertaste"</string>
     <string name="offer_clipboard">"Zwischenablageverlauf"</string>
-    <string name="suggestions_note">"Nach einem Leerzeichen schlägt die Leiste das nächste Wort vor. Vor dem Tippen öffnet ihre Mitte den Zwischenablage-Verlauf. Die erste Rücktaste macht eine Autokorrektur rückgängig. Ohne Zeichen getippte vietnamesische Wörter werden mit Zeichen vorgeschlagen; sind Tonzeichen bei Leertaste an, setzt die Leertaste die wahrscheinlichsten (tieng → tiếng). Kopierter Text bleibt auf diesem Gerät, bis du ihn löschst; das Ausschalten des Verlaufs löscht ihn."</string>
+    <string name="suggestions_note">"Nach einem Leerzeichen schlägt die Leiste das nächste Wort vor. Vor dem Tippen öffnet ihre Mitte den Zwischenablage-Verlauf. Kopierter Text bleibt auf diesem Gerät, bis du ihn löschst; das Ausschalten des Verlaufs löscht ihn."</string>
+    <string name="correction_note">"Die erste Rücktaste macht eine Autokorrektur rückgängig."</string>
+    <string name="vi_marks_note">"Ohne Zeichen getippte vietnamesische Wörter werden mit Zeichen vorgeschlagen; sind Tonzeichen bei Leertaste an, setzt die Leertaste die wahrscheinlichsten (tieng → tiếng)."</string>
+    <string name="keyboard_intro">"Vorschläge, Tippen, Darstellung und Feedback."</string>
+    <string name="licenses_intro">"Die Komponenten in Keyboard iOS und ihre Bedingungen."</string>
     <string name="clipboard_title">"Zwischenablage"</string>
     <string name="clipboard_pinned">"Angeheftet"</string>
     <string name="clipboard_recent">"Zuletzt"</string>
@@ -52,7 +56,6 @@
     <string name="appearance">"Darstellung"</string>
     <string name="keyboard">"Tastatur"</string>
     <string name="height">"Höhe"</string>
-    <string name="height_note">"Relativ zur Standardhöhe"</string>
     <string name="theme">"Design"</string>
     <string name="style">"Stil"</string>
     <string name="theme_style">"Design &amp; Stil"</string>
@@ -68,10 +71,8 @@
     <string name="medium">"Mittel"</string>
     <string name="medium_dark">"Mitteldunkel"</string>
     <string name="search">"Suchen"</string>
-    <string name="emoji_display">"Emoji-Darstellung"</string>
     <string name="emoji_font">"Emoji-Schriftart"</string>
     <string name="custom">"Eigene"</string>
-    <string name="import_font_note">"TTF- oder OTF-Datei importieren"</string>
     <string name="open_source_licenses">"Open-Source-Lizenzen"</string>
     <string name="setup_intro">"Einmalige Einrichtung in Android"</string>
     <string name="setup_warning">"Android warnt, dass Tastaturen von Drittanbietern getippten Text empfangen können. Tippen und Korrektur bleiben lokal. Optionales Diktieren kann einen externen Spracherkenner verwenden."</string>

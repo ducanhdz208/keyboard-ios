@@ -20,7 +20,11 @@
     <string name="show_suggestions">"Suggesties boven toetsen tonen"</string>
     <string name="vi_auto_marks">"Vietnamese toontekens bij spatie"</string>
     <string name="offer_clipboard">"Klembordgeschiedenis"</string>
-    <string name="suggestions_note">"Na een spatie stelt de balk het volgende woord voor. Voor het typen opent het midden je klembordgeschiedenis. De eerste Backspace maakt een autocorrectie ongedaan. Zonder tekens getypte Vietnamese woorden worden met tekens voorgesteld; met toontekens bij spatie aan voegt de spatie de waarschijnlijkste toe (tieng → tiếng). Gekopieerde tekst blijft op dit apparaat tot je hem verwijdert; de geschiedenis uitzetten verwijdert hem."</string>
+    <string name="suggestions_note">"Na een spatie stelt de balk het volgende woord voor. Voor het typen opent het midden je klembordgeschiedenis. Gekopieerde tekst blijft op dit apparaat tot je hem verwijdert; de geschiedenis uitzetten verwijdert hem."</string>
+    <string name="correction_note">"De eerste Backspace maakt een autocorrectie ongedaan."</string>
+    <string name="vi_marks_note">"Zonder tekens getypte Vietnamese woorden worden met tekens voorgesteld; met toontekens bij spatie aan voegt de spatie de waarschijnlijkste toe (tieng → tiếng)."</string>
+    <string name="keyboard_intro">"Suggesties, typen, weergave en feedback."</string>
+    <string name="licenses_intro">"De onderdelen van Keyboard iOS en hun voorwaarden."</string>
     <string name="clipboard_title">"Klembord"</string>
     <string name="clipboard_pinned">"Vastgezet"</string>
     <string name="clipboard_recent">"Recent"</string>
@@ -52,7 +56,6 @@
     <string name="appearance">"Weergave"</string>
     <string name="keyboard">"Toetsenbord"</string>
     <string name="height">"Hoogte"</string>
-    <string name="height_note">"Ten opzichte van de standaardhoogte"</string>
     <string name="theme">"Thema"</string>
     <string name="style">"Stijl"</string>
     <string name="theme_style">"Thema en stijl"</string>
@@ -68,10 +71,8 @@
     <string name="medium">"Gemiddeld"</string>
     <string name="medium_dark">"Middeldonker"</string>
     <string name="search">"Zoeken"</string>
-    <string name="emoji_display">"Emojiweergave"</string>
     <string name="emoji_font">"Emojilettertype"</string>
     <string name="custom">"Aangepast"</string>
-    <string name="import_font_note">"TTF- of OTF-bestand importeren"</string>
     <string name="open_source_licenses">"Opensourcelicenties"</string>
     <string name="setup_intro">"Eenmalig instellen in Android"</string>
     <string name="setup_warning">"Android waarschuwt dat toetsenborden van derden getypte tekst kunnen ontvangen. Typen en correctie blijven lokaal. Optioneel dicteren kan een externe spraakherkenner gebruiken."</string>

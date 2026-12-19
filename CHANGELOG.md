@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0 — 2026-12-20
+
+- Settings restyled on iOS 26 Liquid Glass; the keyboard itself is unchanged. The back button, sheet buttons and pop-up menu are now glass that bends and blurs what scrolls behind it, and switches, the height slider and the segmented tabs turn into a clear lens while held. The shaders are adapted from Kyant0/AndroidLiquidGlass (Apache-2.0).
+- Settings pages slide in and out with parallax, the back gesture drags the page along with the finger (Android 14+), and going back returns to the same scroll position. Page titles fade into a blurred top edge instead of a solid bar.
+- "Try the keyboard" lies on a soft blue-to-violet wallpaper with light and dark versions and frosted text fields, so the translucent keyboard styles have something to show.
+- Theme & Style shows a small live keyboard preview above the tabs. Skin tone is picked from a row of hands, keyboard height has a "Default" button and a tick at 100 %, and the emoji font opens a menu in place.
+- "Support the developer" is a bottom sheet that can be swiped away; its buttons show the result themselves instead of a toast. Privacy and Open-source licenses open as Settings pages.
+- The Keyboard page starts with Appearance, followed by the suggestion strip, text, emoji and feedback.
+- Long explanations under settings are split so each one sits under the group it describes, in all ten languages.
+
 ## 1.0.4 — 2026-12-19
 
 - Turning off "Show suggestions above keys" keeps the clipboard button above the keys, also while typing. The strip goes away only when Clipboard history is off too.

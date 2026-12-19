@@ -20,7 +20,11 @@
     <string name="show_suggestions">"Hiện gợi ý phía trên phím"</string>
     <string name="vi_auto_marks">"Tự thêm dấu tiếng Việt khi cách"</string>
     <string name="offer_clipboard">"Lịch sử bảng nhớ tạm"</string>
-    <string name="suggestions_note">"Sau dấu cách, thanh gợi ý dự đoán từ tiếp theo. Trước khi gõ, phần giữa mở lịch sử bảng nhớ tạm. Nhấn Xóa lần đầu sẽ hoàn tác tự sửa. Từ tiếng Việt gõ không dấu sẽ được gợi ý có dấu; khi bật tự thêm dấu lúc cách, phím cách sẽ tự chọn từ có dấu phù hợp nhất (tieng → tiếng). Văn bản đã sao chép chỉ lưu trên thiết bị này cho đến khi bạn xóa hoặc tắt lịch sử."</string>
+    <string name="suggestions_note">"Sau dấu cách, thanh gợi ý dự đoán từ tiếp theo. Trước khi gõ, phần giữa mở lịch sử bảng nhớ tạm. Văn bản đã sao chép chỉ lưu trên thiết bị này cho đến khi bạn xóa hoặc tắt lịch sử."</string>
+    <string name="correction_note">"Nhấn Xóa lần đầu sẽ hoàn tác tự sửa."</string>
+    <string name="vi_marks_note">"Từ tiếng Việt gõ không dấu sẽ được gợi ý có dấu; khi bật tự thêm dấu lúc cách, phím cách sẽ tự chọn từ có dấu phù hợp nhất (tieng → tiếng)."</string>
+    <string name="keyboard_intro">"Gợi ý, cách gõ, giao diện và phản hồi."</string>
+    <string name="licenses_intro">"Các thành phần trong Keyboard iOS và điều khoản của chúng."</string>
     <string name="clipboard_title">"Bảng nhớ tạm"</string>
     <string name="clipboard_pinned">"Đã ghim"</string>
     <string name="clipboard_recent">"Gần đây"</string>
@@ -52,7 +56,6 @@
     <string name="appearance">"Giao diện"</string>
     <string name="keyboard">"Bàn phím"</string>
     <string name="height">"Chiều cao"</string>
-    <string name="height_note">"So với chiều cao mặc định"</string>
     <string name="theme">"Chủ đề"</string>
     <string name="style">"Kiểu dáng"</string>
     <string name="theme_style">"Giao diện &amp; Kiểu dáng"</string>
@@ -68,10 +71,8 @@
     <string name="medium">"Trung bình"</string>
     <string name="medium_dark">"Tối vừa"</string>
     <string name="search">"Tìm kiếm"</string>
-    <string name="emoji_display">"Hiển thị emoji"</string>
     <string name="emoji_font">"Phông chữ emoji"</string>
     <string name="custom">"Tùy chỉnh"</string>
-    <string name="import_font_note">"Nhập tệp TTF hoặc OTF"</string>
     <string name="open_source_licenses">"Giấy phép mã nguồn mở"</string>
     <string name="setup_intro">"Thiết lập một lần trong cài đặt Android"</string>
     <string name="setup_warning">"Android cảnh báo rằng bàn phím bên thứ ba có thể nhận văn bản bạn gõ. Việc gõ và sửa lỗi đều xử lý cục bộ. Đọc chính tả tùy chọn có thể dùng trình nhận dạng giọng nói bên ngoài."</string>

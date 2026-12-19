@@ -7,4 +7,20 @@
         <item name="android:windowLayoutInDisplayCutoutMode">always</item>
         <item name="android:windowBackground">#FCFCFC</item>
     </style>
+    <!-- The app's own screens: content runs under transparent system bars. -->
+    <style name="AppTheme.Pages">
+        <item name="android:colorAccent">#0088FF</item>
+        <item name="android:windowBackground">#F2F2F7</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:windowAnimationStyle">@style/PushAnimation</item>
+    </style>
+    <!-- Opening another screen pushes it in from the right, as on iOS. -->
+    <style name="PushAnimation" parent="android:Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/push_enter</item>
+        <item name="android:activityOpenExitAnimation">@anim/push_exit</item>
+        <item name="android:activityCloseEnterAnimation">@anim/pop_enter</item>
+        <item name="android:activityCloseExitAnimation">@anim/pop_exit</item>
+    </style>
 </resources>

@@ -20,7 +20,11 @@
     <string name="show_suggestions">"Afficher les suggestions au-dessus des touches"</string>
     <string name="vi_auto_marks">"Accents vietnamiens à l’espace"</string>
     <string name="offer_clipboard">"Historique du presse-papiers"</string>
-    <string name="suggestions_note">"Après une espace, la barre propose le mot suivant. Avant la saisie, son milieu ouvre l’historique du presse-papiers. Le premier retour arrière annule une correction. Les mots vietnamiens tapés sans signes sont proposés avec ; si les accents à l’espace sont activés, l’espace ajoute les plus probables (tieng → tiếng). Le texte copié reste sur cet appareil jusqu’à sa suppression ; désactiver l’historique le supprime."</string>
+    <string name="suggestions_note">"Après une espace, la barre propose le mot suivant. Avant la saisie, son milieu ouvre l’historique du presse-papiers. Le texte copié reste sur cet appareil jusqu’à sa suppression ; désactiver l’historique le supprime."</string>
+    <string name="correction_note">"Le premier retour arrière annule une correction."</string>
+    <string name="vi_marks_note">"Les mots vietnamiens tapés sans signes sont proposés avec ; si les accents à l’espace sont activés, l’espace ajoute les plus probables (tieng → tiếng)."</string>
+    <string name="keyboard_intro">"Suggestions, saisie, apparence et retours."</string>
+    <string name="licenses_intro">"Les composants de Keyboard iOS et leurs conditions."</string>
     <string name="clipboard_title">"Presse-papiers"</string>
     <string name="clipboard_pinned">"Épinglés"</string>
     <string name="clipboard_recent">"Récents"</string>
@@ -52,7 +56,6 @@
     <string name="appearance">"Apparence"</string>
     <string name="keyboard">"Clavier"</string>
     <string name="height">"Hauteur"</string>
-    <string name="height_note">"Par rapport à la hauteur par défaut"</string>
     <string name="theme">"Thème"</string>
     <string name="style">"Style"</string>
     <string name="theme_style">"Thème et style"</string>
@@ -68,10 +71,8 @@
     <string name="medium">"Moyen"</string>
     <string name="medium_dark">"Moyennement foncé"</string>
     <string name="search">"Rechercher"</string>
-    <string name="emoji_display">"Affichage des emojis"</string>
     <string name="emoji_font">"Police emoji"</string>
     <string name="custom">"Personnalisée"</string>
-    <string name="import_font_note">"Importer un fichier TTF ou OTF"</string>
     <string name="open_source_licenses">"Licences open source"</string>
     <string name="setup_intro">"Configuration initiale dans Android"</string>
     <string name="setup_warning">"Android avertit qu’un clavier tiers peut recevoir le texte saisi. La saisie et la correction restent locales. La dictée facultative peut utiliser un service externe."</string>

@@ -20,7 +20,11 @@
     <string name="show_suggestions">"Pokaż podpowiedzi nad klawiszami"</string>
     <string name="vi_auto_marks">"Wietnamskie znaki tonów po spacji"</string>
     <string name="offer_clipboard">"Historia schowka"</string>
-    <string name="suggestions_note">"Po spacji pasek podpowiada następne słowo. Przed pisaniem jego środek otwiera historię schowka. Pierwszy Backspace cofa autokorektę. Wietnamskie słowa wpisane bez znaków są podpowiadane ze znakami; gdy znaki tonów po spacji są włączone, spacja dodaje najbardziej prawdopodobne (tieng → tiếng). Skopiowany tekst zostaje na tym urządzeniu, dopóki go nie usuniesz; wyłączenie historii go usuwa."</string>
+    <string name="suggestions_note">"Po spacji pasek podpowiada następne słowo. Przed pisaniem jego środek otwiera historię schowka. Skopiowany tekst zostaje na tym urządzeniu, dopóki go nie usuniesz; wyłączenie historii go usuwa."</string>
+    <string name="correction_note">"Pierwszy Backspace cofa autokorektę."</string>
+    <string name="vi_marks_note">"Wietnamskie słowa wpisane bez znaków są podpowiadane ze znakami; gdy znaki tonów po spacji są włączone, spacja dodaje najbardziej prawdopodobne (tieng → tiếng)."</string>
+    <string name="keyboard_intro">"Podpowiedzi, pisanie, wygląd i reakcje."</string>
+    <string name="licenses_intro">"Składniki Keyboard iOS i ich warunki."</string>
     <string name="clipboard_title">"Schowek"</string>
     <string name="clipboard_pinned">"Przypięte"</string>
     <string name="clipboard_recent">"Ostatnie"</string>
@@ -52,7 +56,6 @@
     <string name="appearance">"Wygląd"</string>
     <string name="keyboard">"Klawiatura"</string>
     <string name="height">"Wysokość"</string>
-    <string name="height_note">"Względem domyślnej wysokości"</string>
     <string name="theme">"Motyw"</string>
     <string name="style">"Styl"</string>
     <string name="theme_style">"Motyw i styl"</string>
@@ -68,10 +71,8 @@
     <string name="medium">"Średni"</string>
     <string name="medium_dark">"Średnio ciemny"</string>
     <string name="search">"Szukaj"</string>
-    <string name="emoji_display">"Wygląd emoji"</string>
     <string name="emoji_font">"Czcionka emoji"</string>
     <string name="custom">"Własna"</string>
-    <string name="import_font_note">"Importuj plik TTF lub OTF"</string>
     <string name="open_source_licenses">"Licencje open source"</string>
     <string name="setup_intro">"Jednorazowa konfiguracja w Androidzie"</string>
     <string name="setup_warning">"Android ostrzega, że klawiatury innych firm mogą otrzymywać wpisywany tekst. Pisanie i korekta pozostają lokalne. Opcjonalne dyktowanie może używać zewnętrznej usługi."</string>

@@ -20,7 +20,11 @@
     <string name="show_suggestions">"Javaslatok a billentyűk felett"</string>
     <string name="vi_auto_marks">"Vietnámi ékezetek szóköznél"</string>
     <string name="offer_clipboard">"Vágólap-előzmények"</string>
-    <string name="suggestions_note">"Szóköz után a sáv a következő szót ajánlja. Gépelés előtt a közepe megnyitja a vágólap-előzményeket. Az első Backspace visszavonja a javítást. Az ékezet nélkül gépelt vietnámi szavakhoz ékezetes változatot ajánl; bekapcsolt szóközös ékezetekkel a szóköz a legvalószínűbbet teszi ki (tieng → tiếng). A másolt szöveg a törlésig ezen az eszközön marad; az előzmények kikapcsolása törli."</string>
+    <string name="suggestions_note">"Szóköz után a sáv a következő szót ajánlja. Gépelés előtt a közepe megnyitja a vágólap-előzményeket. A másolt szöveg a törlésig ezen az eszközön marad; az előzmények kikapcsolása törli."</string>
+    <string name="correction_note">"Az első Backspace visszavonja a javítást."</string>
+    <string name="vi_marks_note">"Az ékezet nélkül gépelt vietnámi szavakhoz ékezetes változatot ajánl; bekapcsolt szóközös ékezetekkel a szóköz a legvalószínűbbet teszi ki (tieng → tiếng)."</string>
+    <string name="keyboard_intro">"Javaslatok, gépelés, megjelenés és visszajelzés."</string>
+    <string name="licenses_intro">"A Keyboard iOS összetevői és feltételeik."</string>
     <string name="clipboard_title">"Vágólap"</string>
     <string name="clipboard_pinned">"Rögzítve"</string>
     <string name="clipboard_recent">"Legutóbbi"</string>
@@ -52,7 +56,6 @@
     <string name="appearance">"Megjelenés"</string>
     <string name="keyboard">"Billentyűzet"</string>
     <string name="height">"Magasság"</string>
-    <string name="height_note">"Az alapmagassághoz viszonyítva"</string>
     <string name="theme">"Téma"</string>
     <string name="style">"Stílus"</string>
     <string name="theme_style">"Téma és stílus"</string>
@@ -68,10 +71,8 @@
     <string name="medium">"Közepes"</string>
     <string name="medium_dark">"Középsötét"</string>
     <string name="search">"Keresés"</string>
-    <string name="emoji_display">"Emoji megjelenítése"</string>
     <string name="emoji_font">"Emoji-betűkészlet"</string>
     <string name="custom">"Saját"</string>
-    <string name="import_font_note">"TTF vagy OTF fájl importálása"</string>
     <string name="open_source_licenses">"Nyílt forráskódú licencek"</string>
     <string name="setup_intro">"Egyszeri beállítás a telefon Android rendszerében"</string>
     <string name="setup_warning">"Az Android minden külső billentyűzetnél figyelmeztethet a beírt szöveghez való hozzáférésre. A gépelés és a szójavítás helyben fut. A választható diktálás külső beszédfelismerőt használhat."</string>

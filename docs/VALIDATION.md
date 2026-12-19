@@ -1,5 +1,21 @@
 # Validation
 
+## 1.1.0: Liquid Glass Settings, 2026-12-20
+
+Every Settings page, the emoji-font menu, the support sheet and the typing page were looked at on
+the API 36 ARM64 `lockin_api36` emulator. The main pages were checked in light and dark; Vietnamese,
+150 % font size, landscape and a held back swipe were checked in light only. 30 of 31
+instrumentation tests passed via `am instrument -w -e allowImeSwitch true`;
+`ImeCompatibilityTest.noLearningEditorSuppressesTheClipboardOfferAndSuggestionStrip` was left out
+because it writes to the clipboard the emulator shares with the host. 83 JVM unit tests,
+`lintDebug`/`lintRelease` (no errors), `verify_engine_sources.py`, `verify_public_release.py` and
+`verify_translations.py` (164 strings in 10 interface languages, 10 subtypes) and
+`verify_apk_compatibility.py` (debug and signed release APKs) passed, and `apksigner verify` (v2
+scheme) matched the certificate SHA-256 in `docs/RELEASE.md`. The signed release APK
+(`io.github.ducanhdz208.keyboardios` `1.1.0`, `versionCode 22`) upgraded in place over `1.0.4`
+(`versionCode 21`) and kept its settings. Android 13 to 15, TalkBack and a physical phone or tablet
+were not checked.
+
 ## 1.0.4: Clipboard button with suggestions off, 2026-12-19
 
 `ImeCompatibilityTest.clipboardButtonStaysWhenSuggestionsAreOff` (new) checks that the strip keeps

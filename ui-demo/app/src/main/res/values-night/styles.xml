@@ -7,4 +7,13 @@
         <item name="android:windowLayoutInDisplayCutoutMode">always</item>
         <item name="android:windowBackground">#111214</item>
     </style>
+    <!-- The app's own screens: content runs under transparent system bars. -->
+    <style name="AppTheme.Pages">
+        <item name="android:colorAccent">#0091FF</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:windowAnimationStyle">@style/PushAnimation</item>
+    </style>
 </resources>

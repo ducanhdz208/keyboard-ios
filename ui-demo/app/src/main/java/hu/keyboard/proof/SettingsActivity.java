@@ -2,91 +2,105 @@
 package hu.keyboard.proof;
 
 import android.animation.ValueAnimator;
+import android.annotation.SuppressLint;
+import android.annotation.TargetApi;
 import android.app.*;
 import android.content.Intent;
-import android.content.res.ColorStateList;
 import android.graphics.*;
-import android.graphics.drawable.*;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.*;
-import android.view.animation.PathInterpolator;
 import android.widget.*;
+import android.window.BackEvent;
+import android.window.OnBackAnimationCallback;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
+import hu.keyboard.proof.IosPage.Accessory;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 /**
- * Settings in the manner of iOS: inset grouped lists on a grey ground, a large title that folds
- * into the navigation bar while scrolling, coloured row icons, switches and pushed choice lists
- * with checkmarks. Every change is saved at once.
+ * Settings in the manner of iOS 26: inset grouped lists that scroll under a floating glass back
+ * button, pages that push in from the right and follow a back swipe, glass switches, sliders and
+ * segmented controls. Every change is saved at once.
  */
 public final class SettingsActivity extends Activity {
-  // iOS system colours, chosen per build() from the light/dark mode.
-  private int INK, SECONDARY, GROUND, CARD, RULE, ACCENT, GREEN, RED, CHEVRON, PRESSED, SWITCH_OFF;
-  private static final int BLUE = 0xff007aff, ORANGE = 0xffff9500, PINK = 0xffff2d55,
-      INDIGO = 0xff5856d6, CYAN = 0xff32ade6, YELLOW = 0xffffcc00, GREY = 0xff8e8e93,
-      PURPLE = 0xffaf52de, TEAL = 0xff30b0c7;
-  private boolean dark;
   private KeyboardSettings settings;
-  private LinearLayout content, group;
-  private Typeface regular, medium, semibold, bold;
+  private IosUi ui;
+  private FrameLayout stage;
+  private IosPage page;
   private String screen = "home";
   private ArrayList<String> stack = new ArrayList<>();
-  private final android.window.OnBackInvokedCallback backCallback = this::navigateBack;
+  /** Scroll position of each page in the stack, restored when Back returns to it. */
+  private ArrayList<Integer> offsets = new ArrayList<>();
+  private final OnBackInvokedCallback backCallback =
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+          ? new BackSwipe()
+          : this::navigateBack;
   boolean backRegistered;
-  Dialog donateDialog;
-  private int scrollPosition;
-  private ScrollView scroll;
-  private TextView navTitle, largeTitle;
-  private View navRule;
-
-  @Override
-  protected void onResume() {
-    super.onResume();
-    if (settings != null && (screen.equals("home") || screen.equals("setup"))) {
-      if (scroll != null) scrollPosition = scroll.getScrollY();
-      build();
-    }
-  }
+  IosSheet donateDialog;
 
   @Override
   public void onCreate(Bundle state) {
     super.onCreate(state);
+    getWindow().setDecorFitsSystemWindows(false);
     settings = new KeyboardSettings(this);
-    regular = inter(400);
-    medium = inter(500);
-    semibold = inter(600);
-    bold = inter(700);
+    ui = new IosUi(this);
     if (state != null) {
       screen = state.getString("screen", "home");
-      scrollPosition = state.getInt("scroll", 0);
       ArrayList<String> saved = state.getStringArrayList("stack");
       if (saved != null) stack = saved;
+      ArrayList<Integer> positions = state.getIntegerArrayList("offsets");
+      if (positions != null) offsets = positions;
     }
-    build();
+    stage = new FrameLayout(this);
+    stage.setBackgroundColor(ui.ground);
+    setContentView(stage);
+    WindowInsetsController controller = getWindow().getDecorView().getWindowInsetsController();
+    int lightBars =
+        WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+            | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+    if (controller != null) controller.setSystemBarsAppearance(ui.dark ? 0 : lightBars, lightBars);
+    replace(state == null ? 0 : state.getInt("scroll", 0));
     if (state == null) {
       int opens = settings.number("settings_opens", 0) + 1;
       settings.prefs.edit().putInt("settings_opens", opens).apply();
       if (selected() && opens >= 2 && !settings.enabled("donate_prompt_shown", false)) {
         settings.prefs.edit().putBoolean("donate_prompt_shown", true).apply();
-        scroll.post(this::showDonateDialog);
+        stage.post(this::showDonateDialog);
       }
     }
   }
 
-  private Typeface inter(int weight) {
-    return new Typeface.Builder(getAssets(), "fonts/Inter.ttf")
-        .setFontVariationSettings("'wght' " + weight)
-        .build();
+  @Override
+  protected void onResume() {
+    super.onResume();
+    if (!page.isLaidOut()) return;
+    // The keyboard may have been enabled, selected or allowed to record in the meantime.
+    if (screen.equals("home") || screen.equals("setup") || screen.equals("dictation")) refresh();
   }
 
   @Override
   public void onSaveInstanceState(Bundle state) {
     super.onSaveInstanceState(state);
     state.putString("screen", screen);
-    state.putInt("scroll", scroll == null ? 0 : scroll.getScrollY());
+    state.putInt("scroll", page.scroll.getScrollY());
     state.putStringArrayList("stack", stack);
+    state.putIntegerArrayList("offsets", offsets);
   }
+
+  @Override
+  protected void onDestroy() {
+    if (donateDialog != null && donateDialog.isShowing()) donateDialog.dismissNow();
+    if (backRegistered) {
+      getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
+      backRegistered = false;
+    }
+    super.onDestroy();
+  }
+
+  // ---- Navigation ----
 
   /**
    * Registers the Android 13+ OnBackInvokedCallback only while inside a sub-page so the root
@@ -96,23 +110,12 @@ public final class SettingsActivity extends Activity {
     boolean subpage = !stack.isEmpty();
     if (subpage && !backRegistered) {
       getOnBackInvokedDispatcher()
-          .registerOnBackInvokedCallback(
-              android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback);
+          .registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback);
       backRegistered = true;
     } else if (!subpage && backRegistered) {
       getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
       backRegistered = false;
     }
-  }
-
-  @Override
-  protected void onDestroy() {
-    if (donateDialog != null && donateDialog.isShowing()) donateDialog.dismiss();
-    if (backRegistered) {
-      getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
-      backRegistered = false;
-    }
-    super.onDestroy();
   }
 
   /**
@@ -121,7 +124,7 @@ public final class SettingsActivity extends Activity {
    */
   @Override
   @SuppressWarnings("deprecation")
-  @android.annotation.SuppressLint("GestureBackNavigation")
+  @SuppressLint("GestureBackNavigation")
   public void onBackPressed() {
     if (!stack.isEmpty()) {
       navigateBack();
@@ -130,448 +133,298 @@ public final class SettingsActivity extends Activity {
     super.onBackPressed();
   }
 
+  private void open(String next) {
+    settle();
+    stack.add(screen);
+    offsets.add(page.scroll.getScrollY());
+    screen = next;
+    IosPage front = make(next, 0);
+    stage.addView(front);
+    under = page;
+    page = front;
+    slide(1, 0, 480, () -> drop(under));
+    syncBackCallback();
+  }
+
   private void navigateBack() {
+    if (page.closeMenu()) return;
     if (stack.isEmpty()) {
       finish();
       return;
     }
-    screen = stack.remove(stack.size() - 1);
-    scrollPosition = 0;
-    build(-1);
+    settle();
+    reveal();
+    leave(0);
   }
 
-  private void open(String page) {
-    stack.add(screen);
-    screen = page;
-    scrollPosition = 0;
-    build(1);
+  /** Puts the previous page under the current one. */
+  private void reveal() {
+    int last = stack.size() - 1;
+    under = make(stack.get(last), offsets.size() > last ? offsets.get(last) : 0);
+    stage.addView(under, 0);
+    pose(page, under, 0);
+  }
+
+  /** Slides the current page off to the right, from as far as a back swipe has taken it. */
+  private void leave(float from) {
+    IosPage front = page;
+    front.leaving = true;
+    int last = stack.size() - 1;
+    screen = stack.remove(last);
+    if (offsets.size() > last) offsets.remove(last);
+    page = under;
+    syncBackCallback();
+    slide(front, page, from, 1, 420, () -> drop(front));
+  }
+
+  // The page below the current one, and the slide between the two, while either moves.
+  private IosPage under;
+  private ValueAnimator sliding;
+
+  private void slide(float from, float to, long duration, Runnable then) {
+    slide(page, under, from, to, duration, then);
+  }
+
+  private void slide(
+      IosPage front, IosPage back, float from, float to, long duration, Runnable then) {
+    pose(front, back, from);
+    ValueAnimator animator = ValueAnimator.ofFloat(from, to);
+    animator.setDuration(duration);
+    animator.setInterpolator(IosPage.EASE);
+    animator.addUpdateListener(a -> pose(front, back, (float) a.getAnimatedValue()));
+    animator.addListener(
+        new android.animation.AnimatorListenerAdapter() {
+          @Override
+          public void onAnimationEnd(android.animation.Animator animation) {
+            sliding = null;
+            then.run();
+            under = null;
+          }
+        });
+    sliding = animator;
+    animator.start();
+  }
+
+  /** Lays out a push: 0 is the front page in place, 1 is gone to the right. */
+  private void pose(IosPage front, IosPage back, float gone) {
+    float width = stage.getWidth() > 0 ? stage.getWidth() : getResources().getDisplayMetrics().widthPixels;
+    front.setElevation(ui.dp(18));
+    front.setTranslationX(width * gone);
+    back.setTranslationX(-0.3f * width * (1 - gone));
+    back.dim(1 - gone);
+  }
+
+  private void drop(IosPage old) {
+    stage.removeView(old);
+    page.setTranslationX(0);
+    page.setElevation(0);
+    page.dim(0);
+  }
+
+  /** Finishes a slide that is still running, so the next one starts from a page in place. */
+  private void settle() {
+    if (sliding != null) sliding.end();
+  }
+
+  /** Lets the page follow a back swipe, as the edge swipe does on an iPhone. */
+  @TargetApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+  private final class BackSwipe implements OnBackAnimationCallback {
+    private float startX, gone;
+    private boolean swiping;
+
+    @Override
+    public void onBackStarted(BackEvent event) {
+      settle();
+      if (stack.isEmpty()) return;
+      startX = event.getTouchX();
+      gone = 0;
+      swiping = true;
+      reveal();
+    }
+
+    @Override
+    public void onBackProgressed(BackEvent event) {
+      if (!swiping) return;
+      float moved = Math.abs(event.getTouchX() - startX) / stage.getWidth();
+      // A back button reports no position, only progress.
+      gone = Float.isNaN(moved) ? event.getProgress() * 0.2f : Math.min(1, moved);
+      pose(page, under, gone);
+    }
+
+    @Override
+    public void onBackCancelled() {
+      if (!swiping) return;
+      swiping = false;
+      IosPage back = under;
+      slide(gone, 0, 300, () -> drop(back));
+    }
+
+    @Override
+    public void onBackInvoked() {
+      if (!swiping) {
+        navigateBack();
+        return;
+      }
+      swiping = false;
+      if (page.closeMenu()) {
+        drop(under);
+        under = null;
+      } else leave(gone);
+    }
   }
 
   /** Rebuilds the current screen in place, keeping its scroll position. */
   private void refresh() {
-    scrollPosition = scroll == null ? 0 : scroll.getScrollY();
-    build();
+    settle();
+    replace(page.scroll.getScrollY());
   }
 
-  private int dp(float value) {
-    return Math.round(value * getResources().getDisplayMetrics().density);
-  }
-
-  private int hairline() {
-    return Math.max(1, Math.round(getResources().getDisplayMetrics().density / 3));
-  }
-
-  /** The round glass of an iOS 26 bar button: a raised white disc in light mode, smoked in dark. */
-  private GradientDrawable glassCircle() {
-    GradientDrawable d = new GradientDrawable();
-    d.setShape(GradientDrawable.OVAL);
-    d.setColor(dark ? 0xff2a2a2d : 0xfffdfdfd);
-    d.setStroke(Math.max(1, dp(0.7f)), dark ? 0x2effffff : 0x12000000);
-    return d;
-  }
-
-  private GradientDrawable shape(int color, float radius) {
-    GradientDrawable d = new GradientDrawable();
-    d.setColor(color);
-    d.setCornerRadius(dp(radius));
-    return d;
-  }
-
-  /** The iOS cell highlight: a flat grey while pressed that fades out on release. */
-  private Drawable highlight() {
-    StateListDrawable states = new StateListDrawable();
-    states.addState(new int[] {android.R.attr.state_pressed}, new ColorDrawable(PRESSED));
-    states.addState(new int[] {}, new ColorDrawable(Color.TRANSPARENT));
-    states.setExitFadeDuration(260);
-    return states;
-  }
-
-  private LinearLayout column() {
-    LinearLayout v = new LinearLayout(this);
-    v.setOrientation(LinearLayout.VERTICAL);
-    return v;
-  }
-
-  private TextView text(String value, float size, int color, Typeface face) {
-    TextView v = new TextView(this);
-    v.setText(value);
-    v.setTextSize(size);
-    v.setTextColor(color);
-    v.setTypeface(face);
-    v.setIncludeFontPadding(false);
-    v.setLineSpacing(dp(2), 1);
-    return v;
-  }
-
-  private void palette() {
-    dark =
-        (getResources().getConfiguration().uiMode
-                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-            == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-    INK = dark ? 0xffffffff : 0xff000000;
-    SECONDARY = dark ? 0xff98989f : 0xff8a8a8e;
-    GROUND = dark ? 0xff000000 : 0xfff2f2f7;
-    CARD = dark ? 0xff1c1c1e : 0xffffffff;
-    RULE = dark ? 0xff38383a : 0xffc6c6c8;
-    ACCENT = dark ? 0xff0a84ff : 0xff007aff;
-    GREEN = dark ? 0xff30d158 : 0xff34c759;
-    RED = dark ? 0xffff453a : 0xffff3b30;
-    CHEVRON = dark ? 0xff5a5a5f : 0xffc4c4c7;
-    PRESSED = dark ? 0xff3a3a3c : 0xffd1d1d6;
-    SWITCH_OFF = dark ? 0xff39393d : 0xffe9e9eb;
-  }
-
-  private void build() {
-    build(0);
-  }
-
-  /** Draws the current screen; direction 1 pushes it in from the right, -1 returns to it. */
-  private void build(int direction) {
-    palette();
-    LinearLayout shell = column();
-    shell.setBackgroundColor(GROUND);
-    setContentView(shell);
+  private void replace(int scroll) {
+    stage.removeAllViews();
+    stage.addView(page = make(screen, scroll));
     syncBackCallback();
-    shell.setOnApplyWindowInsetsListener(
-        (v, insets) -> {
-          android.graphics.Insets bars =
-              insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-          shell.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-          return insets;
-        });
-    shell.requestApplyInsets();
-    WindowInsetsController controller = getWindow().getDecorView().getWindowInsetsController();
-    if (controller != null)
-      controller.setSystemBarsAppearance(
-          dark
-              ? 0
-              : WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                  | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
-          WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-              | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+  }
 
-    boolean inline = screen.startsWith("choice:") || screen.equals("appearance");
-    FrameLayout bar = new FrameLayout(this);
-    shell.addView(bar, new LinearLayout.LayoutParams(-1, dp(56)));
-    // iOS 26: Back is a round glass button holding only the chevron, in the label colour.
-    if (!stack.isEmpty()) {
-      FrameLayout back = new FrameLayout(this);
-      back.setBackground(glassCircle());
-      if (!dark) {
-        back.setElevation(dp(3));
-        back.setOutlineAmbientShadowColor(0x30000000);
-        back.setOutlineSpotShadowColor(0x30000000);
-      }
-      back.addView(new Glyph("back", INK), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
-      back.setContentDescription(getString(R.string.back_settings));
-      back.setFocusable(true);
-      back.setOnClickListener(v -> navigateBack());
-      back.setOnTouchListener(
-          (v, e) -> {
-            int action = e.getActionMasked();
-            if (action == MotionEvent.ACTION_DOWN)
-              v.animate().scaleX(1.12f).scaleY(1.12f).setDuration(160).start();
-            else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)
-              v.animate().scaleX(1).scaleY(1).setDuration(220).start();
-            return false;
-          });
-      FrameLayout.LayoutParams bp =
-          new FrameLayout.LayoutParams(dp(44), dp(44), Gravity.START | Gravity.CENTER_VERTICAL);
-      bp.setMarginStart(dp(14));
-      bar.addView(back, bp);
-    }
-    navTitle = text(titleOf(screen), 17, INK, semibold);
-    navTitle.setSingleLine();
-    navTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-    navTitle.setMaxWidth(getResources().getDisplayMetrics().widthPixels - 2 * dp(14 + 44 + 12));
-    navTitle.setAlpha(inline ? 1 : 0);
-    bar.addView(navTitle, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
-    navRule = new View(this);
-    navRule.setBackgroundColor(RULE);
-    navRule.setAlpha(0);
-    bar.addView(navRule, new FrameLayout.LayoutParams(-1, hairline(), Gravity.BOTTOM));
-
-    scroll = new ScrollView(this);
-    scroll.setFillViewport(true);
-    scroll.setClipToPadding(false);
-    scroll.setVerticalScrollBarEnabled(false);
-    shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-    content = column();
-    content.setPadding(dp(16), 0, dp(16), dp(44));
-    scroll.addView(content);
-    largeTitle = text(titleOf(screen), 32, INK, bold);
-    LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-1, -2);
-    tp.setMargins(dp(4), dp(2), dp(4), dp(4));
-    if (!inline) content.addView(largeTitle, tp);
-    if (screen.startsWith("choice:")) choiceScreen(screen.substring(7));
+  /** Builds a screen; the methods below fill {@link #page}. */
+  private IosPage make(String name, int scroll) {
+    IosPage current = page;
+    IosPage made =
+        page =
+            new IosPage(
+                ui,
+                titleOf(name),
+                getString(R.string.back_settings),
+                name.equals("home") ? null : this::navigateBack);
+    if (name.startsWith("choice:")) choiceScreen(name.substring(7));
+    else if (name.startsWith("license:")) license(name.substring(8));
     else
-      switch (screen) {
-        case "setup":
-          setup();
-          break;
-        case "language":
-          language();
-          break;
-        case "keyboard":
-          keyboardScreen();
-          break;
-        case "appearance":
-          appearanceScreen();
-          break;
-        case "dictation":
-          dictation();
-          break;
-        default:
-          home();
+      switch (name) {
+        case "setup" -> setup();
+        case "language" -> language();
+        case "keyboard" -> keyboardScreen();
+        case "appearance" -> appearanceScreen();
+        case "dictation" -> dictation();
+        case "privacy" -> privacy();
+        case "licenses" -> licenses();
+        default -> home();
       }
-    scroll.setOnScrollChangeListener((v, x, y, oldX, oldY) -> updateBar(y, inline));
-    scroll.post(
-        () -> {
-          scroll.scrollTo(0, scrollPosition);
-          updateBar(scroll.getScrollY(), inline);
+    made.scrollTo(scroll);
+    WindowInsets insets = stage.getRootWindowInsets();
+    if (insets != null) made.dispatchApplyWindowInsets(insets);
+    page = current;
+    return made;
+  }
+
+  private String titleOf(String name) {
+    if (name.startsWith("choice:")) return choiceSpec(name.substring(7)).title();
+    if (name.startsWith("license:"))
+      for (String[] license : LICENSES)
+        if (license[0].equals(name.substring(8))) return license[1];
+    return getString(
+        switch (name) {
+          case "setup" -> R.string.enable_keyboard;
+          case "language" -> R.string.languages_layout;
+          case "keyboard" -> R.string.keyboard;
+          case "appearance" -> R.string.theme_style;
+          case "dictation" -> R.string.dictation;
+          case "privacy" -> R.string.privacy_title;
+          case "licenses" -> R.string.open_source_licenses;
+          default -> R.string.settings;
         });
-    if (direction != 0) {
-      float width = getResources().getDisplayMetrics().widthPixels;
-      scroll.setTranslationX(direction > 0 ? width : -width * 0.3f);
-      scroll
-          .animate()
-          .translationX(0)
-          .setDuration(direction > 0 ? 380 : 300)
-          .setInterpolator(new PathInterpolator(0.2f, 0.9f, 0.2f, 1f))
-          .start();
-      bar.setAlpha(0.3f);
-      bar.animate().alpha(1).setDuration(260).start();
-    }
   }
 
-  /** The small title and the bar's hairline appear once the large title scrolls under the bar. */
-  private void updateBar(int y, boolean inline) {
-    if (inline) {
-      navRule.setAlpha(y > 0 ? 1 : 0);
-      return;
-    }
-    float edge = largeTitle.getBottom() - dp(10);
-    float progress = Math.max(0, Math.min(1, (y - edge + dp(16)) / dp(16)));
-    navTitle.setAlpha(progress);
-    navRule.setAlpha(progress);
-  }
+  // ---- Controls bound to a setting ----
 
-  private String titleOf(String page) {
-    if (page.startsWith("choice:")) return choiceSpec(page.substring(7)).title();
-    switch (page) {
-      case "setup":
-        return getString(R.string.enable_keyboard);
-      case "language":
-        return getString(R.string.languages_layout);
-      case "keyboard":
-        return getString(R.string.keyboard);
-      case "appearance":
-        return getString(R.string.theme_style);
-      case "dictation":
-        return getString(R.string.dictation);
-      default:
-        return getString(R.string.settings);
-    }
-  }
-
-  // ---- Building blocks ----
-
-  /** A line of secondary text under the large title. */
-  private void intro(String value) {
-    TextView v = text(value, 15, SECONDARY, regular);
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-    lp.setMargins(dp(4), dp(2), dp(4), dp(4));
-    content.addView(v, lp);
-  }
-
-  /** Starts an inset grouped section; an empty header leaves a plain gap, as in iOS Settings. */
-  private void section(String header) {
-    boolean titled = header != null && !header.isEmpty();
-    if (titled) {
-      TextView h = text(header.toUpperCase(Locale.getDefault()), 13, SECONDARY, regular);
-      h.setLetterSpacing(0.02f);
-      LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2);
-      hp.setMargins(dp(16), dp(26), dp(16), dp(8));
-      content.addView(h, hp);
-    }
-    group = column();
-    group.setBackground(shape(CARD, 26));
-    group.setClipToOutline(true);
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-    lp.setMargins(0, titled ? 0 : dp(24), 0, 0);
-    content.addView(group, lp);
-  }
-
-  /** Footnote under a section. */
-  private void note(String value) {
-    TextView v = text(value, 13, SECONDARY, regular);
-    v.setLineSpacing(dp(2.5f), 1);
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-    lp.setMargins(dp(16), dp(8), dp(16), 0);
-    content.addView(v, lp);
-  }
-
-  /** Separator above a row, inset to the row's text as on iOS. */
-  private void divider(boolean icon) {
-    if (group.getChildCount() == 0) return;
-    View line = new View(this);
-    line.setBackgroundColor(RULE);
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, hairline());
-    lp.setMarginStart(dp(icon ? 62 : 16));
-    group.addView(line, lp);
-  }
-
-  private void row(String title, String value, String description, Runnable action, boolean destructive) {
-    row(null, 0, title, value, description, action, destructive);
-  }
-
-  private void row(
-      String icon,
-      int tint,
-      String title,
-      String value,
-      String description,
-      Runnable action,
-      boolean destructive) {
-    divider(icon != null);
-    LinearLayout row = new LinearLayout(this);
-    row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setPadding(dp(icon != null ? 16 : 16), dp(11), dp(14), dp(11));
-    row.setMinimumHeight(dp(52));
-    if (icon != null) {
-      LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(30), dp(30));
-      ip.setMarginEnd(dp(16));
-      row.addView(new Tile(icon, tint), ip);
-    }
-    LinearLayout labels = column();
-    row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
-    labels.addView(text(title, 16.5f, destructive ? RED : INK, regular));
-    if (!description.isEmpty()) {
-      TextView d = text(description, 13, SECONDARY, regular);
-      LinearLayout.LayoutParams dp3 = new LinearLayout.LayoutParams(-1, -2);
-      dp3.setMargins(0, dp(4), 0, 0);
-      labels.addView(d, dp3);
-    }
-    if (!value.isEmpty()) {
-      TextView detail = text(value, 16, SECONDARY, regular);
-      detail.setSingleLine();
-      detail.setEllipsize(android.text.TextUtils.TruncateAt.END);
-      detail.setMaxWidth(getResources().getDisplayMetrics().widthPixels * 2 / 5);
-      detail.setPadding(dp(12), 0, dp(4), 0);
-      row.addView(detail);
-    }
-    if (action != null) {
-      if (!destructive) {
-        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(14), dp(22));
-        cp.setMarginStart(dp(4));
-        row.addView(new Glyph("chevron", CHEVRON), cp);
-      }
-      row.setBackground(highlight());
-      row.setFocusable(true);
-      row.setOnClickListener(v -> action.run());
-    }
-    group.addView(row);
-  }
-
-  /** A row of a choice list: the selected one carries a checkmark. */
-  private void checkRow(String title, boolean checked, Runnable action) {
-    divider(false);
-    LinearLayout row = new LinearLayout(this);
-    row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setPadding(dp(16), dp(11), dp(16), dp(11));
-    row.setMinimumHeight(dp(50));
-    row.addView(text(title, 16.5f, INK, regular), new LinearLayout.LayoutParams(0, -2, 1));
-    Glyph check = new Glyph("check", ACCENT);
-    check.setVisibility(checked ? View.VISIBLE : View.INVISIBLE);
-    row.addView(check, new LinearLayout.LayoutParams(dp(22), dp(22)));
-    row.setBackground(highlight());
-    row.setFocusable(true);
-    row.setContentDescription(title);
-    row.setSelected(checked);
-    row.setOnClickListener(v -> action.run());
-    group.addView(row);
-  }
-
-  private void toggle(String title, String key, boolean fallback) {
-    divider(false);
-    LinearLayout row = new LinearLayout(this);
-    row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setPadding(dp(16), dp(10), dp(14), dp(10));
-    row.setMinimumHeight(dp(52));
-    row.addView(text(title, 16.5f, INK, regular), new LinearLayout.LayoutParams(0, -2, 1));
-    IosSwitch control = new IosSwitch();
-    control.setChecked(settings.enabled(key, fallback));
-    control.setContentDescription(title);
-    LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-2, -2);
-    sp.setMarginStart(dp(12));
-    row.addView(control, sp);
-    group.addView(row);
-    control.setOnCheckedChangeListener(
+  private void toggle(int title, String key, boolean fallback) {
+    page.toggle(
+        getString(title),
+        settings.enabled(key, fallback),
         (button, value) -> settings.prefs.edit().putBoolean(key, value).apply());
   }
 
-  /** A slider with its current value on the right, as in iOS Display and Accessibility. */
-  private void timing(
-      String title, String key, int fallback, int min, int max, String unit, String description) {
-    divider(false);
-    LinearLayout block = column();
-    block.setPadding(dp(16), dp(14), dp(16), dp(6));
-    group.addView(block);
+  private LinearLayout block() {
+    LinearLayout block = ui.column();
+    block.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14));
+    block.setClipChildren(false);
+    block.setClipToPadding(false);
+    return block;
+  }
+
+  /** The height slider between a small and a large keyboard, as iOS sets text size. */
+  private void height() {
+    String title = getString(R.string.height);
+    int fallback = KeyboardSettings.DEFAULT_HEIGHT;
+    LinearLayout block = block();
+    block.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(6));
+    page.add(block);
     LinearLayout header = new LinearLayout(this);
     header.setGravity(Gravity.CENTER_VERTICAL);
     block.addView(header);
-    header.addView(text(title, 16.5f, INK, regular), new LinearLayout.LayoutParams(0, -2, 1));
-    TextView value = text(settings.number(key, fallback) + " " + unit, 16, SECONDARY, regular);
+    header.addView(
+        ui.text(title, 17, ui.ink, ui.regular), new LinearLayout.LayoutParams(0, -2, 1));
+    TextView reset = ui.text(getString(R.string.default_value), 17, ui.link, ui.regular);
+    reset.setContentDescription(getString(R.string.default_accessibility, title, fallback, "%"));
+    header.addView(reset);
+    int now = settings.number("height", fallback);
+    TextView value = ui.text(now + " %", 17, ui.secondary, ui.regular);
     value.setFontFeatureSettings("tnum");
+    value.setGravity(Gravity.END);
+    value.setMinWidth(ui.dp(64));
     header.addView(value);
-    if (!description.isEmpty()) {
-      TextView d = text(description, 13, SECONDARY, regular);
-      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-      lp.setMargins(0, dp(5), 0, 0);
-      block.addView(d, lp);
-    }
-    SeekBar slider = new SeekBar(this);
-    slider.setMin(min);
-    slider.setMax(max);
-    slider.setProgress(settings.number(key, fallback));
-    slider.setPadding(dp(13), 0, dp(13), 0);
-    // iOS 26 thumbs are capsules, like the switch knob.
-    GradientDrawable thumb = new GradientDrawable();
-    thumb.setColor(Color.WHITE);
-    thumb.setCornerRadius(dp(12));
-    thumb.setStroke(Math.max(1, dp(0.6f)), dark ? 0x00000000 : 0x26000000);
-    thumb.setSize(dp(38), dp(24));
-    slider.setThumb(thumb);
-    slider.setProgressTintList(ColorStateList.valueOf(ACCENT));
-    slider.setProgressBackgroundTintList(ColorStateList.valueOf(dark ? 0xff48484a : 0xffd1d1d6));
+    reset.setVisibility(now == fallback ? View.INVISIBLE : View.VISIBLE);
+
+    LinearLayout line = new LinearLayout(this);
+    line.setGravity(Gravity.CENTER_VERTICAL);
+    line.setClipChildren(false);
+    line.addView(ui.new Glyph("keyboard", ui.secondary), new LinearLayout.LayoutParams(ui.dp(17), ui.dp(17)));
+    LiquidSlider slider =
+        new LiquidSlider(
+            ui,
+            75,
+            115,
+            fallback,
+            now,
+            percent -> {
+              value.setText(percent + " %");
+              reset.setVisibility(percent == fallback ? View.INVISIBLE : View.VISIBLE);
+              settings.prefs.edit().putInt("height", percent).apply();
+            });
     slider.setContentDescription(title);
-    LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, dp(40));
-    sp.setMargins(-dp(13), dp(6), -dp(13), 0);
-    block.addView(slider, sp);
-    LinearLayout footer = new LinearLayout(this);
-    footer.setGravity(Gravity.CENTER_VERTICAL);
-    block.addView(footer);
-    footer.addView(
-        text(min + "–" + max + " " + unit, 12, SECONDARY, regular),
-        new LinearLayout.LayoutParams(0, -2, 1));
-    TextView reset = text(getString(R.string.default_value), 14, ACCENT, regular);
-    reset.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
-    reset.setMinHeight(dp(40));
-    reset.setPadding(dp(12), 0, 0, 0);
-    reset.setContentDescription(getString(R.string.default_accessibility, title, fallback, unit));
-    footer.addView(reset);
-    reset.setOnClickListener(v -> slider.setProgress(fallback));
-    slider.setOnSeekBarChangeListener(
-        new SeekBar.OnSeekBarChangeListener() {
-          public void onStartTrackingTouch(SeekBar s) {}
+    LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, -2, 1);
+    sp.setMargins(ui.dp(12), 0, ui.dp(12), 0);
+    line.addView(slider, sp);
+    line.addView(ui.new Glyph("keyboard", ui.secondary), new LinearLayout.LayoutParams(ui.dp(26), ui.dp(26)));
+    block.addView(line);
+    reset.setOnClickListener(v -> slider.glideTo(fallback));
+    reset.setPadding(ui.dp(12), ui.dp(8), ui.dp(4), ui.dp(8));
+  }
 
-          public void onStopTrackingTouch(SeekBar s) {}
-
-          public void onProgressChanged(SeekBar s, int progress, boolean user) {
-            value.setText(progress + " " + unit);
-            settings.prefs.edit().putInt(key, progress).apply();
-          }
-        });
+  /** A titled segmented control for one setting, whose first value is the default. */
+  private void tabs(
+      LinearLayout block,
+      int title,
+      String key,
+      String[] names,
+      String[] spoken,
+      String[] values,
+      Runnable changed) {
+    TextView label = ui.text(getString(title), 17, ui.ink, ui.regular);
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+    lp.setMargins(0, block.getChildCount() == 0 ? 0 : ui.dp(18), 0, ui.dp(10));
+    block.addView(label, lp);
+    int selected = Math.max(0, List.of(values).indexOf(settings.text(key, values[0])));
+    LiquidTabs tabs =
+        new LiquidTabs(
+            ui,
+            names,
+            spoken,
+            selected,
+            index -> {
+              settings.prefs.edit().putString(key, values[index]).apply();
+              changed.run();
+            });
+    tabs.setContentDescription(getString(title));
+    block.addView(tabs, new LinearLayout.LayoutParams(-1, ui.dp(40)));
   }
 
   // ---- Choice lists ----
@@ -598,19 +451,6 @@ public final class SettingsActivity extends Activity {
           }
           return new Choice(getString(R.string.interface_language), names, values, current);
         }
-      case "theme":
-        return new Choice(getString(R.string.theme),
-            new String[] {getString(R.string.follow_system), getString(R.string.light), getString(R.string.dark)},
-            new String[] {"system", "light", "dark"}, settings.text("theme", "system"));
-      case "style":
-        return new Choice(getString(R.string.style),
-            new String[] {getString(R.string.style_standard), getString(R.string.liquid_glass)},
-            new String[] {"standard", "glass"}, settings.text("style", "standard"));
-      case "skin":
-        return new Choice(getString(R.string.skin_tone),
-            new String[] {getString(R.string.skin_default), getString(R.string.light), getString(R.string.medium_light),
-                getString(R.string.medium), getString(R.string.medium_dark), getString(R.string.dark)},
-            new String[] {"", "🏻", "🏼", "🏽", "🏾", "🏿"}, settings.text("skin", ""));
       default:
         {
           // layout_<language>
@@ -623,53 +463,124 @@ public final class SettingsActivity extends Activity {
     }
   }
 
-  /** A row that opens a choice list and shows the current choice. */
-  private void choiceRow(String key) {
-    Choice c = choiceSpec(key);
-    String value = c.names()[0];
-    for (int i = 0; i < c.values().length; i++) if (c.values()[i].equals(c.selected())) value = c.names()[i];
-    row(c.title(), value, "", () -> open("choice:" + key), false);
-  }
-
-  private void choiceScreen(String key) {
-    section(null);
-    choiceChecks(key);
-    if (key.startsWith("layout_")) note(getString(R.string.dictionary_switch));
-  }
-
-  /** Theme and style side by side, so the keyboard's look can be switched back and forth. */
-  private void appearanceScreen() {
-    section(getString(R.string.theme));
-    choiceChecks("theme");
-    section(getString(R.string.style));
-    choiceChecks("style");
-  }
-
   /** One checkmark row per option of a choice list, saving the tapped one. */
-  private void choiceChecks(String key) {
+  private void choiceScreen(String key) {
     Choice c = choiceSpec(key);
+    page.section(null);
+    List<View> checks = new ArrayList<>();
     for (int i = 0; i < c.values().length; i++) {
+      int index = i;
       String value = c.values()[i];
-      checkRow(
-          c.names()[i],
-          value.equals(c.selected()),
-          () -> {
-            if (key.equals("interface")) {
-              getSystemService(LocaleManager.class)
-                  .setApplicationLocales(android.os.LocaleList.forLanguageTags(value));
-              return;
-            } else settings.prefs.edit().putString(key, value).apply();
-            refresh();
-          });
+      checks.add(
+          page.checkRow(
+              c.names()[i],
+              value.equals(c.selected()),
+              () -> {
+                for (View check : checks)
+                  check.setVisibility(
+                      check == checks.get(index) ? View.VISIBLE : View.INVISIBLE);
+                if (key.equals("interface"))
+                  getSystemService(LocaleManager.class)
+                      .setApplicationLocales(android.os.LocaleList.forLanguageTags(value));
+                else settings.prefs.edit().putString(key, value).apply();
+              }));
+    }
+    if (key.startsWith("layout_")) page.note(getString(R.string.dictionary_switch));
+  }
+
+  // ---- Screens ----
+
+  private String versionName() {
+    try {
+      return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+    } catch (Exception e) {
+      return "";
     }
   }
 
   private String enabledLanguageNames() {
-    return String.join(
-        ", ",
-        settings.languages().stream()
-            .map(code -> Languages.get(code).name())
-            .collect(java.util.stream.Collectors.toList()));
+    return settings.languages().stream()
+        .map(code -> Languages.get(code).name())
+        .collect(java.util.stream.Collectors.joining(", "));
+  }
+
+  private void home() {
+    page.largeTitle(getString(R.string.settings));
+    // The keyboard's own card, like the account card at the top of iOS Settings.
+    page.section(null);
+    LinearLayout hero = new LinearLayout(this);
+    hero.setGravity(Gravity.CENTER_VERTICAL);
+    hero.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14));
+    hero.setBackground(ui.highlight());
+    hero.addView(ui.new Tile("mark", 0xff191b20), new LinearLayout.LayoutParams(ui.dp(60), ui.dp(60)));
+    LinearLayout copy = ui.column();
+    LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, -2, 1);
+    cp.setMargins(ui.dp(14), 0, ui.dp(8), 0);
+    hero.addView(copy, cp);
+    copy.addView(ui.text("Keyboard iOS", 20, ui.ink, ui.semibold));
+    TextView status =
+        ui.text(
+            getString(selected() ? R.string.keyboard_active : R.string.keyboard_activate),
+            15,
+            selected() ? ui.secondary : ui.link,
+            ui.regular);
+    LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
+    sp.setMargins(0, ui.dp(3), 0, 0);
+    copy.addView(status, sp);
+    hero.addView(ui.new Glyph("chevron", ui.chevron), new LinearLayout.LayoutParams(ui.dp(14), ui.dp(14)));
+    hero.setFocusable(true);
+    hero.setOnClickListener(v -> open("setup"));
+    page.add(hero);
+
+    page.section(null);
+    page.row("globe", IosUi.BLUE, getString(R.string.languages_layout), enabledLanguageNames(), "",
+        Accessory.PUSH, () -> open("language"));
+    page.row("keyboard", IosUi.GREY, getString(R.string.keyboard), "", "",
+        Accessory.PUSH, () -> open("keyboard"));
+    page.row("mic", IosUi.RED, getString(R.string.dictation),
+        !settings.enabled("dictation", true)
+            ? getString(R.string.off)
+            : microphone() ? "Google" : getString(R.string.permission_needed),
+        "", Accessory.PUSH, () -> open("dictation"));
+
+    page.section(null);
+    page.row("heart", IosUi.PINK, getString(R.string.donate_title), "",
+        getString(R.string.donate_row_subtitle), Accessory.NONE, this::showDonateDialog);
+
+    page.section(null);
+    page.row("lock", IosUi.BLUE, getString(R.string.privacy_title), "", "",
+        Accessory.PUSH, () -> open("privacy"));
+    page.row("sparkle", IosUi.PURPLE, getString(R.string.open_source_licenses), "", "",
+        Accessory.PUSH, () -> open("licenses"));
+    page.note("Keyboard iOS " + versionName());
+  }
+
+  private void language() {
+    page.placard("globe", IosUi.BLUE, getString(R.string.languages_layout),
+        getString(R.string.language_intro));
+    page.section(null);
+    Choice c = choiceSpec("interface");
+    page.row(c.title(), c.names()[Math.max(0, List.of(c.values()).indexOf(c.selected()))], "",
+        Accessory.PUSH, () -> open("choice:interface"));
+    page.section(getString(R.string.typing_languages));
+    languageChecks();
+    page.note(getString(R.string.language_cycle_note));
+    // A layout row for each checked language that offers more than one.
+    boolean layouts = false;
+    for (String code : settings.languages()) {
+      Languages.Language language = Languages.get(code);
+      if (language.layouts().size() < 2) continue;
+      if (!layouts) page.section(getString(R.string.layout));
+      layouts = true;
+      String key = "layout_" + code;
+      page.row(language.name(), settings.text(key, language.layouts().get(0)), "",
+          Accessory.PUSH, () -> open("choice:" + key));
+    }
+    if (layouts) page.note(getString(R.string.dictionary_switch));
+    if (settings.languages().contains("vi")) {
+      page.section(Languages.get("vi").name());
+      page.paragraph(getString(R.string.telex_note), 15);
+    }
   }
 
   /**
@@ -680,7 +591,7 @@ public final class SettingsActivity extends Activity {
     List<String> enabled = settings.languages();
     for (Languages.Language language : Languages.ALL) {
       boolean on = enabled.contains(language.code());
-      checkRow(
+      page.checkRow(
           language.name(),
           on,
           () -> {
@@ -697,131 +608,96 @@ public final class SettingsActivity extends Activity {
     }
   }
 
-  // ---- Screens ----
-
-  private String versionName() {
-    try {
-      return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-    } catch (Exception e) {
-      return "";
-    }
-  }
-
-  private void home() {
-    // The keyboard's own card, like the account card at the top of iOS Settings.
-    section(null);
-    LinearLayout hero = new LinearLayout(this);
-    hero.setGravity(Gravity.CENTER_VERTICAL);
-    hero.setPadding(dp(16), dp(14), dp(14), dp(14));
-    hero.setBackground(highlight());
-    hero.addView(new Tile("mark", 0xff191b20), new LinearLayout.LayoutParams(dp(58), dp(58)));
-    LinearLayout copy = column();
-    LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, -2, 1);
-    cp.setMargins(dp(14), 0, dp(8), 0);
-    hero.addView(copy, cp);
-    copy.addView(text("Keyboard iOS", 20, INK, semibold));
-    TextView status =
-        text(
-            selected() ? getString(R.string.keyboard_active) : getString(R.string.keyboard_activate),
-            13.5f,
-            selected() ? SECONDARY : ACCENT,
-            regular);
-    LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
-    sp.setMargins(0, dp(4), 0, 0);
-    copy.addView(status, sp);
-    hero.addView(new Glyph("chevron", CHEVRON), new LinearLayout.LayoutParams(dp(14), dp(22)));
-    hero.setFocusable(true);
-    hero.setOnClickListener(v -> open("setup"));
-    group.addView(hero);
-
-    section(null);
-    row("globe", BLUE, getString(R.string.languages_layout), enabledLanguageNames(), "",
-        () -> open("language"), false);
-    row("keyboard", GREY, getString(R.string.keyboard), "", "", () -> open("keyboard"), false);
-    row("mic", RED, getString(R.string.dictation),
-        !settings.enabled("dictation", true)
-            ? getString(R.string.off)
-            : microphone() ? "Google" : getString(R.string.permission_needed),
-        "", () -> open("dictation"), false);
-
-    section(null);
-    row("heart", PINK, getString(R.string.donate_title), "", getString(R.string.donate_row_subtitle),
-        this::showDonateDialog, false);
-
-    section(null);
-    row("lock", BLUE, getString(R.string.privacy_title), "", "",
-        () -> startActivity(new Intent(this, PrivacyActivity.class)), false);
-    row("sparkle", PURPLE, getString(R.string.open_source_licenses), "", "",
-        () -> startActivity(new Intent(this, LicensesActivity.class)), false);
-    note("Keyboard iOS " + versionName());
-  }
-
-  private void language() {
-    intro(getString(R.string.language_intro));
-    section(getString(R.string.interface_language));
-    choiceRow("interface");
-    section(getString(R.string.typing_languages));
-    languageChecks();
-    note(getString(R.string.language_cycle_note));
-    // A layout row for each checked language that offers more than one.
-    boolean layouts = false;
-    for (String code : settings.languages()) {
-      Languages.Language language = Languages.get(code);
-      if (language.layouts().size() < 2) continue;
-      if (!layouts) section(getString(R.string.layout));
-      layouts = true;
-      String key = "layout_" + code;
-      row(language.name(), settings.text(key, language.layouts().get(0)), "",
-          () -> open("choice:" + key), false);
-    }
-    if (layouts) note(getString(R.string.dictionary_switch));
-    if (settings.languages().contains("vi")) {
-      section(Languages.get("vi").name());
-      note(getString(R.string.telex_note));
-    }
-  }
-
   private void keyboardScreen() {
-    section(getString(R.string.suggestion_strip));
-    toggle(getString(R.string.show_suggestions), "suggestions", true);
-    toggle(getString(R.string.conservative_correction), "autocorrect", true);
-    if (settings.languages().contains("vi"))
-      toggle(getString(R.string.vi_auto_marks), "vi_auto_marks", false);
-    toggle(getString(R.string.offer_clipboard), "clipboard_suggest", true);
-    note(getString(R.string.suggestions_note));
+    boolean vietnamese = settings.languages().contains("vi");
+    page.placard("keyboard", IosUi.GREY, getString(R.string.keyboard),
+        getString(R.string.keyboard_intro));
 
-    section(getString(R.string.text));
-    toggle(getString(R.string.auto_caps), "auto_caps", true);
-    toggle(getString(R.string.double_space), "double_space", true);
-    toggle(getString(R.string.key_preview), "key_preview", true);
-
-    section(getString(R.string.appearance));
-    Choice style = choiceSpec("style");
-    row(
+    page.section(getString(R.string.appearance));
+    page.row(
         getString(R.string.theme_style),
-        style.names()[style.values()[1].equals(style.selected()) ? 1 : 0],
+        getString(settings.liquidGlass() ? R.string.liquid_glass : R.string.style_standard),
         "",
-        () -> open("appearance"),
-        false);
-    toggle(getString(R.string.number_row), "number_row", false);
-    timing(getString(R.string.height), "height", KeyboardSettings.DEFAULT_HEIGHT, 75, 115, "%", getString(R.string.height_note));
+        Accessory.PUSH,
+        () -> open("appearance"));
+    toggle(R.string.number_row, "number_row", false);
+    height();
 
-    section(getString(R.string.feedback));
-    toggle(getString(R.string.vibration), "haptic", false);
-    toggle(getString(R.string.key_sound), "sound", false);
+    page.section(getString(R.string.suggestion_strip));
+    toggle(R.string.show_suggestions, "suggestions", true);
+    toggle(R.string.offer_clipboard, "clipboard_suggest", true);
+    page.note(getString(R.string.suggestions_note));
 
-    section("Emoji");
-    choiceRow("skin");
-    row(
-        getString(R.string.emoji_font),
-        new java.io.File(getFilesDir(), "emoji-font.ttf").exists()
-            ? getString(R.string.custom)
-            : getString(R.string.system),
-        getString(R.string.import_font_note),
-        this::fontOptions,
-        false);
+    page.section(getString(R.string.text));
+    toggle(R.string.conservative_correction, "autocorrect", true);
+    if (vietnamese) toggle(R.string.vi_auto_marks, "vi_auto_marks", false);
+    toggle(R.string.auto_caps, "auto_caps", true);
+    toggle(R.string.double_space, "double_space", true);
+    toggle(R.string.key_preview, "key_preview", true);
+    page.note(
+        getString(R.string.correction_note)
+            + (vietnamese ? " " + getString(R.string.vi_marks_note) : ""));
+
+    page.section("Emoji");
+    LinearLayout skin = block();
+    String[] tones = {"", "🏻", "🏼", "🏽", "🏾", "🏿"}, hands = new String[tones.length];
+    for (int i = 0; i < tones.length; i++) hands[i] = "👋" + tones[i];
+    String[] spoken = {
+      getString(R.string.skin_default), getString(R.string.light), getString(R.string.medium_light),
+      getString(R.string.medium), getString(R.string.medium_dark), getString(R.string.dark)
+    };
+    tabs(skin, R.string.skin_tone, "skin", hands, spoken, tones, () -> {});
+    page.add(skin);
+    boolean custom = new java.io.File(getFilesDir(), "emoji-font.ttf").exists();
+    View[] row = new View[1];
+    row[0] =
+        page.row(
+            getString(R.string.emoji_font),
+            getString(custom ? R.string.custom : R.string.system),
+            "",
+            Accessory.MENU,
+            () ->
+                page.showMenu(
+                    row[0],
+                    new IosPage.MenuItem(getString(R.string.system_font), !custom, this::resetFont),
+                    new IosPage.MenuItem(getString(R.string.import_font), custom, this::pickFont)));
+
+    page.section(getString(R.string.feedback));
+    toggle(R.string.vibration, "haptic", false);
+    toggle(R.string.key_sound, "sound", false);
   }
 
+  /** Theme and style under a live picture of the keyboard, so the two can be compared. */
+  private void appearanceScreen() {
+    page.section(null);
+    LinearLayout block = block();
+    block.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(18));
+    KeyboardPreview preview = new KeyboardPreview(ui);
+    Runnable sync =
+        () -> {
+          String theme = settings.text("theme", "system");
+          preview.show(theme.equals("system") ? ui.dark : theme.equals("dark"), settings.liquidGlass());
+        };
+    sync.run();
+    block.addView(preview);
+    tabs(
+        block,
+        R.string.theme,
+        "theme",
+        new String[] {getString(R.string.system), getString(R.string.light), getString(R.string.dark)},
+        null,
+        new String[] {"system", "light", "dark"},
+        sync);
+    tabs(
+        block,
+        R.string.style,
+        "style",
+        new String[] {getString(R.string.style_standard), getString(R.string.liquid_glass)},
+        null,
+        new String[] {"standard", "glass"},
+        sync);
+    page.add(block);
+  }
 
   private boolean microphone() {
     return checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
@@ -829,35 +705,39 @@ public final class SettingsActivity extends Activity {
   }
 
   private void dictation() {
-    intro(getString(R.string.dictation_intro));
-    section(getString(R.string.speech_recognition));
-    toggle(getString(R.string.microphone_dictation), "dictation", true);
-    row(
-        getString(R.string.microphone_permission),
-        microphone() ? getString(R.string.granted) : getString(R.string.grant),
-        "",
-        microphone()
-            ? null
-            : () -> requestPermissions(new String[] {android.Manifest.permission.RECORD_AUDIO}, 31),
-        false);
-    row(
-        getString(R.string.speech_approval),
-        settings.enabled(MicPermissionActivity.CONSENT_KEY, false)
-            ? getString(R.string.approved)
-            : getString(R.string.unapproved),
-        getString(R.string.revoke_approval),
-        () -> {
-          settings.prefs.edit().remove(MicPermissionActivity.CONSENT_KEY).apply();
-          refresh();
-        },
-        false);
-    row(
+    page.placard("mic", IosUi.RED, getString(R.string.dictation), getString(R.string.dictation_intro));
+    page.section(null);
+    toggle(R.string.microphone_dictation, "dictation", true);
+    page.note(getString(R.string.dictation_note));
+
+    page.section(getString(R.string.speech_recognition));
+    boolean approved = settings.enabled(MicPermissionActivity.CONSENT_KEY, false);
+    page.row(
         getString(R.string.recognizer),
         Dictation.available(this) ? Dictation.providerName(this) : getString(R.string.not_installed),
         getString(R.string.external_service),
-        () -> Dictation.openSettings(this),
-        false);
-    note(getString(R.string.dictation_note));
+        Accessory.LEAVE,
+        () -> Dictation.openSettings(this));
+    page.row(
+        getString(R.string.microphone_permission),
+        getString(microphone() ? R.string.granted : R.string.grant),
+        "",
+        microphone() ? Accessory.NONE : Accessory.PUSH,
+        microphone()
+            ? null
+            : () ->
+                requestPermissions(new String[] {android.Manifest.permission.RECORD_AUDIO}, 31));
+    page.row(
+        getString(R.string.speech_approval),
+        getString(approved ? R.string.approved : R.string.unapproved),
+        approved ? getString(R.string.revoke_approval) : "",
+        Accessory.NONE,
+        !approved
+            ? null
+            : () -> {
+              settings.prefs.edit().remove(MicPermissionActivity.CONSENT_KEY).apply();
+              refresh();
+            });
   }
 
   @Override
@@ -875,60 +755,90 @@ public final class SettingsActivity extends Activity {
   }
 
   private void setup() {
-    intro(getString(R.string.setup_intro));
-    note(getString(R.string.setup_warning));
-    section(null);
-    row("lock", BLUE, getString(R.string.privacy_title), "", getString(R.string.privacy_link_note),
-        () -> startActivity(new Intent(this, PrivacyActivity.class)), false);
-    section(getString(R.string.setup));
-    row(
+    page.placard("mark", 0, getString(R.string.enable_keyboard), getString(R.string.setup_intro));
+    page.section(getString(R.string.setup));
+    page.row(
         getString(R.string.setup_step_enable),
         "",
         getString(R.string.setup_step_note),
-        () -> startActivity(new Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS)),
-        false);
-    row(
+        Accessory.LEAVE,
+        () -> startActivity(new Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS)));
+    page.row(
         getString(R.string.setup_step_select),
         selected() ? getString(R.string.active) : "",
         "",
+        selected() ? Accessory.CHECK : Accessory.MENU,
         () ->
             ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
-                .showInputMethodPicker(),
-        false);
-    section(getString(R.string.try_it));
-    row(
+                .showInputMethodPicker());
+    page.note(getString(R.string.setup_warning));
+    page.section(null);
+    page.row("lock", IosUi.BLUE, getString(R.string.privacy_title), "", "",
+        Accessory.PUSH, () -> open("privacy"));
+    page.section(getString(R.string.try_it));
+    page.row(
         getString(R.string.typing_editing),
         "",
         getString(R.string.typing_fields),
-        () -> startActivity(new Intent(this, TypingActivity.class)),
-        false);
-    note(getString(R.string.setup_note));
+        Accessory.PUSH,
+        () -> startActivity(new Intent(this, TypingActivity.class)));
+    page.note(getString(R.string.setup_note));
   }
 
-  private void fontOptions() {
-    new AlertDialog.Builder(this)
-        .setTitle(getString(R.string.emoji_display))
-        .setItems(
-            new String[] {getString(R.string.import_font), getString(R.string.system_font)},
-            (d, which) -> {
-              if (which == 0) {
-                Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                pick.setType("*/*");
-                pick.addCategory(Intent.CATEGORY_OPENABLE);
-                startActivityForResult(pick, 24);
-              } else {
-                java.io.File file = new java.io.File(getFilesDir(), "emoji-font.ttf");
-                if (file.exists()) file.delete();
-                settings
-                    .prefs
-                    .edit()
-                    .putLong("emoji_font_changed", System.currentTimeMillis())
-                    .apply();
-                build();
-              }
-            })
-        .setNegativeButton(getString(R.string.cancel), null)
-        .show();
+  /** Offline explanation of local typing, external speech and Android's IME warning. */
+  private void privacy() {
+    page.placard("lock", IosUi.BLUE, getString(R.string.privacy_title),
+        getString(R.string.privacy_link_note));
+    for (String part : getString(R.string.privacy_summary).split("\n\n")) {
+      String[] lines = part.split("\n", 2);
+      page.section(lines[0]);
+      page.paragraph(lines[lines.length - 1], 15);
+    }
+  }
+
+  /** License texts travel with the APK and can be read without a network connection. */
+  private static final String[][] LICENSES = {
+    {"NOTICE.txt", "Keyboard iOS"},
+    {"GPL-3.0-only.txt", "GNU GPL 3.0"},
+    {"Apache-2.0.txt", "Apache License 2.0"},
+    {"OFL-1.1.txt", "SIL Open Font License 1.1"},
+    {"Unicode-3.0.txt", "Unicode License 3.0"}
+  };
+
+  private void licenses() {
+    page.placard("sparkle", IosUi.PURPLE, getString(R.string.open_source_licenses),
+        getString(R.string.licenses_intro));
+    page.section(null);
+    for (String[] license : LICENSES)
+      page.row(license[1], "", "", Accessory.PUSH, () -> open("license:" + license[0]));
+  }
+
+  private void license(String file) {
+    page.section(null);
+    TextView text = page.paragraph("", 13);
+    text.setAutoLinkMask(android.text.util.Linkify.WEB_URLS);
+    text.setLinkTextColor(ui.link);
+    try (var input = getAssets().open("licenses/" + file)) {
+      text.setText(new String(input.readAllBytes(), StandardCharsets.UTF_8).strip());
+    } catch (java.io.IOException error) {
+      throw new IllegalStateException("Missing bundled license", error);
+    }
+  }
+
+  // ---- Emoji font ----
+
+  private void pickFont() {
+    Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+    pick.setType("*/*");
+    pick.addCategory(Intent.CATEGORY_OPENABLE);
+    startActivityForResult(pick, 24);
+  }
+
+  private void resetFont() {
+    java.io.File file = new java.io.File(getFilesDir(), "emoji-font.ttf");
+    if (file.exists()) file.delete();
+    settings.prefs.edit().putLong("emoji_font_changed", System.currentTimeMillis()).apply();
+    refresh();
   }
 
   @Override
@@ -954,7 +864,7 @@ public final class SettingsActivity extends Activity {
           java.nio.file.StandardCopyOption.REPLACE_EXISTING);
       settings.prefs.edit().putLong("emoji_font_changed", System.currentTimeMillis()).apply();
       Toast.makeText(this, getString(R.string.font_imported), Toast.LENGTH_SHORT).show();
-      build();
+      refresh();
     } catch (Exception ex) {
       temp.delete();
       Toast.makeText(this, getString(R.string.font_failed), Toast.LENGTH_LONG).show();
@@ -1014,119 +924,50 @@ public final class SettingsActivity extends Activity {
 
   private void showDonateDialog() {
     if (isFinishing() || isDestroyed()) return;
-    if (donateDialog != null && donateDialog.isShowing()) donateDialog.dismiss();
-    palette();
-    Dialog dialog = new Dialog(this);
-    dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-    donateDialog = dialog;
+    if (donateDialog != null && donateDialog.isShowing()) donateDialog.dismissNow();
+    IosSheet sheet = donateDialog =
+        new IosSheet(ui, getString(R.string.donate_title), getString(R.string.done));
+    sheet.content.setGravity(Gravity.CENTER_HORIZONTAL);
+    TextView message = ui.text(getString(R.string.donate_message), 15, ui.secondary, ui.regular);
+    message.setGravity(Gravity.CENTER);
+    sheet.content.addView(message, new LinearLayout.LayoutParams(-1, -2));
 
-    LinearLayout card = column();
-    card.setGravity(Gravity.CENTER_HORIZONTAL);
-    card.setPadding(dp(22), dp(22), dp(22), dp(14));
-    GradientDrawable bg = shape(CARD, 28);
-    if (dark) bg.setStroke(Math.max(1, dp(0.75f)), 0x26ffffff);
-    card.setBackground(bg);
-
-    LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(44), dp(44));
-    badgeLp.setMargins(0, 0, 0, dp(12));
-    card.addView(new Tile("heart", PINK), badgeLp);
-
-    TextView title = text(getString(R.string.donate_title), 20, INK, bold);
-    title.setGravity(Gravity.CENTER);
-    card.addView(title);
-
-    TextView msg = text(getString(R.string.donate_message), 14, SECONDARY, regular);
-    msg.setGravity(Gravity.CENTER);
-    LinearLayout.LayoutParams msgLp = new LinearLayout.LayoutParams(-1, -2);
-    msgLp.setMargins(dp(4), dp(8), dp(4), dp(16));
-    card.addView(msg, msgLp);
-
-    LinearLayout qrCard = column();
-    qrCard.setGravity(Gravity.CENTER_HORIZONTAL);
-    qrCard.setPadding(dp(16), dp(14), dp(16), dp(14));
-    GradientDrawable qrBg = shape(Color.WHITE, 20);
-    qrBg.setStroke(Math.max(1, dp(0.75f)), 0x16000000);
-    qrCard.setBackground(qrBg);
-
-    TextView bank = text(DONATE_BANK, 15, 0xffe51f28, bold);
+    // White in dark mode too: scanners need the contrast.
+    LinearLayout code = ui.column();
+    code.setGravity(Gravity.CENTER_HORIZONTAL);
+    code.setPadding(ui.dp(16), ui.dp(18), ui.dp(16), ui.dp(18));
+    code.setBackground(ui.shape(Color.WHITE, 26));
+    LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
+    cp.setMargins(0, ui.dp(18), 0, 0);
+    sheet.content.addView(code, cp);
+    TextView bank = ui.text(DONATE_BANK, 15, 0xffe51f28, ui.bold);
     bank.setLetterSpacing(0.04f);
-    bank.setGravity(Gravity.CENTER);
-    qrCard.addView(bank);
-
-    LinearLayout.LayoutParams qrLp = new LinearLayout.LayoutParams(dp(204), dp(204));
-    qrLp.setMargins(0, dp(8), 0, dp(8));
-    qrCard.addView(new QrView(), qrLp);
-
-    TextView holder = text(DONATE_HOLDER, 15, 0xff111111, bold);
-    holder.setGravity(Gravity.CENTER);
-    qrCard.addView(holder);
-
-    TextView account = text(DONATE_ACCOUNT_DISPLAY, 14.5f, 0xff555558, medium);
+    code.addView(bank, new LinearLayout.LayoutParams(-2, -2));
+    LinearLayout.LayoutParams qp = new LinearLayout.LayoutParams(ui.dp(208), ui.dp(208));
+    qp.setMargins(0, ui.dp(8), 0, ui.dp(8));
+    code.addView(new QrView(), qp);
+    code.addView(
+        ui.text(DONATE_HOLDER, 17, 0xff000000, ui.semibold),
+        new LinearLayout.LayoutParams(-2, -2));
+    TextView account = ui.text(DONATE_ACCOUNT_DISPLAY, 15, 0xff6c6c70, ui.regular);
     account.setFontFeatureSettings("tnum");
-    account.setGravity(Gravity.CENTER);
-    LinearLayout.LayoutParams accLp = new LinearLayout.LayoutParams(-2, -2);
-    accLp.setMargins(0, dp(3), 0, 0);
-    qrCard.addView(account, accLp);
+    LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-2, -2);
+    ap.setMargins(0, ui.dp(3), 0, 0);
+    code.addView(account, ap);
 
-    LinearLayout.LayoutParams qrCardLp = new LinearLayout.LayoutParams(-1, -2);
-    qrCardLp.setMargins(0, 0, 0, dp(16));
-    card.addView(qrCard, qrCardLp);
-
-    card.addView(
-        donateButton(getString(R.string.donate_save_qr), Color.WHITE, ACCENT, this::saveDonateQrImage),
-        new LinearLayout.LayoutParams(-1, dp(46)));
-
-    LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(-1, dp(46));
-    copyLp.setMargins(0, dp(10), 0, 0);
-    card.addView(
-        donateButton(
-            getString(R.string.donate_copy_account),
-            ACCENT,
-            dark ? 0x290a84ff : 0x18007aff,
-            this::copyDonateAccount),
-        copyLp);
-
-    TextView close = text(getString(R.string.done), 15.5f, SECONDARY, medium);
-    close.setGravity(Gravity.CENTER);
-    close.setFocusable(true);
-    close.setBackground(highlight());
-    close.setOnClickListener(v -> dialog.dismiss());
-    LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(-1, dp(42));
-    closeLp.setMargins(0, dp(6), 0, 0);
-    card.addView(close, closeLp);
-
-    ScrollView wrap = new ScrollView(this);
-    wrap.setVerticalScrollBarEnabled(false);
-    wrap.addView(card);
-    dialog.setContentView(wrap);
-    Window window = dialog.getWindow();
-    if (window != null) {
-      window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-      int width = Math.min(getResources().getDisplayMetrics().widthPixels - dp(36), dp(360));
-      window.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
-    }
-    dialog.show();
+    sheet.action(R.string.donate_save_qr, true, this::saveDonateQrImage);
+    sheet.action(R.string.donate_copy_account, false, this::copyDonateAccount);
+    sheet.show();
   }
 
-  private TextView donateButton(String label, int ink, int fill, Runnable action) {
-    TextView button = text(label, 16, ink, semibold);
-    button.setGravity(Gravity.CENTER);
-    button.setBackground(shape(fill, 14));
-    button.setFocusable(true);
-    button.setOnClickListener(v -> action.run());
-    return button;
+  private int copyDonateAccount() {
+    getSystemService(android.content.ClipboardManager.class)
+        .setPrimaryClip(android.content.ClipData.newPlainText(DONATE_BANK, DONATE_ACCOUNT_RAW));
+    return R.string.donate_account_copied;
   }
 
-  private void copyDonateAccount() {
-    android.content.ClipboardManager cm =
-        (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-    if (cm != null) {
-      cm.setPrimaryClip(android.content.ClipData.newPlainText(DONATE_BANK, DONATE_ACCOUNT_RAW));
-      Toast.makeText(this, R.string.donate_account_copied, Toast.LENGTH_SHORT).show();
-    }
-  }
-
-  private void saveDonateQrImage() {
+  /** Writes the QR picture to Photos and returns the message that says how it went. */
+  private int saveDonateQrImage() {
     int w = 1080, h = 1360;
     Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
     Canvas c = new Canvas(bmp);
@@ -1135,7 +976,7 @@ public final class SettingsActivity extends Activity {
     p.setColor(Color.WHITE);
     c.drawRoundRect(72, 72, w - 72, h - 72, 56, 56, p);
 
-    p.setTypeface(bold);
+    p.setTypeface(ui.bold);
     p.setTextAlign(Paint.Align.CENTER);
     p.setTextSize(46);
     p.setColor(0xffe51f28);
@@ -1146,17 +987,17 @@ public final class SettingsActivity extends Activity {
     drawQrMatrix(c, 760, 760, new Paint());
     c.restore();
 
-    p.setTypeface(bold);
+    p.setTypeface(ui.bold);
     p.setTextSize(40);
     p.setColor(0xff111111);
     c.drawText(DONATE_HOLDER, w / 2f, 1085, p);
 
-    p.setTypeface(medium);
+    p.setTypeface(ui.medium);
     p.setTextSize(38);
     p.setColor(0xff555558);
     c.drawText(DONATE_ACCOUNT_DISPLAY, w / 2f, 1150, p);
 
-    p.setTypeface(regular);
+    p.setTypeface(ui.regular);
     p.setTextSize(28);
     p.setColor(0xff8a8a8e);
     c.drawText("VietQR · Napas 247 · Keyboard iOS", w / 2f, 1225, p);
@@ -1183,10 +1024,10 @@ public final class SettingsActivity extends Activity {
       values.clear();
       values.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0);
       getContentResolver().update(uri, values, null, null);
-      Toast.makeText(this, R.string.donate_qr_saved, Toast.LENGTH_SHORT).show();
+      return R.string.donate_qr_saved;
     } catch (Exception ex) {
       if (uri != null) getContentResolver().delete(uri, null, null);
-      Toast.makeText(this, R.string.donate_qr_save_failed, Toast.LENGTH_SHORT).show();
+      return R.string.donate_qr_save_failed;
     } finally {
       bmp.recycle();
     }
@@ -1228,368 +1069,6 @@ public final class SettingsActivity extends Activity {
     @Override
     protected void onDraw(Canvas c) {
       drawQrMatrix(c, getWidth(), getHeight(), ink);
-    }
-  }
-
-  // ---- Controls and icons ----
-
-  /** The iOS switch: a green capsule with a white knob that slides across. */
-  private final class IosSwitch extends CompoundButton {
-    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private float position;
-    private ValueAnimator animator;
-
-    IosSwitch() {
-      super(SettingsActivity.this);
-      setButtonDrawable(null);
-      setBackground(null);
-      setClickable(true);
-      setFocusable(true);
-    }
-
-    @Override
-    public void setChecked(boolean checked) {
-      boolean changed = checked != isChecked();
-      super.setChecked(checked);
-      if (animator != null) animator.cancel();
-      float target = checked ? 1 : 0;
-      if (!changed || !isLaidOut()) {
-        position = target;
-        invalidate();
-        return;
-      }
-      animator = ValueAnimator.ofFloat(position, target);
-      animator.setDuration(240);
-      animator.setInterpolator(new PathInterpolator(0.3f, 1.25f, 0.5f, 1f));
-      animator.addUpdateListener(
-          a -> {
-            position = (float) a.getAnimatedValue();
-            invalidate();
-          });
-      animator.start();
-    }
-
-    @Override
-    protected void onMeasure(int width, int height) {
-      setMeasuredDimension(dp(63), dp(28));
-    }
-
-    @Override
-    public CharSequence getAccessibilityClassName() {
-      return Switch.class.getName();
-    }
-
-    @Override
-    protected void onDraw(Canvas c) {
-      // iOS 26: a wider track with a capsule knob instead of a round one.
-      float w = getWidth(), h = getHeight(), inset = dp(2);
-      float p = Math.max(0, Math.min(1, position));
-      paint.setColor(blend(SWITCH_OFF, GREEN, p));
-      c.drawRoundRect(0, 0, w, h, h / 2, h / 2, paint);
-      float knobH = h - 2 * inset, knobW = dp(38);
-      float left = inset + (w - 2 * inset - knobW) * position;
-      paint.setColor(Color.WHITE);
-      paint.setShadowLayer(dp(2.5f), 0, dp(1f), 0x2a000000);
-      c.drawRoundRect(left, inset, left + knobW, inset + knobH, knobH / 2, knobH / 2, paint);
-      paint.clearShadowLayer();
-    }
-  }
-
-  private static int blend(int from, int to, float t) {
-    int a = Math.round(Color.alpha(from) + (Color.alpha(to) - Color.alpha(from)) * t);
-    int r = Math.round(Color.red(from) + (Color.red(to) - Color.red(from)) * t);
-    int g = Math.round(Color.green(from) + (Color.green(to) - Color.green(from)) * t);
-    int b = Math.round(Color.blue(from) + (Color.blue(to) - Color.blue(from)) * t);
-    return Color.argb(a, r, g, b);
-  }
-
-  /** A single stroked symbol (chevron, back arrow, checkmark) in one colour. */
-  private final class Glyph extends View {
-    private final String type;
-    private final int color;
-    private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-    Glyph(String type, int color) {
-      super(SettingsActivity.this);
-      this.type = type;
-      this.color = color;
-      setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-    }
-
-    @Override
-    protected void onDraw(Canvas c) {
-      float size = Math.min(getWidth(), getHeight());
-      c.save();
-      c.translate((getWidth() - size) / 2, (getHeight() - size) / 2);
-      c.scale(size / 24, size / 24);
-      pen.setColor(color);
-      pen.setStyle(Paint.Style.STROKE);
-      pen.setStrokeCap(Paint.Cap.ROUND);
-      pen.setStrokeJoin(Paint.Join.ROUND);
-      Path p = new Path();
-      switch (type) {
-        case "chevron":
-          pen.setStrokeWidth(2.6f);
-          p.moveTo(8.5f, 4.5f);
-          p.lineTo(16, 12);
-          p.lineTo(8.5f, 19.5f);
-          break;
-        case "back":
-          pen.setStrokeWidth(2.4f);
-          p.moveTo(15.5f, 3.5f);
-          p.lineTo(7, 12);
-          p.lineTo(15.5f, 20.5f);
-          break;
-        default:
-          pen.setStrokeWidth(2.6f);
-          p.moveTo(4.5f, 12.5f);
-          p.lineTo(9.8f, 18);
-          p.lineTo(20, 6);
-      }
-      c.drawPath(p, pen);
-      c.restore();
-    }
-  }
-
-  /** A coloured rounded-square icon with a white symbol, as beside each row in iOS Settings. */
-  private final class Tile extends View {
-    private final String type;
-    private final int tint;
-    private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
-    // The app's own icon layers, for the "mark" tile at the top of Settings.
-    private final Drawable iconBack, iconFront;
-    private final Path corners = new Path();
-    private Shader shade;
-
-    Tile(String type, int tint) {
-      super(SettingsActivity.this);
-      this.type = type;
-      this.tint = tint;
-      boolean mark = type.equals("mark");
-      iconBack = mark ? getDrawable(R.drawable.ic_launcher_background) : null;
-      iconFront = mark ? getDrawable(R.drawable.ic_launcher_foreground) : null;
-      setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-    }
-
-    @Override
-    protected void onSizeChanged(int w, int h, int oldW, int oldH) {
-      float size = Math.min(w, h), r = size * 0.235f;
-      corners.reset();
-      corners.addRoundRect(0, 0, size, size, r, r, Path.Direction.CW);
-      // iOS 26 Settings icons: a soft light-to-deep fall over the tile's colour.
-      shade =
-          new LinearGradient(
-              0, 0, 0, size, blend(tint, Color.WHITE, 0.2f), blend(tint, Color.BLACK, 0.06f),
-              Shader.TileMode.CLAMP);
-      if (iconBack != null) {
-        int s = Math.round(size), big = Math.round(size * 108 / 72f), off = (s - big) / 2;
-        iconBack.setBounds(0, 0, s, s);
-        iconFront.setBounds(off, off, off + big, off + big);
-      }
-    }
-
-    @Override
-    protected void onDraw(Canvas c) {
-      float size = Math.min(getWidth(), getHeight());
-      c.save();
-      c.translate((getWidth() - size) / 2, (getHeight() - size) / 2);
-      pen.setStyle(Paint.Style.FILL);
-      if (iconBack != null) {
-        c.save();
-        c.clipPath(corners);
-        iconBack.draw(c);
-        iconFront.draw(c);
-        c.restore();
-      } else {
-        pen.setShader(shade);
-        c.drawPath(corners, pen);
-        pen.setShader(null);
-      }
-      if (dark && type.equals("mark")) {
-        pen.setStyle(Paint.Style.STROKE);
-        pen.setStrokeWidth(Math.max(1, size / 60));
-        pen.setColor(0x40ffffff);
-        c.drawRoundRect(0.5f, 0.5f, size - 0.5f, size - 0.5f, size * 0.235f, size * 0.235f, pen);
-      }
-      if (iconBack == null) {
-        c.scale(size / 24, size / 24);
-        symbol(c);
-      }
-      c.restore();
-    }
-
-    private void stroke(float width) {
-      pen.setColor(Color.WHITE);
-      pen.setStyle(Paint.Style.STROKE);
-      pen.setStrokeWidth(width);
-      pen.setStrokeCap(Paint.Cap.ROUND);
-      pen.setStrokeJoin(Paint.Join.ROUND);
-    }
-
-    private void solid() {
-      pen.setColor(Color.WHITE);
-      pen.setStyle(Paint.Style.FILL);
-    }
-
-    private void symbol(Canvas c) {
-      Path p = new Path();
-      switch (type) {
-        case "keyboard":
-          {
-            // keyboard.fill: a solid board with the keys cut out of it.
-            solid();
-            Path board = new Path();
-            board.addRoundRect(new RectF(2.4f, 6.2f, 21.6f, 17.8f), 2.8f, 2.8f, Path.Direction.CW);
-            Path keys = new Path();
-            for (int i = 0; i < 6; i++) key(keys, 4.55f + i * 2.6f, 8.4f, 1.75f);
-            for (int i = 0; i < 5; i++) key(keys, 5.85f + i * 2.6f, 11.1f, 1.75f);
-            keys.addRoundRect(new RectF(7.6f, 13.85f, 16.4f, 15.6f), 0.7f, 0.7f, Path.Direction.CW);
-            board.op(keys, Path.Op.DIFFERENCE);
-            c.drawPath(board, pen);
-            break;
-          }
-        case "globe":
-          {
-            stroke(1.55f);
-            float r = 8.1f;
-            c.drawCircle(12, 12, r, pen);
-            c.drawOval(8.2f, 12 - r, 15.8f, 12 + r, pen);
-            c.drawLine(12, 12 - r, 12, 12 + r, pen);
-            c.drawLine(12 - r, 12, 12 + r, 12, pen);
-            float half = (float) Math.sqrt(r * r - 4.4f * 4.4f);
-            p.moveTo(12 - half, 7.6f);
-            p.quadTo(12, 8.9f, 12 + half, 7.6f);
-            p.moveTo(12 - half, 16.4f);
-            p.quadTo(12, 15.1f, 12 + half, 16.4f);
-            c.drawPath(p, pen);
-            break;
-          }
-        case "check":
-          stroke(2.4f);
-          p.moveTo(6.5f, 12.4f);
-          p.lineTo(10.4f, 16.3f);
-          p.lineTo(17.8f, 8);
-          c.drawPath(p, pen);
-          break;
-        case "textformat":
-          {
-            solid();
-            pen.setTypeface(bold);
-            pen.setTextSize(11.5f);
-            pen.setTextAlign(Paint.Align.CENTER);
-            c.drawText("Aa", 12, 16.1f, pen);
-            break;
-          }
-        case "mic":
-          // mic.fill: a solid capsule on its stand.
-          solid();
-          c.drawRoundRect(8.7f, 2.8f, 15.3f, 14.2f, 3.3f, 3.3f, pen);
-          stroke(1.65f);
-          p.moveTo(6.1f, 11.2f);
-          p.cubicTo(6.1f, 19, 17.9f, 19, 17.9f, 11.2f);
-          c.drawPath(p, pen);
-          c.drawLine(12, 17.2f, 12, 20.3f, pen);
-          c.drawLine(9, 20.5f, 15, 20.5f, pen);
-          break;
-        case "timer":
-          stroke(1.7f);
-          c.drawCircle(12, 13.2f, 7.2f, pen);
-          c.drawLine(12, 13.2f, 12, 9.4f, pen);
-          c.drawLine(10.2f, 3.8f, 13.8f, 3.8f, pen);
-          c.drawLine(12, 3.8f, 12, 5.8f, pen);
-          break;
-        case "contrast":
-          stroke(1.7f);
-          c.drawCircle(12, 12, 7.6f, pen);
-          solid();
-          p.addArc(new RectF(4.4f, 4.4f, 19.6f, 19.6f), -90, 180);
-          p.close();
-          c.drawPath(p, pen);
-          break;
-        case "smile":
-          stroke(1.7f);
-          c.drawCircle(12, 12, 8, pen);
-          p.moveTo(8.4f, 13.6f);
-          p.quadTo(12, 17.6f, 15.6f, 13.6f);
-          c.drawPath(p, pen);
-          solid();
-          c.drawCircle(9.4f, 10, 1.15f, pen);
-          c.drawCircle(14.6f, 10, 1.15f, pen);
-          break;
-        case "lock":
-          {
-            // lock.fill: shackle over a solid body with a keyhole.
-            stroke(2.1f);
-            p.moveTo(8.5f, 11);
-            p.lineTo(8.5f, 8.2f);
-            p.arcTo(new RectF(8.5f, 4.6f, 15.5f, 11.6f), 180, 180);
-            p.lineTo(15.5f, 11);
-            c.drawPath(p, pen);
-            solid();
-            Path body = new Path();
-            body.addRoundRect(new RectF(5.6f, 10.2f, 18.4f, 20.4f), 2.6f, 2.6f, Path.Direction.CW);
-            Path hole = new Path();
-            hole.addCircle(12, 14.4f, 1.45f, Path.Direction.CW);
-            hole.addRoundRect(new RectF(11.35f, 14.4f, 12.65f, 17.6f), 0.6f, 0.6f, Path.Direction.CW);
-            body.op(hole, Path.Op.DIFFERENCE);
-            c.drawPath(body, pen);
-            break;
-          }
-        case "sparkle":
-          // sparkles: one large, one small and one tiny four-point star.
-          solid();
-          star(p, 10.2f, 13.4f, 7.4f);
-          star(p, 17.8f, 5.6f, 3.3f);
-          star(p, 18.4f, 17.6f, 2f);
-          c.drawPath(p, pen);
-          break;
-        case "heart":
-          // heart.fill: smooth symmetric iOS heart.
-          solid();
-          p.moveTo(12, 19.6f);
-          p.cubicTo(10.2f, 18.1f, 4.4f, 13.7f, 4.4f, 9.2f);
-          p.cubicTo(4.4f, 6.4f, 6.6f, 4.6f, 9.0f, 4.6f);
-          p.cubicTo(10.5f, 4.6f, 11.5f, 5.4f, 12, 6.4f);
-          p.cubicTo(12.5f, 5.4f, 13.5f, 4.6f, 15.0f, 4.6f);
-          p.cubicTo(17.4f, 4.6f, 19.6f, 6.4f, 19.6f, 9.2f);
-          p.cubicTo(19.6f, 13.7f, 13.8f, 18.1f, 12, 19.6f);
-          p.close();
-          c.drawPath(p, pen);
-          break;
-        case "gear":
-          {
-            solid();
-            Path teeth = new Path();
-            teeth.addCircle(12, 12, 6.2f, Path.Direction.CW);
-            Matrix turn = new Matrix();
-            for (int i = 0; i < 8; i++) {
-              Path tooth = new Path();
-              tooth.addRoundRect(new RectF(10.6f, 3.2f, 13.4f, 7.5f), 0.8f, 0.8f, Path.Direction.CW);
-              turn.setRotate(i * 45, 12, 12);
-              tooth.transform(turn);
-              teeth.op(tooth, Path.Op.UNION);
-            }
-            Path hole = new Path();
-            hole.addCircle(12, 12, 2.6f, Path.Direction.CW);
-            teeth.op(hole, Path.Op.DIFFERENCE);
-            c.drawPath(teeth, pen);
-            break;
-          }
-      }
-    }
-
-    private void key(Path keys, float x, float y, float size) {
-      keys.addRoundRect(new RectF(x, y, x + size, y + size), 0.45f, 0.45f, Path.Direction.CW);
-    }
-
-    private void star(Path p, float x, float y, float r) {
-      float k = r * 0.14f;
-      p.moveTo(x, y - r);
-      p.quadTo(x + k, y - k, x + r, y);
-      p.quadTo(x + k, y + k, x, y + r);
-      p.quadTo(x - k, y + k, x - r, y);
-      p.quadTo(x - k, y - k, x, y - r);
-      p.close();
     }
   }
 }

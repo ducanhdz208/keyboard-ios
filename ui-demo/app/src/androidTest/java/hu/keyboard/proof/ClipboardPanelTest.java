@@ -26,7 +26,7 @@ public final class ClipboardPanelTest {
 
   private final Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
   private final ClipboardHistory history = new ClipboardHistory();
-  private PrivacyActivity activity;
+  private TypingActivity activity;
   private FrameLayout host;
   private ClipboardPanel panel;
 
@@ -34,9 +34,9 @@ public final class ClipboardPanelTest {
   public void open() {
     Context context = instrumentation.getTargetContext();
     activity =
-        (PrivacyActivity)
+        (TypingActivity)
             instrumentation.startActivitySync(
-                new Intent(context, PrivacyActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                new Intent(context, TypingActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
   }
 
   @After
