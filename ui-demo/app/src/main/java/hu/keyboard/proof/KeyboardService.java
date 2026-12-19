@@ -40,7 +40,14 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   private static final long DOUBLE_SPACE_MS = 700;
   private final ClipboardManager.OnPrimaryClipChangedListener clipListener = this::clipChanged;
   private Dictation dictation;
-  private final java.util.function.Consumer<Boolean> blurListener = enabled -> applyWindowTheme();
+  private final java.util.function.Consumer<Boolean> blurListener =
+      enabled -> {
+        applyWindowTheme();
+        if (root == null || root.getChildCount() == 0) return;
+        if (searching) showLetters(false);
+        else if (root.getChildAt(0) instanceof ClipboardPanel) showClipboard();
+        else if (root.getChildAt(0) instanceof EmbeddedEmojiView) showEmoji();
+      };
   // Decided when dictation starts: the space and capital the recognized text needs here.
   private String dictationSpace = "", dictationPartial = "";
   private boolean dictationCaps;
@@ -682,15 +689,14 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     if (root == null) return;
     root.removeAllViews();
     if (searching) {
-      boolean dark = settings.text("theme", "system").equals("dark")
-          || (settings.text("theme", "system").equals("system")
-          && (getResources().getConfiguration().uiMode & 48) == 32);
+      boolean dark = isDarkTheme();
       int ink = dark ? Color.WHITE : Color.BLACK;
-      final boolean glass = settings.glassActive();
-      final int searchTint =
-          glass
-              ? (dark ? KeyboardProofView.GLASS_BOARD_DARK : KeyboardProofView.GLASS_BOARD_LIGHT)
-              : dark ? 0xf22b2b2b : 0xdde3e3e5;
+      final boolean blurred = settings.blurActive();
+      final boolean glass = blurred && settings.liquidGlass();
+      final int searchTint = KeyboardProofView.boardTint(dark, glass, blurred);
+      final LinearLayout row = new LinearLayout(this);
+      final android.graphics.Paint glassPaint =
+          new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
       LinearLayout panel =
           new LinearLayout(this) {
             @Override
@@ -703,12 +709,30 @@ public final class KeyboardService extends InputMethodService implements Keyboar
               KeyboardProofView.drawSurface(
                   canvas, 0, getHeight() / scale, searchTint, dark, false, 1f);
               canvas.restore();
+              if (glass
+                  && queryLabel != null
+                  && queryLabel.getWidth() > 0
+                  && queryLabel.getHeight() > 0) {
+                float left = row.getLeft() + queryLabel.getLeft();
+                float top = row.getTop() + queryLabel.getTop();
+                float r = dp(20);
+                glassPaint.setColor(KeyboardProofView.glassFill(dark));
+                glassPaint.setXfermode(KeyboardProofView.REPLACE);
+                canvas.drawRoundRect(
+                    left,
+                    top,
+                    left + queryLabel.getWidth(),
+                    top + queryLabel.getHeight(),
+                    r,
+                    r,
+                    glassPaint);
+                glassPaint.setXfermode(null);
+              }
             }
           };
       panel.setWillNotDraw(false);
       panel.setOrientation(LinearLayout.VERTICAL);
       panel.setPadding(dp(12), dp(11), dp(12), dp(4));
-      LinearLayout row = new LinearLayout(this);
       row.setGravity(Gravity.CENTER_VERTICAL);
       queryLabel = new TextView(this);
       queryLabel.setHint(R.string.search_emoji);
@@ -720,7 +744,16 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       queryLabel.setGravity(Gravity.CENTER_VERTICAL);
       queryLabel.setPadding(dp(14), 0, dp(14), 0);
       queryLabel.setBackground(
-          rounded(glass ? KeyboardProofView.glassFill(dark) : dark ? 0xff444444 : Color.WHITE, 20));
+          glass
+              ? null
+              : rounded(
+                  dark
+                      ? (blurred ? 0xe0444444 : 0xff444444)
+                      : (blurred ? 0xf0ffffff : Color.WHITE),
+                  20));
+      queryLabel.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+        if (glass) panel.invalidate();
+      });
       queryLabel.setOnClickListener(v -> showEmoji());
       row.addView(queryLabel, new LinearLayout.LayoutParams(0, -1, 1));
       TextView cancel = new TextView(this);
@@ -868,15 +901,20 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   private void showClipboard() {
     if (root == null) return;
     composition.finish();
-    popupVisible = false;
+    if (popupVisible) {
+      popupVisible = false;
+      applyWindowTheme();
+    }
     int board = boardHeight();
     int height = board + Math.round(board * KeyboardProofView.STRIP / boardUnits());
     root.removeAllViews();
+    boolean blurred = settings.blurActive();
     ClipboardPanel panel =
         new ClipboardPanel(
             this,
             isDarkTheme(),
-            settings.glassActive(),
+            blurred && settings.liquidGlass(),
+            blurred,
             clipboardHistory(),
             new ClipboardPanel.Actions() {
               @Override
@@ -1019,7 +1057,10 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
   private void showEmoji() {
     searching = false;
-    popupVisible = false;
+    if (popupVisible) {
+      popupVisible = false;
+      applyWindowTheme();
+    }
     root.removeAllViews();
     EmbeddedEmojiView panel =
         new EmbeddedEmojiView(

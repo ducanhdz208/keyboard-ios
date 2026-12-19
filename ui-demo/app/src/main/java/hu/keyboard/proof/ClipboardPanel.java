@@ -11,6 +11,7 @@ import android.view.*;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.animation.PathInterpolator;
 import android.widget.*;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -36,21 +37,36 @@ final class ClipboardPanel extends LinearLayout {
 
   private final ClipboardHistory history;
   private final Actions actions;
-  private final boolean dark, glass;
+  private final boolean dark, glass, blurred;
   private final Typeface regular, body, medium, semibold;
-  private final int label, secondary, card, rowFill, pressed, separator, red, orange, pinBadge, pillFill,
-      pillStroke, closeBg, closeInk;
+  private final int label, secondary, card, rowFill, rowPressed, separator, red, orange, pinBadge,
+      pillFill, pillDown, pillStroke, closeBg, closeInk;
+  private final Paint glassPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final List<LinearLayout> cards = new ArrayList<>();
   private final ScrollView scroll;
   private final LinearLayout list;
+  private final LinearLayout bottom;
+  private final View abc, delete;
   private final View headerRule;
   private SwipeRow openRow;
 
   ClipboardPanel(
       Context context, boolean dark, boolean glass, ClipboardHistory history, Actions actions) {
+    this(context, dark, glass, glass, history, actions);
+  }
+
+  ClipboardPanel(
+      Context context,
+      boolean dark,
+      boolean glass,
+      boolean blurred,
+      ClipboardHistory history,
+      Actions actions) {
     super(context);
     this.dark = dark;
-    // Liquid Glass clears the sheet and turns the item cards translucent too, as on iOS.
-    this.glass = glass;
+    this.blurred = blurred;
+    // Liquid Glass clears the sheet and cuts cards and pills through the board tint, as on iOS.
+    this.glass = glass && blurred;
     this.history = history;
     this.actions = actions;
     regular = font(context, 400);
@@ -59,15 +75,27 @@ final class ClipboardPanel extends LinearLayout {
     semibold = font(context, 600);
     label = dark ? 0xfff4f4f4 : 0xff1c1c1e;
     secondary = dark ? 0xff9f9f9f : 0xff6d6d72;
-    card = glass ? KeyboardProofView.glassFill(dark) : dark ? 0xff404040 : Color.WHITE;
-    // Glass rows let their card show through instead of stacking a second translucent fill.
-    rowFill = glass ? Color.TRANSPARENT : card;
-    pressed = glass ? (dark ? 0x2effffff : 0x14000000) : dark ? 0xff545454 : 0xffe5e5ea;
+    card =
+        this.glass
+            ? KeyboardProofView.glassFill(dark)
+            : dark
+                ? (blurred ? 0xe0404040 : 0xff404040)
+                : (blurred ? 0xf0ffffff : Color.WHITE);
+    // Translucent cards (Liquid Glass or frosted Standard) let the card show through instead of
+    // stacking a second row fill.
+    rowFill = (this.glass || blurred) ? Color.TRANSPARENT : card;
+    rowPressed =
+        this.glass
+            ? (dark ? 0x2effffff : 0x14000000)
+            : blurred
+                ? (dark ? 0x22ffffff : 0x14000000)
+                : (dark ? 0xff545454 : 0xffe5e5ea);
     separator = dark ? 0x28ffffff : 0x18000000;
     red = dark ? 0xffff453a : 0xffff3b30;
     orange = dark ? 0xffff9f0a : 0xffff9500;
     pinBadge = dark ? 0x2cff9f0a : 0x1aff9500;
-    pillFill = glass ? KeyboardProofView.glassFill(dark) : dark ? 0xe04f4f4f : 0xdcffffff;
+    pillFill = this.glass ? KeyboardProofView.glassFill(dark) : dark ? 0xe04f4f4f : 0xdcffffff;
+    pillDown = dark ? 0xe8656565 : 0xe6d9d9dc;
     pillStroke = dark ? 0x1affffff : 0x10000000;
     closeBg = dark ? 0x2c808080 : 0x12000000;
     closeInk = dark ? 0xffd9d9d9 : 0xff636366;
@@ -108,30 +136,36 @@ final class ClipboardPanel extends LinearLayout {
     scroll.setFillViewport(true);
     scroll.setClipToPadding(false);
     scroll.setVerticalScrollBarEnabled(false);
-    scroll.setOverScrollMode(OVER_SCROLL_IF_CONTENT_SCROLLS);
+    scroll.setOverScrollMode(this.glass ? OVER_SCROLL_NEVER : OVER_SCROLL_IF_CONTENT_SCROLLS);
     scroll.setOnScrollChangeListener(
         (v, x, y, oldX, oldY) -> {
           closeOpenRow();
           headerRule.setAlpha(Math.min(1f, y / (float) dp(12)));
+          if (this.glass) invalidate();
         });
     list = new LinearLayout(context);
     list.setOrientation(VERTICAL);
     list.setPadding(dp(16), dp(4), dp(16), dp(10));
+    list.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+      if (this.glass) invalidate();
+    });
     scroll.addView(list, new ViewGroup.LayoutParams(-1, -2));
     addView(scroll, new LayoutParams(-1, 0, 1));
 
     // Symmetrical iOS bottom toolbar: translucent ABC pill, quiet hint, translucent delete pill.
-    LinearLayout bottom = new LinearLayout(context);
+    bottom = new LinearLayout(context);
     bottom.setGravity(Gravity.CENTER_VERTICAL);
     bottom.setPadding(dp(14), dp(4), dp(14), dp(12));
 
-    TextView abc = text("ABC", 14.5f, label, medium);
-    abc.setGravity(Gravity.CENTER);
-    abc.setPadding(dp(14), 0, dp(14), 0);
-    abc.setMinimumWidth(dp(56));
-    abc.setBackground(pillSelector(pillFill, pressed, pillStroke, 17));
-    abc.setOnClickListener(v -> actions.letters());
-    bottom.addView(abc, new LayoutParams(-2, dp(34)));
+    TextView abcView = text("ABC", 14.5f, label, medium);
+    abcView.setGravity(Gravity.CENTER);
+    abcView.setPadding(dp(14), 0, dp(14), 0);
+    abcView.setMinimumWidth(dp(56));
+    abcView.setBackground(
+        this.glass ? glassPillTracker() : pillSelector(pillFill, pillDown, pillStroke, 17));
+    abcView.setOnClickListener(v -> actions.letters());
+    abc = abcView;
+    bottom.addView(abcView, new LayoutParams(-2, dp(34)));
 
     TextView hint = text(context.getString(R.string.clipboard_hint), 11.5f, secondary, regular);
     hint.setGravity(Gravity.CENTER);
@@ -140,11 +174,14 @@ final class ClipboardPanel extends LinearLayout {
     hint.setPadding(dp(8), 0, dp(8), 0);
     bottom.addView(hint, new LayoutParams(0, -2, 1));
 
-    EmojiPanel.CategoryIcon delete = new EmojiPanel.CategoryIcon(context, "delete", label, 19.5f, 0);
-    delete.setContentDescription(context.getString(R.string.delete));
-    delete.setBackground(pillSelector(pillFill, pressed, pillStroke, 17));
-    delete.setOnClickListener(v -> actions.delete());
-    bottom.addView(delete, new LayoutParams(dp(48), dp(34)));
+    EmojiPanel.CategoryIcon deleteView =
+        new EmojiPanel.CategoryIcon(context, "delete", label, 19.5f, 0);
+    deleteView.setContentDescription(context.getString(R.string.delete));
+    deleteView.setBackground(
+        this.glass ? glassPillTracker() : pillSelector(pillFill, pillDown, pillStroke, 17));
+    deleteView.setOnClickListener(v -> actions.delete());
+    delete = deleteView;
+    bottom.addView(deleteView, new LayoutParams(dp(48), dp(34)));
 
     addView(bottom, new LayoutParams(-1, dp(56)));
     render();
@@ -157,21 +194,89 @@ final class ClipboardPanel extends LinearLayout {
     float scale = getWidth() / 1179f;
     canvas.save();
     canvas.scale(scale, scale);
-    int tint =
-        glass
-            ? (dark ? KeyboardProofView.GLASS_BOARD_DARK : KeyboardProofView.GLASS_BOARD_LIGHT)
-            : dark ? 0xf22b2b2b : 0xf2e5e6eb;
+    int tint = KeyboardProofView.boardTint(dark, glass, blurred);
     KeyboardProofView.drawSurface(canvas, 0, getHeight() / scale, tint, dark, false, 1f);
     canvas.restore();
+    if (!glass) return;
+    glassPaint.setXfermode(KeyboardProofView.REPLACE);
+    if (scroll.getWidth() > 0 && scroll.getHeight() > 0 && !cards.isEmpty()) {
+      canvas.save();
+      canvas.clipRect(scroll.getLeft(), scroll.getTop(), scroll.getRight(), scroll.getBottom());
+      float r = dp(16);
+      float baseX = scroll.getLeft() + list.getLeft() - scroll.getScrollX();
+      float baseY = scroll.getTop() + list.getTop() - scroll.getScrollY();
+      glassPaint.setColor(KeyboardProofView.glassFill(dark));
+      boolean animating = false;
+      for (int i = 0; i < cards.size(); i++) {
+        LinearLayout group = cards.get(i);
+        if (group.getWidth() <= 0 || group.getHeight() <= 0 || group.getParent() != list) continue;
+        float left = baseX + group.getLeft() + group.getTranslationX();
+        float top = baseY + group.getTop() + group.getTranslationY();
+        canvas.drawRoundRect(
+            left, top, left + group.getWidth(), top + group.getHeight(), r, r, glassPaint);
+        LayoutTransition lt = group.getLayoutTransition();
+        if (lt != null && lt.isRunning()) animating = true;
+      }
+      canvas.restore();
+      if (animating) postInvalidateOnAnimation();
+    }
+    drawGlassPill(canvas, abc);
+    drawGlassPill(canvas, delete);
+    glassPaint.setXfermode(null);
+  }
+
+  private void drawGlassPill(Canvas canvas, View pill) {
+    if (pill.getWidth() <= 0 || pill.getHeight() <= 0) return;
+    float left = bottom.getLeft() + pill.getLeft();
+    float top = bottom.getTop() + pill.getTop();
+    float r = dp(17);
+    glassPaint.setColor(
+        pill.isPressed()
+            ? KeyboardProofView.glassFillDown(dark)
+            : KeyboardProofView.glassFill(dark));
+    canvas.drawRoundRect(
+        left, top, left + pill.getWidth(), top + pill.getHeight(), r, r, glassPaint);
+  }
+
+  private Drawable glassPillTracker() {
+    return new Drawable() {
+      @Override
+      public void draw(Canvas canvas) {}
+
+      @Override
+      public void setAlpha(int alpha) {}
+
+      @Override
+      public void setColorFilter(ColorFilter colorFilter) {}
+
+      @Override
+      @SuppressWarnings("deprecation")
+      public int getOpacity() {
+        return PixelFormat.TRANSPARENT;
+      }
+
+      @Override
+      public boolean isStateful() {
+        return true;
+      }
+
+      @Override
+      protected boolean onStateChange(int[] state) {
+        ClipboardPanel.this.invalidate();
+        return true;
+      }
+    };
   }
 
   private void render() {
     list.removeAllViews();
+    cards.clear();
     openRow = null;
     List<ClipboardHistory.Item> items = history.items();
     if (items.isEmpty()) {
       list.setGravity(Gravity.CENTER);
       list.addView(emptyState(), new LayoutParams(-1, -2));
+      if (glass) invalidate();
       return;
     }
     list.setGravity(Gravity.TOP);
@@ -184,6 +289,7 @@ final class ClipboardPanel extends LinearLayout {
       if (pinned > 0) header(R.string.clipboard_recent, false);
       list.addView(card(items.subList(pinned, items.size())), new LayoutParams(-1, -2));
     }
+    if (glass) invalidate();
   }
 
   private View emptyState() {
@@ -224,10 +330,10 @@ final class ClipboardPanel extends LinearLayout {
   private LinearLayout card(List<ClipboardHistory.Item> items) {
     LinearLayout group = new LinearLayout(getContext());
     group.setOrientation(VERTICAL);
-    group.setBackground(shape(card, 16));
+    group.setBackground(shape(glass ? Color.TRANSPARENT : card, 16));
     group.setClipToOutline(true);
-    // No shadow under glass cards: it would show through their translucent fill.
-    if (!dark && !glass) {
+    // No shadow under translucent cards: it would show through their fill.
+    if (!dark && !glass && !blurred) {
       group.setElevation(dp(1));
       group.setOutlineAmbientShadowColor(0x10000000);
       group.setOutlineSpotShadowColor(0x16000000);
@@ -235,10 +341,14 @@ final class ClipboardPanel extends LinearLayout {
     LayoutTransition transition = new LayoutTransition();
     transition.setDuration(200);
     group.setLayoutTransition(transition);
+    group.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+      if (glass) invalidate();
+    });
     for (int i = 0; i < items.size(); i++) {
       if (i > 0) group.addView(divider());
       group.addView(new SwipeRow(getContext(), items.get(i), group), new LayoutParams(-1, -2));
     }
+    cards.add(group);
     return group;
   }
 
@@ -301,7 +411,7 @@ final class ClipboardPanel extends LinearLayout {
       content.setMinimumHeight(dp(56));
       content.setPadding(dp(16), dp(11), dp(14), dp(11));
       StateListDrawable background = new StateListDrawable();
-      background.addState(new int[] {android.R.attr.state_pressed}, new ColorDrawable(pressed));
+      background.addState(new int[] {android.R.attr.state_pressed}, new ColorDrawable(rowPressed));
       background.addState(new int[0], new ColorDrawable(rowFill));
       background.setExitFadeDuration(220);
       content.setBackground(background);
@@ -462,6 +572,7 @@ final class ClipboardPanel extends LinearLayout {
                 group.removeView(this);
                 if (index > 0) group.removeViewAt(index - 1);
                 else if (group.getChildCount() > 0) group.removeViewAt(0);
+                if (glass) ClipboardPanel.this.invalidate();
                 if (group.getChildCount() == 0) post(ClipboardPanel.this::render);
               })
           .start();

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1 — 2026-12-19
+
+- Liquid Glass cut-through (`PorterDuff.Mode.SRC`) now applies to clipboard item cards and bottom `ABC` / delete pills, the emoji panel and emoji search input fields, and suggestion strip highlights instead of stacking over the board tint into flat grey.
+- Standard style now honors live cross-window blur translucency consistently across the clipboard sheet (board and cards), emoji panel, and emoji search bar, and refreshes open clipboard or emoji panels when system cross-window blur toggles.
+- Added pixel-level rendering regression coverage in `KeyboardRenderingTest` for Liquid Glass cut-through alpha and Standard blurred/unblurred board tints.
+
 ## 1.0.0 — 2026-12-19
 
 - Keyboard iOS is now its own app: application ID `io.github.ducanhdz208.keyboardios` (debug `io.github.ducanhdz208.keyboardios.debug`), so it installs beside the original iOS Keyboard for Android instead of updating it, published at https://github.com/ducanhdz208/keyboard-ios with credit to Yxonyx's original in the README and the bundled notice.

@@ -27,7 +27,9 @@ public final class EmbeddedEmojiView extends LinearLayout {
   private final List<Integer> sectionCategory = new ArrayList<>();
   private int category;
   private final int actionInk, activeInk, mutedInk, pillBg;
-  private final boolean dark, glass;
+  private final boolean dark, glass, blurred;
+  private final LinearLayout searchBar;
+  private final Paint glassPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private EmojiCatalog.Entry choosing;
   private final android.graphics.Typeface emojiFont;
   private final String[] names = {
@@ -70,7 +72,8 @@ public final class EmbeddedEmojiView extends LinearLayout {
         settings.text("theme", "system").equals("dark")
             || (settings.text("theme", "system").equals("system")
                 && (getResources().getConfiguration().uiMode & 48) == 32);
-    glass = settings.glassActive();
+    blurred = settings.blurActive();
+    glass = blurred && settings.liquidGlass();
     actionInk = dark ? 0xffe5e5e5 : 0xff404144;
     activeInk = dark ? Color.WHITE : 0xff1c1c1e;
     mutedInk = dark ? 0xffa6a6a6 : 0xff75757a;
@@ -84,7 +87,7 @@ public final class EmbeddedEmojiView extends LinearLayout {
     findView.setEllipsize(android.text.TextUtils.TruncateAt.END);
     findView.setGravity(Gravity.CENTER_VERTICAL);
     findView.setPadding(0, 0, dp(12), 0);
-    LinearLayout searchBar = new LinearLayout(context);
+    searchBar = new LinearLayout(context);
     searchBar.setGravity(Gravity.CENTER_VERTICAL);
     searchBar.setPadding(dp(10), 0, 0, 0);
     EmojiPanel.CategoryIcon searchIcon = new EmojiPanel.CategoryIcon(context, "search", hint, 17f, 0);
@@ -92,7 +95,16 @@ public final class EmbeddedEmojiView extends LinearLayout {
     searchIconLp.setMarginEnd(dp(6));
     searchBar.addView(searchIcon, searchIconLp);
     searchBar.setBackground(
-        shape(glass ? KeyboardProofView.glassFill(dark) : dark ? 0xe0444444 : 0xdcf4f4f6, 20));
+        glass
+            ? null
+            : shape(
+                dark
+                    ? (blurred ? 0xe0444444 : 0xff444444)
+                    : (blurred ? 0xdcf4f4f6 : 0xfff4f4f6),
+                20));
+    searchBar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+      if (glass) invalidate();
+    });
     findView.setContentDescription(getContext().getString(R.string.search_emoji));
     findView.setOnClickListener(v -> search.run());
     searchBar.setOnClickListener(v -> search.run());
@@ -162,12 +174,23 @@ public final class EmbeddedEmojiView extends LinearLayout {
     float scale = getWidth() / 1179f;
     canvas.save();
     canvas.scale(scale, scale);
-    int tint =
-        glass
-            ? (dark ? KeyboardProofView.GLASS_BOARD_DARK : KeyboardProofView.GLASS_BOARD_LIGHT)
-            : dark ? 0xf22b2b2b : 0xdde3e3e5;
+    int tint = KeyboardProofView.boardTint(dark, glass, blurred);
     KeyboardProofView.drawSurface(canvas, 0, getHeight() / scale, tint, dark, false, 1f);
     canvas.restore();
+    if (glass && searchBar.getWidth() > 0 && searchBar.getHeight() > 0) {
+      float r = dp(20);
+      glassPaint.setColor(KeyboardProofView.glassFill(dark));
+      glassPaint.setXfermode(KeyboardProofView.REPLACE);
+      canvas.drawRoundRect(
+          searchBar.getLeft(),
+          searchBar.getTop(),
+          searchBar.getRight(),
+          searchBar.getBottom(),
+          r,
+          r,
+          glassPaint);
+      glassPaint.setXfermode(null);
+    }
   }
 
   private int dp(float value) {

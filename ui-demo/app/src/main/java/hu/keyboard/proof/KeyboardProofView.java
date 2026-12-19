@@ -146,8 +146,8 @@ public final class KeyboardProofView extends View {
   static final int GLASS_FILL_LIGHT = 0xc4ffffff, GLASS_FILL_DOWN_LIGHT = 0xc4cfd0d5;
   static final int GLASS_FILL_DARK = 0xa8464649, GLASS_FILL_DOWN_DARK = 0xb86c6c70;
 
-  /** Fill of a Liquid Glass key, field or card. */
-  private static final PorterDuffXfermode REPLACE = new PorterDuffXfermode(PorterDuff.Mode.SRC);
+  /** Fill of a Liquid Glass key, field, pill or card. */
+  static final PorterDuffXfermode REPLACE = new PorterDuffXfermode(PorterDuff.Mode.SRC);
 
   static int glassFill(boolean dark) {
     return dark ? GLASS_FILL_DARK : GLASS_FILL_LIGHT;
@@ -155,6 +155,12 @@ public final class KeyboardProofView extends View {
 
   static int glassFillDown(boolean dark) {
     return dark ? GLASS_FILL_DOWN_DARK : GLASS_FILL_DOWN_LIGHT;
+  }
+
+  static int boardTint(boolean dark, boolean glass, boolean blurred) {
+    if (glass) return dark ? GLASS_BOARD_DARK : GLASS_BOARD_LIGHT;
+    if (dark) return blurred ? 0xe02b2b2b : 0xf82a2a2a;
+    return blurred ? 0xc4e0e1e5 : 0xf8e2e3e6;
   }
 
   /** Dictation status or live text in the strip; null when not dictating. */
@@ -648,13 +654,13 @@ public final class KeyboardProofView extends View {
     if (drawingBoard && isDark()) {
       if (color == Color.BLACK) color = Color.WHITE;
       else if (color == Color.WHITE) color = 0xe84f4f4f;
-      else if (color == BOARD) color = glass() ? GLASS_BOARD_DARK : blurred ? 0xe02b2b2b : 0xf82a2a2a;
+      else if (color == BOARD) color = boardTint(true, glass(), blurred);
       else if (color == Color.rgb(183, 184, 190)) color = 0x77515151;
       else if (color == Color.rgb(230, 231, 235)) color = 0xb86b6b6b;
       else if (color == Color.rgb(211, 212, 218)) color = 0x995c5c5c;
       else if (color == Color.rgb(230, 230, 234)) color = 0xb8656565;
     } else if (drawingBoard && color == BOARD)
-      color = glass() ? GLASS_BOARD_LIGHT : blurred ? 0xc4e0e1e5 : 0xf8e2e3e6;
+      color = boardTint(false, glass(), blurred);
     paint.setColor(color);
     paint.setStyle(Paint.Style.FILL);
     paint.setTextAlign(Paint.Align.LEFT);
@@ -961,7 +967,9 @@ public final class KeyboardProofView extends View {
         boolean glass = glass();
         fill(glass ? glassFill(dark) : dark ? 0xa05b5b5b : 0xe0ffffff);
         if (i == stripSlot) fill(glass ? glassFillDown(dark) : dark ? 0xc0707070 : 0xe6d9d9dc);
+        if (glass) paint.setXfermode(REPLACE);
         c.drawRoundRect(cell, 30f * cf, 30f * cf / boardHeight, paint);
+        paint.setXfermode(null);
       }
       if (idle && !wide && i == 1) {
         // Before typing, the middle holds only the clipboard symbol; it opens the clipboard list.

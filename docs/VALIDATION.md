@@ -1,5 +1,22 @@
 # Validation
 
+## 1.0.1: Cut-through Liquid Glass across clipboard, emoji and strip, 2026-12-19
+
+Extended Liquid Glass cut-through (`PorterDuff.Mode.SRC`) and Standard `blurred` translucency
+across `ClipboardPanel` (sheet surface, item cards, and bottom `ABC` / delete pills),
+`EmbeddedEmojiView` (board and search bar), `KeyboardService` emoji search bar (plus live panel
+refresh when cross-window blur toggles), and `KeyboardProofView` suggestion strip highlights. On
+the API 36 ARM64 `lockin_api36` emulator: `KeyboardRenderingTest` (4 tests, including the new
+pixel-alpha regression test verifying `0xa8` dark / `0xc4` light cut-through alpha on clipboard
+cards, bottom pills, and suggestion strip highlights plus `0xc4` vs `0xf8` Standard light sheet
+alpha), `LanguageSettingsTest`, and `PrivacyBoundaryTest` passed (11 instrumentation tests); the
+signed release APK (`io.github.ducanhdz208.keyboardios` `1.0.1`, `versionCode 18`) installed/upgraded
+cleanly over `1.0.0`. 81 JVM unit tests, `lintDebug`/`lintRelease` (no errors),
+`verify_engine_sources.py`, `verify_public_release.py`, `verify_translations.py` (163 strings in
+10 interface languages, 10 subtypes), `verify_apk_compatibility.py` (debug and signed release
+APKs), and `apksigner verify` (v2 scheme matching the certificate SHA-256 in `docs/RELEASE.md`)
+passed. A physical phone was not checked during automated validation.
+
 ## 1.0.0: Liquid Glass style, neutral grey dark palette, Settings and release APK, 2026-12-19
 
 Release 1.0.0, Vietnamese UI, offline VietQR support dialog and Settings back-navigation fallback,

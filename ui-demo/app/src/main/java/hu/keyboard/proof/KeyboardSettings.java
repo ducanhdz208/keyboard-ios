@@ -66,10 +66,15 @@ public final class KeyboardSettings {
     return text("style", "standard").equals("glass");
   }
 
+  /** Whether Android currently blurs behind windows (off in battery saver). */
+  public boolean blurActive() {
+    android.view.WindowManager wm = context.getSystemService(android.view.WindowManager.class);
+    return wm != null && wm.isCrossWindowBlurEnabled();
+  }
+
   /** Liquid Glass is chosen and Android currently blurs behind windows (off in battery saver). */
   public boolean glassActive() {
-    android.view.WindowManager wm = context.getSystemService(android.view.WindowManager.class);
-    return liquidGlass() && wm != null && wm.isCrossWindowBlurEnabled();
+    return liquidGlass() && blurActive();
   }
 
   /** The active typing language; the phone's language on first use when supported. */
