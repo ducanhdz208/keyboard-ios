@@ -57,6 +57,7 @@ public final class ImeCompatibilityTest {
     originalPrefs = new HashMap<>(prefs.getAll());
     prefs.edit().clear().putString("language", "en").putString("layout_en", "QWERTY")
         .putBoolean("autocorrect", false).putBoolean("suggestions", false)
+        .putBoolean("clipboard_suggest", false)
         .putBoolean("auto_caps", false).putBoolean("double_space", false)
         .putBoolean("key_preview", false).commit();
     try (var input = context.getAssets().open("geometry.json")) {
@@ -459,6 +460,25 @@ public final class ImeCompatibilityTest {
     instrumentation.waitForIdleSync();
     SystemClock.sleep(300);
     assertEquals(base, keyboardBounds().height());
+  }
+
+  @Test
+  public void clipboardButtonStaysWhenSuggestionsAreOff() throws Exception {
+    focus(R.id.test_message);
+    int bare = keyboardBounds().height();
+    prefs.edit().putBoolean("clipboard_suggest", true).commit();
+    EditText field = focus(R.id.test_message);
+    int strip = keyboardBounds().height();
+    assertTrue("The clipboard alone keeps the strip", strip > bare);
+    for (char ch : "HELLO".toCharArray()) key(String.valueOf(ch), false);
+    expect(field, "hello");
+    assertEquals("Typing must not hide the clipboard strip", strip, keyboardBounds().height());
+    screenshot("clipboard-only-strip");
+    tap(589, KeyboardProofView.boardBottom(false)
+        - KeyboardProofView.boardUnits(new KeyboardSettings(context), false)
+        - KeyboardProofView.STRIP / 2);
+    imeNode(context.getString(R.string.clipboard_title));
+    expect(field, "hello");
   }
 
   @Test

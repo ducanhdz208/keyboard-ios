@@ -296,8 +296,13 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     if (manager != null) manager.showInputMethodPicker();
   }
 
-  private boolean stripEnabled() {
+  private boolean suggestionsEnabled() {
     return settings.enabled("suggestions", true);
+  }
+
+  /** The strip holds suggestions and the clipboard button; it goes away only with both off. */
+  private boolean stripEnabled() {
+    return suggestionsEnabled() || clipboardAllowed();
   }
 
   private boolean privateEditor(EditorInfo info) {
@@ -403,7 +408,10 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     // An empty, non-null value shows the clipboard symbol in the middle of the idle strip.
     String clip = clipboardAllowed() ? "" : null;
     boolean privateField = !inputViewActive || searching || privateEditor(getCurrentInputEditorInfo());
-    keyboard.showSuggestions(privateField ? CompositionSession.Suggestions.NONE : shown, clip);
+    // With suggestions off the strip stays idle while typing, so the clipboard button never leaves.
+    boolean words = !privateField && suggestionsEnabled();
+    keyboard.setSuggestionStrip(stripEnabled());
+    keyboard.showSuggestions(words ? shown : CompositionSession.Suggestions.NONE, clip);
     applyHeight();
   }
 
@@ -495,11 +503,11 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     boolean telex = settings.language().equals("vi");
     composition.setTelex(telex);
     composition.setAutoTone(settings.enabled("vi_auto_marks", false));
-    composition.setPredictions(stripEnabled());
+    composition.setPredictions(suggestionsEnabled());
     if (info == null) return false;
     if (telex) return telexAllowed(info.inputType, searching);
     if (searching || isSensitive(info)) return false;
-    if (!(settings.enabled("autocorrect", true) || stripEnabled())) return false;
+    if (!(settings.enabled("autocorrect", true) || suggestionsEnabled())) return false;
     if ((info.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0) return false;
     if ((info.inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT
         || (info.inputType & InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0) return false;

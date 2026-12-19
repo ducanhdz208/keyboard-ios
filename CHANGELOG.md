@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4 — 2026-12-19
+
+- Turning off "Show suggestions above keys" keeps the clipboard button above the keys, also while typing. The strip goes away only when Clipboard history is off too.
+
 ## 1.0.3 — 2026-12-19
 
 - Tablets (600 dp and wider) keep the full keyboard in landscape: the emoji key, globe, microphone and suggestion/clipboard strip no longer disappear. The compact landscape layout is now for phones only.

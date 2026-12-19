@@ -1,5 +1,20 @@
 # Validation
 
+## 1.0.4: Clipboard button with suggestions off, 2026-12-19
+
+`ImeCompatibilityTest.clipboardButtonStaysWhenSuggestionsAreOff` (new) checks that the strip keeps
+its height before and during typing with suggestions off, and that its button still opens the
+clipboard list. All 31 instrumentation tests passed via `am instrument -w -e allowImeSwitch true`
+on the API 36 ARM64 `lockin_api36` emulator, including `ImeCompatibilityTest` (13). The signed
+release APK (`io.github.ducanhdz208.keyboardios` `1.0.4`, `versionCode 21`) upgraded in place over
+`1.0.2` (`versionCode 19`); with suggestions turned off in its Settings, the clipboard button
+stayed above the keys while typing and opened the list. 83 JVM unit tests, `lintDebug`/
+`lintRelease` (no errors), `verify_engine_sources.py`, `verify_public_release.py`,
+`verify_translations.py` (163 strings in 10 interface languages, 10 subtypes),
+`verify_apk_compatibility.py` (debug and signed release APKs), and `apksigner verify` (v2 scheme
+matching the certificate SHA-256 in `docs/RELEASE.md`) passed. A physical phone or tablet was not
+checked.
+
 ## 1.0.3: Clipboard list after its last delete, tablets in landscape, 2026-12-19
 
 `ClipboardPanelTest` (new, 3 tests) failed on the 1.0.2 code in all three cases: the list stayed
