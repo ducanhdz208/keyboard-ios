@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.2 — 2026-12-19
+
+- Clipboard: changed pinned item badges and pin glyphs from orange to iOS blue (`#007AFF` light / `#0A84FF` dark).
+- Clipboard: replaced horizontal swipe-off deletion with a gentle vertical collapse animation (`260 ms` ease-out height shrink and fade synced with Liquid Glass cards).
+
 ## 1.0.1 — 2026-12-19
 
 - Liquid Glass cut-through (`PorterDuff.Mode.SRC`) now applies to clipboard item cards and bottom `ABC` / delete pills, the emoji panel and emoji search input fields, and suggestion strip highlights instead of stacking over the board tint into flat grey.

@@ -1,5 +1,19 @@
 # Validation
 
+## 1.0.2: Blue clipboard pin and vertical delete collapse, 2026-12-19
+
+Updated `ClipboardPanel` pinned item badges and pin glyphs to iOS blue (`#007AFF` light /
+`#0A84FF` dark) and replaced horizontal swipe-off row deletion with a gentle 260 ms vertical height
+collapse synced with Liquid Glass cards. On the API 36 ARM64 `lockin_api36` emulator:
+`KeyboardRenderingTest`, `LanguageSettingsTest`, and `PrivacyBoundaryTest` passed via
+`am instrument -w` (11 instrumentation tests, 6.3 s); the signed release APK
+(`io.github.ducanhdz208.keyboardios` `1.0.2`, `versionCode 19`) upgraded cleanly over `1.0.1`
+(`versionCode 18`). 81 JVM unit tests, `lintDebug`/`lintRelease` (no errors),
+`verify_engine_sources.py`, `verify_public_release.py`, `verify_translations.py` (163 strings in
+10 interface languages, 10 subtypes), `verify_apk_compatibility.py` (debug and signed release
+APKs), and `apksigner verify` (v2 scheme matching the certificate SHA-256 in `docs/RELEASE.md`)
+passed. A physical phone was not checked during automated validation.
+
 ## 1.0.1: Cut-through Liquid Glass across clipboard, emoji and strip, 2026-12-19
 
 Extended Liquid Glass cut-through (`PorterDuff.Mode.SRC`) and Standard `blurred` translucency

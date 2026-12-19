@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package hu.keyboard.proof;
 
-import android.animation.LayoutTransition;
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.*;
 import android.graphics.drawable.*;
@@ -39,7 +41,7 @@ final class ClipboardPanel extends LinearLayout {
   private final Actions actions;
   private final boolean dark, glass, blurred;
   private final Typeface regular, body, medium, semibold;
-  private final int label, secondary, card, rowFill, rowPressed, separator, red, orange, pinBadge,
+  private final int label, secondary, card, rowFill, rowPressed, separator, red, blue, pinBadge,
       pillFill, pillDown, pillStroke, closeBg, closeInk;
   private final Paint glassPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final List<LinearLayout> cards = new ArrayList<>();
@@ -92,8 +94,8 @@ final class ClipboardPanel extends LinearLayout {
                 : (dark ? 0xff545454 : 0xffe5e5ea);
     separator = dark ? 0x28ffffff : 0x18000000;
     red = dark ? 0xffff453a : 0xffff3b30;
-    orange = dark ? 0xffff9f0a : 0xffff9500;
-    pinBadge = dark ? 0x2cff9f0a : 0x1aff9500;
+    blue = dark ? 0xff0a84ff : 0xff007aff;
+    pinBadge = dark ? 0x2e0a84ff : 0x1a007aff;
     pillFill = this.glass ? KeyboardProofView.glassFill(dark) : dark ? 0xe04f4f4f : 0xdcffffff;
     pillDown = dark ? 0xe8656565 : 0xe6d9d9dc;
     pillStroke = dark ? 0x1affffff : 0x10000000;
@@ -206,7 +208,6 @@ final class ClipboardPanel extends LinearLayout {
       float baseX = scroll.getLeft() + list.getLeft() - scroll.getScrollX();
       float baseY = scroll.getTop() + list.getTop() - scroll.getScrollY();
       glassPaint.setColor(KeyboardProofView.glassFill(dark));
-      boolean animating = false;
       for (int i = 0; i < cards.size(); i++) {
         LinearLayout group = cards.get(i);
         if (group.getWidth() <= 0 || group.getHeight() <= 0 || group.getParent() != list) continue;
@@ -214,11 +215,8 @@ final class ClipboardPanel extends LinearLayout {
         float top = baseY + group.getTop() + group.getTranslationY();
         canvas.drawRoundRect(
             left, top, left + group.getWidth(), top + group.getHeight(), r, r, glassPaint);
-        LayoutTransition lt = group.getLayoutTransition();
-        if (lt != null && lt.isRunning()) animating = true;
       }
       canvas.restore();
-      if (animating) postInvalidateOnAnimation();
     }
     drawGlassPill(canvas, abc);
     drawGlassPill(canvas, delete);
@@ -338,9 +336,6 @@ final class ClipboardPanel extends LinearLayout {
       group.setOutlineAmbientShadowColor(0x10000000);
       group.setOutlineSpotShadowColor(0x16000000);
     }
-    LayoutTransition transition = new LayoutTransition();
-    transition.setDuration(200);
-    group.setLayoutTransition(transition);
     group.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
       if (glass) invalidate();
     });
@@ -387,7 +382,8 @@ final class ClipboardPanel extends LinearLayout {
     private final int action = dp(78);
     private final int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
     private float downX, downY, base;
-    private boolean dragging, passedThreshold;
+    private boolean dragging, passedThreshold, removing;
+    private ValueAnimator collapseAnimator;
 
     SwipeRow(Context context, ClipboardHistory.Item item, LinearLayout group) {
       super(context);
@@ -432,7 +428,7 @@ final class ClipboardPanel extends LinearLayout {
         FrameLayout badge = new FrameLayout(context);
         badge.setBackground(circle(pinBadge));
         badge.addView(
-            new PinGlyph(context, orange),
+            new PinGlyph(context, blue),
             new FrameLayout.LayoutParams(dp(15), dp(15), Gravity.CENTER));
         LinearLayout.LayoutParams pin = new LinearLayout.LayoutParams(dp(28), dp(28));
         pin.setMarginStart(dp(12));
@@ -441,6 +437,7 @@ final class ClipboardPanel extends LinearLayout {
       content.setContentDescription(item.text());
       content.setOnClickListener(
           v -> {
+            if (removing) return;
             if (openRow != null) {
               closeOpenRow();
               return;
@@ -449,6 +446,7 @@ final class ClipboardPanel extends LinearLayout {
           });
       content.setOnLongClickListener(
           v -> {
+            if (removing) return true;
             v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
             togglePin();
             return true;
@@ -480,6 +478,7 @@ final class ClipboardPanel extends LinearLayout {
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent event) {
+      if (removing) return false;
       switch (event.getActionMasked()) {
         case MotionEvent.ACTION_DOWN -> {
           downX = event.getX();
@@ -507,6 +506,7 @@ final class ClipboardPanel extends LinearLayout {
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+      if (removing) return false;
       if (!dragging) return super.onTouchEvent(event);
       switch (event.getActionMasked()) {
         case MotionEvent.ACTION_MOVE -> {
@@ -559,23 +559,61 @@ final class ClipboardPanel extends LinearLayout {
       render();
     }
 
+    @Override
+    protected void onDetachedFromWindow() {
+      if (collapseAnimator != null) collapseAnimator.cancel();
+      super.onDetachedFromWindow();
+    }
+
     private void remove() {
+      if (removing) return;
+      removing = true;
       if (openRow == this) openRow = null;
-      content.animate().translationX(-getWidth()).setDuration(200).setInterpolator(EASE)
-          .setUpdateListener(a -> revealAction())
-          .withEndAction(
-              () -> {
-                history.remove(item.text());
-                actions.changed();
-                int index = group.indexOfChild(this);
-                if (index < 0) return;
-                group.removeView(this);
-                if (index > 0) group.removeViewAt(index - 1);
-                else if (group.getChildCount() > 0) group.removeViewAt(0);
-                if (glass) ClipboardPanel.this.invalidate();
-                if (group.getChildCount() == 0) post(ClipboardPanel.this::render);
-              })
-          .start();
+      content.animate().cancel();
+      history.remove(item.text());
+      actions.changed();
+      int index = group.indexOfChild(this);
+      if (index < 0) return;
+      View divider =
+          index > 0
+              ? group.getChildAt(index - 1)
+              : (group.getChildCount() > 1 ? group.getChildAt(1) : null);
+      int startHeight = getHeight();
+      if (startHeight <= 0) {
+        finishRemove(divider);
+        return;
+      }
+      ViewGroup.LayoutParams lp = getLayoutParams();
+      lp.height = startHeight;
+      setLayoutParams(lp);
+      collapseAnimator = ValueAnimator.ofFloat(1f, 0f);
+      collapseAnimator.setDuration(260);
+      collapseAnimator.setInterpolator(EASE);
+      collapseAnimator.addUpdateListener(
+          anim -> {
+            float t = (float) anim.getAnimatedValue();
+            lp.height = Math.max(0, Math.round(startHeight * t));
+            setLayoutParams(lp);
+            setAlpha(Math.max(0f, (t - 0.15f) / 0.85f));
+            if (divider != null) divider.setAlpha(t);
+            if (deleteAction.getVisibility() == VISIBLE) revealAction();
+            if (glass) ClipboardPanel.this.invalidate();
+          });
+      collapseAnimator.addListener(
+          new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+              finishRemove(divider);
+            }
+          });
+      collapseAnimator.start();
+    }
+
+    private void finishRemove(View divider) {
+      if (group.indexOfChild(this) >= 0) group.removeView(this);
+      if (divider != null && group.indexOfChild(divider) >= 0) group.removeView(divider);
+      if (glass) ClipboardPanel.this.invalidate();
+      if (group.getChildCount() == 0) post(ClipboardPanel.this::render);
     }
   }
 
