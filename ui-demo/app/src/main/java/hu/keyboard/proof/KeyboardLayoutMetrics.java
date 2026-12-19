@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package hu.keyboard.proof;
 
+import android.content.res.Resources;
 import android.text.InputType;
+import android.util.DisplayMetrics;
 
 /** Shared board sizing, landscape glyph scaling, and input-type numpad mapping. */
 final class KeyboardLayoutMetrics {
@@ -11,6 +13,8 @@ final class KeyboardLayoutMetrics {
   static final float LANDSCAPE_BOARD_UNITS = 754f;
   static final float NUMBER_ROW = 130f;
   static final float SURFACE_RADIUS = 86f;
+  /** Android's sw600dp tablet breakpoint; wider screens have room for the full board sideways. */
+  static final int TABLET_WIDTH_DP = 600;
 
   enum NumpadMode {
     NONE,
@@ -23,6 +27,20 @@ final class KeyboardLayoutMetrics {
   }
 
   private KeyboardLayoutMetrics() {}
+
+  /**
+   * Whether the board drops its globe/mic bar, emoji key and idle strip to save height. Only phones
+   * on their side are that short: a tablet keeps the full board in both orientations.
+   */
+  static boolean compactLandscape(int widthPixels, int heightPixels, int smallestWidthDp) {
+    return widthPixels > heightPixels && smallestWidthDp < TABLET_WIDTH_DP;
+  }
+
+  static boolean compactLandscape(Resources resources) {
+    DisplayMetrics dm = resources.getDisplayMetrics();
+    return compactLandscape(
+        dm.widthPixels, dm.heightPixels, resources.getConfiguration().smallestScreenWidthDp);
+  }
 
   static NumpadMode numpadMode(int inputType, boolean searching) {
     if (searching) return NumpadMode.NONE;
@@ -49,8 +67,11 @@ final class KeyboardLayoutMetrics {
   }
 
   static int boardPixels(
-      int widthPixels, int heightPixels, int heightPercent, boolean numberRow) {
-    boolean landscape = widthPixels > heightPixels;
+      int widthPixels,
+      int heightPixels,
+      int heightPercent,
+      boolean numberRow,
+      boolean landscape) {
     float units = boardUnits(numberRow, landscape);
     int wanted =
         Math.round(
@@ -64,12 +85,14 @@ final class KeyboardLayoutMetrics {
     return Math.min(wanted, Math.round(heightPixels * cap));
   }
 
-  static int boardPixels(int widthPixels, int heightPixels, KeyboardSettings settings) {
+  static int boardPixels(
+      int widthPixels, int heightPixels, KeyboardSettings settings, boolean landscape) {
     return boardPixels(
         widthPixels,
         heightPixels,
         settings.number("height", KeyboardSettings.DEFAULT_HEIGHT),
-        settings.enabled("number_row", false));
+        settings.enabled("number_row", false),
+        landscape);
   }
 
   static float cornerFactor(float boardHeight) {

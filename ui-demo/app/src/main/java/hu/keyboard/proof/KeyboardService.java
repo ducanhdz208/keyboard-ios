@@ -75,7 +75,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     if (searching) return;
     if (keyboard != null && keyboard.getParent() == root) {
       keyboard.setSuggestionStrip(stripEnabled());
-      keyboard.setImeBoardPixels(boardHeight(), isLandscape());
+      keyboard.setImeBoardPixels(boardHeight(), compactLandscape());
       keyboard.refreshSettings();
       refreshStrip();
     } else {
@@ -305,13 +305,12 @@ public final class KeyboardService extends InputMethodService implements Keyboar
         || (info.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0;
   }
 
-  private boolean isLandscape() {
-    android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-    return dm.widthPixels > dm.heightPixels;
+  private boolean compactLandscape() {
+    return KeyboardLayoutMetrics.compactLandscape(getResources());
   }
 
   private boolean clipboardAllowed() {
-    return inputViewActive && !searching && !isLandscape()
+    return inputViewActive && !searching && !compactLandscape()
         && !privateEditor(getCurrentInputEditorInfo())
         && settings.enabled("clipboard_suggest", true);
   }
@@ -592,7 +591,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     // cross-window blur clips smoothly to the top corners while staying square at the bottom.
     final int radius =
         KeyboardLayoutMetrics.surfaceRadiusPixels(
-            width(), boardHeight(), settings.enabled("number_row", false), isLandscape());
+            width(), boardHeight(), settings.enabled("number_row", false), compactLandscape());
     window.setBackgroundDrawable(
         new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT) {
           @Override
@@ -612,14 +611,14 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     return getResources().getDisplayMetrics().widthPixels;
   }
 
-  /** Board height in layout units: four rows (compact in landscape), or five with the number row. */
+  /** Board height in layout units: four rows (compact in phone landscape), or five with the number row. */
   private float boardUnits() {
-    return KeyboardProofView.boardUnits(settings, isLandscape());
+    return KeyboardProofView.boardUnits(settings, compactLandscape());
   }
 
   private int boardHeight() {
     return KeyboardLayoutMetrics.boardPixels(
-        width(), getResources().getDisplayMetrics().heightPixels, settings);
+        width(), getResources().getDisplayMetrics().heightPixels, settings, compactLandscape());
   }
 
   private int emojiHeight() {
@@ -634,7 +633,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     applyWindowTheme();
     if (root == null || root.getChildCount() == 0) return;
     if (keyboard != null && keyboard.getParent() == root) {
-      keyboard.setImeBoardPixels(boardHeight(), isLandscape());
+      keyboard.setImeBoardPixels(boardHeight(), compactLandscape());
       refreshStrip();
       return;
     }
@@ -780,7 +779,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     } else if (keyboard.getParent() != null)
       ((android.view.ViewGroup) keyboard.getParent()).removeView(keyboard);
     int height = boardHeight();
-    keyboard.setImeBoardPixels(height, isLandscape());
+    keyboard.setImeBoardPixels(height, compactLandscape());
     keyboard.setSuggestionStrip(stripEnabled());
     root.addView(keyboard, new LinearLayout.LayoutParams(-1, height + extraHeight(height)));
     // Height scaling is expressed by the renderer relative to actual width, including landscape.

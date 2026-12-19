@@ -10,6 +10,9 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.os.Process;
+import android.os.SystemClock;
+import android.view.InputDevice;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -61,9 +64,16 @@ public final class KeyboardRenderingTest {
             assertTrue(language.code() + "/" + layout + " missing " + (char) cp, letters.contains(cp));
           if (language.code().equals("es")) assertTrue(letters.contains((int) 'ñ'));
           for (int[] screen :
-              new int[][] {{320, 800}, {1080, 2400}, {1200, 800}, {2800, 1260}, {1600, 2560}}) {
-            int height = KeyboardLayoutMetrics.boardPixels(screen[0], screen[1], settings);
-            view.setImeBoardPixels(height, screen[0] > screen[1]);
+              // Width, height and smallest width in dp; the last two are one tablet, both ways up.
+              new int[][] {
+                {320, 800, 320}, {1080, 2400, 411}, {1200, 800, 400}, {2800, 1260, 420},
+                {1800, 2560, 900}, {2560, 1800, 900}
+              }) {
+            boolean compact =
+                KeyboardLayoutMetrics.compactLandscape(screen[0], screen[1], screen[2]);
+            int height =
+                KeyboardLayoutMetrics.boardPixels(screen[0], screen[1], settings, compact);
+            view.setImeBoardPixels(height, compact);
             view.measure(View.MeasureSpec.makeMeasureSpec(screen[0], View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
             view.layout(0, 0, screen[0], height);
@@ -188,7 +198,7 @@ public final class KeyboardRenderingTest {
       view.setSuggestionStrip(true);
       view.startEditor(false, false, false, "", false);
       view.showSuggestions(new CompositionSession.Suggestions("a", "a", List.of()), null);
-      int board = KeyboardLayoutMetrics.boardPixels(w, 2400, settings);
+      int board = KeyboardLayoutMetrics.boardPixels(w, 2400, settings, false);
       float units = KeyboardProofView.boardUnits(settings, false);
       int total = board + Math.round(board * KeyboardProofView.STRIP / units);
       view.setImeBoardPixels(board, false);
@@ -212,6 +222,82 @@ public final class KeyboardRenderingTest {
           bitmap.recycle();
         }
       }
+    });
+  }
+
+  private static void touch(
+      KeyboardProofView view, long down, long time, int action, float[]... points) {
+    var properties = new MotionEvent.PointerProperties[points.length];
+    var coords = new MotionEvent.PointerCoords[points.length];
+    for (int i = 0; i < points.length; i++) {
+      properties[i] = new MotionEvent.PointerProperties();
+      properties[i].id = i;
+      properties[i].toolType = MotionEvent.TOOL_TYPE_FINGER;
+      coords[i] = new MotionEvent.PointerCoords();
+      coords[i].x = points[i][0];
+      coords[i].y = points[i][1];
+      coords[i].pressure = coords[i].size = 1f;
+    }
+    MotionEvent event = MotionEvent.obtain(down, time, action, points.length, properties, coords,
+        0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+    view.dispatchTouchEvent(event);
+    event.recycle();
+  }
+
+  /** Touches arrive back to back on the main thread, so the hold's timer never gets to run. */
+  @Test
+  public void spaceHoldIsJudgedByTouchTimesWhenItsTimerIsLate() {
+    InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+      Context context = fixture();
+      KeyboardSettings settings = new KeyboardSettings(context);
+      StringBuilder typed = new StringBuilder();
+      int[] switches = {0};
+      KeyboardProofView view = new KeyboardProofView(context);
+      view.setOutput(new KeyboardProofView.Output() {
+        public void text(String value) { typed.append(value); }
+        public void delete() {}
+        public void enter() {}
+        public void emoji() {}
+        public void settings() {}
+        public void next() { switches[0]++; }
+        public void cursor(int direction) {}
+        public void popup(boolean shown) {}
+      });
+      view.startEditor(false, false, false, "", false);
+      int w = 1080, board = KeyboardLayoutMetrics.boardPixels(w, 2400, settings, false);
+      view.setImeBoardPixels(board, false);
+      view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+          View.MeasureSpec.makeMeasureSpec(board, View.MeasureSpec.EXACTLY));
+      view.layout(0, 0, w, board);
+      Bitmap bitmap = Bitmap.createBitmap(w, board, Bitmap.Config.ARGB_8888);
+      view.draw(new Canvas(bitmap));
+      bitmap.recycle();
+      float unit = board / KeyboardProofView.boardUnits(settings, false);
+      float bottom = KeyboardProofView.boardBottom(false);
+      float[] space = {589f * w / 1179f, board - (bottom - 2280f) * unit};
+      float[] letter = {589f * w / 1179f, board - (bottom - 1956f) * unit};
+      long now = SystemClock.uptimeMillis();
+
+      touch(view, now, now, MotionEvent.ACTION_DOWN, space);
+      touch(view, now, now + 800, MotionEvent.ACTION_UP, space);
+      assertEquals("A held space switches language", 1, switches[0]);
+      assertEquals("A held space types nothing", "", typed.toString());
+
+      touch(view, now, now, MotionEvent.ACTION_DOWN, space);
+      touch(view, now, now + 60, MotionEvent.ACTION_UP, space);
+      assertEquals(1, switches[0]);
+      assertEquals(" ", typed.toString());
+
+      // Fast typing overlaps fingers: the gesture is old, but this space was only tapped.
+      typed.setLength(0);
+      int second = 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT;
+      touch(view, now, now, MotionEvent.ACTION_DOWN, letter);
+      touch(view, now, now + 700, MotionEvent.ACTION_POINTER_DOWN | second, letter, space);
+      touch(view, now, now + 760, MotionEvent.ACTION_POINTER_UP | second, letter, space);
+      touch(view, now, now + 780, MotionEvent.ACTION_UP, letter);
+      assertEquals("A tapped space never switches language", 1, switches[0]);
+      assertEquals(2, typed.length());
+      assertEquals(' ', typed.charAt(1));
     });
   }
 

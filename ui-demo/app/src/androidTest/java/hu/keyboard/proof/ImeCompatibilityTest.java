@@ -280,11 +280,14 @@ public final class ImeCompatibilityTest {
   private float designToScreenY(Rect rect, float designY) {
     KeyboardSettings settings = new KeyboardSettings(context);
     float scale = rect.width() / 1179f;
-    boolean landscape = rect.width() > context.getResources().getDisplayMetrics().heightPixels;
+    boolean landscape = KeyboardLayoutMetrics.compactLandscape(context.getResources());
     float units = KeyboardProofView.boardUnits(settings, landscape);
     int boardPixels =
         KeyboardLayoutMetrics.boardPixels(
-            rect.width(), context.getResources().getDisplayMetrics().heightPixels, settings);
+            rect.width(),
+            context.getResources().getDisplayMetrics().heightPixels,
+            settings,
+            landscape);
     float boardScale = boardPixels / (units * scale);
     return rect.bottom - (KeyboardProofView.boardBottom(landscape) - designY) * scale * boardScale;
   }

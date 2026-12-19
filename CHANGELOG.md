@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Tablets (600 dp and wider) keep the full keyboard in landscape: the emoji key, globe, microphone and suggestion/clipboard strip no longer disappear. The compact landscape layout is now for phones only.
+- Holding the space bar switches language even when the device is busy; a late hold timer could type a space instead.
+
 ## 1.0.2 — 2026-12-19
 
 - Clipboard: changed pinned item badges and pin glyphs from orange to iOS blue (`#007AFF` light / `#0A84FF` dark).

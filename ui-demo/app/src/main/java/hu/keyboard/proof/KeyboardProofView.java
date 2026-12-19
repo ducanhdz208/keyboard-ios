@@ -22,9 +22,9 @@ public final class KeyboardProofView extends View {
   static final float NUMBER_ROW = 130;
   /** Height of the four letter rows in layout units; the number row adds {@link #NUMBER_ROW}. */
   static final float BOARD_UNITS = 906;
-  /** Compact board height in landscape (no bottom globe/mic bar below row 3). */
+  /** Compact board height in phone landscape (no bottom globe/mic bar below row 3). */
   static final float LANDSCAPE_BOARD_UNITS = KeyboardLayoutMetrics.LANDSCAPE_BOARD_UNITS;
-  /** Design-space bottom edge in landscape (58 units below row 3 at 2346, clearing gesture nav). */
+  /** Design-space bottom edge in phone landscape (58 units below row 3 at 2346, clearing gesture nav). */
   static final float LANDSCAPE_BOTTOM = PANEL_TOP + LANDSCAPE_BOARD_UNITS;
   /** Tighter letter tracking for suggestion words to match iOS strip typography. */
   private static final float STRIP_LETTER_SPACING = -0.039f;
@@ -106,20 +106,19 @@ public final class KeyboardProofView extends View {
     invalidate();
   }
 
-  private boolean isLandscape() {
+  private boolean compactLandscape() {
     if (landscapeOverride != null) return landscapeOverride;
-    android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-    return dm.widthPixels > dm.heightPixels;
+    return KeyboardLayoutMetrics.compactLandscape(getResources());
   }
 
   /**
    * The strip keeps its room for the whole field, as on iOS, so the keyboard never jumps between
-   * words. Sensitive editors and emoji search have none. Landscape hides the idle/clipboard strip
-   * to keep vertical space compact.
+   * words. Sensitive editors and emoji search have none. Phone landscape hides the idle/clipboard
+   * strip to keep vertical space compact.
    */
   public boolean stripVisible() {
     if (!imeMode || privateEditor || emojiSearch) return false;
-    if (isLandscape()) {
+    if (compactLandscape()) {
       if (numericEditor) return false;
       return dictation != null
           || (stripShown && (!suggestions.typed().isEmpty() || !suggestions.others().isEmpty()));
@@ -204,6 +203,8 @@ public final class KeyboardProofView extends View {
 
   private float spaceX, touchX, touchY;
   private int activePointer = -1;
+  // When the active finger went down; a gesture's own down time belongs to its first finger.
+  private long pressTime;
 
   public void setOutput(Output value) {
     output = value;
@@ -267,7 +268,7 @@ public final class KeyboardProofView extends View {
   }
 
   private float boardBottom() {
-    return boardBottom(isLandscape());
+    return boardBottom(compactLandscape());
   }
 
   private float extra() {
@@ -439,7 +440,7 @@ public final class KeyboardProofView extends View {
   protected void onDraw(Canvas c) {
     super.onDraw(c);
     if (getWidth() <= 0 || getHeight() <= 0) return;
-    boolean landscape = isLandscape();
+    boolean landscape = compactLandscape();
     float bottom = boardBottom(landscape);
     float units = boardUnits(settings, landscape);
     scale = getWidth() / W;
@@ -495,7 +496,7 @@ public final class KeyboardProofView extends View {
   /** Applies the active language to the generated base rows and builds accent choices. */
   private void ensureLayout() {
     Languages.Language language = settings.current();
-    boolean numberRow = extra() > 0, emoji = emojiKey(), landscape = isLandscape();
+    boolean numberRow = extra() > 0, emoji = emojiKey(), landscape = compactLandscape();
     boolean landscapeGlobe = landscape && !emojiSearch;
     String layout = settings.layout(),
         wanted =
@@ -563,8 +564,8 @@ public final class KeyboardProofView extends View {
   }
 
   /**
-   * Portrait keeps the emoji key next to 123/ABC (or widens 123/ABC when hidden). Landscape drops
-   * the bottom globe/mic bar and puts the globe key in the emoji slot instead.
+   * Portrait keeps the emoji key next to 123/ABC (or widens 123/ABC when hidden). Phone
+   * landscape drops the bottom globe/mic bar and puts the globe key in the emoji slot instead.
    */
   private static List<Key> bottomRow(List<Key> keys, boolean emoji, boolean landscapeGlobe) {
     Key emojiKey = null;
@@ -819,7 +820,7 @@ public final class KeyboardProofView extends View {
   }
 
   private void drawBoard(Canvas c) {
-    boolean dark = isDark(), landscape = isLandscape();
+    boolean dark = isDark(), landscape = compactLandscape();
     float top = emojiSearch ? PANEL_TOP - extra() : boardTop() - (stripVisible() ? STRIP : 0);
     boolean numpad = page.equals("numpad");
     float cf = cornerFactor();
@@ -1446,7 +1447,7 @@ public final class KeyboardProofView extends View {
   }
 
   private Key hit(float x, float y) {
-    boolean landscape = isLandscape();
+    boolean landscape = compactLandscape();
     float maxY = landscape ? boardBottom(true) : (page.equals("numpad") ? 2460 : 2355);
     if (x < 0 || x > W || y < 1696 - extra() || y >= maxY) return null;
     List<Key> keys = keys(page);
@@ -1615,7 +1616,7 @@ public final class KeyboardProofView extends View {
     if (action == MotionEvent.ACTION_UP
         && activePointer >= 0
         && e.getPointerId(index) != activePointer) return true;
-    boolean landscape = isLandscape();
+    boolean landscape = compactLandscape();
     float bottom = boardBottom(landscape);
     float x = e.getX(index) / scale,
         screenY = e.getY(index) / scale,
@@ -1624,6 +1625,7 @@ public final class KeyboardProofView extends View {
     touchY = y;
     if (action == MotionEvent.ACTION_DOWN) {
       activePointer = e.getPointerId(index);
+      pressTime = e.getEventTime();
       if (!imeMode && screenY >= 650 && screenY <= 750) {
         getContext()
             .startActivity(new android.content.Intent(getContext(), SettingsActivity.class));
@@ -1707,7 +1709,7 @@ public final class KeyboardProofView extends View {
                   output.next();
                 }
               },
-              Math.max(450, settings.number("long_press", 360)));
+              emojiHoldMs());
         else scheduleAccent(pressed);
         invalidate();
       }
@@ -1788,7 +1790,14 @@ public final class KeyboardProofView extends View {
         if (imeMode) output.popup(false);
         if (!caps) upper = false;
         updateDescription();
-      } else if (pressed != null && !longPressed) commit(pressed);
+      } else if (pressed != null && !longPressed) {
+        // As with the globe, a busy main thread can deliver the release before the hold's timer
+        // runs. The touch's own timestamps keep that a hold instead of typing a space.
+        if (imeMode
+            && pressed.label.equals("space")
+            && e.getEventTime() - pressTime >= emojiHoldMs()) output.next();
+        else commit(pressed);
+      }
       boolean deleted = pressed != null && pressed.label.equals("delete");
       pressed = null;
       activePointer = -1;
