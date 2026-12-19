@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased
+## 1.0.3 — 2026-12-19
 
 - Tablets (600 dp and wider) keep the full keyboard in landscape: the emoji key, globe, microphone and suggestion/clipboard strip no longer disappear. The compact landscape layout is now for phones only.
 - Holding the space bar switches language even when the device is busy; a late hold timer could type a space instead.
+- Clipboard: deleting the last item shows "No Copied Text" right away; the list used to stay blank until it was opened again. Deleting the last pinned or last recent item also drops its section header.
+- Clipboard: leaving the list while a deleted row is still collapsing no longer crashes the keyboard.
 
 ## 1.0.2 — 2026-12-19
 

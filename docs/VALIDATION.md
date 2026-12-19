@@ -1,5 +1,19 @@
 # Validation
 
+## 1.0.3: Clipboard list after its last delete, tablets in landscape, 2026-12-19
+
+`ClipboardPanelTest` (new, 3 tests) failed on the 1.0.2 code in all three cases: the list stayed
+blank after its last item was deleted, the "Pinned" header outlived its last item, and leaving the
+list during a row collapse threw a `NullPointerException`. With the fix, all 30 instrumentation
+tests passed via `am instrument -w` on the API 36 ARM64 `lockin_api36` emulator, including
+`ImeCompatibilityTest` (12). The signed release APK (`io.github.ducanhdz208.keyboardios` `1.0.3`,
+`versionCode 20`) upgraded cleanly over `1.0.2` (`versionCode 19`), and swiping every item away in
+it showed the empty state at once. 83 JVM unit tests, `lintDebug`/`lintRelease` (no errors),
+`verify_engine_sources.py`, `verify_public_release.py`, `verify_translations.py` (163 strings in
+10 interface languages, 10 subtypes), `verify_apk_compatibility.py` (debug and signed release
+APKs), and `apksigner verify` (v2 scheme matching the certificate SHA-256 in `docs/RELEASE.md`)
+passed. A physical phone or tablet was not checked.
+
 ## 1.0.2: Blue clipboard pin and vertical delete collapse, 2026-12-19
 
 Updated `ClipboardPanel` pinned item badges and pin glyphs to iOS blue (`#007AFF` light /

@@ -561,7 +561,11 @@ final class ClipboardPanel extends LinearLayout {
 
     @Override
     protected void onDetachedFromWindow() {
-      if (collapseAnimator != null) collapseAnimator.cancel();
+      if (collapseAnimator != null) {
+        // The card is being detached too; finishing here would remove views from it mid-traversal.
+        collapseAnimator.removeAllListeners();
+        collapseAnimator.cancel();
+      }
       super.onDetachedFromWindow();
     }
 
@@ -613,7 +617,9 @@ final class ClipboardPanel extends LinearLayout {
       if (group.indexOfChild(this) >= 0) group.removeView(this);
       if (divider != null && group.indexOfChild(divider) >= 0) group.removeView(divider);
       if (glass) ClipboardPanel.this.invalidate();
-      if (group.getChildCount() == 0) post(ClipboardPanel.this::render);
+      // Post on the panel: this row has just left the window, so its own post() would never run and
+      // the empty state or a stale section header would wait for the next time the list opens.
+      if (group.getChildCount() == 0) ClipboardPanel.this.post(ClipboardPanel.this::render);
     }
   }
 
