@@ -83,7 +83,7 @@
     <string name="try_it">"Prova"</string>
     <string name="typing_editing">"Digitazione e modifica"</string>
     <string name="typing_fields">"Campi reali di testo, ricerca e password"</string>
-    <string name="setup_note">"Tocca il microfono per dettare. La correzione si modifica nelle impostazioni. Tieni premuta la barra spaziatrice per cambiare lingua."</string>
+    <string name="setup_note">"Tocca il microfono per dettare. La correzione si modifica nelle impostazioni. Tieni premuta la barra spaziatrice e scorri per spostare il cursore."</string>
     <string name="import_font">"Importa carattere (TTF / OTF)"</string>
     <string name="system_font">"Usa carattere di sistema"</string>
     <string name="cancel">"Annulla"</string>
@@ -139,7 +139,7 @@
     <string name="interface_language">"Lingua dell’interfaccia"</string>
     <string name="follow_system">"Segui il sistema"</string>
     <string name="typing_languages">"Lingue di digitazione"</string>
-    <string name="language_cycle_note">"Tocca il globo o tieni premuta la barra spaziatrice per scorrere le lingue selezionate in quest’ordine. Tienine selezionata almeno una."</string>
+    <string name="language_cycle_note">"Tocca il globo per scorrere le lingue selezionate in quest’ordine. Tienine selezionata almeno una."</string>
     <string name="select_one_language">"Seleziona almeno una lingua"</string>
     <string name="skin_default">"Predefinita"</string>
     <string name="system">"Sistema"</string>

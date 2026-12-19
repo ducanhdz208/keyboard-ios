@@ -83,7 +83,7 @@
     <string name="try_it">"Proberen"</string>
     <string name="typing_editing">"Typen en bewerken"</string>
     <string name="typing_fields">"Echte tekst-, zoek- en wachtwoordvelden"</string>
-    <string name="setup_note">"Tik op de microfoon om te dicteren. Correctie is instelbaar. Houd de spatiebalk ingedrukt om van taal te wisselen."</string>
+    <string name="setup_note">"Tik op de microfoon om te dicteren. Correctie is instelbaar. Houd de spatiebalk ingedrukt en veeg om de cursor te verplaatsen."</string>
     <string name="import_font">"Lettertype importeren (TTF / OTF)"</string>
     <string name="system_font">"Systeemlettertype gebruiken"</string>
     <string name="cancel">"Annuleren"</string>
@@ -139,7 +139,7 @@
     <string name="interface_language">"Interfacetaal"</string>
     <string name="follow_system">"Systeem volgen"</string>
     <string name="typing_languages">"Typtalen"</string>
-    <string name="language_cycle_note">"Tik op de wereldbol of houd de spatiebalk ingedrukt om in deze volgorde door de gekozen talen te gaan. Houd er minstens één geselecteerd."</string>
+    <string name="language_cycle_note">"Tik op de wereldbol om in deze volgorde door de gekozen talen te gaan. Houd er minstens één geselecteerd."</string>
     <string name="select_one_language">"Selecteer minstens één taal"</string>
     <string name="skin_default">"Standaard"</string>
     <string name="system">"Systeem"</string>

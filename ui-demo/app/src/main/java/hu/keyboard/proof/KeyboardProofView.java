@@ -62,7 +62,8 @@ public final class KeyboardProofView extends View {
 
     void next();
 
-    void cursor(int direction);
+    /** Moves the text cursor by whole characters and lines; negative is left and up. */
+    void cursor(int columns, int rows);
 
     void popup(boolean shown);
 
@@ -202,6 +203,15 @@ public final class KeyboardProofView extends View {
   }
 
   private float spaceX, touchX, touchY;
+  // Holding or dragging the space bar turns the whole board into a trackpad for the text cursor.
+  private boolean trackpad;
+  private float padX, padY;
+  /** Finger travel in dp per character and per line, close to the size of body text. */
+  static final float PAD_COLUMN = 9, PAD_ROW = 23;
+  /** How far the key labels have faded for the trackpad, and the accent the blue pill lies on. */
+  private final LiquidGlass.Spring blank = new LiquidGlass.Spring(0, 1, 700),
+      pill = new LiquidGlass.Spring(0, 0.8f, 900);
+  private final LiquidGlass.Motion motion = new LiquidGlass.Motion(this::onMotion, blank, pill);
   private int activePointer = -1;
   // When the active finger went down; a gesture's own down time belongs to its first finger.
   private long pressTime;
@@ -241,6 +251,7 @@ public final class KeyboardProofView extends View {
     handler.removeCallbacksAndMessages(null);
     pressed = null;
     popupKey = null;
+    endTrackpad();
     input.setLength(0);
     upper = capitals;
     caps = false;
@@ -355,22 +366,24 @@ public final class KeyboardProofView extends View {
   }
 
   private static final class Popup {
+    /** Over the top row this height ends right under the strip's upper edge. */
+    static final float HEIGHT = 126, PAD = 10, RADIUS = 44;
     final RectF rect;
     final List<Key> cells = new ArrayList<>();
     final int initial;
 
     /** Accent choices are laid out from the active key and its language definition. */
     Popup(Key key, List<String> labels) {
-      float cellWidth = Math.min(110, (W - 96) / labels.size());
-      float width = 56 + labels.size() * cellWidth;
+      float cellWidth = Math.min(98, (W - 40 - 2 * PAD) / labels.size());
+      float width = 2 * PAD + labels.size() * cellWidth;
       initial = labels.indexOf(key.label);
-      float left = key.rect.centerX() - 28 - (initial + 0.5f) * cellWidth;
+      float left = key.rect.centerX() - PAD - (initial + 0.5f) * cellWidth;
       left = Math.max(20, Math.min(W - 20 - width, left));
-      float top = key.rect.top - 214;
-      rect = new RectF(left, top, left + width, top + 206);
+      float bottom = key.rect.top - 4, top = bottom - HEIGHT;
+      rect = new RectF(left, top, left + width, bottom);
       for (int i = 0; i < labels.size(); i++)
-        cells.add(new Key(labels.get(i), new RectF(left + 28 + i * cellWidth, top + 30,
-            left + 28 + (i + 1) * cellWidth, top + 176)));
+        cells.add(new Key(labels.get(i), new RectF(left + PAD + i * cellWidth, top + PAD,
+            left + PAD + (i + 1) * cellWidth, bottom - PAD)));
     }
   }
 
@@ -456,21 +469,154 @@ public final class KeyboardProofView extends View {
     c.save();
     c.scale(scale, scale);
     if (!imeMode) drawHost(c);
-    c.translate(0, shiftY + bottom * (1 - boardHeight));
-    c.scale(1, boardHeight);
+    c.restore();
+    boardMatrix.setScale(scale, scale * boardHeight);
+    boardMatrix.postTranslate(0, scale * (shiftY + bottom * (1 - boardHeight)));
     drawingBoard = true;
-
-    drawBoard(c);
-    if (popupKey != null) drawPopup(c);
+    Popup popup = popupKey == null ? null : popups().get(popupKey);
+    if (popup == null || !c.isHardwareAccelerated()) drawStill(c, popup);
+    else {
+      if (!stillRecorded) {
+        still.setPosition(0, 0, getWidth(), getHeight());
+        drawStill(still.beginRecording(), popup);
+        still.endRecording();
+        stillRecorded = true;
+      }
+      c.drawRenderNode(still);
+    }
+    if (popup != null) drawPill(c, popup);
     drawingBoard = false;
+  }
+
+  /** Everything but the pill of an open accent popup, which alone moves from frame to frame. */
+  private void drawStill(Canvas c, Popup popup) {
+    c.save();
+    c.concat(boardMatrix);
+    drawBoard(c, null);
+    if (popup != null) drawPopup(c, popup);
+    else if (hasKeyPreview(pressed)) drawKeyPreview(c, pressed, isDark());
     c.restore();
   }
+
+  private final RenderNode still = new RenderNode("still");
+  private boolean stillRecorded;
+
+  @Override
+  public void invalidate() {
+    stillRecorded = false;
+    super.invalidate();
+  }
+
+  @Override
+  protected void onSizeChanged(int w, int h, int oldW, int oldH) {
+    stillRecorded = false;
+  }
+
+  private void onMotion() {
+    if (popupKey != null) super.invalidate();
+    else invalidate();
+  }
+
+  private final Matrix boardMatrix = new Matrix();
+  private final RenderNode floatNode = new RenderNode("float");
+
+  /** Tint of glass floating over the keys: a little brighter than a key, so it reads as nearer. */
+  static final int GLASS_FLOAT_LIGHT = 0xa6ffffff, GLASS_FLOAT_DARK = 0x8c5a5a5f;
+
+  /**
+   * The body of what floats over the keys: the accent popup and the key callout. In Liquid Glass it
+   * is a frosted lens over the keys and the app behind them, elsewhere {@code solid}.
+   *
+   * @param radius corner radius of a rounded rectangle in layout units, or 0 for any other shape
+   */
+  private void drawFloating(Canvas c, Path shape, float radius, int solid, boolean dark) {
+    float cf = cornerFactor();
+    c.save();
+    c.clipOutPath(shape);
+    fill(solid);
+    paint.setShadowLayer(16 * cf, 0, 4 * cf, dark ? 0x66000000 : 0x33000000);
+    c.drawPath(shape, paint);
+    paint.clearShadowLayer();
+    c.restore();
+    if (!glass()) {
+      fill(solid);
+      c.drawPath(shape, paint);
+      return;
+    }
+    int tint = dark ? GLASS_FLOAT_DARK : GLASS_FLOAT_LIGHT;
+    if (!c.isHardwareAccelerated()) {
+      paint.reset();
+      paint.setAntiAlias(true);
+      paint.setColor(tint);
+      paint.setXfermode(REPLACE);
+      c.drawPath(shape, paint);
+      paint.setXfermode(null);
+      return;
+    }
+    // The rest works in pixels, where the board's vertical stretch is already part of the shape.
+    Matrix back = new Matrix();
+    if (!boardMatrix.invert(back)) return;
+    c.save();
+    c.concat(back);
+    Path outline = new Path();
+    shape.transform(boardMatrix, outline);
+    RectF at = new RectF();
+    outline.computeBounds(at, true);
+    float w = at.width(), h = at.height(), density = getResources().getDisplayMetrics().density;
+    float r = radius * scale, blur = 5 * density;
+    int inset = Math.round(2 * blur);
+    floatNode.setPosition(0, 0, Math.round(w) + 2 * inset, Math.round(h) + 2 * inset);
+    RecordingCanvas recording = floatNode.beginRecording();
+    recording.translate(inset - at.left, inset - at.top);
+    recording.concat(boardMatrix);
+    RectF under = new RectF();
+    shape.computeBounds(under, true);
+    under.inset(-inset / scale, -inset / scale);
+    drawBoard(recording, under);
+    floatNode.endRecording();
+    RenderEffect frost = GlassShaders.frost(blur, 1.4f);
+    floatNode.setRenderEffect(
+        radius > 0
+            ? RenderEffect.createChainEffect(
+                GlassShaders.lens(w, h, inset, r, 9 * density, 16 * density, 0), frost)
+            : frost);
+    paint.reset();
+    paint.setAntiAlias(true);
+    // The sharp keys go first, then the frosted copy of them takes their place.
+    paint.setXfermode(CLEAR);
+    c.drawPath(outline, paint);
+    paint.setXfermode(null);
+    c.save();
+    c.clipPath(outline);
+    c.translate(at.left - inset, at.top - inset);
+    c.drawRenderNode(floatNode);
+    c.restore();
+    paint.setColor(tint);
+    c.drawPath(outline, paint);
+    c.clipPath(outline);
+    int light = dark ? 0x66ffffff : 0xccffffff;
+    paint.setStyle(Paint.Style.STROKE);
+    paint.setStrokeWidth(1.6f * density);
+    c.translate(at.left, at.top);
+    outline.offset(-at.left, -at.top);
+    paint.setColor(Color.WHITE);
+    paint.setShader(
+        radius > 0
+            ? GlassShaders.rim(w, h, r, light)
+            : new LinearGradient(0, 0, 0, h * 0.6f, light, light & 0xffffff, Shader.TileMode.CLAMP));
+    c.drawPath(outline, paint);
+    paint.setShader(null);
+    c.restore();
+  }
+
+  private static final PorterDuffXfermode CLEAR = new PorterDuffXfermode(PorterDuff.Mode.CLEAR);
 
   public void refreshSettings() {
     handler.removeCallbacksAndMessages(null);
     globeDown = false;
     pressed = null;
     popupKey = null;
+    endTrackpad();
     invalidate();
   }
 
@@ -819,17 +965,25 @@ public final class KeyboardProofView extends View {
     c.restore();
   }
 
-  private void drawBoard(Canvas c) {
+  /**
+   * @param under null draws the whole board; otherwise only the blank keys in this area, for glass
+   *     over them, where letters would just smear
+   */
+  private void drawBoard(Canvas c, RectF under) {
     boolean dark = isDark(), landscape = compactLandscape();
     float top = emojiSearch ? PANEL_TOP - extra() : boardTop() - (stripVisible() ? STRIP : 0);
     boolean numpad = page.equals("numpad");
     float cf = cornerFactor();
     float rx = (numpad ? 32f : 26f) * cf, ry = rx / boardHeight;
     fill(BOARD);
-    drawSurface(c, top, boardBottom(landscape), paint.getColor(), dark, emojiSearch, boardHeight);
-    if (stripVisible()) drawStrip(c, dark);
+    // Under glass the board goes on past its top edge, so a popup reaching over it stays even.
+    if (under != null) c.drawRect(under, paint);
+    else drawSurface(c, top, boardBottom(landscape), paint.getColor(), dark, emojiSearch, boardHeight);
+    if (under == null && stripVisible()) drawStrip(c, dark);
     for (Key k : keys(page)) {
-      boolean down = pressed == k || (popupKey != null && k.label.equals(popupKey));
+      if (under != null && !RectF.intersects(under, k.rect)) continue;
+      boolean down =
+          under == null && ((pressed == k && !trackpad) || (popupKey != null && k.label.equals(popupKey)));
       boolean secondaryNumpad =
           numpad && !(k.label.length() == 1 && Character.isDigit(k.label.charAt(0)));
       boolean frameless = secondaryNumpad && !down;
@@ -863,17 +1017,21 @@ public final class KeyboardProofView extends View {
           c.drawRoundRect(k.rect, rx, ry, paint);
         }
       }
-      if (ICON_KEYS.contains(k.label)) {
-        if (k.label.equals("space")) {
-          drawLanguageCode(c, k, dark);
-          drawSpaceLabel(c, k, dark);
-        }
-        else drawKeyIcon(c, k);
-      } else drawKeyLabel(c, k);
+    }
+    // As on iOS, the keys go blank while the board is a trackpad.
+    int ink = Math.round(255 * (1 - Math.max(0, Math.min(1, blank.value))));
+    if (ink == 0 || under != null) return;
+    int saved = ink == 255 ? c.save() : c.saveLayerAlpha(0, boardTop(), W, boardBottom(landscape), ink);
+    for (Key k : keys(page)) {
+      if (k.label.equals("space")) {
+        drawLanguageCode(c, k, dark);
+        drawSpaceLabel(c, k, dark);
+      } else if (ICON_KEYS.contains(k.label)) drawKeyIcon(c, k);
+      else drawKeyLabel(c, k);
     }
     if (!landscape && !emojiSearch && !numpad) drawGlobe(c);
     if (!landscape && !privateEditor && !emojiSearch && !numpad) drawMicrophone(c);
-    if (pressed != null && popupKey == null) drawKeyPreview(c, pressed, dark);
+    c.restoreToCount(saved);
   }
 
   private boolean blueEnter(Key k) {
@@ -1058,12 +1216,19 @@ public final class KeyboardProofView extends View {
     }
   }
 
+  private boolean hasKeyPreview(Key k) {
+    return k != null
+        && !privateEditor
+        && settings.enabled("key_preview", true)
+        && !page.equals("numpad")
+        && !ICON_KEYS.contains(k.label)
+        && k.label.length() <= 2
+        && !List.of(CONTROLS).contains(k.label);
+  }
+
   /** iPhone-style callout above a pressed character key. */
   private void drawKeyPreview(Canvas c, Key k, boolean dark) {
-    if (privateEditor || !settings.enabled("key_preview", true) || page.equals("numpad")) return;
     String label = k.label;
-    if (ICON_KEYS.contains(k.label) || label.length() > 2 || List.of(CONTROLS).contains(label))
-      return;
     if (page.equals("letters") && !upper) label = label.toLowerCase(locale());
     float cf = cornerFactor();
     float keyHeight = k.rect.height();
@@ -1080,25 +1245,22 @@ public final class KeyboardProofView extends View {
     float neckJoinY = Math.min(k.rect.bottom - 28f, Math.max(k.rect.top + 40f, headBottom + 24f));
     float headRx = 34f * cf, headRy = headRx / boardHeight;
     float baseRx = 26f * cf, baseRy = baseRx / boardHeight;
+    // One line around the head and the key, with an S-curve for each shoulder.
+    float shoulder = headBottom - 26f, bow = (neckJoinY - shoulder) * 0.55f;
     Path p = new Path();
-    p.addRoundRect(new RectF(left, headTop, right, headBottom), headRx, headRy, Path.Direction.CW);
-    Path neck = new Path();
-    neck.moveTo(left + 6, headBottom - 30);
-    neck.lineTo(right - 6, headBottom - 30);
-    neck.cubicTo(
-        right - 6, headBottom + 10, k.rect.right, headBottom + 6, k.rect.right, neckJoinY);
-    neck.lineTo(k.rect.right, k.rect.bottom - baseRy);
-    neck.quadTo(k.rect.right, k.rect.bottom, k.rect.right - baseRx, k.rect.bottom);
-    neck.lineTo(k.rect.left + baseRx, k.rect.bottom);
-    neck.quadTo(k.rect.left, k.rect.bottom, k.rect.left, k.rect.bottom - baseRy);
-    neck.lineTo(k.rect.left, neckJoinY);
-    neck.cubicTo(k.rect.left, headBottom + 6, left + 6, headBottom + 10, left + 6, headBottom - 30);
-    neck.close();
-    p.op(neck, Path.Op.UNION);
-    fill(dark ? 0xff626262 : Color.WHITE);
-    paint.setShadowLayer(16 * cf, 0, 4 * cf, dark ? 0x66000000 : 0x33000000);
-    c.drawPath(p, paint);
-    paint.clearShadowLayer();
+    p.moveTo(left, shoulder);
+    p.lineTo(left, headTop + headRy);
+    p.arcTo(left, headTop, left + 2 * headRx, headTop + 2 * headRy, 180, 90, false);
+    p.arcTo(right - 2 * headRx, headTop, right, headTop + 2 * headRy, 270, 90, false);
+    p.lineTo(right, shoulder);
+    p.cubicTo(right, shoulder + bow, k.rect.right, neckJoinY - bow, k.rect.right, neckJoinY);
+    p.lineTo(k.rect.right, k.rect.bottom - baseRy);
+    p.arcTo(k.rect.right - 2 * baseRx, k.rect.bottom - 2 * baseRy, k.rect.right, k.rect.bottom, 0, 90, false);
+    p.arcTo(k.rect.left, k.rect.bottom - 2 * baseRy, k.rect.left + 2 * baseRx, k.rect.bottom, 90, 90, false);
+    p.lineTo(k.rect.left, neckJoinY);
+    p.cubicTo(k.rect.left, neckJoinY - bow, left, shoulder + bow, left, shoulder);
+    p.close();
+    drawFloating(c, p, 0, dark ? 0xff626262 : Color.WHITE, dark);
     fill(Color.BLACK);
     paint.setTypeface(font);
     float headHeight = headBottom - headTop;
@@ -1380,30 +1542,43 @@ public final class KeyboardProofView extends View {
     c.restoreToCount(saved);
   }
 
-  private void drawPopup(Canvas c) {
-    Popup popup = popups().get(popupKey);
-    if (popup == null) return;
-    float cf = cornerFactor();
-    float outerRx = 52f * cf, outerRy = outerRx / boardHeight;
-    float cellRx = 32f * cf, cellRy = cellRx / boardHeight;
-    fill(isDark() ? 0xff414141 : Color.WHITE);
-    paint.setShadowLayer(14 * cf, 0, 3 * cf, 0x40000000);
-    c.drawRoundRect(popup.rect, outerRx, outerRy, paint);
-    paint.clearShadowLayer();
-    paint.setStyle(Paint.Style.STROKE);
-    paint.setStrokeWidth(1.5f * cf);
-    paint.setColor(isDark() ? 0x30ffffff : 0x16000000);
-    c.drawRoundRect(popup.rect, outerRx, outerRy, paint);
-    for (int i = 0; i < popup.cells.size(); i++) {
-      Key cell = popup.cells.get(i);
-      if (i == popupSelection) {
-        fill(Color.rgb(230, 230, 234));
-        c.drawRoundRect(cell.rect, cellRx, cellRy, paint);
-      }
+  /** The accent choices on a pane over the pressed key. */
+  private void drawPopup(Canvas c, Popup popup) {
+    float outer = Popup.RADIUS * cornerFactor();
+    boolean dark = isDark();
+    Path shape = new Path();
+    shape.addRoundRect(popup.rect, outer, outer / boardHeight, Path.Direction.CW);
+    drawFloating(c, shape, outer, dark ? 0xff4a4a4c : Color.WHITE, dark);
+    drawAccents(c, popup, Color.BLACK);
+  }
+
+  /** The blue pill that glides to the chosen accent, whose letters turn white as it passes. */
+  private void drawPill(Canvas c, Popup popup) {
+    RectF cell = popup.cells.get(0).rect;
+    float width = cell.width(), x = cell.centerX() + pill.value * width;
+    // Glass stretches along its path while it moves.
+    float half = width / 2 * (1 + Math.min(0.22f, Math.abs(pill.velocity) * 0.012f));
+    float radius = (Popup.RADIUS - Popup.PAD) * cornerFactor();
+    Path shape = new Path();
+    shape.addRoundRect(
+        Math.max(popup.rect.left + Popup.PAD, x - half), cell.top,
+        Math.min(popup.rect.right - Popup.PAD, x + half), cell.bottom,
+        radius, radius / boardHeight, Path.Direction.CW);
+    c.save();
+    c.concat(boardMatrix);
+    fill(isDark() ? 0xff0a84ff : 0xff007aff);
+    c.drawPath(shape, paint);
+    c.clipPath(shape);
+    drawAccents(c, popup, 0xfffffffe); // Not Color.WHITE, which fill() darkens on a dark board.
+    c.restore();
+  }
+
+  private void drawAccents(Canvas c, Popup popup, int color) {
+    for (Key cell : popup.cells) {
       String value = upper ? cell.label : cell.label.toLowerCase(locale());
-      fill(Color.BLACK);
+      fill(color);
       paint.setTypeface(font);
-      paint.setTextSize(64);
+      paint.setTextSize(66);
       paint.setTextAlign(Paint.Align.CENTER);
       Paint.FontMetrics metrics = paint.getFontMetrics();
       int saved = unstretch(c, cell.rect.centerX(), cell.rect.centerY());
@@ -1416,6 +1591,7 @@ public final class KeyboardProofView extends View {
     if (!popups().containsKey(key)) return;
     popupKey = key;
     popupSelection = popups().get(key).initial;
+    pill.snap(popupSelection);
     longPressed = true;
     if (imeMode) output.popup(true);
     invalidate();
@@ -1423,6 +1599,44 @@ public final class KeyboardProofView extends View {
 
   private long emojiHoldMs() {
     return Math.max(450, settings.number("long_press", 360));
+  }
+
+  private boolean opensTrackpad(Key key) {
+    return imeMode && !emojiSearch && key != null && key.label.equals("space");
+  }
+
+  private void startTrackpad() {
+    handler.removeCallbacksAndMessages(null);
+    trackpad = longPressed = true;
+    padX = touchX;
+    padY = touchY;
+    blank.target = 1;
+    motion.start();
+    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+  }
+
+  /** Steps the cursor by whole characters and lines as the finger travels. */
+  private void dragTrackpad(float x, float y) {
+    float dp = getResources().getDisplayMetrics().density / scale;
+    float column = PAD_COLUMN * dp, row = PAD_ROW * dp / boardHeight;
+    int columns = (int) ((x - padX) / column);
+    if (columns != 0) {
+      padX += columns * column;
+      // A thumb swings in an arc: only travel steeper than 45 degrees adds up to a line.
+      float drift = Math.abs(columns) * column / boardHeight;
+      padY += Math.max(-drift, Math.min(drift, y - padY));
+    }
+    // One line per event, so each one can see where the last has put the cursor.
+    int rows = (int) Math.signum((int) ((y - padY) / row));
+    padY += rows * row;
+    if (columns != 0 || rows != 0) output.cursor(columns, rows);
+  }
+
+  private void endTrackpad() {
+    if (!trackpad) return;
+    trackpad = false;
+    blank.target = 0;
+    motion.start();
   }
 
   /** Cover row gaps with deterministic nearest-key targets, independently of the drawn caps. */
@@ -1596,7 +1810,7 @@ public final class KeyboardProofView extends View {
       if (index < 0) return true;
     }
     if (action == MotionEvent.ACTION_POINTER_DOWN) {
-      if (popupKey != null) return true;
+      if (popupKey != null || trackpad) return true;
       handler.removeCallbacksAndMessages(null);
       if (globeDown) {
         globeDown = false;
@@ -1643,7 +1857,6 @@ public final class KeyboardProofView extends View {
 
       if (popupKey != null) {
         updatePopupSelection(x);
-        invalidate();
         return true;
       }
       stripSlot = stripSlotAt(x, y);
@@ -1701,15 +1914,7 @@ public final class KeyboardProofView extends View {
                   if (globeDown) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                 },
                 emojiHoldMs());
-        } else if (imeMode && pressed.label.equals("space"))
-          handler.postDelayed(
-              () -> {
-                if (pressed != null && pressed.label.equals("space") && !longPressed) {
-                  longPressed = true;
-                  output.next();
-                }
-              },
-              emojiHoldMs());
+        } else if (opensTrackpad(pressed)) handler.postDelayed(this::startTrackpad, emojiHoldMs());
         else scheduleAccent(pressed);
         invalidate();
       }
@@ -1723,17 +1928,14 @@ public final class KeyboardProofView extends View {
         }
         return true;
       }
+      if (trackpad) {
+        dragTrackpad(x, y);
+        return true;
+      }
       if (popupKey != null) {
         updatePopupSelection(x);
-        invalidate();
-      } else if (imeMode
-          && pressed != null
-          && pressed.label.equals("space")
-          && Math.abs(x - spaceX) > 42) {
-        int direction = x > spaceX ? 1 : -1;
-        output.cursor(direction);
-        spaceX = x;
-        longPressed = true;
+      } else if (opensTrackpad(pressed) && Math.abs(x - spaceX) > 42) {
+        startTrackpad();
       } else if (slidingText && !longPressed) {
         // Keep slight drift on the same key; allow intentional correction to its neighbour.
         if (pressed == null
@@ -1793,14 +1995,12 @@ public final class KeyboardProofView extends View {
       } else if (pressed != null && !longPressed) {
         // As with the globe, a busy main thread can deliver the release before the hold's timer
         // runs. The touch's own timestamps keep that a hold instead of typing a space.
-        if (imeMode
-            && pressed.label.equals("space")
-            && e.getEventTime() - pressTime >= emojiHoldMs()) output.next();
-        else commit(pressed);
+        if (!opensTrackpad(pressed) || e.getEventTime() - pressTime < emojiHoldMs()) commit(pressed);
       }
       boolean deleted = pressed != null && pressed.label.equals("delete");
       pressed = null;
       activePointer = -1;
+      endTrackpad();
       if (imeMode && deleted) output.shiftCheck();
       performClick();
       invalidate();
@@ -1813,6 +2013,7 @@ public final class KeyboardProofView extends View {
       pressed = null;
       activePointer = -1;
       popupKey = null;
+      endTrackpad();
       if (imeMode) output.popup(false);
       invalidate();
       return true;
@@ -1848,6 +2049,7 @@ public final class KeyboardProofView extends View {
 
   private void updatePopupSelection(float x) {
     Popup popup = popups().get(popupKey);
+    int before = popupSelection;
     float best = Float.MAX_VALUE;
     for (int i = 0; i < popup.cells.size(); i++) {
       float distance = Math.abs(popup.cells.get(i).rect.centerX() - x);
@@ -1856,6 +2058,10 @@ public final class KeyboardProofView extends View {
         popupSelection = i;
       }
     }
+    if (popupSelection == before) return;
+    pill.target = popupSelection;
+    motion.start();
+    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
   }
 
   @Override
@@ -1874,6 +2080,7 @@ public final class KeyboardProofView extends View {
   protected void onDetachedFromWindow() {
     settings.prefs.unregisterOnSharedPreferenceChangeListener(settingsListener);
     handler.removeCallbacksAndMessages(null);
+    motion.stop();
     super.onDetachedFromWindow();
   }
 }

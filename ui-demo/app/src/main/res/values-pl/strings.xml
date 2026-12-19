@@ -83,7 +83,7 @@
     <string name="try_it">"Wypróbuj"</string>
     <string name="typing_editing">"Pisanie i edycja"</string>
     <string name="typing_fields">"Rzeczywiste pola tekstu, wyszukiwania i hasła"</string>
-    <string name="setup_note">"Dotknij mikrofonu, aby dyktować. Korektę można zmienić w ustawieniach. Przytrzymaj spację, aby zmienić język."</string>
+    <string name="setup_note">"Dotknij mikrofonu, aby dyktować. Korektę można zmienić w ustawieniach. Przytrzymaj spację i przesuń palcem, aby przesunąć kursor."</string>
     <string name="import_font">"Importuj czcionkę (TTF / OTF)"</string>
     <string name="system_font">"Użyj czcionki systemowej"</string>
     <string name="cancel">"Anuluj"</string>
@@ -139,7 +139,7 @@
     <string name="interface_language">"Język interfejsu"</string>
     <string name="follow_system">"Zgodnie z systemem"</string>
     <string name="typing_languages">"Języki pisania"</string>
-    <string name="language_cycle_note">"Dotknij globusa lub przytrzymaj spację, aby przełączać wybrane języki w tej kolejności. Zostaw co najmniej jeden."</string>
+    <string name="language_cycle_note">"Dotknij globusa, aby przełączać wybrane języki w tej kolejności. Zostaw co najmniej jeden."</string>
     <string name="select_one_language">"Wybierz co najmniej jeden język"</string>
     <string name="skin_default">"Domyślny"</string>
     <string name="system">"Systemowa"</string>

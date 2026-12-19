@@ -308,17 +308,74 @@ public final class ImeCompatibilityTest {
     instrumentation.waitForIdleSync();
   }
 
-  private void holdSpace() {
+  /** Holds the space bar, then drags by these characters and lines and lets go. */
+  private void holdSpaceAndDrag(float columns, float rows) {
     Rect rect = keyboardBounds();
-    float x = rect.left + 589f * rect.width() / 1179f;
-    float y = designToScreenY(rect, 2280f);
+    float dp = context.getResources().getDisplayMetrics().density;
+    float dx = columns * KeyboardProofView.PAD_COLUMN * dp, dy = rows * KeyboardProofView.PAD_ROW * dp;
+    float x = rect.left + 589f * rect.width() / 1179f, y = designToScreenY(rect, 2280f);
     long down = SystemClock.uptimeMillis();
+    int steps = 12;
+    for (int i = 0; i <= steps + 1; i++) {
+      int action = i == 0 ? MotionEvent.ACTION_DOWN : i > steps ? MotionEvent.ACTION_UP : MotionEvent.ACTION_MOVE;
+      float part = Math.min(i, steps) / (float) steps;
+      MotionEvent event = MotionEvent.obtain(
+          down, SystemClock.uptimeMillis(), action, x + dx * part, y + dy * part, 0);
+      event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+      assertTrue("Touch injection rejected", instrumentation.getUiAutomation().injectInputEvent(event, true));
+      event.recycle();
+      SystemClock.sleep(i == 0 ? 800 : 20);
+    }
+    instrumentation.waitForIdleSync();
+  }
+
+  private void expectCursor(EditText field, int expected) {
+    AtomicReference<Integer> actual = new AtomicReference<>();
+    long deadline = SystemClock.uptimeMillis() + 2000;
+    do {
+      instrumentation.runOnMainSync(() -> actual.set(field.getSelectionStart()));
+      if (actual.get() == expected) return;
+      SystemClock.sleep(30);
+    } while (SystemClock.uptimeMillis() < deadline);
+    assertEquals(expected, (int) actual.get());
+  }
+
+  @Test
+  public void heldSpaceMovesTheCursorAndNeverLeavesTheField() {
+    EditText field = focus(R.id.test_message);
+    String language = new KeyboardSettings(context).language();
+    instrumentation.runOnMainSync(() -> {
+      field.setText("one two\none ten");
+      field.setSelection(field.length());
+    });
+    holdSpaceAndDrag(0, 0);
+    expectCursor(field, 15);
+    holdSpaceAndDrag(-3.3f, 0);
+    expectCursor(field, 12);
+    holdSpaceAndDrag(0, -1.2f);
+    expectCursor(field, 4);
+    // Far past both ends: the cursor stops there and the field keeps the focus.
+    holdSpaceAndDrag(-18, 0);
+    expectCursor(field, 0);
+    holdSpaceAndDrag(0, -6);
+    expectCursor(field, 0);
+    holdSpaceAndDrag(18, 0);
+    expectCursor(field, 15);
+    instrumentation.runOnMainSync(() -> assertTrue("Focus left the field", field.isFocused()));
+    expect(field, "one two\none ten");
+    assertEquals(language, new KeyboardSettings(context).language());
+  }
+
+  private void tapGlobe() {
+    Rect rect = keyboardBounds();
+    long down = SystemClock.uptimeMillis();
+    float x = rect.left + 130f * rect.width() / 1179f, y = designToScreenY(rect, 2440f);
     for (int action : new int[] {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
       MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0);
       event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
       assertTrue("Touch injection rejected", instrumentation.getUiAutomation().injectInputEvent(event, true));
       event.recycle();
-      if (action == MotionEvent.ACTION_DOWN) SystemClock.sleep(800);
+      SystemClock.sleep(20);
     }
     instrumentation.waitForIdleSync();
   }
@@ -359,7 +416,7 @@ public final class ImeCompatibilityTest {
   }
 
   @Test
-  public void longPressSpaceCyclesAllNineLanguagesAndPreservesPerLanguageLayouts() {
+  public void globeCyclesAllLanguagesAndPreservesPerLanguageLayouts() {
     EditText field = focus(R.id.test_message);
     KeyboardSettings settings = new KeyboardSettings(context);
     instrumentation.runOnMainSync(() -> {
@@ -370,10 +427,11 @@ public final class ImeCompatibilityTest {
       settings.setLanguages(codes);
     });
     instrumentation.waitForIdleSync();
+    int start = Languages.ALL.indexOf(Languages.get("en"));
     for (int i = 1; i <= Languages.ALL.size(); i++) {
       focus(R.id.test_message);
-      holdSpace();
-      String expected = Languages.ALL.get(i % Languages.ALL.size()).code();
+      tapGlobe();
+      String expected = Languages.ALL.get((start + i) % Languages.ALL.size()).code();
       long deadline = SystemClock.uptimeMillis() + 2000;
       while (!expected.equals(settings.language()) && SystemClock.uptimeMillis() < deadline)
         SystemClock.sleep(20);

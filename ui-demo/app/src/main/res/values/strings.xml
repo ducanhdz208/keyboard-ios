@@ -94,7 +94,7 @@
     <string name="try_it">"Try it"</string>
     <string name="typing_editing">"Typing and editing"</string>
     <string name="typing_fields">"Real text, search and password fields"</string>
-    <string name="setup_note">"Tap the microphone for dictation. Change correction in settings. Hold the space bar to switch languages."</string>
+    <string name="setup_note">"Tap the microphone for dictation. Change correction in settings. Hold the space bar and slide to move the cursor."</string>
     <string name="import_font">"Import font (TTF / OTF)"</string>
     <string name="system_font">"Use system font"</string>
     <string name="cancel">"Cancel"</string>
@@ -150,7 +150,7 @@
     <string name="interface_language">"Interface language"</string>
     <string name="follow_system">"Follow system"</string>
     <string name="typing_languages">"Typing languages"</string>
-    <string name="language_cycle_note">"Tap the globe or hold the space bar to cycle through the selected languages in this order. Keep at least one selected."</string>
+    <string name="language_cycle_note">"Tap the globe to cycle through the selected languages in this order. Keep at least one selected."</string>
     <string name="select_one_language">"Select at least one language"</string>
     <string name="skin_default">"Default"</string>
     <string name="system">"System"</string>

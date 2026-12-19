@@ -83,7 +83,7 @@
     <string name="try_it">"Ausprobieren"</string>
     <string name="typing_editing">"Tippen und Bearbeiten"</string>
     <string name="typing_fields">"Echte Text-, Such- und Passwortfelder"</string>
-    <string name="setup_note">"Zum Diktieren auf das Mikrofon tippen. Die Korrektur lässt sich in den Einstellungen ändern. Zum Sprachwechsel die Leertaste gedrückt halten."</string>
+    <string name="setup_note">"Zum Diktieren auf das Mikrofon tippen. Die Korrektur lässt sich in den Einstellungen ändern. Leertaste gedrückt halten und wischen, um den Cursor zu bewegen."</string>
     <string name="import_font">"Schrift importieren (TTF / OTF)"</string>
     <string name="system_font">"Systemschrift verwenden"</string>
     <string name="cancel">"Abbrechen"</string>
@@ -139,7 +139,7 @@
     <string name="interface_language">"Oberflächensprache"</string>
     <string name="follow_system">"System folgen"</string>
     <string name="typing_languages">"Eingabesprachen"</string>
-    <string name="language_cycle_note">"Tippe auf den Globus oder halte die Leertaste gedrückt, um die ausgewählten Sprachen in dieser Reihenfolge zu wechseln. Mindestens eine bleibt ausgewählt."</string>
+    <string name="language_cycle_note">"Tippe auf den Globus, um die ausgewählten Sprachen in dieser Reihenfolge zu wechseln. Mindestens eine bleibt ausgewählt."</string>
     <string name="select_one_language">"Mindestens eine Sprache auswählen"</string>
     <string name="skin_default">"Standard"</string>
     <string name="system">"System"</string>

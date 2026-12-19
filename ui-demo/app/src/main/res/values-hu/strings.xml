@@ -83,7 +83,7 @@
     <string name="try_it">"Kipróbálás"</string>
     <string name="typing_editing">"Gépelés és szerkesztés"</string>
     <string name="typing_fields">"Valódi szöveg-, kereső- és jelszómező"</string>
-    <string name="setup_note">"Diktáláshoz koppints a mikrofonra. A javítás a beállításokban kapcsolható. A nyelvváltáshoz tartsd nyomva a szóközt."</string>
+    <string name="setup_note">"Diktáláshoz koppints a mikrofonra. A javítás a beállításokban kapcsolható. A kurzor mozgatásához tartsd nyomva a szóközt, és csúsztasd az ujjad."</string>
     <string name="import_font">"Betűkészlet importálása (TTF / OTF)"</string>
     <string name="system_font">"Rendszer betűkészlet használata"</string>
     <string name="cancel">"Mégse"</string>
@@ -139,7 +139,7 @@
     <string name="interface_language">"Felület nyelve"</string>
     <string name="follow_system">"Rendszer szerint"</string>
     <string name="typing_languages">"Gépelési nyelvek"</string>
-    <string name="language_cycle_note">"Koppints a földgömbre, vagy tartsd lenyomva a szóközt, hogy ebben a sorrendben válts a kiválasztott nyelvek között. Legalább egy maradjon kiválasztva."</string>
+    <string name="language_cycle_note">"Koppints a földgömbre, hogy ebben a sorrendben válts a kiválasztott nyelvek között. Legalább egy maradjon kiválasztva."</string>
     <string name="select_one_language">"Válassz legalább egy nyelvet"</string>
     <string name="skin_default">"Alap"</string>
     <string name="system">"Rendszer"</string>

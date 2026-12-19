@@ -21,8 +21,8 @@ public final class LanguageSettingsTest {
 
   @Test
   public void everyInterfaceLocaleLoadsItsOwnResourcesAndFormatsArguments() {
-    String[] titles = {"Settings", "Beállítások", "Einstellungen", "Réglages", "Ajustes",
-        "Impostazioni", "Configurações", "Ustawienia", "Instellingen", "Cài đặt"};
+    String[] titles = {"Settings", "Cài đặt", "Beállítások", "Einstellungen", "Réglages", "Ajustes",
+        "Impostazioni", "Configurações", "Ustawienia", "Instellingen"};
     List<Languages.Language> translated = Languages.interfaceLanguages();
     assertEquals(titles.length, translated.size());
     for (int i = 0; i < translated.size(); i++) {
@@ -81,26 +81,28 @@ public final class LanguageSettingsTest {
     };
     try {
       KeyboardSettings settings = new KeyboardSettings(isolated);
-      assertTrue(settings.languages().containsAll(List.of("en", "vi")));
+      if (!List.of("en", "vi").contains(settings.language()))
+        prefs.edit().putString("language", "en").commit();
+      assertEquals("English leads, Vietnamese follows", List.of("en", "vi"), settings.languages());
       prefs.edit().putString("language", "hu").putString("layout_fr", "AZERTY")
           .putString("layout_de", "QWERTZ").commit();
       settings.setLanguages(Arrays.asList("fr", "de", "fr", "unsupported"));
-      assertEquals(Arrays.asList("fr", "de"), settings.languages());
+      assertEquals("The cycle follows the order Settings shows", List.of("de", "fr"), settings.languages());
       assertEquals("fr", settings.language());
       assertEquals("AZERTY", settings.layout());
       prefs.edit().putString("language", "de").commit();
       assertEquals("QWERTZ", settings.layout());
       settings.setLanguage("pl");
       assertEquals("pl", settings.language());
-      assertEquals(Arrays.asList("fr", "de", "pl"), settings.languages());
+      assertEquals(List.of("de", "fr", "pl"), settings.languages());
       settings.setLanguage("de");
       assertEquals("QWERTZ", settings.layout());
-      assertEquals(Arrays.asList("fr", "de", "pl"), settings.languages());
+      assertEquals(List.of("de", "fr", "pl"), settings.languages());
       try {
         settings.setLanguages(List.of("unsupported"));
         fail("An empty cycle was accepted");
       } catch (IllegalArgumentException expected) {
-        assertEquals(Arrays.asList("fr", "de", "pl"), settings.languages());
+        assertEquals(List.of("de", "fr", "pl"), settings.languages());
         assertEquals("de", settings.language());
       }
     } finally { target.deleteSharedPreferences(name); }
@@ -116,7 +118,7 @@ public final class LanguageSettingsTest {
       }
     };
     // Vietnamese has no CLDR keywords bundled yet; English ones apply.
-    String[] queries = {"smile", "mosoly", "lächeln", "sourire", "sonrisa", "sorriso", "sorriso", "uśmiech", "glimlach", "smile"};
+    String[] queries = {"smile", "smile", "mosoly", "lächeln", "sourire", "sonrisa", "sorriso", "sorriso", "uśmiech", "glimlach"};
     try {
       KeyboardSettings settings = new KeyboardSettings(isolated);
       for (int i = 0; i < Languages.ALL.size(); i++) {

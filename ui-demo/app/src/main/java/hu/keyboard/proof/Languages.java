@@ -82,6 +82,14 @@ final class Languages {
               List.of("QWERTY", "QWERTZ", "AZERTY"),
               null,
               "A ÀÁÂÄÆÃÅĀ|E ÈÉÊËĒĖĘ|I ÎÏÍĪĮÌ|O ÔÖÒÓŒØŌÕ|U ÛÜÙÚŪ|C ÇĆČ|N ÑŃ|S ßŚŠ|Y ŸÝ|Z ŽŹŻ"),
+          // Vietnamese types through extended Telex (see Telex); it has no bundled dictionary.
+          new Language(
+              "vi",
+              "Tiếng Việt",
+              "vi-VN",
+              List.of("QWERTY"),
+              null,
+              "A ĂÂÁÀẢÃẠ|E ÊÉÈẺẼẸ|I ÍÌỈĨỊ|O ÔƠÓÒỎÕỌ|U ƯÚÙỦŨỤ|Y ÝỲỶỸỴ|D Đ"),
           new Language(
               "hu",
               "Magyar",
@@ -137,15 +145,7 @@ final class Languages {
               "nl-NL",
               List.of("QWERTY", "AZERTY"),
               null,
-              "A ÁÄÀÂÃÅĀÆ|E ËÉÈÊĘĖĒ|I ÏÍÌÎĮĪ|O ÖÓÒÔÕØŌŒ|U ÜÚÙÛŪ|C ÇĆČ|N ÑŃ"),
-          // Vietnamese types through extended Telex (see Telex); it has no bundled dictionary.
-          new Language(
-              "vi",
-              "Tiếng Việt",
-              "vi-VN",
-              List.of("QWERTY"),
-              null,
-              "A ĂÂÁÀẢÃẠ|E ÊÉÈẺẼẸ|I ÍÌỈĨỊ|O ÔƠÓÒỎÕỌ|U ƯÚÙỦŨỤ|Y ÝỲỶỸỴ|D Đ"));
+              "A ÁÄÀÂÃÅĀÆ|E ËÉÈÊĘĖĒ|I ÏÍÌÎĮĪ|O ÖÓÒÔÕØŌŒ|U ÜÚÙÛŪ|C ÇĆČ|N ÑŃ"));
 
   /** Languages the settings and other interface text are translated into. */
   static List<Language> interfaceLanguages() {

@@ -584,8 +584,8 @@ public final class SettingsActivity extends Activity {
   }
 
   /**
-   * The one list of typing languages: the globe and a held space bar cycle through the checked
-   * ones, and the keyboard types in whichever is current. At least one stays checked.
+   * The one list of typing languages: the globe cycles through the checked ones, and the
+   * keyboard types in whichever is current. At least one stays checked.
    */
   private void languageChecks() {
     List<String> enabled = settings.languages();

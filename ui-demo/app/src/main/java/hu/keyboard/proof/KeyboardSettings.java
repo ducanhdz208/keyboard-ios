@@ -96,12 +96,13 @@ public final class KeyboardSettings {
   /** Typing languages before the user changes the list: English and Vietnamese. */
   static final String DEFAULT_LANGUAGES = "en,vi";
 
-  /** Languages a long press on the space bar cycles through, in settings order; always includes the active one. */
+  /** Languages the globe cycles through, in the order Settings lists them; always includes the active one. */
   public List<String> languages() {
+    List<String> chosen = List.of(text("languages", DEFAULT_LANGUAGES).split(","));
     List<String> result = new ArrayList<>();
-    for (String code : text("languages", DEFAULT_LANGUAGES).split(","))
-      if (Languages.get(code) != null && !result.contains(code)) result.add(code);
-    if (!result.contains(language())) result.add(0, language());
+    for (Languages.Language language : Languages.ALL)
+      if (chosen.contains(language.code()) || language.code().equals(language()))
+        result.add(language.code());
     return result;
   }
 

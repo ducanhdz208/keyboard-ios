@@ -9,7 +9,7 @@
   tools/run_emulator_checks.sh refuses physical devices for automated IME changes.
 - Keep all nine interface translations and format arguments in sync. Typing
   language, interface language and layout are independent settings.
-- Hold-space changes language. Emoji swipes change pages; long press opens variants.
+- The globe changes language; holding the space bar moves the cursor. Emoji swipes change pages; long press opens variants.
   Check gestures do not accidentally insert emoji or spaces.
 - Run tools/verify_engine_sources.py, tools/verify_public_release.py and
   tools/verify_translations.py. Generated assets must reproduce from checked-in data.

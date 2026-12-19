@@ -83,7 +83,7 @@
     <string name="try_it">"Dùng thử"</string>
     <string name="typing_editing">"Gõ và chỉnh sửa"</string>
     <string name="typing_fields">"Ô văn bản, tìm kiếm và mật khẩu thật"</string>
-    <string name="setup_note">"Chạm micrô để đọc chính tả. Tùy chỉnh sửa lỗi trong cài đặt. Nhấn giữ phím cách để đổi ngôn ngữ."</string>
+    <string name="setup_note">"Chạm micrô để đọc chính tả. Tùy chỉnh sửa lỗi trong cài đặt. Nhấn giữ phím cách rồi trượt để di chuyển con trỏ."</string>
     <string name="import_font">"Nhập phông chữ (TTF / OTF)"</string>
     <string name="system_font">"Dùng phông hệ thống"</string>
     <string name="cancel">"Hủy"</string>
@@ -139,7 +139,7 @@
     <string name="interface_language">"Ngôn ngữ giao diện"</string>
     <string name="follow_system">"Theo hệ thống"</string>
     <string name="typing_languages">"Ngôn ngữ gõ"</string>
-    <string name="language_cycle_note">"Chạm phím quả cầu hoặc nhấn giữ phím cách để chuyển qua các ngôn ngữ đã chọn theo thứ tự này. Cần giữ ít nhất một ngôn ngữ."</string>
+    <string name="language_cycle_note">"Chạm phím quả cầu để chuyển qua các ngôn ngữ đã chọn theo thứ tự này. Cần giữ ít nhất một ngôn ngữ."</string>
     <string name="select_one_language">"Chọn ít nhất một ngôn ngữ"</string>
     <string name="skin_default">"Mặc định"</string>
     <string name="system">"Hệ thống"</string>

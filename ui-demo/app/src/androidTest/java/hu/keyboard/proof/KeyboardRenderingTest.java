@@ -41,7 +41,7 @@ public final class KeyboardRenderingTest {
     public void emoji() {}
     public void settings() {}
     public void next() {}
-    public void cursor(int direction) {}
+    public void cursor(int columns, int rows) {}
     public void popup(boolean shown) {}
   };
 
@@ -251,7 +251,7 @@ public final class KeyboardRenderingTest {
       Context context = fixture();
       KeyboardSettings settings = new KeyboardSettings(context);
       StringBuilder typed = new StringBuilder();
-      int[] switches = {0};
+      int[] switches = {0}, moved = {0, 0};
       KeyboardProofView view = new KeyboardProofView(context);
       view.setOutput(new KeyboardProofView.Output() {
         public void text(String value) { typed.append(value); }
@@ -260,7 +260,7 @@ public final class KeyboardRenderingTest {
         public void emoji() {}
         public void settings() {}
         public void next() { switches[0]++; }
-        public void cursor(int direction) {}
+        public void cursor(int columns, int rows) { moved[0] += columns; moved[1] += rows; }
         public void popup(boolean shown) {}
       });
       view.startEditor(false, false, false, "", false);
@@ -280,13 +280,31 @@ public final class KeyboardRenderingTest {
 
       touch(view, now, now, MotionEvent.ACTION_DOWN, space);
       touch(view, now, now + 800, MotionEvent.ACTION_UP, space);
-      assertEquals("A held space switches language", 1, switches[0]);
       assertEquals("A held space types nothing", "", typed.toString());
 
       touch(view, now, now, MotionEvent.ACTION_DOWN, space);
       touch(view, now, now + 60, MotionEvent.ACTION_UP, space);
-      assertEquals(1, switches[0]);
       assertEquals(" ", typed.toString());
+
+      // Dragging the space bar makes the board a trackpad; a second finger types nothing meanwhile.
+      typed.setLength(0);
+      float edge = w / 1179f, dp = context.getResources().getDisplayMetrics().density;
+      touch(view, now, now, MotionEvent.ACTION_DOWN, space);
+      touch(view, now, now + 40, MotionEvent.ACTION_MOVE, new float[] {space[0] - 50 * edge, space[1]});
+      assertArrayEquals("Entering the trackpad moves nothing yet", new int[] {0, 0}, moved);
+      float[] left = {
+        space[0] - 50 * edge - 3.2f * KeyboardProofView.PAD_COLUMN * dp, space[1]
+      };
+      touch(view, now, now + 60, MotionEvent.ACTION_MOVE, left);
+      assertArrayEquals("Left by three characters", new int[] {-3, 0}, moved);
+      float[] up = {left[0], left[1] - 1.1f * KeyboardProofView.PAD_ROW * dp};
+      touch(view, now, now + 80, MotionEvent.ACTION_MOVE, up);
+      assertArrayEquals("Up by one line", new int[] {-3, -1}, moved);
+      int other = 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT;
+      touch(view, now, now + 90, MotionEvent.ACTION_POINTER_DOWN | other, up, letter);
+      touch(view, now, now + 95, MotionEvent.ACTION_POINTER_UP | other, up, letter);
+      touch(view, now, now + 99, MotionEvent.ACTION_UP, up);
+      assertEquals("", typed.toString());
 
       // Fast typing overlaps fingers: the gesture is old, but this space was only tapped.
       typed.setLength(0);
@@ -295,7 +313,7 @@ public final class KeyboardRenderingTest {
       touch(view, now, now + 700, MotionEvent.ACTION_POINTER_DOWN | second, letter, space);
       touch(view, now, now + 760, MotionEvent.ACTION_POINTER_UP | second, letter, space);
       touch(view, now, now + 780, MotionEvent.ACTION_UP, letter);
-      assertEquals("A tapped space never switches language", 1, switches[0]);
+      assertEquals("The space bar never switches language", 0, switches[0]);
       assertEquals(2, typed.length());
       assertEquals(' ', typed.charAt(1));
     });

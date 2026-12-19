@@ -83,7 +83,7 @@
     <string name="try_it">"Essayer"</string>
     <string name="typing_editing">"Saisie et modification"</string>
     <string name="typing_fields">"Vrais champs de texte, recherche et mot de passe"</string>
-    <string name="setup_note">"Touchez le micro pour dicter. La correction se règle dans les paramètres. Maintenez la barre d’espace pour changer de langue."</string>
+    <string name="setup_note">"Touchez le micro pour dicter. La correction se règle dans les paramètres. Maintenez la barre d’espace et faites glisser pour déplacer le curseur."</string>
     <string name="import_font">"Importer une police (TTF / OTF)"</string>
     <string name="system_font">"Utiliser la police système"</string>
     <string name="cancel">"Annuler"</string>
@@ -139,7 +139,7 @@
     <string name="interface_language">"Langue de l’interface"</string>
     <string name="follow_system">"Suivre le système"</string>
     <string name="typing_languages">"Langues de saisie"</string>
-    <string name="language_cycle_note">"Touchez le globe ou maintenez la barre d’espace pour passer d’une langue sélectionnée à l’autre dans cet ordre. Gardez-en au moins une."</string>
+    <string name="language_cycle_note">"Touchez le globe pour passer d’une langue sélectionnée à l’autre dans cet ordre. Gardez-en au moins une."</string>
     <string name="select_one_language">"Sélectionnez au moins une langue"</string>
     <string name="skin_default">"Par défaut"</string>
     <string name="system">"Système"</string>

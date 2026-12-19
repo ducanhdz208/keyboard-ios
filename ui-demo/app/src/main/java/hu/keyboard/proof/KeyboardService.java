@@ -580,10 +580,10 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
   /**
    * Frosted glass: the window blurs only what lies behind its own rounded bounds (FLAG_BLUR_BEHIND
-   * would blur the whole app). Off while an accent popup enlarges the window, since the room above
-   * the board would show as a blurred band, and when the system disables cross-window blur. Liquid
-   * Glass keeps it on: its clear board barely differs from that band, while dropping the blur would
-   * flash the whole board opaque for every accent popup.
+   * would blur the whole app). Off when the system disables cross-window blur, and while an accent
+   * popup enlarges a window without a strip, since the room above the board would show as a blurred
+   * band. Liquid Glass keeps it on even then: its clear board barely differs from that band, while
+   * dropping the blur would flash the whole board opaque for every accent popup.
    */
   private void applyWindowTheme() {
     if (getWindow() == null || getWindow().getWindow() == null) return;
@@ -594,7 +594,9 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     window.setAttributes(attrs);
     WindowManager wm = getSystemService(WindowManager.class);
     boolean blur =
-        wm != null && wm.isCrossWindowBlurEnabled() && (!popupVisible || settings.liquidGlass());
+        wm != null
+            && wm.isCrossWindowBlurEnabled()
+            && (!popupVisible || settings.liquidGlass() || (keyboard != null && keyboard.stripVisible()));
     // Rounded at the top only: extend the RoundRect outline below the bottom edge so Android's
     // cross-window blur clips smoothly to the top corners while staying square at the bottom.
     final int radius =
@@ -809,10 +811,10 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     }
   }
 
-  /** Strip height, plus what an open accent popup needs above it (including shadow clearance). */
+  /** The strip's height; without a strip, an open accent popup borrows the same room. */
   private int extraHeight(int board) {
-    float strip = keyboard != null && keyboard.stripVisible() ? KeyboardProofView.STRIP : 0;
-    return Math.round(board * (popupVisible ? Math.max(strip, 156) : strip) / boardUnits());
+    boolean room = popupVisible || (keyboard != null && keyboard.stripVisible());
+    return room ? Math.round(board * KeyboardProofView.STRIP / boardUnits()) : 0;
   }
 
   @Override
@@ -1255,15 +1257,36 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   }
 
   @Override
-  public void cursor(int direction) {
+  public void cursor(int columns, int rows) {
     endDictation();
-    if (searching) return;
+    if (searching || getCurrentInputConnection() == null) return;
     composition.finish();
+    for (int i = textWithin(columns); i > 0; i--)
+      sendDownUpKeyEvents(columns > 0 ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT);
+    if (rows != 0 && multiline(getCurrentInputEditorInfo()) && textWithin(rows) > 0)
+      sendDownUpKeyEvents(rows > 0 ? KeyEvent.KEYCODE_DPAD_DOWN : KeyEvent.KEYCODE_DPAD_UP);
+  }
+
+  /**
+   * How many of these steps the text after (or, when negative, before) the cursor allows. An arrow
+   * key with nothing left to cross would move the focus out of the field instead.
+   */
+  private int textWithin(int steps) {
+    if (steps == 0) return 0;
+    int most = Math.abs(steps);
     InputConnection ic = getCurrentInputConnection();
-    if (ic != null) {
-      int key = direction > 0 ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT;
-      ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, key));
-      ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, key));
-    }
+    CharSequence text =
+        steps > 0 ? ic.getTextAfterCursor(most * 16, 0) : ic.getTextBeforeCursor(most * 16, 0);
+    if (text == null) return most; // The editor does not tell; let it decide.
+    java.util.regex.Matcher characters = java.util.regex.Pattern.compile("\\X").matcher(text);
+    int count = 0;
+    while (count < most && characters.find()) count++;
+    return count;
+  }
+
+  private static boolean multiline(EditorInfo info) {
+    return info != null
+        && (info.inputType & InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_TEXT
+        && (info.inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0;
   }
 }

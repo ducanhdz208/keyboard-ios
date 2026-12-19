@@ -1,5 +1,23 @@
 # Validation
 
+## 1.1.1: Cursor trackpad and glass popups, 2026-12-20
+
+`ImeCompatibilityTest.heldSpaceMovesTheCursorAndNeverLeavesTheField` (new) holds the space bar in a
+two-line field and checks character and line steps, both ends of the text, the focus and the typing
+language. `KeyboardRenderingTest.spaceHoldIsJudgedByTouchTimesWhenItsTimerIsLate` also covers a
+second finger during the gesture. 31 of 32 instrumentation tests passed on the debug build via
+`am instrument -w -e allowImeSwitch true` on the API 36 ARM64 `lockin_api36` emulator;
+`ImeCompatibilityTest.noLearningEditorSuppressesTheClipboardOfferAndSuggestionStrip` was left out
+because it writes to the clipboard the emulator shares with the host. The accent popup and key
+callout were looked at in both styles, light and dark, with and without the suggestion strip, and in
+landscape (dark Liquid Glass only). 83 JVM unit tests, `lintDebug`/`lintRelease`
+(no errors), `verify_engine_sources.py`, `verify_public_release.py`, `verify_translations.py` (164
+strings in 10 interface languages, 10 subtypes) and `verify_apk_compatibility.py` (debug and signed
+release APKs) passed, and `apksigner verify` (v2 scheme) matched the certificate SHA-256 in
+`docs/RELEASE.md`. The signed release APK (`io.github.ducanhdz208.keyboardios` `1.1.1`,
+`versionCode 23`) installed in place over `1.1.0` (`versionCode 22`). Android 13 to 15, TalkBack,
+haptics and a physical phone or tablet were not checked.
+
 ## 1.1.0: Liquid Glass Settings, 2026-12-20
 
 Every Settings page, the emoji-font menu, the support sheet and the typing page were looked at on

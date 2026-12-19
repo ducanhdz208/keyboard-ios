@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.1 — 2026-12-20
+
+- Holding the space bar now turns the keyboard into a trackpad, as on iOS: the keys go blank and sliding moves the cursor by characters and lines. It no longer switches language; the globe does that.
+- The cursor stops at either end of the text instead of jumping to another field.
+- The accent popup is more compact, and a blue pill glides to the chosen letter with a light tick. In the Liquid Glass style, the popup and the key callout are now glass that bends and frosts the keys behind them.
+- With the suggestion strip shown, the keyboard window no longer resizes when an accent popup opens.
+- Languages: Vietnamese comes right below English, and the globe follows the order shown in Settings.
+
 ## 1.1.0 — 2026-12-20
 
 - Settings restyled on iOS 26 Liquid Glass; the keyboard itself is unchanged. The back button, sheet buttons and pop-up menu are now glass that bends and blurs what scrolls behind it, and switches, the height slider and the segmented tabs turn into a clear lens while held. The shaders are adapted from Kyant0/AndroidLiquidGlass (Apache-2.0).

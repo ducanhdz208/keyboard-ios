@@ -42,8 +42,8 @@
 
 ## Features
 
-- **Feels like an iPhone.** iOS-inspired layout and typing, long-press accents, spacebar
-  cursor movement, an iOS-style 3×4 numpad for number and phone fields, and a compact
+- **Feels like an iPhone.** iOS-inspired layout and typing, long-press accents, a
+  space bar that turns the keys into a cursor trackpad while held, an iOS-style 3×4 numpad for number and phone fields, and a compact
   landscape layout.
 - **Liquid Glass.** An optional translucent style: the keys are cut out of a tinted,
   see-through board, on the keyboard, emoji panel and clipboard sheet.
@@ -53,8 +53,8 @@
   predictions after a space and Backspace to undo a correction.
 - **Emoji and clipboard.** Emoji categories, recents, skin tones and keyword search in
   one continuous strip, plus a clipboard panel.
-- **Ten typing languages.** Switch with the globe key or by holding the space bar. The
-  interface is available in all ten languages.
+- **Ten typing languages.** Switch with the globe key. The interface is available in
+  all ten languages.
 - **iOS 26-style settings.** Light and dark themes, Standard or Liquid Glass style,
   feedback, keyboard height and typing behavior.
 - **Private by default.** No account, no analytics and no Internet permission.
@@ -92,12 +92,12 @@ Hungarian QWERTZ or QWERTY) also get a layout choice.
 > [GitHub Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) or build from
 > source, and check the signing certificate SHA-256 in [docs/RELEASE.md](docs/RELEASE.md).
 
-1. Download `Keyboard-iOS-1.1.0.apk` from
+1. Download `Keyboard-iOS-1.1.1.apk` from
    [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) (or build from
    [source](#build-from-source)) and install it on a phone running Android 13 or newer.
 2. Open **Keyboard iOS** and enable it in Android's keyboard settings.
 3. Choose **Keyboard iOS** in the system keyboard picker.
-4. Tap the globe, or hold the space bar, to switch between English and Vietnamese.
+4. Tap the globe to switch between English and Vietnamese.
 
 The application ID is `io.github.ducanhdz208.keyboardios`, so Keyboard iOS installs
 next to the original iOS Keyboard for Android instead of updating it, with its own
