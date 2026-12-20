@@ -1,0 +1,1 @@
+package android.view.inputmethod; public final class SurroundingText { private final CharSequence t; private final int s,e,o; public SurroundingText(CharSequence t,int s,int e,int o){this.t=t;this.s=s;this.e=e;this.o=o;} public CharSequence getText(){return t;} public int getSelectionStart(){return s;} public int getSelectionEnd(){return e;} public int getOffset(){return o;} }

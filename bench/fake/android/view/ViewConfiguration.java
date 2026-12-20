@@ -1,0 +1,1 @@
+package android.view; public class ViewConfiguration { public static ViewConfiguration get(android.content.Context c){return new ViewConfiguration();} public int getScaledTouchSlop(){return 24;} public static int getLongPressTimeout(){return 400;} public int getScaledMinimumFlingVelocity(){return 100;} public int getScaledMaximumFlingVelocity(){return 10000;} }

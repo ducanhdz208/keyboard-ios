@@ -1,0 +1,1 @@
+package android.app; import android.os.LocaleList; public class LocaleManager { public LocaleList getApplicationLocales(){return new LocaleList();} public void setApplicationLocales(LocaleList l){} public LocaleList getSystemLocales(){return new LocaleList(java.util.Locale.ENGLISH);} }

@@ -1,0 +1,1 @@
+package android.content.res; import java.io.*; public class AssetManager { static final String P=System.getProperty("app")+"/ui-demo/"; public InputStream open(String n) throws IOException { for(String d:new String[]{"app","engine"}){ File f=new File(P+d+"/src/main/assets/"+n); if(f.exists()) return new FileInputStream(f);} throw new FileNotFoundException(n);} }

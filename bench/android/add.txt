@@ -1,0 +1,47 @@
+android/view/WindowInsets inner Type android/view/WindowInsets$Type
+android/graphics/Typeface inner Builder android/graphics/Typeface$Builder
+android/view/inputmethod/EditorInfo field IME_FLAG_NO_PERSONALIZED_LEARNING I 0x1000000 static
+android/content/ClipDescription method getExtras ()Landroid/os/PersistableBundle;
+android/content/ClipDescription method getTimestamp ()J
+android/content/ClipDescription field EXTRA_IS_SENSITIVE Ljava/lang/String; android.content.extra.IS_SENSITIVE static
+android/provider/MediaStore$MediaColumns field IS_PENDING Ljava/lang/String; is_pending static
+android/provider/MediaStore$MediaColumns field RELATIVE_PATH Ljava/lang/String; relative_path static
+android/R$id field accessibilityActionSetProgress I 0x0102003d static
+android/os/Build$VERSION_CODES field UPSIDE_DOWN_CAKE I 34 static
+android/speech/SpeechRecognizer field ERROR_SERVER_DISCONNECTED I 11 static
+android/speech/SpeechRecognizer field ERROR_LANGUAGE_NOT_SUPPORTED I 12 static
+android/speech/SpeechRecognizer field ERROR_LANGUAGE_UNAVAILABLE I 13 static
+android/view/accessibility/AccessibilityNodeInfo$AccessibilityAction field ACTION_SET_PROGRESS Landroid/view/accessibility/AccessibilityNodeInfo$AccessibilityAction; static
+android/view/accessibility/AccessibilityNodeInfo field ACTION_ARGUMENT_PROGRESS_VALUE Ljava/lang/String; p static
+android/view/accessibility/AccessibilityNodeInfo$RangeInfo method <init> (IFFF)V
+android/inputmethodservice/InputMethodService method switchToNextInputMethod (Z)Z
+android/view/View method setStateDescription (Ljava/lang/CharSequence;)V
+android/view/View method setDefaultFocusHighlightEnabled (Z)V
+android/view/View method setAccessibilityHeading (Z)V
+android/view/View method setOutlineAmbientShadowColor (I)V
+android/view/View method setOutlineSpotShadowColor (I)V
+android/view/View method getWindowInsetsController ()Landroid/view/WindowInsetsController;
+android/view/View method setRenderEffect (Landroid/graphics/RenderEffect;)V
+android/view/ViewGroup method onDescendantInvalidated (Landroid/view/View;Landroid/view/View;)V
+android/view/WindowManager$LayoutParams method setBlurBehindRadius (I)V
+android/view/Window method setBackgroundBlurRadius (I)V
+android/view/Window method getInsetsController ()Landroid/view/WindowInsetsController;
+android/view/Window method setDecorFitsSystemWindows (Z)V
+android/view/Window method setNavigationBarContrastEnforced (Z)V
+android/view/WindowManager default isCrossWindowBlurEnabled ()Z
+android/view/WindowManager default addCrossWindowBlurEnabledListener (Ljava/util/concurrent/Executor;Ljava/util/function/Consumer;)V
+android/view/WindowManager default removeCrossWindowBlurEnabledListener (Ljava/util/function/Consumer;)V
+android/view/inputmethod/InputConnection default getSurroundingText (III)Landroid/view/inputmethod/SurroundingText;
+android/content/Context method getMainExecutor ()Ljava/util/concurrent/Executor;
+android/view/inputmethod/InputMethodSubtype method getLanguageTag ()Ljava/lang/String;
+android/view/WindowInsets method getInsets (I)Landroid/graphics/Insets;
+android/view/WindowInsets method getDisplayCutout ()Landroid/view/DisplayCutout;
+android/view/WindowInsets field CONSUMED Landroid/view/WindowInsets; static
+android/animation/ValueAnimator method areAnimatorsEnabled ()Z static
+android/view/HapticFeedbackConstants field TOGGLE_ON I 21 static
+android/view/HapticFeedbackConstants field TOGGLE_OFF I 22 static
+android/graphics/Canvas method clipOutPath (Landroid/graphics/Path;)Z
+android/graphics/Canvas method drawRenderNode (Landroid/graphics/RenderNode;)V
+android/graphics/Paint method setFontVariationSettings (Ljava/lang/String;)Z
+android/content/res/Configuration method getLocales ()Landroid/os/LocaleList;
+android/app/Activity method getOnBackInvokedDispatcher ()Landroid/window/OnBackInvokedDispatcher;

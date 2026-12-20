@@ -1,0 +1,2 @@
+package hu.keyboard.proof;
+public class Smoke { public static void main(String[] a) throws Exception { Thread.setDefaultUncaughtExceptionHandler((t,x)->{x.printStackTrace();System.exit(1);}); for(String l:new String[]{"vi","en"}){ E2E e=new E2E(l,1); e.wait=30; e.type(l.equals("vi")?"tooi ":"hello "); e.settle(1500); for(String w:a){ if(w.startsWith(l+":")) { e.type(w.substring(3).replace('_',' ').replace('<','\b')); } } System.out.println(l+" -> ["+e.text()+"]"); e.close(); } System.exit(0); } }

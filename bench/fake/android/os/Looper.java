@@ -1,0 +1,5 @@
+package android.os; import java.util.*; public final class Looper { static final Looper MAIN=new Looper(); static Thread thread=Thread.currentThread(); static final PriorityQueue<Object[]> Q=new PriorityQueue<>((a,b)->{int c=Long.compare((Long)a[0],(Long)b[0]); return c!=0?c:Long.compare((Long)a[1],(Long)b[1]);}); static long seq=0;
+ public static Looper getMainLooper(){return MAIN;} public static Looper myLooper(){return Thread.currentThread()==thread?MAIN:null;} public static void start(){thread=Thread.currentThread();} public Thread getThread(){return thread;}
+ static void post(Handler h,Object token,Runnable r,long at){ synchronized(Q){ Q.add(new Object[]{at,seq++,h,token,r}); Q.notifyAll(); } }
+ /** Runs everything due; returns how many tasks ran. */
+ public static int pump(){ int n=0; while(true){ Object[] t; synchronized(Q){ t=Q.peek(); if(t==null||(Long)t[0]>SystemClock.now) return n; Q.poll(); } ((Runnable)t[4]).run(); n++; } } }

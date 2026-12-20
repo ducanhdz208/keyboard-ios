@@ -1,0 +1,5 @@
+package hu.keyboard.proof;
+import java.util.*;
+public class Rimes { public static void main(String[] a) throws Exception { Lab.load(); Map<String,Double> r=new HashMap<>(),rt=new HashMap<>(); Map<String,String> ex=new HashMap<>(); Map<String,Double> exp=new HashMap<>();
+  for(int i=0;i<Lab.vi.size();i++){ String b=Lab.vi.base(i); int s=0; while(s<b.length()&&"aeiouyăâêôơư".indexOf(b.charAt(s))<0)s++; if(s>0&&s<b.length()-1&&((b.charAt(s-1)=='q'&&b.charAt(s)=='u')||(s==1&&b.charAt(0)=='g'&&b.charAt(1)=='i'&&"aeiouyăâêôơư".indexOf(b.charAt(2))>=0)))s++; String m=b.substring(s); double p=Lab.vi.probability(i); r.merge(m,p,Double::sum); rt.merge(m+Lab.vi.tone(i),p,Double::sum); if(p>exp.getOrDefault(m,0.0)){exp.put(m,p);ex.put(m,Lab.vi.text(i));} }
+  List<String> k=new ArrayList<>(r.keySet()); k.sort((x,y)->Double.compare(r.get(y),r.get(x))); System.out.println(k.size()+" rimes"); int n=0; for(String m:k){ n++; if(n>125) System.out.printf("%s(%s) %.1e | ",m,ex.get(m),r.get(m)); if(n>290)break; } System.out.println(); } }
