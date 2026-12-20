@@ -78,6 +78,211 @@ public final class CompositionSessionTest {
   }
 
   @Test
+  public void typedKeysFollowTheWordForTheDynamicKeyAreas() {
+    Editor e = new Editor();
+    var s = new CompositionSession(e, new Pending());
+    s.reset(false);
+    s.type("a", 0, 0);
+    assertNull(s.typedKeys()); // Passwords and other fields that do not compose.
+    e = new Editor();
+    s = new CompositionSession(e, new Pending());
+    s.reset(true);
+    assertNull("The cursor may be inside a word", s.typedKeys());
+    for (String key : List.of("C", "a", "f", "é")) s.type(key, 0, 0);
+    assertEquals("cafe", s.typedKeys());
+    s.delete();
+    assertEquals("caf", s.typedKeys());
+    s.type(" ", 0, 0);
+    assertEquals("", s.typedKeys());
+    assertEquals("Caf", s.previousWord());
+    s.type(",", 0, 0);
+    assertEquals("", s.typedKeys());
+    assertEquals("", s.previousWord());
+    s.type("3", 0, 0);
+    assertNull("3g is one word", s.typedKeys());
+    s.type(" ", 0, 0);
+    s.setTelex(true);
+    for (String key : List.of("t", "i", "e", "e")) s.type(key, 0, 0);
+    assertTrue(e.text.endsWith("tiê"));
+    assertEquals("tiee", s.typedKeys());
+    s.type("n", 0, 0);
+    s.delete(); // Deleting leaves the composed letters, which stand for the same keys.
+    assertEquals("tiee", s.typedKeys());
+    s.selectionChanged(0, 0, -1);
+    assertNull("The cursor moved", s.typedKeys());
+  }
+
+  /** Answers like the app does, at once. */
+  private static final class Fixing implements CompositionSession.Engine {
+    final WordMemory memory = new WordMemory();
+
+    public void request(
+        String word, String previous, int[] x, int[] y, Consumer<CompositionSession.Result> callback) {
+      assertEquals("Only predictions come without keys", "", word);
+    }
+
+    public void request(
+        String word,
+        String keys,
+        String previous,
+        int[] x,
+        int[] y,
+        Consumer<CompositionSession.Result> callback) {
+      if (word.isEmpty()) return;
+      assertEquals(keys, keys.length(), x.length);
+      callback.accept(
+          VietnameseSuggestions.suggest(
+              new TypingModels.Vietnamese(TypingData.SYLLABLES, TypingData.VIETNAMESE, TypingData.FIXER),
+              word, keys, previous, x, y, TypingData.TARGETS, memory));
+    }
+  }
+
+  /** Notes what the session teaches. */
+  private static final class Notes implements CompositionSession.Learner {
+    final WordMemory memory;
+    final List<String> words = new ArrayList<>(), taps = new ArrayList<>();
+
+    Notes(WordMemory memory) {
+      this.memory = memory;
+    }
+
+    public boolean knows(String word) {
+      return memory.knows(word);
+    }
+
+    public void typed(String word, boolean inDictionary) {
+      memory.typed(word, inDictionary);
+      words.add(inDictionary ? word : word + "?");
+    }
+
+    public void kept(String word) {
+      memory.keep(word);
+      words.add(word + "!");
+    }
+
+    public void taps(String keys, int[] x, int[] y) {
+      assertEquals(keys.length(), x.length);
+      taps.add(keys);
+    }
+  }
+
+  private static void tap(CompositionSession s, String keys) {
+    for (char key : keys.toCharArray()) {
+      int i = TypingData.LETTERS.indexOf(Character.toLowerCase(key));
+      if (i < 0) s.type(String.valueOf(key), 600, 630);
+      else s.type(String.valueOf(key), Math.round(TypingData.X[i]), Math.round(TypingData.Y[i]));
+    }
+  }
+
+  @Test
+  public void vietnameseTyposAreFixedAndUndone() {
+    Editor e = new Editor();
+    Fixing engine = new Fixing();
+    var s = new CompositionSession(e, engine);
+    s.setTelex(true);
+    s.reset(true);
+    tap(s, "Tooi khpng bieets ");
+    assertEquals("Tôi không biết ", e.text);
+    tap(s, "khoomg ");
+    assertEquals("Tôi không biết không ", e.text);
+    assertTrue("Backspace takes the fix back", s.delete());
+    assertEquals("Tôi không biết khômg", e.text);
+    s.setAutocorrect(false);
+    tap(s, " khpng ");
+    assertTrue(e.text.endsWith(" khpng "));
+  }
+
+  @Test
+  public void englishWordsComeBackWithTheirCapitals() {
+    Editor e = new Editor();
+    var s = new CompositionSession(e, new Fixing());
+    List<CompositionSession.Suggestions> strip = new ArrayList<>();
+    s.setListener(strip::add);
+    s.setTelex(true);
+    s.reset(true);
+    tap(s, "Test");
+    assertEquals("Tét", e.text);
+    var shown = strip.get(strip.size() - 1);
+    assertEquals("The left keeps the composed word", "Tét", shown.typed());
+    assertEquals("Test", shown.correction());
+    tap(s, " wifi ");
+    assertEquals("Test wifi ", e.text);
+  }
+
+  @Test
+  public void finishedWordsTeachOnceTheUserTypesOn() {
+    Editor e = new Editor();
+    Fixing engine = new Fixing();
+    Notes notes = new Notes(engine.memory);
+    var s = new CompositionSession(e, engine);
+    s.setTelex(true);
+    s.setLearner(notes);
+    s.reset(true);
+    tap(s, "tooi ");
+    assertTrue("Not before the next word", notes.words.isEmpty());
+    tap(s, "khpng ");
+    assertEquals(List.of("tôi"), notes.words);
+    assertEquals(List.of("tooi"), notes.taps);
+    assertTrue(s.delete());
+    assertEquals("Undoing keeps the typed word", List.of("tôi", "khpng!"), notes.words);
+    assertTrue(engine.memory.knows("khpng"));
+    tap(s, " khpng ");
+    assertTrue("It is never fixed again", e.text.endsWith(" khpng "));
+    tap(s, "vinuni ");
+    s.finish();
+    assertEquals("vinuni?", notes.words.get(notes.words.size() - 1));
+    s.setLearner(null);
+    s.reset(true);
+    int before = notes.words.size();
+    tap(s, "ddi hocj ");
+    s.finish();
+    assertEquals("Private fields teach nothing", before, notes.words.size());
+  }
+
+  @Test
+  public void theTapOfAFixedLetterTeachesTheKeyThatWasMeant() {
+    Editor e = new Editor();
+    Fixing engine = new Fixing();
+    Notes notes = new Notes(engine.memory);
+    var s = new CompositionSession(e, engine);
+    s.setTelex(true);
+    s.setLearner(notes);
+    s.reset(true);
+    tap(s, "khoomg ddi ");
+    assertEquals("không đi ", e.text);
+    assertEquals(List.of("khoong"), notes.taps);
+  }
+
+  @Test
+  public void deletingKeepsTheTapsOfWhatIsLeft() {
+    Editor e = new Editor();
+    int[][] last = {null};
+    var s =
+        new CompositionSession(
+            e,
+            new CompositionSession.Engine() {
+              public void request(
+                  String word, String previous, int[] x, int[] y, Consumer<CompositionSession.Result> c) {}
+
+              public void request(
+                  String word, String keys, String previous, int[] x, int[] y, Consumer<CompositionSession.Result> c) {
+                last[0] = x;
+              }
+            });
+    s.setTelex(true);
+    s.reset(true);
+    int x = 1;
+    for (String key : List.of("t", "i", "e", "e", "n", "g", "s")) s.type(key, x++, 0);
+    s.delete();
+    assertEquals("tiến", e.text);
+    assertEquals("tieesn", s.typedKeys());
+    assertArrayEquals(new int[] {1, 2, 3, 4, CompositionSession.NO_TAP, 5}, last[0]);
+    s.type("g", 9, 0);
+    assertEquals("tiếng", e.text);
+    assertArrayEquals(new int[] {1, 2, 3, 4, CompositionSession.NO_TAP, 5, 9}, last[0]);
+  }
+
+  @Test
   public void missingAccentsAreCorrected() {
     assertTrue(CompositionSession.accentsOnly("koszonom", "köszönöm"));
     assertTrue(CompositionSession.accentsOnly("kesobb", "később"));

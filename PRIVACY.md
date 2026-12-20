@@ -8,6 +8,7 @@ the project name is trustworthy or that the software has no bugs.
 | --- | --- |
 | Typing, accent choices, correction, next-word predictions and emoji search | On the device; text is committed to the app in which you are typing |
 | Settings, recent emoji, copied dictionaries, optional imported font | Private application storage |
+| Learning from your typing | Words that no dictionary has and tap positions, in private app storage on the device; on by default, turning it off deletes them |
 | Clipboard history | Keeps copied text in private app storage on the device until you delete it; on by default, turning it off deletes it |
 | Optional dictation | Installed speech-recognition provider, usually Google; audio may be uploaded after separate approval |
 | GitHub repository | Hosts source code and project documentation; it is not a keyboard backend |
@@ -51,6 +52,19 @@ Compatibility with every editor has not been established.
 Preferences store settings and recent emoji. Dictionary assets are copied into
 private app storage for native access. An optional imported emoji font is also
 stored there.
+
+**Learning.** It is on by default and can be turned off under Settings → Keyboard, which
+deletes everything it learned. Two small files in private, no-backup app storage hold it:
+
+- Words that you typed and no dictionary has, such as names and slang, and words you kept by
+  undoing a correction, each with how often you typed it: at most 1,500 single words. There
+  are no sentences, times, apps or neighboring words.
+- How far your taps land from the middle of each letter key and how much they scatter, as
+  running averages with a count per key. The single taps are not kept.
+
+Nothing is learned in password, email, web address and number fields, in fields that ask for
+no suggestions, or in apps that ask keyboards not to learn, as private browsing does. A
+name you type in an ordinary field can be learned. Nothing of it leaves the device.
 
 **Clipboard history.** It is on by default and can be turned off in settings. While
 this keyboard is the selected input method, it reads plain text from the system

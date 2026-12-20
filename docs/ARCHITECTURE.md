@@ -17,6 +17,30 @@ pairs). For Vietnamese, `Telex` composes the letters and `VietnameseSuggestions`
 `data/vietnamese/` (built by `tools/extract_vietnamese_counts.py`), on its own
 background thread.
 
+Dynamic key areas: on touch down, `KeyTargets` scores the letters around the tap by distance and by
+how likely each is to come next, and the middle of a key always wins. `NextKeys` works out those
+odds from every dictionary word that goes on from the keys typed so far (`KeyTree`), the word before
+and the user's own words; `LetterModel`, the odds of a letter after the last few, covers new words
+and the languages without a tree. `TypingModels` loads all of it in the background. The word so far
+comes from `CompositionSession.typedKeys()`, so fields that do not compose words, such as passwords,
+keep the plain areas. Android reports the center of each touch; apps cannot read the raw capacitive
+grid.
+
+Typos: `TelexFixer` and `EnglishFixer` compare two stories about a finished word, typed as meant or
+meant as another word. Each costs as much as its word is rare plus how badly the taps fit, as
+negative log probabilities. `KeyDecoder` finds the other words, allowing neighboring, missed, extra
+and swapped keys, and `Splitter` a missed space bar. `TelexKeys` lists the ways to type each
+syllable, and `LoanWords` the English words inside Vietnamese text. For English, LatinIME proposes
+accents and apostrophes and `EnglishFixer` decides about other words, because the engine does not ask
+whether a word is simply new.
+
+Learning: `CompositionSession` reports a word once the user has typed on after it. `WordMemory`
+keeps those that no dictionary has, `TapHabit` the average offset of the taps on each key, and
+`TypingMemory` stores both in no-backup files. See [privacy](../PRIVACY.md#stored-on-the-device).
+
+The language data in `assets/letters/` is built by `tools/build_letter_model.py` from the checked-in
+wordlists, `data/english/` and `data/vietnamese/`.
+
 `ui-demo/engine` isolates the JNI adapter and read-only AOSP LatinIME decoder.
 Vendored upstream files are byte-verified against `upstream/SOURCE.json`; adapter
 changes belong outside that tree.

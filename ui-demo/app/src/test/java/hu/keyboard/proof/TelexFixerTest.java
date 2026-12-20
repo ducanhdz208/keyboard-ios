@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package hu.keyboard.proof;
+
+import static org.junit.Assert.*;
+
+import org.junit.Test;
+
+public final class TelexFixerTest {
+  private final WordMemory memory = new WordMemory();
+
+  /** What a space makes of these keys, each tapped in its middle. */
+  private String space(String previous, String keys) {
+    return space(previous, keys, keys, 0);
+  }
+
+  /** The same with every tap off its key, part of the way to the key in {@code toward}. */
+  private String space(String previous, String keys, String toward, float part) {
+    String word = compose(keys);
+    TelexFixer.Fix fix =
+        TypingData.FIXER.fix(word, TypingData.taps(keys, toward, part), previous, memory);
+    return fix.word == null ? word : fix.word;
+  }
+
+  private static String compose(String keys) {
+    Telex telex = new Telex();
+    String word = "";
+    for (char key : keys.toCharArray()) word = telex.type(word, String.valueOf(key));
+    return word;
+  }
+
+  @Test
+  public void neighbouringKeysAreFixed() {
+    assertEquals("không", space("", "khpng"));
+    assertEquals("không", space("", "khoomg"));
+    assertEquals("tiếng", space("", "tieemgs"));
+    assertEquals("được", space("", "ddiowcj"));
+    assertEquals("người", space("", "nguowid"));
+  }
+
+  @Test
+  public void swappedMissingAndDoubledKeysAreFixed() {
+    assertEquals("không", space("", "khoogn"));
+    assertEquals("tiếng", space("", "tieegns"));
+    assertEquals("tiếng", space("", "tiengs"));
+    assertEquals("một", space("", "mootjj"));
+    assertEquals("trường", space("", "truowgnf"));
+  }
+
+  @Test
+  public void aRealWordChangesOnlyWhenTheTapsAreClose() {
+    assertEquals("đu", space("tôi", "ddu"));
+    assertEquals("đi", space("tôi", "ddu", "ddi", 0.45f));
+    assertEquals("quê", space("nguyệt", "quee"));
+    assertEquals("păng", space("xi", "pawng"));
+  }
+
+  @Test
+  public void wordsWithoutMarksStay() {
+    for (String word : new String[] {"khong", "tieng", "viet", "toi", "duoc", "nguoi"})
+      assertEquals(word, space("", word));
+  }
+
+  @Test
+  public void englishWordsComeBack() {
+    for (String word :
+        new String[] {"test", "user", "resume", "wifi", "web", "house", "cafe", "taxi", "room", "meeting",
+          "deadline", "background", "password", "book", "email", "review", "see", "soon", "war", "app",
+          "class", "pass", "marry", "cost", "nose"})
+      assertEquals(word, space("có", word));
+    // Telex on purpose: these are everyday Vietnamese words, however English the keys look.
+    assertEquals("sẽ", space("tôi", "sex"));
+    assertEquals("mã", space("cái", "max"));
+    assertEquals("tô", space("một", "too"));
+  }
+
+  @Test
+  public void englishSentencesKeepTheirSmallWords() {
+    assertEquals("as", space("same", "as"));
+    assertEquals("this", space("like", "this"));
+    assertEquals("of", space("proof", "of"));
+    assertEquals("thí", space("phòng", "this"));
+    assertEquals("á", space("châu", "as"));
+  }
+
+  @Test
+  public void twoWordsTypedAsOneAreSplit() {
+    assertEquals("không biết", space("", "khoongbieets"));
+    assertEquals("cầu thang", space("", "caaufvthang", "caauf thang", 0.45f));
+    for (String name : new String[] {"iphone", "facebook", "photoshop", "youtube"})
+      assertEquals(name, space("mua", name));
+  }
+
+  @Test
+  public void typosInEnglishWordsAreFixed() {
+    assertEquals("background", space("cái", "backgroubd", "backgrounn", 0.3f));
+    assertEquals("deadline", space("cái", "deadlime", "deadlinn", 0.3f));
+  }
+
+  @Test
+  public void namesSlangAndAbbreviationsStay() {
+    for (String word :
+        new String[] {"ko", "dc", "vcl", "ntn", "hnay", "ngta", "nma", "vinuni", "mbappe", "xqcvb", "hcmut",
+          "skibidi", "pytorch", "numpy", "khoi", "nguyen", "huong", "kkk", "haha", "oke"})
+      assertEquals(word, space("", word));
+    assertEquals("đc", space("", "ddc"));
+    assertEquals("đhqg", space("", "ddhqg"));
+    assertEquals("í", space("này", "is"));
+    assertEquals("is", space("what", "is"));
+  }
+
+  @Test
+  public void rareWordsStay() {
+    for (String keys :
+        new String[] {"khuyur", "ngoawts", "nguyeetj", "hueechs", "xoets", "quajnh", "uwowns", "ddawks", "lawks", "oos"})
+      assertEquals(compose(keys), space("", keys));
+  }
+
+  @Test
+  public void ownWordsStay() {
+    assertEquals("rút", space("học", "rust"));
+    memory.keep("rust");
+    assertEquals("rust", space("học", "rust"));
+    assertEquals("không", space("", "khomg"));
+    memory.keep("khomg");
+    assertEquals("khomg", space("", "khomg"));
+  }
+
+  @Test
+  public void everyWayToTypeASyllableComposesIt() {
+    VietnameseModel model = TypingData.SYLLABLES;
+    for (int i = 0; i < model.size(); i++) {
+      if (!model.real(i) || model.probability(i) < 1e-5) continue;
+      double total = 0;
+      for (TelexKeys.Way way : TelexKeys.ways(model.base(i), model.tone(i))) {
+        total += way.share();
+        String word = compose(way.keys());
+        assertTrue(
+            model.text(i) + " from " + way.keys() + " gives " + word,
+            VietnameseModel.normalize(word).equals(model.text(i))
+                || way.keys().equals(VietnameseModel.fold(model.text(i))));
+      }
+      assertEquals(1, total, 1e-9);
+    }
+  }
+
+  @Test
+  public void keysOfAPartlyComposedWord() {
+    assertEquals("tieesng", Telex.keys("tiếng"));
+    assertEquals("dduwowjc", Telex.keys("Được"));
+    assertEquals("ow", Telex.keys("["));
+  }
+}

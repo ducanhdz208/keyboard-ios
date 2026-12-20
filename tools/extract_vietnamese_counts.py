@@ -5,7 +5,8 @@
 Inputs are downloaded separately (see data/vietnamese/SOURCE.json for URLs and hashes):
   --subtitles  FrequencyWords 2018 vi_full.txt (CC-BY-SA-4.0), conversational unigrams
   --wikipedia  wikimedia/wikipedia 20231101.vi parquet shard (CC BY-SA 4.0), unigrams and pairs
-Reading the parquet shard needs pyarrow. Only valid Vietnamese syllables are kept, each
+Reading the parquet shard needs pyarrow; without it only loans.tsv is written, the foreign words
+(ok, taxi, video) that Vietnamese subtitles use. For the other files only valid Vietnamese syllables are kept, each
 normalized to the keyboard's classic tone placement (hòa, thúy) so they match Telex output.
 """
 import argparse
@@ -23,6 +24,8 @@ VOWELS = set("aăâeêioôơuưy")
 SHAPED = set("ăâêôơư")
 SYLLABLE = re.compile(r"^(ngh|ng|nh|ch|gh|gi|kh|ph|qu|th|tr|[bcdđghklmnprstvx])?([aăâeêioôơuưy]{1,3})(ch|nh|ng|[cmnpt])?$")
 PAIR_KEEP = 12
+LOAN_KEEP = 10
+SHORT_LOANS = {"cd", "cv", "dj", "id", "mc", "mv", "ok", "pc", "pr", "tv"}
 
 
 def bare(ch):
@@ -115,6 +118,19 @@ def subtitles(path):
     return counts
 
 
+def loans(path):
+    """Foreign words in the subtitles, if the English dictionary has them."""
+    with gzip.open(ROOT / "data/dictionaries/en_wordlist.combined.gz", "rt", encoding="utf-8") as lines:
+        english = {m[1].lower() for m in (re.match(r" word=([^,]+),", line) for line in lines) if m}
+    counts = {}
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        word, _, count = line.rpartition(" ")
+        if (re.fullmatch("[a-z]{3,}", word) or word in SHORT_LOANS) and int(count) >= LOAN_KEEP:
+            if word in english and not normalize(word):
+                counts[word] = int(count)
+    return counts
+
+
 def wikipedia(path):
     import pyarrow.parquet as pq
 
@@ -150,8 +166,16 @@ def adapted(count, second, spoken, written, spoken_total, written_total):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--subtitles", required=True)
-    parser.add_argument("--wikipedia", required=True)
+    parser.add_argument("--wikipedia")
     args = parser.parse_args()
+    foreign = loans(args.subtitles)
+    with (OUT / "loans.tsv").open("w", encoding="utf-8", newline="\n") as out:
+        out.write("# word\tsubtitles\n")
+        for word in sorted(foreign):
+            out.write(f"{word}\t{foreign[word]}\n")
+    print(f"{len(foreign)} loanwords")
+    if not args.wikipedia:
+        return
     spoken = subtitles(args.subtitles)
     written, pairs = wikipedia(args.wikipedia)
     keep = {s for s in set(spoken) | set(written) if spoken[s] >= 3 or written[s] >= 20}

@@ -26,6 +26,8 @@ final class VietnameseModel {
 
   private final String[] text, base, skeleton;
   private final int[] tone;
+  /** Spelled the way Vietnamese is; the counts also hold foreign names and misspellings. */
+  private final boolean[] real;
   private final double[] probability;
   private final Map<String, Integer> index = new HashMap<>();
   private final Map<Integer, int[]> nextIds = new HashMap<>();
@@ -42,6 +44,7 @@ final class VietnameseModel {
     base = new String[n];
     skeleton = new String[n];
     tone = new int[n];
+    real = new boolean[n];
     probability = new double[n];
     double spokenTotal = 0, writtenTotal = 0;
     long[] spoken = new long[n], written = new long[n];
@@ -57,6 +60,7 @@ final class VietnameseModel {
       text[i] = s;
       base[i] = parsed.base();
       tone[i] = parsed.tone();
+      real[i] = Telex.sounds(base[i], tone[i], true);
       skeleton[i] = fold(parsed.base());
       probability[i] =
           SPOKEN * (spoken[i] + 0.5) / spokenTotal + (1 - SPOKEN) * (written[i] + 0.5) / writtenTotal;
@@ -115,6 +119,64 @@ final class VietnameseModel {
 
   int size() {
     return text.length;
+  }
+
+  String text(int i) {
+    return text[i];
+  }
+
+  /** The syllable's letters with their shape marks but without the tone. */
+  String base(int i) {
+    return base[i];
+  }
+
+  int tone(int i) {
+    return tone[i];
+  }
+
+  double probability(int i) {
+    return probability[i];
+  }
+
+  /** Whether the entry is a Vietnamese syllable, rather than a foreign word or a misspelling. */
+  boolean real(int i) {
+    return real[i];
+  }
+
+  /** The syllable's number, or -1 for anything else. */
+  int find(String word) {
+    return index.getOrDefault(normalize(word), -1);
+  }
+
+  /** How likely each syllable is to follow a word. */
+  Following following(String previous) {
+    int before = find(previous);
+    int[] ids = before < 0 ? null : nextIds.get(before);
+    return ids == null ? new Following(new int[0], new double[0]) : new Following(ids, nextProbability.get(before));
+  }
+
+  /** The syllables that often follow one word, with their share among those. */
+  final class Following {
+    final int[] ids;
+    private final double[] shares;
+
+    private Following(int[] ids, double[] shares) {
+      this.ids = ids;
+      this.shares = shares;
+    }
+
+    /** The share of the syllable at a place in {@link #ids}, most likely first. */
+    double share(int place) {
+      return shares[place];
+    }
+
+    /** How likely a syllable is here, when the pair counts weigh {@code pairs} against its own. */
+    double probability(int i, double pairs) {
+      if (ids.length == 0) return probability[i];
+      double pair = 0;
+      for (int k = 0; k < ids.length; k++) if (ids[k] == i) pair = shares[k];
+      return pairs * pair + (1 - pairs) * probability[i];
+    }
   }
 
   boolean known(String word) {

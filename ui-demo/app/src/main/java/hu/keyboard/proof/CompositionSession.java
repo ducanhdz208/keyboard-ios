@@ -32,11 +32,48 @@ final class CompositionSession {
 
   interface Engine {
     void request(String word, String previous, int[] x, int[] y, Consumer<Result> callback);
+
+    /**
+     * Vietnamese: {@code keys} are the letter keys behind the composed word, one for each tap.
+     * The x of a tap whose place is not known is {@link #NO_TAP}.
+     */
+    default void request(
+        String word, String keys, String previous, int[] x, int[] y, Consumer<Result> callback) {
+      request(word, previous, x, y, callback);
+    }
   }
+
+  static final int NO_TAP = Integer.MIN_VALUE;
+
+  /** Hears about finished words, to learn the user's own words and tap habit. */
+  interface Learner {
+    /** Whether the user taught this word, so it is right as it is. */
+    boolean knows(String word);
+
+    /** A word was finished and stayed. */
+    void typed(String word, boolean inDictionary);
+
+    /** The user took back a correction, or chose the typed word over it. */
+    void kept(String word);
+
+    /** The keys that were meant, one for each tap. */
+    void taps(String keys, int[] x, int[] y);
+  }
+
+  /** What a finished word teaches once the user has typed on. */
+  private record Lesson(String word, boolean inDictionary, String keys, int[] x, int[] y) {}
 
   record Candidate(String text, float confidence, boolean known) {}
 
-  record Result(boolean originalKnown, List<Candidate> candidates) {}
+  /**
+   * @param fix the word that replaces a typo at the next boundary; null leaves it to the candidates
+   * @param fixKeys the keys that were meant, when each tap stands for one of them; else null
+   */
+  record Result(boolean originalKnown, List<Candidate> candidates, String fix, String fixKeys) {
+    Result(boolean originalKnown, List<Candidate> candidates) {
+      this(originalKnown, candidates, null, null);
+    }
+  }
 
   /** What the suggestion strip shows; {@code correction} is applied at the next word boundary. */
   record Suggestions(String typed, String correction, List<String> others) {
@@ -53,9 +90,16 @@ final class CompositionSession {
   // Vietnamese Telex: the keys as typed for this word, offered as the literal choice in the strip.
   private final StringBuilder raw = new StringBuilder();
   private final Telex telexKeys = new Telex();
+  // The same as plain letter keys, one for each entry of xs and ys.
+  private final StringBuilder keys = new StringBuilder();
   private boolean telex;
   private final List<Integer> xs = new ArrayList<>(), ys = new ArrayList<>();
   private String previous = "", undoOriginal = "", undoSuffix = "";
+  // The finished word before the cursor: "" after punctuation, null where that is not known.
+  private String follows;
+  private int followsCursor = -1;
+  private Learner learner;
+  private Lesson lesson;
   private Result ready;
   private int undoCursor = -1, composeStart = -1;
   private boolean enabled, blocked, autocorrect = true;
@@ -63,6 +107,8 @@ final class CompositionSession {
   private boolean autoTone;
   // Next-word predictions after a space; shown while the cursor stays where they were made.
   private boolean predictions = true, predicting;
+  // Every word the English engine expects next, not only those shown.
+  private List<String> expected = List.of();
   private int predictCursor = -1;
   private long generation;
   private Listener listener = value -> {};
@@ -100,6 +146,12 @@ final class CompositionSession {
     predictions = value;
   }
 
+  /** Null in fields that must not be learned from. */
+  void setLearner(Learner value) {
+    learner = value;
+    if (value == null) lesson = null;
+  }
+
   void setListener(Listener value) {
     listener = value == null ? v -> {} : value;
   }
@@ -110,9 +162,12 @@ final class CompositionSession {
     word.setLength(0);
     raw.setLength(0);
     telexKeys.reset();
+    keys.setLength(0);
     xs.clear();
     ys.clear();
     previous = "";
+    follows = null;
+    expected = List.of();
     ready = null;
     blocked = false;
     composeStart = -1;
@@ -126,9 +181,69 @@ final class CompositionSession {
     return word.length() > 0;
   }
 
+  /**
+   * The letter keys typed so far in this word, "" where a new word starts, or null when that is not
+   * known or the field does not compose words. Reads only this session, never the editor, so a
+   * touch can ask for it.
+   */
+  String typedKeys() {
+    if (!enabled) return null;
+    if (composing()) return telex ? keys.toString() : LetterModel.keys(word.toString());
+    return blocked || follows == null ? null : "";
+  }
+
+  /** The words likely to follow the previous one, best first; empty when nothing is known. */
+  List<String> expected() {
+    return expected;
+  }
+
+  /** The word before the one being typed, or "". */
+  String previousWord() {
+    return composing() ? previous : follows == null ? "" : follows;
+  }
+
+  /** Stops composing, for example because the cursor moved. The open word teaches nothing. */
   void finish() {
     if (composing()) editor.finish();
+    learn();
     reset(enabled);
+  }
+
+  /** The text is done as it stands, as when it is sent: the open word counts as finished. */
+  void done() {
+    learn();
+    teach(word.toString(), null);
+    finish();
+  }
+
+  /** Notes what a finished word teaches; it counts once the user has typed on. */
+  private void teach(String original, String correction) {
+    lesson = null;
+    if (learner == null || original.isEmpty()) return;
+    // Without an answer in time nothing says that the word is new.
+    boolean known = ready == null || ready.originalKnown();
+    String meant = null;
+    if (correction == null) {
+      if ((ready != null && known) || learner.knows(original)) meant = telex ? keys.toString() : LetterModel.keys(original);
+    } else if (telex) {
+      meant = correction.equalsIgnoreCase(raw.toString()) ? keys.toString() : ready.fixKeys();
+    } else meant = LetterModel.keys(correction);
+    if (meant != null && meant.length() != xs.size()) meant = null;
+    lesson =
+        new Lesson(
+            correction == null ? original : correction, known || correction != null, meant, ints(xs), ints(ys));
+  }
+
+  private void learn() {
+    Lesson finished = lesson;
+    lesson = null;
+    if (finished == null || learner == null) return;
+    learner.typed(finished.word(), finished.inDictionary());
+    if (finished.keys() != null) learner.taps(finished.keys(), finished.x(), finished.y());
+  }
+
+  private static int[] ints(List<Integer> values) {
+    return values.stream().mapToInt(Integer::intValue).toArray();
   }
 
   void type(String value, int x, int y) {
@@ -145,10 +260,11 @@ final class CompositionSession {
       return;
     }
     if (telex) {
-      typeTelex(value);
+      typeTelex(value, x, y);
       return;
     }
     clearUndo();
+    learn();
     if (!composing() && !blocked) {
       String before = editor.before(128);
       if (!before.isEmpty() && Character.isLetter(before.codePointBefore(before.length())))
@@ -191,13 +307,17 @@ final class CompositionSession {
     return Character.isLetter(cp) || Character.getType(cp) == Character.NON_SPACING_MARK;
   }
 
-  private void typeTelex(String value) {
+  private void typeTelex(String value, int x, int y) {
     clearUndo();
+    learn();
     boolean started = !composing();
     String tail = "";
     if (started) {
       telexKeys.reset();
       raw.setLength(0);
+      keys.setLength(0);
+      xs.clear();
+      ys.clear();
       // Picks up the word left of the cursor, so marks can still be added after a backspace or
       // when an editor drops the previous composing span. Skip tail pickup over active selections.
       boolean selected = editor.hasSelection();
@@ -219,11 +339,13 @@ final class CompositionSession {
         }
         word.append(tail);
         raw.append(tail);
+        addKeys(tail, NO_TAP, NO_TAP);
       }
     }
     String prevWord = word.toString();
     String next = telexKeys.type(prevWord, value);
     raw.append(value);
+    addKeys(value, x, y);
     if (next.codePointCount(0, next.length()) >= 48) {
       if (started && !tail.isEmpty()) clearWord();
       else finish();
@@ -274,22 +396,46 @@ final class CompositionSession {
     request();
   }
 
+  /** The keys behind letters that were just typed; an accent from a long press has no tap of its own. */
+  private void addKeys(String value, int x, int y) {
+    boolean tapped = value.length() == 1 && TelexKeys.letters(value.toLowerCase(Locale.ROOT));
+    String added = Telex.keys(value);
+    keys.append(added);
+    for (int i = 0; i < added.length(); i++) {
+      xs.add(tapped ? x : NO_TAP);
+      ys.add(tapped ? y : NO_TAP);
+    }
+  }
+
+  /** After a Backspace: the keys of what is left, with the taps that still belong to them. */
+  private void keepKeys(String left) {
+    String before = keys.toString();
+    List<Integer> x = new ArrayList<>(xs), y = new ArrayList<>(ys);
+    keys.setLength(0);
+    xs.clear();
+    ys.clear();
+    addKeys(left, NO_TAP, NO_TAP);
+    for (int i = 0, from = 0; i < keys.length() && from < before.length(); i++)
+      if (keys.charAt(i) == before.charAt(from)) {
+        xs.set(i, x.get(from));
+        ys.set(i, y.get(from++));
+      }
+  }
+
   private void request() {
     ready = null;
     publish();
     long token = ++generation;
     String snapshot = word.toString();
-    engine.request(
-        snapshot,
-        previous,
-        xs.stream().mapToInt(Integer::intValue).toArray(),
-        ys.stream().mapToInt(Integer::intValue).toArray(),
+    Consumer<Result> answer =
         result -> {
           if (token == generation && enabled && word.toString().equals(snapshot)) {
             ready = result;
             publish();
           }
-        });
+        };
+    if (telex) engine.request(snapshot, keys.toString(), previous, ints(xs), ints(ys), answer);
+    else engine.request(snapshot, previous, ints(xs), ints(ys), answer);
   }
 
   private void publish() {
@@ -300,11 +446,12 @@ final class CompositionSession {
     }
     if (telex) {
       // The keys as typed go on the left, in quotes, so Telex can be undone for a foreign word.
-      // The middle shows what space commits: an added-marks correction (highlighted), else the
-      // composed word when Telex changed the keys, else the model's best syllable.
-      String keys = raw.toString();
-      boolean literal = !keys.isEmpty() && !keys.equals(typed);
-      String correction = correction();
+      // The middle shows what space commits: a correction (highlighted), else the composed word
+      // when Telex changed the keys, else the model's best syllable.
+      String literalKeys = raw.toString(), correction = correction();
+      // When the keys themselves are the correction ("test" for "tét"), the left keeps the word.
+      boolean literal =
+          !literalKeys.isEmpty() && !literalKeys.equals(typed) && !literalKeys.equals(correction);
       List<String> others = new ArrayList<>();
       Set<String> seen = new HashSet<>();
       seen.add(typed.toLowerCase(Locale.ROOT));
@@ -316,10 +463,11 @@ final class CompositionSession {
           String text = matchCase(typed, c.text());
           if (seen.add(text.toLowerCase(Locale.ROOT))) others.add(text);
         }
-      listener.suggestions(new Suggestions(literal ? keys : typed, correction, List.copyOf(others)));
+      listener.suggestions(
+          new Suggestions(literal ? literalKeys : typed, correction, List.copyOf(others)));
       return;
     }
-    String best = bestCorrection(), correction = autocorrect ? best : null;
+    String best = bestCorrection(), correction = best == null ? null : correction();
     List<String> others = new ArrayList<>();
     Set<String> seen = new HashSet<>();
     seen.add(typed.toLowerCase(Locale.ROOT));
@@ -337,6 +485,12 @@ final class CompositionSession {
   /** Replaces the word being composed with a strip candidate and a trailing space. */
   boolean pick(String value) {
     if (!composing() || value.isEmpty()) return false;
+    if (learner != null) {
+      boolean typed = value.equalsIgnoreCase(word.toString()) || value.equalsIgnoreCase(raw.toString());
+      // Choosing the typed word over a correction, or the plain keys over Telex, teaches it.
+      if (typed && (correction() != null || !value.equalsIgnoreCase(word.toString()))) learner.kept(value);
+      else learner.typed(value, !typed || ready == null || ready.originalKnown());
+    }
     editor.beginBatch();
     try {
       editor.commit(value + " ");
@@ -347,6 +501,7 @@ final class CompositionSession {
     clearWord();
     blocked = false;
     clearUndo();
+    follow(lastWord(value));
     predict(lastWord(value));
     return true;
   }
@@ -359,8 +514,16 @@ final class CompositionSession {
     blocked = false;
     clearUndo();
     generation++;
+    follow(lastWord(value));
     predict(lastWord(value));
     return true;
+  }
+
+  /** Remembers the word that the next one follows, while the cursor stays here. */
+  private void follow(String finished) {
+    follows = finished;
+    expected = List.of();
+    followsCursor = editor.cursor();
   }
 
   private void predict(String previousWord) {
@@ -373,6 +536,11 @@ final class CompositionSession {
         new int[0],
         result -> {
           if (token != generation || !enabled || composing()) return;
+          if (!telex)
+            expected =
+                result.candidates().stream()
+                    .map(Candidate::text)
+                    .collect(java.util.stream.Collectors.toList());
           List<String> words = new ArrayList<>();
           Set<String> seen = new HashSet<>();
           for (Candidate c : result.candidates()) {
@@ -400,7 +568,12 @@ final class CompositionSession {
 
   /** The replacement that the next boundary would apply, or null to keep the typed word. */
   private String correction() {
-    if (telex) return autoTone ? toneCorrection() : null;
+    if (learner != null && composing() && learner.knows(word.toString())) return null;
+    if (telex) {
+      String fix = autocorrect && ready != null ? ready.fix() : null;
+      if (fix != null) return fix.equalsIgnoreCase(raw.toString()) ? raw.toString() : matchCase(word.toString(), fix);
+      return autoTone ? toneCorrection() : null;
+    }
     return autocorrect ? bestCorrection() : null;
   }
 
@@ -433,6 +606,10 @@ final class CompositionSession {
    * rewrite real words, so they are left as suggestions.
    */
   private String bestCorrection() {
+    return ready != null && ready.fix() != null ? matchCase(word.toString(), ready.fix()) : engineCorrection();
+  }
+
+  private String engineCorrection() {
     String original = word.toString();
     if (original.isEmpty() || ready == null || ready.candidates().isEmpty()) return null;
     boolean known = ready.originalKnown();
@@ -476,6 +653,9 @@ final class CompositionSession {
   private void boundary(String separator) {
     String original = word.toString(), correction = correction();
     String replacement = correction == null ? original : correction;
+    learn();
+    teach(original, original.equals(replacement) ? null : replacement);
+    String before = follows;
     editor.beginBatch();
     try {
       editor.commit(replacement + separator);
@@ -491,11 +671,19 @@ final class CompositionSession {
       undoSuffix = replacement + separator;
       undoCursor = editor.cursor();
     }
-    if (separator.equals(" ") && !replacement.isEmpty()) predict(lastWord(replacement));
+    boolean space = separator.equals(" ");
+    // A digit or an apostrophe may be the middle of a word; after a space or a comma a new one starts.
+    if (!replacement.isEmpty()) follow(space ? lastWord(replacement) : "");
+    else if (!space || before != null) follow(space ? before : "");
+    if (!separator.isEmpty() && (Character.isDigit(separator.codePointBefore(separator.length()))
+        || separator.endsWith("'") || separator.endsWith("\u2019"))) follows = null;
+    if (space && !replacement.isEmpty()) predict(lastWord(replacement));
   }
 
   boolean delete() {
     clearPredictions();
+    lesson = null;
+    if (!composing()) follows = null;
     if (composing() && telex) {
       String typed = word.toString();
       Telex.Word rest = Telex.parse(typed.substring(0, typed.offsetByCodePoints(typed.length(), -1)));
@@ -504,6 +692,7 @@ final class CompositionSession {
       word.append(next);
       raw.setLength(0);
       raw.append(next);
+      keepKeys(next);
       telexKeys.reset();
       editor.compose(next);
       if (composing()) request();
@@ -535,6 +724,7 @@ final class CompositionSession {
           && editor.deleteBefore(suffix.length())) {
         editor.commit(original);
         blocked = true;
+        if (learner != null) learner.kept(original);
         return true;
       }
     }
@@ -542,6 +732,9 @@ final class CompositionSession {
   }
 
   void selectionChanged(int start, int end, int candidatesEnd) {
+    // One step back may be a late report from before the last space.
+    if (!composing() && (start != end || (followsCursor >= 0 && end != followsCursor && end != followsCursor - 1)))
+      follows = null;
     if (predicting && !composing() && (start != end || (predictCursor >= 0 && end != predictCursor)))
       clearPredictions();
     if (composing()) {
@@ -570,6 +763,7 @@ final class CompositionSession {
     word.setLength(0);
     raw.setLength(0);
     telexKeys.reset();
+    keys.setLength(0);
     xs.clear();
     ys.clear();
     previous = "";

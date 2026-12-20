@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0 — 2026-12-20
+
+- Dynamic key areas, as on iOS: the drawn keys stay put, but a tap between two letters goes to the one that fits the word so far (after "ther", the gap between W and E types E). The middle of a key always types that key, so names and slang still work. English and Vietnamese look at every word of their dictionary, weighted by how often people use it, and at the word before; the other typing languages use the last few letters. Off in passwords and wherever words are not composed. Switch: Settings → Keyboard → Dynamic key areas.
+- "Show key areas" draws each letter's live area over the keys, with blue where it took over part of a neighbor.
+- Vietnamese: typos are fixed at the space ("khpng" → "không", "tieegns" → "tiếng", "khoongbieets" → "không biết"), as long as the taps were close to the other word. Slang and abbreviations ("ko", "dc", "ntn"), names and words without marks stay as typed.
+- Vietnamese: English words that Telex changed come back at the space ("tét" → "test", "ừii" → "wifi"), and typos in them are fixed. Everyday syllables stay Vietnamese ("mã", not "max").
+- English: fixes swapped and doubled keys and a missed space ("atlk" → "talk", "seeyou" → "see you"), and no longer turns names and new words into other words ("numpy" → "bumpy").
+- The keyboard learns where your taps land and the words only you use, on the phone only and never in password, email, address or private fields. Undoing a correction with Backspace keeps that word from then on. Switch: Settings → Keyboard → Learn from my typing; turning it off deletes what was learned. See PRIVACY.md.
+- "Đắk" and "Lắk" can be typed with the tone last ("ddawks").
+- The app grows by about 1.1 MB for the word data.
+
 ## 1.1.1 — 2026-12-20
 
 - Holding the space bar now turns the keyboard into a trackpad, as on iOS: the keys go blank and sliding moves the cursor by characters and lines. It no longer switches language; the globe does that.

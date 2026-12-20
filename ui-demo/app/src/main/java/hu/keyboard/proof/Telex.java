@@ -2,6 +2,7 @@
 package hu.keyboard.proof;
 
 import java.text.Normalizer;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -26,7 +27,20 @@ final class Telex {
       Set.of(
           "", "b", "c", "ch", "d", "đ", "g", "gh", "gi", "h", "k", "kh", "l", "m", "n", "ng", "ngh",
           "nh", "p", "ph", "q", "qu", "r", "s", "t", "th", "tr", "v", "x");
-  private static final Set<String> FINALS = Set.of("", "c", "ch", "m", "n", "ng", "nh", "p", "t");
+  /** Every vowel group with its ending that Vietnamese spelling has, without the tone. */
+  private static final Set<String> RIMES =
+      Set.of(
+          ("a ac ach ai am an ang anh ao ap at au ay ăc ăk ăm ăn ăng ăp ăt âc âm ân âng âp ât âu ây"
+                  + " e ec em en eng eo ep et ê êch êm ên êng ênh êp êt êu"
+                  + " i ia ich iêc iêm iên iêng iêp iêt iêu im in inh ip it iu"
+                  + " o oa oac oach oai oam oan oang oanh oao oat oay oăc oăm oăn oăng oăt oc oe oen"
+                  + " oeo oet oi om on ong ooc oong op ot ô ôc ôi ôm ôn ông ôp ôt ơ ơi ơm ơn ơp ơt"
+                  + " u ua uân uâng uât uây uc uê uêch uênh ui um un ung uôc uôi uôm uôn uông uôt up"
+                  + " ut uơ uy uya uych uyên uyêt uyn uynh uyp uyt uyu"
+                  + " ư ưa ưc ưi ưm ưng ươc ươi ươm ươn ương ươp ươt ươu ưt ưu"
+                  + " y ych yên yêm yêng yêt yêu ynh yp yt yu")
+              .split(" "));
+  private static final Set<String> FINALS = Set.of("", "c", "ch", "k", "m", "n", "ng", "nh", "p", "t");
 
   /** A word without its tone mark, and that tone (0 for none). */
   record Word(String base, int tone) {}
@@ -177,6 +191,38 @@ final class Telex {
     return new Word(base.toString(), tone);
   }
 
+  /** The key that types a tone, for tones 1 to 5. */
+  static String toneKey(int tone) {
+    return TONE_KEYS.substring(tone - 1, tone);
+  }
+
+  /** Keys that type a partly composed word, each mark right after its letter ("tiếng" → "tieesng"). */
+  static String keys(String word) {
+    StringBuilder keys = new StringBuilder();
+    for (char c : Normalizer.normalize(word, Normalizer.Form.NFC).toCharArray()) {
+      if (c == 'đ' || c == 'Đ') {
+        keys.append("dd");
+        continue;
+      }
+      if (composes(String.valueOf(c))) {
+        keys.append(c == '[' || c == '{' ? "ow" : "uw");
+        continue;
+      }
+      String decomposed = Normalizer.normalize(String.valueOf(c), Normalizer.Form.NFD);
+      String letter = decomposed.substring(0, 1).toLowerCase(Locale.ROOT);
+      keys.append(letter);
+      String tone = "";
+      for (int i = 1; i < decomposed.length(); i++) {
+        char mark = decomposed.charAt(i);
+        int t = toneOf(mark);
+        if (t > 0) tone = TONE_KEYS.substring(t - 1, t);
+        else keys.append(mark == CIRCUMFLEX ? letter : "w");
+      }
+      keys.append(tone);
+    }
+    return keys.toString();
+  }
+
   /** The word with its tone on the vowel the classic spelling uses. */
   static String render(String base, int tone) {
     if (tone == 0) return base;
@@ -240,6 +286,23 @@ final class Telex {
     boolean plausible() {
       return end - start <= 3 && INITIALS.contains(initial) && FINALS.contains(coda);
     }
+  }
+
+  /**
+   * Whether a word could be Vietnamese by its sound: a real vowel group and ending, with a tone
+   * that the ending allows. Informal beginnings such as "z" in "zậy" count unless {@code strict}.
+   */
+  static boolean sounds(String base, int tone, boolean strict) {
+    String lower = base.toLowerCase(Locale.ROOT);
+    Syllable s = Syllable.of(lower);
+    if (!s.hasNucleus() || (strict && !INITIALS.contains(s.initial))) return false;
+    boolean stop = Set.of("c", "ch", "k", "p", "t").contains(s.coda);
+    return RIMES.contains(lower.substring(s.start)) && (!stop || tone == 1 || tone == 5);
+  }
+
+  /** Whether đ is the only Vietnamese letter of a word, as in the abbreviations "đc" and "đhqg". */
+  static boolean onlyD(String word) {
+    return word.chars().allMatch(c -> c < 128 || c == 'đ' || c == 'Đ');
   }
 
   private static int toneOf(char m) {

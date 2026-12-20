@@ -35,7 +35,8 @@ public final class CorrectionManagerTest {
             return folder;
           }
         };
-    var manager = new CorrectionManager(fixture);
+    var models = new TypingModels(fixture);
+    var manager = new CorrectionManager(fixture, new WordMemory(), models);
     try {
       for (String language : new String[] {"hu", "en"}) {
         String word = language.equals("hu") ? "hogy" : "hello";
@@ -60,6 +61,7 @@ public final class CorrectionManagerTest {
           x[i] = centers.get((int) word.charAt(i))[0];
           y[i] = centers.get((int) word.charAt(i))[1];
         }
+        KeyTargets targets = targets(centers);
         CountDownLatch latch = new CountDownLatch(1);
         AtomicReference<CompositionSession.Result> response = new AtomicReference<>();
         instrumentation.runOnMainSync(
@@ -72,6 +74,8 @@ public final class CorrectionManagerTest {
                     "",
                     x,
                     y,
+                    targets,
+                    List.of(),
                     result -> {
                       response.set(result);
                       latch.countDown();
@@ -82,6 +86,20 @@ public final class CorrectionManagerTest {
     } finally {
       manager.close();
       manager.close();
+      models.close();
     }
+  }
+
+  /** The key areas around the middles of the letter keys. */
+  static KeyTargets targets(Map<Integer, int[]> centers) {
+    char[] letters = new char[centers.size()];
+    float[] x = new float[letters.length], y = new float[letters.length];
+    int i = 0;
+    for (var key : centers.entrySet()) {
+      letters[i] = (char) (int) key.getKey();
+      x[i] = key.getValue()[0];
+      y[i++] = key.getValue()[1];
+    }
+    return new KeyTargets(letters, x, y, 116, 162, 300, 879, TapHabit.Shift.NONE);
   }
 }

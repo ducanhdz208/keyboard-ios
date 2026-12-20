@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package hu.keyboard.proof;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The keys that type each Vietnamese syllable in Telex. Most people add a shape right after its
+ * vowel and the tone at the very end ("tieengs"); the other orders Telex accepts get a small share.
+ */
+final class TelexKeys {
+  /** One way to type a syllable, and how often it is typed that way. */
+  record Way(String keys, double share) {}
+
+  private static final double TONE_LAST = 0.80, TONE_EARLY = 0.10, SHAPES_LAST = 0.05, BARE = 0.05;
+
+  final KeyTree tree;
+  private final int[] first;
+  private final int[] syllable;
+  private final float[] cost;
+
+  TelexKeys(VietnameseModel model) {
+    record Typed(String keys, int syllable, double share) {}
+    List<Typed> all = new ArrayList<>();
+    for (int i = 0; i < model.size(); i++)
+      // Foreign words and chat spellings such as "ko" are in the counts too; misspellings go.
+      if (model.real(i) || model.text(i).equals(VietnameseModel.fold(model.text(i))))
+        for (Way way : ways(model.base(i), model.tone(i)))
+          if (letters(way.keys())) all.add(new Typed(way.keys(), i, way.share()));
+    all.sort((a, b) -> a.keys().compareTo(b.keys()));
+    KeyTree.Builder builder = new KeyTree.Builder();
+    int[] node = new int[all.size()];
+    syllable = new int[all.size()];
+    cost = new float[all.size()];
+    for (int k = 0; k < node.length; k++) {
+      Typed typed = all.get(k);
+      node[k] = builder.add(typed.keys(), typed.share() * model.probability(typed.syllable()));
+      syllable[k] = typed.syllable();
+      cost[k] = (float) -Math.log(typed.share());
+    }
+    tree = builder.build();
+    first = new int[tree.size() + 1];
+    for (int n : node) first[n + 1]++;
+    for (int n = 0; n < tree.size(); n++) first[n + 1] += first[n];
+  }
+
+  /** The syllables typed by the keys that lead to a node are numbered from here to the next node. */
+  int first(int node) {
+    return first[node];
+  }
+
+  int syllable(int entry) {
+    return syllable[entry];
+  }
+
+  /** Negative log of how often the syllable is typed this way. */
+  float cost(int entry) {
+    return cost[entry];
+  }
+
+  static boolean letters(String keys) {
+    for (int i = 0; i < keys.length(); i++)
+      if (keys.charAt(i) < 'a' || keys.charAt(i) > 'z') return false;
+    return !keys.isEmpty();
+  }
+
+  /** Every usual way to type a syllable given without its tone. The shares add up to one. */
+  static List<Way> ways(String base, int tone) {
+    int n = base.length();
+    char[] plain = new char[n], shape = new char[n];
+    int vowelEnd = 0;
+    boolean shaped = false;
+    for (int i = 0; i < n; i++) {
+      String keys = Telex.keys(base.substring(i, i + 1));
+      plain[i] = keys.isEmpty() ? '?' : keys.charAt(0);
+      shape[i] = keys.length() > 1 ? keys.charAt(1) : 0;
+      if ("aeiouy".indexOf(plain[i]) >= 0) vowelEnd = i + 1;
+      if (shape[i] != 0) shaped = true;
+    }
+    String mark = tone == 0 ? "" : Telex.toneKey(tone), bare = new String(plain);
+    Map<String, Double> ways = new LinkedHashMap<>();
+    if (!shaped && tone == 0) return List.of(new Way(bare, 1));
+    Map<String, Double> inline = inline(plain, shape, 0, n), early = inline(plain, shape, 0, vowelEnd);
+    String tail = bare.substring(vowelEnd);
+    inline.forEach((keys, share) -> ways.merge(keys + mark, TONE_LAST * share, Double::sum));
+    early.forEach((keys, share) -> ways.merge(keys + mark + tail, TONE_EARLY * share, Double::sum));
+    ways.merge(bare, BARE, Double::sum);
+    StringBuilder late = new StringBuilder(bare);
+    for (int i = 0; i < n; i++)
+      if (shape[i] != 0 && late.indexOf(String.valueOf(shape[i]), n) < 0) late.append(shape[i]);
+    ways.merge(late + mark, SHAPES_LAST, Double::sum);
+    List<Way> result = new ArrayList<>();
+    ways.forEach((keys, share) -> result.add(new Way(keys, share)));
+    return result;
+  }
+
+  /** Shapes typed right where they belong; ươ, ưa and ư have more than one usual way. */
+  private static Map<String, Double> inline(char[] plain, char[] shape, int from, int to) {
+    Map<String, Double> result = new LinkedHashMap<>();
+    if (from >= to) {
+      result.put("", 1.0);
+      return result;
+    }
+    boolean horn = plain[from] == 'u' && shape[from] == 'w';
+    char next = from + 1 < to ? plain[from + 1] : 0;
+    if (horn && next == 'o' && shape[from + 1] == 'w') {
+      Map<String, Double> rest = inline(plain, shape, from + 2, to);
+      join(result, "uow", 0.5, rest);
+      join(result, "uwow", 0.25, rest);
+      join(result, "uwo", 0.25, rest);
+    } else if (horn && next == 'a' && from + 2 == plain.length) {
+      join(result, "uwa", 0.5, inline(plain, shape, from + 2, to));
+      join(result, "uaw", 0.5, inline(plain, shape, from + 2, to));
+    } else if (horn) {
+      join(result, "uw", 0.92, inline(plain, shape, from + 1, to));
+      join(result, "w", 0.08, inline(plain, shape, from + 1, to));
+    } else {
+      String keys = shape[from] == 0 ? plain[from] + "" : "" + plain[from] + shape[from];
+      join(result, keys, 1, inline(plain, shape, from + 1, to));
+    }
+    return result;
+  }
+
+  private static void join(
+      Map<String, Double> into, String keys, double share, Map<String, Double> rest) {
+    rest.forEach((tail, part) -> into.merge(keys + tail, share * part, Double::sum));
+  }
+}

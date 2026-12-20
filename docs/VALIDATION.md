@@ -1,5 +1,53 @@
 # Validation
 
+## 1.2.0: Key areas, typo fixing and learning, 2026-12-20
+
+On an Android API 36 emulator (arm64-v8a); **no phone was used**:
+
+- 32 instrumentation tests pass, including the new
+  `KeyboardRenderingTest.tapsBetweenLettersFollowTheWord`. Left out:
+  `ImeCompatibilityTest.noLearningEditorSuppressesTheClipboardOfferAndSuggestionStrip`, which writes
+  the shared clipboard.
+- The signed APK installs over the signed 1.1.1. Typed by taps in its "Try the keyboard" page:
+  "seeyou atlk numpy" gives "See you talk numpy"; "khpng", "tieegns", "khoongbieets" and "ddawks" give
+  "không", "tiếng", "không biết" and "đắk"; "test", "wifi" and "ko" stay.
+- Known gap: the word data loads once, in the background. The first word typed right after the first
+  switch to Vietnamese was left as typed ("khpng"); the same word was fixed every time after that.
+
+Before that, on a machine without the Android SDK:
+
+- All 124 JVM tests pass, 41 of them new. The app sources compile without errors against an API 23
+  stub jar extended by hand with the newer calls in use. The instrumentation and debug sources
+  compile except for calls which that jar lacks and which were there before.
+- `verify_engine_sources.py`, `verify_public_release.py` and `verify_translations.py` (169 strings)
+  pass, and `build_letter_model.py` reproduces `assets/letters` exactly.
+- The real `KeyboardService`, `KeyboardProofView` and LatinIME engine, the latter compiled for Linux,
+  ran on a small imitation of the Android classes: touch events in, editor text out.
+
+That last setup typed the same simulated taps into 1.1.1 and into this version: 183 Vietnamese, 122
+English and 181 mixed, name, rare-word and slang lines written for this test. Taps scatter around the
+key centers, by a standard deviation of 20 or 28 units on a 116-unit key step, and about 1.6 % of the
+keys are missed, doubled or swapped. Wrong words in percent, 1.1.1 → now:
+
+| Text | Careful, on the key centers | Scatter 20 | Scatter 28 |
+| --- | --- | --- | --- |
+| Vietnamese | 0.06 → 0 | 7.4 → 2.3 | 22.7 → 4.6 |
+| English | 0.44 → 0 | 3.4 → 2.5 | 8.4 → 4.6 |
+| Vietnamese with English words | 9.9 → 0 | 16.5 → 2.8 | 29.5 → 5.9 |
+| Names in Vietnamese | 1.3 → 0 | 7.6 → 3.1 | 20.2 → 7.6 |
+| Rare Vietnamese words | 0.83 → 0.42 | 8.0 → 3.8 | 23.0 → 7.9 |
+| Vietnamese slang | 11.6 → 0 | 19.6 → 8.0 | 31.9 → 19.6 |
+| English slang | 13.0 → 1.5 | 18.6 → 9.7 | 27.3 → 23.0 |
+
+Read these as a comparison, not as what a person will see: the taps are simulated, and the constants
+in `TelexFixer`, `KeyDecoder` and `KeyTargets` were tuned on the same lines. Known misses with careful
+typing: "lét" becomes "lets", and unlisted words typed together, such as "nhatrang", can lose a part.
+
+With the same setup: words are learned after three uses and survive a restart; nothing is learned in
+password, email, address, number, no-suggestion and no-personalized-learning fields; turning learning
+off deletes both files, also when the keyboard was not running at that moment. The fixer took about
+2.5 ms a word on a server CPU, and up to 20 ms for very long unknown words; phones were not timed.
+
 ## 1.1.1: Cursor trackpad and glass popups, 2026-12-20
 
 `ImeCompatibilityTest.heldSpaceMovesTheCursorAndNeverLeavesTheField` (new) holds the space bar in a

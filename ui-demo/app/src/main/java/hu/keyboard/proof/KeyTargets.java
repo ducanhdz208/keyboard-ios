@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package hu.keyboard.proof;
+
+import java.util.Arrays;
+
+/**
+ * Where the taps for each letter land: around the middle of its key, moved by what {@link TapHabit}
+ * learned about the user's thumbs.
+ *
+ * <p>It also holds the dynamic key targets, as on iOS: the drawn keys never move, but a tap between
+ * two letters goes to the one that better fits the word. The middle of a key always types that key,
+ * so any name, slang or foreign word can still be typed by hitting its keys.
+ */
+final class KeyTargets {
+  /** Half the width and height of the middle that always wins, in key steps. */
+  static final float CORE_X = 0.3f, CORE_Y = 0.3f;
+  /** Weight of the word against the position of the tap. */
+  private static final float WORD = 0.5f;
+  /** The cost of a tap that slipped right next to the key, and of one that landed elsewhere. */
+  private static final float SLIP = 8, ASTRAY = 10;
+
+  private final char[] letters;
+  private final float[] x, y;
+  private final float stepX, stepY;
+  private final float spaceLeft, spaceRight, spaceY;
+  private final int[] index = new int[KeyTree.LETTERS];
+  private final TapHabit.Shift shift;
+
+  /**
+   * @param letters lowercase letter keys, with their centres in {@code x} and {@code y}
+   * @param stepX distance between neighbouring keys of a row, {@code stepY} between rows
+   * @param spaceLeft the ends of the space bar, one row below the letters
+   */
+  KeyTargets(
+      char[] letters,
+      float[] x,
+      float[] y,
+      float stepX,
+      float stepY,
+      float spaceLeft,
+      float spaceRight,
+      TapHabit.Shift shift) {
+    this.letters = letters;
+    this.x = x;
+    this.y = y;
+    this.stepX = stepX;
+    this.stepY = stepY;
+    this.spaceLeft = spaceLeft;
+    this.spaceRight = spaceRight;
+    float lowest = 0;
+    for (float row : y) lowest = Math.max(lowest, row);
+    spaceY = lowest + stepY;
+    this.shift = shift;
+    Arrays.fill(index, -1);
+    for (int i = 0; i < letters.length; i++)
+      if (letters[i] >= 'a' && letters[i] <= 'z') index[letters[i] - 'a'] = i;
+  }
+
+  /** The same keys for a user whose taps land elsewhere. */
+  KeyTargets with(TapHabit.Shift shift) {
+    return new KeyTargets(letters, x, y, stepX, stepY, spaceLeft, spaceRight, shift);
+  }
+
+  /** The letter key at a point of the letter rows for the debug overlay, or -1 outside them. */
+  int at(float pointX, float pointY, NextKeys.Odds odds) {
+    int plain = plain(pointX, pointY);
+    return plain < 0 ? -1 : resolve(pointX, pointY, plain, odds);
+  }
+
+  /** The letter key whose own area holds the point, or -1 when that is not a letter. */
+  int plain(float pointX, float pointY) {
+    for (int i = 0; i < letters.length; i++)
+      if (Math.abs(pointX - x[i]) <= stepX / 2 && Math.abs(pointY - y[i]) <= stepY / 2) return i;
+    return -1;
+  }
+
+  /**
+   * The letter key a tap means.
+   *
+   * @param plain index of the key whose own area holds the tap
+   * @param odds which letters fit next, or null when only the position counts
+   */
+  int resolve(float tapX, float tapY, int plain, NextKeys.Odds odds) {
+    if (odds == null && shift == TapHabit.Shift.NONE) return plain;
+    if (Math.abs(tapX - x[plain]) <= CORE_X * stepX && Math.abs(tapY - y[plain]) <= CORE_Y * stepY)
+      return plain;
+    int best = plain;
+    float bestScore = score(tapX, tapY, plain, odds);
+    for (int i = 0; i < letters.length; i++) {
+      // Only the keys around the tap: further ones are never what the finger aimed at.
+      if (Math.abs(tapX - x[i]) >= stepX || Math.abs(tapY - y[i]) >= stepY) continue;
+      float score = score(tapX, tapY, i, odds);
+      if (score > bestScore) {
+        bestScore = score;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  private float score(float tapX, float tapY, int i, NextKeys.Odds odds) {
+    return (odds == null ? 0 : WORD * odds.log(letters[i])) - distance(tapX, tapY, i);
+  }
+
+  /** Negative log-likelihood of a tap aimed at a key, 0 where its taps land most. */
+  private float distance(float tapX, float tapY, int i) {
+    float dx = (tapX - x[i]) / stepX - shift.x(letters[i]);
+    float dy = (tapY - y[i]) / stepY - shift.y(letters[i]);
+    dx /= shift.spreadX;
+    dy /= shift.spreadY;
+    return (dx * dx + dy * dy) / 2;
+  }
+
+  /**
+   * Weighs the taps of a word. A tap without a position is certain: it costs nothing as the typed
+   * key and too much as anything else.
+   *
+   * @param keys the letter keys a to z as typed, one for each tap
+   */
+  Taps read(String keys, int[] tapX, int[] tapY) {
+    float[][] costs = new float[keys.length()][];
+    float[] space = new float[keys.length()];
+    for (int i = 0; i < costs.length; i++) {
+      boolean placed = tapX[i] != CompositionSession.NO_TAP;
+      costs[i] = costs(placed ? tapX[i] : Float.NaN, tapY[i], keys.charAt(i));
+      space[i] = placed ? space(tapX[i], tapY[i]) : 2 * ASTRAY;
+    }
+    return new Taps(keys, costs, space);
+  }
+
+  /** Negative log-likelihood of a tap aimed at the space bar, anywhere along its length. */
+  private float space(float tapX, float tapY) {
+    float dx = Math.max(0, Math.max(spaceLeft - tapX, tapX - spaceRight)) / stepX / shift.spreadX;
+    float dy = Math.min(0, tapY - spaceY) / stepY / shift.spreadY;
+    return Math.min((dx * dx + dy * dy) / 2, SLIP);
+  }
+
+  private float[] costs(float tapX, float tapY, char typed) {
+    float[] costs = new float[KeyTree.LETTERS];
+    for (int l = 0; l < costs.length; l++) {
+      int i = index[l];
+      if (Float.isNaN(tapX) || i < 0) {
+        costs[l] = l == typed - 'a' ? 0 : 2 * ASTRAY;
+        continue;
+      }
+      boolean near = Math.abs(tapX - x[i]) < 1.6f * stepX && Math.abs(tapY - y[i]) < 1.5f * stepY;
+      costs[l] = Math.min(distance(tapX, tapY, i), near ? SLIP : ASTRAY);
+    }
+    return costs;
+  }
+
+  /** The middle of each of these letter keys, as the x and then the y of all. */
+  int[][] middles(String keys) {
+    int[][] result = new int[2][keys.length()];
+    for (int i = 0; i < keys.length(); i++) {
+      int l = keys.charAt(i) - 'a', at = l < 0 || l >= index.length ? -1 : index[l];
+      if (at < 0) continue;
+      result[0][i] = Math.round(x[at]);
+      result[1][i] = Math.round(y[at]);
+    }
+    return result;
+  }
+
+  /** Moves taps by the learned habit, to where an average user would have tapped. */
+  void straighten(String keys, int[] x, int[] y) {
+    for (int i = 0; i < Math.min(keys.length(), x.length); i++) {
+      x[i] -= Math.round(shift.x(keys.charAt(i)) * stepX);
+      y[i] -= Math.round(shift.y(keys.charAt(i)) * stepY);
+    }
+  }
+
+  /** Where a tap landed around the middle of a letter key, in key steps; null without that key. */
+  float[] offset(float tapX, float tapY, char letter) {
+    int i = letter >= 'a' && letter <= 'z' ? index[letter - 'a'] : -1;
+    return i < 0 || Float.isNaN(tapX)
+        ? null
+        : new float[] {(tapX - x[i]) / stepX, (tapY - y[i]) / stepY};
+  }
+}

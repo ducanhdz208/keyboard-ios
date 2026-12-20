@@ -82,6 +82,11 @@ public final class KeyboardProofView extends View {
 
     /** Holding the emoji key lists the other keyboards, like holding the iOS globe key. */
     default void keyboardPicker() {}
+
+    /** Which letters fit next in the word being typed; null keeps the plain key areas. */
+    default NextKeys.Odds nextLetters() {
+      return null;
+    }
   }
 
   private Output output;
@@ -203,6 +208,13 @@ public final class KeyboardProofView extends View {
   }
 
   private float spaceX, touchX, touchY;
+  // The letter keys of the current layout and their dynamic areas.
+  private List<Key> letterKeys = List.of();
+  private KeyTargets targets;
+  private TapHabit.Shift tapShift = TapHabit.Shift.NONE;
+  // The pressed letter was chosen by the word; the finger lies in a neighbour's own area.
+  private boolean targeted;
+  private float downX, downY;
   // Holding or dragging the space bar turns the whole board into a trackpad for the text cursor.
   private boolean trackpad;
   private float padX, padY;
@@ -493,6 +505,7 @@ public final class KeyboardProofView extends View {
     c.save();
     c.concat(boardMatrix);
     drawBoard(c, null);
+    drawTargets(c);
     if (popup != null) drawPopup(c, popup);
     else if (hasKeyPreview(pressed)) drawKeyPreview(c, pressed, isDark());
     c.restore();
@@ -691,6 +704,7 @@ public final class KeyboardProofView extends View {
     result = bottomRow(result, emoji, landscapeGlobe);
     if (numberRow) result.addAll(0, numberRowKeys);
     letters = result;
+    buildTargets(top);
     for (String name : List.of("numbers", "symbols")) {
       List<Key> keys = bottomRow(states.get(name), emoji, landscapeGlobe);
       pages.put(name, numberRow ? stretched(keys) : keys);
@@ -702,6 +716,42 @@ public final class KeyboardProofView extends View {
       String variants = accents.get(k.label);
       if (variants != null) languagePopups.put(k.label, new Popup(k, language.popupLabels(k.label, k.rect.centerX() < W / 2)));
     }
+  }
+
+  /** Letter keys keep their size on every layout, so one step between neighbours fits them all. */
+  private void buildTargets(List<Key> top) {
+    letterKeys = new ArrayList<>();
+    for (Key k : letters)
+      if (k.label.length() == 1 && Character.isLetter(k.label.charAt(0))) letterKeys.add(k);
+    int n = letterKeys.size();
+    char[] labels = new char[n];
+    float[] x = new float[n], y = new float[n];
+    for (int i = 0; i < n; i++) {
+      Key k = letterKeys.get(i);
+      labels[i] = Character.toLowerCase(k.label.charAt(0));
+      x[i] = k.rect.centerX();
+      y[i] = k.rect.centerY() - PANEL_TOP;
+    }
+    float step = top.get(1).rect.centerX() - top.get(0).rect.centerX();
+    float spaceLeft = 0, spaceRight = 0;
+    for (Key k : letters)
+      if (k.label.equals("space")) {
+        spaceLeft = k.rect.left;
+        spaceRight = k.rect.right;
+      }
+    targets = new KeyTargets(labels, x, y, step, ROW, spaceLeft, spaceRight, tapShift);
+  }
+
+  /** Where the taps for each letter land, in the coordinates of {@link Output#key}. */
+  KeyTargets targets() {
+    ensureLayout();
+    return targets;
+  }
+
+  /** Expects the taps where the user's thumbs usually land. */
+  void setTapShift(TapHabit.Shift shift) {
+    tapShift = shift;
+    if (targets != null) targets = targets.with(shift);
   }
 
   private List<Key> keys(String name) {
@@ -1706,6 +1756,46 @@ public final class KeyboardProofView extends View {
     return nearest;
   }
 
+  /** The key a tap means: the one under it, or a neighbouring letter that fits the word better. */
+  private Key target(float x, float y) {
+    Key plain = hit(x, y);
+    targeted = false;
+    if (!imeMode || plain == null || !page.equals("letters")) return plain;
+    int index = letterKeys.indexOf(plain);
+    if (index < 0) return plain;
+    Key key = letterKeys.get(targets.resolve(x, y - PANEL_TOP, index, output.nextLetters()));
+    targeted = key != plain;
+    return key;
+  }
+
+  /** Debug overlay: the border of every letter's area, in blue where it took over a neighbour. */
+  private void drawTargets(Canvas c) {
+    if (!page.equals("letters") || trackpad || !settings.enabled("show_targets", false)) return;
+    ensureLayout();
+    NextKeys.Odds odds = imeMode ? output.nextLetters() : null;
+    float cell = 8, top = letterKeys.get(0).rect.centerY() - ROW / 2;
+    int columns = (int) (W / cell), rows = (int) (3 * ROW / cell);
+    int[] above = new int[columns];
+    Arrays.fill(above, -1);
+    for (int r = 0; r <= rows; r++) {
+      float y = top + r * cell;
+      int left = -1;
+      for (int i = 0; i < columns; i++) {
+        float x = i * cell;
+        float middleX = x + cell / 2, middleY = y + cell / 2 - PANEL_TOP;
+        int key = r == rows ? -1 : targets.at(middleX, middleY, odds);
+        if (key >= 0 && key != targets.plain(middleX, middleY)) {
+          fill(0x660a84ff);
+          c.drawRect(x, y, x + cell, y + cell, paint);
+        }
+        if (key != left || key != above[i]) fill(0xffff3b30);
+        if (key != left) c.drawRect(x - 1, y, x + 1, y + cell, paint);
+        if (key != above[i]) c.drawRect(x, y - 1, x + cell, y + 1, paint);
+        left = above[i] = key;
+      }
+    }
+  }
+
   private void scheduleAccent(Key key) {
     if (page.equals("numpad")) return;
     if (key != null && popups().containsKey(key.label))
@@ -1892,9 +1982,10 @@ public final class KeyboardProofView extends View {
         }
         return true;
       }
-      pressed = hit(x, y);
+      pressed = target(x, y);
       longPressed = false;
-      spaceX = x;
+      spaceX = downX = x;
+      downY = y;
       slidingText = pressed != null && pressed.label.length() == 1;
       if (pressed != null) {
         if (settings.enabled("haptic", false))
@@ -1937,6 +2028,12 @@ public final class KeyboardProofView extends View {
       } else if (opensTrackpad(pressed) && Math.abs(x - spaceX) > 42) {
         startTrackpad();
       } else if (slidingText && !longPressed) {
+        // A letter chosen by the word starts outside its cap: only a real slide moves off it.
+        if (targeted) {
+          float slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop() / scale;
+          if (Math.hypot(x - downX, (y - downY) * boardHeight) < slop) return true;
+          targeted = false;
+        }
         // Keep slight drift on the same key; allow intentional correction to its neighbour.
         if (pressed == null
             || x < pressed.rect.left - 22

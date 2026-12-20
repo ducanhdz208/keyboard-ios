@@ -319,6 +319,59 @@ public final class KeyboardRenderingTest {
     });
   }
 
+  /** A tap just on W's side of the gap to E, which the word so far decides. */
+  @Test
+  public void tapsBetweenLettersFollowTheWord() throws Exception {
+    var assets = InstrumentationRegistry.getInstrumentation().getTargetContext().getAssets();
+    NextKeys english =
+        new NextKeys(
+            LetterModel.load(assets.open("letters/en.txt")),
+            KeyTree.load(assets.open("letters/en_words.tsv")));
+    InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+      Context context = fixture();
+      KeyboardSettings settings = new KeyboardSettings(context);
+      settings.prefs.edit().putString("language", "en").putBoolean("show_targets", true).commit();
+      StringBuilder typed = new StringBuilder();
+      NextKeys.Odds[] odds = {null};
+      KeyboardProofView view = new KeyboardProofView(context);
+      view.setOutput(new KeyboardProofView.Output() {
+        public void text(String value) { typed.append(value); }
+        public void delete() {}
+        public void enter() {}
+        public void emoji() {}
+        public void settings() {}
+        public void next() {}
+        public void cursor(int columns, int rows) {}
+        public void popup(boolean shown) {}
+        public NextKeys.Odds nextLetters() { return odds[0]; }
+      });
+      view.startEditor(false, false, false, "", false);
+      int w = 1080, board = KeyboardLayoutMetrics.boardPixels(w, 2400, settings, false);
+      view.setImeBoardPixels(board, false);
+      view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+          View.MeasureSpec.makeMeasureSpec(board, View.MeasureSpec.EXACTLY));
+      view.layout(0, 0, w, board);
+      Bitmap bitmap = Bitmap.createBitmap(w, board, Bitmap.Config.ARGB_8888);
+      view.draw(new Canvas(bitmap));
+      float unit = board / KeyboardProofView.boardUnits(settings, false);
+      float y = board - (KeyboardProofView.boardBottom(false) - 1794f) * unit, edge = w / 1179f;
+      float[] gap = {237f * edge, y}, middle = {190f * edge, y}, jitter = {234f * edge, y};
+      long now = SystemClock.uptimeMillis();
+
+      touch(view, now, now, MotionEvent.ACTION_DOWN, gap);
+      touch(view, now, now + 50, MotionEvent.ACTION_UP, gap);
+      odds[0] = english.after("ther", NextKeys.Expected.NOTHING, List.of());
+      view.draw(new Canvas(bitmap));
+      bitmap.recycle();
+      touch(view, now, now + 100, MotionEvent.ACTION_DOWN, gap);
+      touch(view, now, now + 120, MotionEvent.ACTION_MOVE, jitter);
+      touch(view, now, now + 150, MotionEvent.ACTION_UP, jitter);
+      touch(view, now, now + 200, MotionEvent.ACTION_DOWN, middle);
+      touch(view, now, now + 250, MotionEvent.ACTION_UP, middle);
+      assertEquals("Plain area, the word's letter, the middle of W", "wew", typed.toString());
+    });
+  }
+
   @Test
   public void runnerMatchesRequestedProcessArchitecture() {
     String expected = InstrumentationRegistry.getArguments().getString("expectedProcess64");

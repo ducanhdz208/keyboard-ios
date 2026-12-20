@@ -15,6 +15,7 @@ import android.view.*;
 import android.view.inputmethod.*;
 import android.widget.*;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.regex.*;
 
 /** Real IME. External editor text is never retained in the preview buffer or preferences. */
@@ -24,6 +25,13 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   private KeyboardSettings settings;
   private CorrectionManager correction;
   private VietnameseSuggestions vietnamese;
+  private TypingModels models;
+  private TypingMemory memory;
+  // What to expect after the previous word, kept for all letters of the next one.
+  private NextKeys.Expected expected = NextKeys.Expected.NOTHING;
+  private NextKeys expectedBy;
+  private String expectedAfter = "";
+  private List<String> expectedWords = List.of();
   private CompositionSession composition;
   private boolean sensitive, searching, popupVisible;
   private String query = "";
@@ -70,6 +78,9 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       clipChanged();
     }
     syncComposition(getCurrentInputEditorInfo());
+    // Like the clipboard history: turning learning off deletes what was learned. Last, because
+    // closing the open word may still teach something.
+    if ("learn_typing".equals(key) && !settings.enabled("learn_typing", true)) memory.clear();
     if (root == null) return;
     applyWindowTheme();
     if (searching) return;
@@ -93,7 +104,11 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   public void onCreate() {
     super.onCreate();
     settings = new KeyboardSettings(this);
-    correction = new CorrectionManager(this);
+    models = new TypingModels(this);
+    memory = new TypingMemory(this);
+    if (settings.enabled("learn_typing", true)) memory.load();
+    else memory.clear(); // It may have been turned off while the keyboard was not running.
+    correction = new CorrectionManager(this, memory.words, models);
     composition =
         new CompositionSession(
             new CompositionSession.Editor() {
@@ -149,22 +164,37 @@ public final class KeyboardService extends InputMethodService implements Keyboar
                 if (ic != null) ic.endBatchEdit();
               }
             },
-            (word, previous, x, y, callback) -> {
-              if (keyboard == null) return;
-              if (settings.language().equals("vi")) {
-                if (vietnamese == null) vietnamese = new VietnameseSuggestions(this);
-                vietnamese.request(word, previous, callback);
-                return;
+            new CompositionSession.Engine() {
+              public void request(
+                  String word, String previous, int[] x, int[] y, Consumer<CompositionSession.Result> callback) {
+                request(word, "", previous, x, y, callback);
               }
-              correction.request(
-                  settings.language(),
-                  settings.layout(),
-                  keyboard.correctionLayout(),
-                  word,
-                  previous,
-                  x,
-                  y,
-                  callback);
+
+              public void request(
+                  String word,
+                  String keys,
+                  String previous,
+                  int[] x,
+                  int[] y,
+                  Consumer<CompositionSession.Result> callback) {
+                if (keyboard == null) return;
+                if (settings.language().equals("vi")) {
+                  if (vietnamese == null) vietnamese = new VietnameseSuggestions(models, memory.words);
+                  vietnamese.request(word, keys, previous, x, y, keyboard.targets(), callback);
+                  return;
+                }
+                correction.request(
+                    settings.language(),
+                    settings.layout(),
+                    keyboard.correctionLayout(),
+                    word,
+                    previous,
+                    x,
+                    y,
+                    keyboard.targets(),
+                    composition.expected(),
+                    callback);
+              }
             });
     composition.setListener(
         value -> {
@@ -216,6 +246,11 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     settings.prefs.unregisterOnSharedPreferenceChangeListener(listener);
     if (correction != null) correction.close();
     if (vietnamese != null) vietnamese.close();
+    if (models != null) models.close();
+    if (memory != null) {
+      memory.save();
+      memory.close();
+    }
     super.onDestroy();
   }
 
@@ -471,7 +506,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   public void onFinishInputView(boolean finishing) {
     inputViewActive = false;
     endDictation();
-    if (composition != null) composition.finish();
+    if (composition != null) composition.done();
+    if (memory != null) memory.save();
     searching = false;
     query = "";
     if (keyboard != null) {
@@ -499,15 +535,22 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
   /** Whether words are composed for the strip; autocorrection is a separate opt-in on top. */
   private boolean correctionAllowed(EditorInfo info) {
-    composition.setAutocorrect(settings.enabled("autocorrect", true));
-    boolean telex = settings.language().equals("vi");
+    boolean telex = settings.language().equals("vi"), prose = info != null && !searching && prose(info);
+    // Telex composes in more fields than words can be corrected in, such as a terminal.
+    composition.setAutocorrect(settings.enabled("autocorrect", true) && (!telex || prose));
+    composition.setLearner(prose && settings.enabled("learn_typing", true) ? memory : null);
     composition.setTelex(telex);
     composition.setAutoTone(settings.enabled("vi_auto_marks", false));
     composition.setPredictions(suggestionsEnabled());
     if (info == null) return false;
     if (telex) return telexAllowed(info.inputType, searching);
     if (searching || isSensitive(info)) return false;
-    if (!(settings.enabled("autocorrect", true) || suggestionsEnabled())) return false;
+    return (settings.enabled("autocorrect", true) || suggestionsEnabled()) && prose(info);
+  }
+
+  /** Whether a field holds ordinary text: no password, address or code, and no private mode. */
+  static boolean prose(EditorInfo info) {
+    if (isSensitiveInputType(info.inputType)) return false;
     if ((info.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0) return false;
     if ((info.inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT
         || (info.inputType & InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0) return false;
@@ -541,6 +584,23 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     }
     if (value.equals(" ") && doubleSpacePeriod()) return;
     composition.type(value, x, y);
+  }
+
+  /** Letters that fit next, for the dynamic key areas; null in passwords and outside a word. */
+  @Override
+  public NextKeys.Odds nextLetters() {
+    if (sensitive || searching || !settings.enabled("dynamic_targets", true)) return null;
+    NextKeys next = models.next(settings.language());
+    String typed = composition.typedKeys(), previous = composition.previousWord();
+    if (next == null || typed == null) return null;
+    List<String> words = composition.expected();
+    if (next != expectedBy || words != expectedWords || !previous.equals(expectedAfter)) {
+      expected = next.expect(previous, words);
+      expectedBy = next;
+      expectedWords = words;
+      expectedAfter = previous;
+    }
+    return next.after(typed, expected, memory.words.own());
   }
 
   /** iOS shortcut: a quick second space after a word becomes ". ". */
@@ -644,6 +704,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     if (root == null || root.getChildCount() == 0) return;
     if (keyboard != null && keyboard.getParent() == root) {
       keyboard.setImeBoardPixels(boardHeight(), compactLandscape());
+      memory.attach(keyboard, compactLandscape());
       refreshStrip();
       return;
     }
@@ -790,6 +851,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       ((android.view.ViewGroup) keyboard.getParent()).removeView(keyboard);
     int height = boardHeight();
     keyboard.setImeBoardPixels(height, compactLandscape());
+    memory.attach(keyboard, compactLandscape());
     keyboard.setSuggestionStrip(stripEnabled());
     root.addView(keyboard, new LinearLayout.LayoutParams(-1, height + extraHeight(height)));
     // Height scaling is expressed by the renderer relative to actual width, including landscape.
@@ -972,7 +1034,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       showEmoji();
       return;
     }
-    composition.finish();
+    composition.done();
     InputConnection ic = getCurrentInputConnection();
     EditorInfo info = getCurrentInputEditorInfo();
     if (ic == null || info == null) return;

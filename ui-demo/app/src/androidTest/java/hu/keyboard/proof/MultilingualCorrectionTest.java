@@ -105,7 +105,8 @@ public final class MultilingualCorrectionTest {
             return folder;
           }
         };
-    var manager = new CorrectionManager(fixture);
+    var models = new TypingModels(fixture);
+    var manager = new CorrectionManager(fixture, new WordMemory(), models);
     List<String> failures = new ArrayList<>();
     int checked = 0;
     try {
@@ -127,6 +128,7 @@ public final class MultilingualCorrectionTest {
           codes.stream().mapToInt(Integer::intValue).toArray(),
           rectangles.stream().mapToInt(Integer::intValue).toArray()
         };
+        KeyTargets targets = CorrectionManagerTest.targets(centers);
         for (String[] c : entry.getValue()) {
           String typed = c[0], expected = c[1];
           StringBuilder text = new StringBuilder();
@@ -173,7 +175,7 @@ public final class MultilingualCorrectionTest {
                         editor,
                         (word, previous, x, y, callback) ->
                             manager.request(
-                                language, rows[0], layout, word, previous, x, y,
+                                language, rows[0], layout, word, previous, x, y, targets, List.of(),
                                 result -> {
                                   last[0] = result;
                                   callback.accept(result);
@@ -204,6 +206,7 @@ public final class MultilingualCorrectionTest {
       }
     } finally {
       manager.close();
+      models.close();
     }
     android.util.Log.i("MultilingualCorrection", checked + " checked, failures: " + failures);
     assertTrue(failures.size() + " of " + checked + " failed:\n" + String.join("\n", failures),

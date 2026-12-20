@@ -29,6 +29,21 @@ B9:ED:76:E5:ED:7C:C2:1D:34:0D:A9:8C:03:78:6C:2E:2A:A7:DF:45:A3:1F:49:28:72:2B:1D
 6. Review the changelog, screenshots, known limitations and version. Commit the
    result; tag only the reviewed commit.
 
+## Release in one command
+
+Set the version in `ui-demo/app/build.gradle`, the changelog and the README, commit, and run this from
+the branch to release:
+
+```sh
+tools/release.sh /absolute/private/release.properties
+```
+
+It runs the source checks, unit tests and lint, builds the signed APK, checks its contents and compares
+its certificate with the one above. It then stops and asks. Only after a "y" does it move `main` to
+this commit, push it with the tag and create the GitHub release with the changelog section, the
+checksum and the certificate. It does not run the emulator workflow or try the app on a device; steps 4
+and 5 above stay manual.
+
 ## Before publishing a signed APK
 
 Choose a dedicated release key and keep it outside Git and ordinary build output.

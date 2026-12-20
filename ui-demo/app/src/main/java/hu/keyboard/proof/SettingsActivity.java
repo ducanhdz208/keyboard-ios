@@ -638,6 +638,15 @@ public final class SettingsActivity extends Activity {
         getString(R.string.correction_note)
             + (vietnamese ? " " + getString(R.string.vi_marks_note) : ""));
 
+    page.section(null);
+    toggle(R.string.dynamic_targets, "dynamic_targets", true);
+    toggle(R.string.show_targets, "show_targets", false);
+    page.note(getString(R.string.targets_note));
+
+    page.section(null);
+    toggle(R.string.learn_typing, "learn_typing", true);
+    page.note(getString(R.string.learn_note));
+
     page.section("Emoji");
     LinearLayout skin = block();
     String[] tones = {"", "🏻", "🏼", "🏽", "🏾", "🏿"}, hands = new String[tones.length];

@@ -16,7 +16,12 @@ import org.json.JSONObject;
 
 /** Owns the native engine on a single background worker; never reads an InputConnection. */
 final class CorrectionManager implements AutoCloseable {
+  /** Too low for a correction, but still a suggestion. */
+  private static final float UNSURE = 0.1f;
+
   private final Context context;
+  private final WordMemory memory;
+  private final TypingModels models;
   private final Handler main = new Handler(Looper.getMainLooper());
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
   private final AtomicLong latest = new AtomicLong();
@@ -24,8 +29,10 @@ final class CorrectionManager implements AutoCloseable {
   private String loadedLanguage = "", loadedLayout = "";
   private volatile boolean closed;
 
-  CorrectionManager(Context context) {
+  CorrectionManager(Context context, WordMemory memory, TypingModels models) {
     this.context = context.getApplicationContext();
+    this.memory = memory;
+    this.models = models;
   }
 
   synchronized void request(
@@ -36,6 +43,8 @@ final class CorrectionManager implements AutoCloseable {
       String previous,
       int[] x,
       int[] y,
+      KeyTargets targets,
+      List<String> expected,
       Consumer<CompositionSession.Result> callback) {
     long token = latest.incrementAndGet();
     if (closed) return;
@@ -58,18 +67,37 @@ final class CorrectionManager implements AutoCloseable {
               engine.setLayout(1179, 906, layout[0], layout[1]);
               loadedLayout = geometry;
             }
+            int[] straightX = x.clone(), straightY = y.clone();
+            String keys = LetterModel.keys(word);
+            targets.straighten(keys, straightX, straightY);
             var candidates =
                 engine.suggest(
-                    word.toLowerCase(Locale.ROOT), x, y, previous.toLowerCase(Locale.ROOT));
+                    word.toLowerCase(Locale.ROOT), straightX, straightY, previous.toLowerCase(Locale.ROOT));
+            boolean known = engine.contains(word.toLowerCase(Locale.ROOT));
+            EnglishFixer fixer =
+                language.equals("en") && !known && keys.length() == x.length && TelexKeys.letters(keys)
+                    ? models.englishFixer()
+                    : null;
+            // "mondays" only lacks its capital, so it is not a "Monday's" without an apostrophe.
+            boolean named = fixer != null && engine.contains(capitalized(word));
             List<CompositionSession.Candidate> converted = new ArrayList<>();
+            for (String own : memory.complete(word, 1))
+              converted.add(new CompositionSession.Candidate(own, 0, true));
             for (var c : candidates) {
               String text = lowerVariant(engine, c.text(), language);
-              converted.add(
-                  new CompositionSession.Candidate(text, c.confidence(), engine.contains(text)));
+              // The fixer also asks whether the word is simply new, which the engine does not
+              // ("numpy" is no "bumpy"); of the engine's own fixes it leaves "dont" and "cafe".
+              boolean spelling =
+                  c.confidence() >= CompositionSession.WHITELIST
+                      || CompositionSession.accentsOnly(word, text)
+                      || (!named && CompositionSession.apostropheOnly(word, text));
+              float confidence =
+                  fixer == null || spelling ? c.confidence() : Math.min(c.confidence(), UNSURE);
+              converted.add(new CompositionSession.Candidate(text, confidence, engine.contains(text)));
             }
-            result =
-                new CompositionSession.Result(
-                    engine.contains(word.toLowerCase(Locale.ROOT)), List.copyOf(converted));
+            String fix =
+                fixer == null ? null : spelled(fixer.fix(targets.read(keys, x, y), expected), targets);
+            result = new CompositionSession.Result(known, List.copyOf(converted), fix, null);
           } catch (Exception | LinkageError failure) {
             android.util.Log.w(
                 "KeyboardCorrection", "Engine unavailable: " + failure.getClass().getSimpleName());
@@ -85,6 +113,29 @@ final class CorrectionManager implements AutoCloseable {
                 if (!closed && token == latest.get()) callback.accept(response);
               });
         });
+  }
+
+  private static String capitalized(String word) {
+    int first = Character.charCount(word.codePointAt(0));
+    return word.substring(0, first).toUpperCase(Locale.ROOT) + word.substring(first).toLowerCase(Locale.ROOT);
+  }
+
+  /** Gives the keys of one or two words their apostrophes and capitals; null without such a word. */
+  private String spelled(String fix, KeyTargets targets) {
+    if (fix == null) return null;
+    StringBuilder result = new StringBuilder();
+    for (String keys : fix.split(" ")) {
+      int[][] middles = targets.middles(keys);
+      String spelled = engine.contains(keys) ? keys : null;
+      for (var c : engine.suggest(keys, middles[0], middles[1], "")) {
+        boolean same = LetterModel.keys(c.text().replace("'", "")).equals(keys);
+        if (same && (spelled == null || (c.confidence() >= CompositionSession.WHITELIST
+            && CompositionSession.apostropheOnly(keys, c.text())))) spelled = c.text();
+      }
+      if (spelled == null) return null;
+      result.append(result.length() == 0 ? "" : " ").append(spelled);
+    }
+    return result.toString();
   }
 
   /**

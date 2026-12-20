@@ -29,7 +29,8 @@ python3 tools/verify_public_release.py
 python3 tools/verify_translations.py
 python3 tools/build_layout.py
 python3 tools/build_emoji_catalog.py
-git diff --exit-code -- ui-demo/app/src/main/assets/geometry.json ui-demo/app/src/main/assets/emoji/catalog.json
+python3 tools/build_letter_model.py
+git diff --exit-code -- ui-demo/app/src/main/assets/geometry.json ui-demo/app/src/main/assets/emoji/catalog.json ui-demo/app/src/main/assets/letters
 ```
 
 All generated-data inputs are included. Neither screenshots nor external font

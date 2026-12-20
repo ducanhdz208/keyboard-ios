@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package hu.keyboard.proof;
 
-import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import java.util.ArrayList;
@@ -12,63 +11,86 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 /**
- * Runs {@link VietnameseModel} on one background thread, loading it from the app's assets on first
- * use. Only the newest request is answered; nothing typed is stored.
+ * Suggests Vietnamese words and finds typos on one background thread. Only the newest request is
+ * answered; nothing typed is stored.
  */
 final class VietnameseSuggestions implements AutoCloseable {
-  private final Context context;
+  private final TypingModels models;
+  private final WordMemory memory;
   private final Handler main = new Handler(Looper.getMainLooper());
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
   private final AtomicLong latest = new AtomicLong();
-  private VietnameseModel model;
-  private boolean failed;
   private volatile boolean closed;
 
-  VietnameseSuggestions(Context context) {
-    this.context = context.getApplicationContext();
+  VietnameseSuggestions(TypingModels models, WordMemory memory) {
+    this.models = models;
+    this.memory = memory;
   }
 
-  /** An empty {@code word} asks for the syllables likely to follow {@code previous}. */
-  void request(String word, String previous, Consumer<CompositionSession.Result> callback) {
+  /**
+   * An empty {@code word} asks for the syllables likely to follow {@code previous}.
+   *
+   * @param keys the letter keys behind the word, one for each tap in {@code x} and {@code y}
+   * @param targets where the taps for each key land
+   */
+  void request(
+      String word,
+      String keys,
+      String previous,
+      int[] x,
+      int[] y,
+      KeyTargets targets,
+      Consumer<CompositionSession.Result> callback) {
     long token = latest.incrementAndGet();
     if (closed) return;
     worker.execute(
         () -> {
           if (closed || token != latest.get()) return;
-          CompositionSession.Result result = new CompositionSession.Result(false, List.of());
-          VietnameseModel loaded = model();
-          if (loaded != null) {
-            List<CompositionSession.Candidate> candidates = new ArrayList<>();
-            if (word.isEmpty()) {
-              for (String next : loaded.predict(previous, 3))
-                candidates.add(new CompositionSession.Candidate(next, 1, true));
-            } else {
-              for (VietnameseModel.Suggestion s : loaded.suggest(word, previous, 6))
-                candidates.add(
-                    new CompositionSession.Candidate(s.text(), (float) s.probability(), true));
-            }
-            result = new CompositionSession.Result(loaded.known(word), List.copyOf(candidates));
-          }
-          final var response = result;
+          TypingModels.Vietnamese loaded = models.vietnamese();
+          CompositionSession.Result result =
+              loaded == null
+                  ? new CompositionSession.Result(true, List.of())
+                  : word.isEmpty()
+                      ? predict(loaded.syllables(), previous)
+                      : suggest(loaded, word, keys, previous, x, y, targets, memory);
           main.post(
               () -> {
-                if (!closed && token == latest.get()) callback.accept(response);
+                if (!closed && token == latest.get()) callback.accept(result);
               });
         });
   }
 
-  private VietnameseModel model() {
-    if (model == null && !failed) {
-      try (var syllables = context.getAssets().open("vietnamese/syllables.tsv");
-          var pairs = context.getAssets().open("vietnamese/pairs.tsv")) {
-        model = VietnameseModel.load(syllables, pairs);
-      } catch (Exception failure) {
-        // Telex keeps working without suggestions.
-        failed = true;
-        android.util.Log.w("VietnameseSuggestions", "Model unavailable: " + failure.getClass().getSimpleName());
-      }
-    }
-    return model;
+  private static CompositionSession.Result predict(VietnameseModel model, String previous) {
+    List<CompositionSession.Candidate> candidates = new ArrayList<>();
+    for (String next : model.predict(previous, 3))
+      candidates.add(new CompositionSession.Candidate(next, 1, true));
+    return new CompositionSession.Result(false, List.copyOf(candidates));
+  }
+
+  static CompositionSession.Result suggest(
+      TypingModels.Vietnamese loaded,
+      String word,
+      String keys,
+      String previous,
+      int[] x,
+      int[] y,
+      KeyTargets targets,
+      WordMemory memory) {
+    TelexFixer.Fix fix = loaded.fixer().fix(word, targets.read(keys, x, y), previous, memory);
+    List<CompositionSession.Candidate> candidates = new ArrayList<>();
+    for (String own : memory.complete(word, 1))
+      candidates.add(new CompositionSession.Candidate(own, 0, true));
+    // Words that go on from the typed one come first, unless it is a typo.
+    if (fix.word != null) near(candidates, fix);
+    for (VietnameseModel.Suggestion s : loaded.syllables().suggest(word, previous, 6))
+      candidates.add(new CompositionSession.Candidate(s.text(), (float) s.probability(), true));
+    if (fix.word == null) near(candidates, fix);
+    return new CompositionSession.Result(fix.known, List.copyOf(candidates), fix.word, fix.keys);
+  }
+
+  private static void near(List<CompositionSession.Candidate> candidates, TelexFixer.Fix fix) {
+    for (String other : fix.others)
+      candidates.add(new CompositionSession.Candidate(other, 0, true));
   }
 
   @Override

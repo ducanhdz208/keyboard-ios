@@ -51,6 +51,13 @@
   without marks are suggested with them.
 - **Offline autocorrection.** AOSP LatinIME correction, a suggestion strip, next-word
   predictions after a space and Backspace to undo a correction.
+- **Dynamic key areas.** A tap between two letters goes to the one that fits the word,
+  while the middle of a key always types that key. English and Vietnamese look at every
+  word of their dictionary, weighted by how often people use it.
+- **Vietnamese typo fixing.** `khpng` becomes **không**, and English words that Telex
+  changed come back (**tét** → test). Slang such as `ko` and `dc` stays as typed.
+- **Learns your typing, on the phone only.** Where your taps land and the words only you
+  use. Switch it off to delete what it learned.
 - **Emoji and clipboard.** Emoji categories, recents, skin tones and keyword search in
   one continuous strip, plus a clipboard panel.
 - **Ten typing languages.** Switch with the globe key. The interface is available in
@@ -76,6 +83,10 @@ For example, `xin chaof` gives **xin chào**. Suggestions come from a syllable m
 counted from film subtitles and Vietnamese Wikipedia (CC BY-SA 4.0, see
 `data/vietnamese/`): words typed without marks are offered with them, and a setting can add the most likely marks at the space.
 
+At the space, a typo is replaced only when another word explains the taps much better:
+a neighboring key, a missed or doubled one, two swapped ones or a missed space bar.
+Backspace brings back what you typed, and the keyboard then leaves that word alone.
+
 ## Languages
 
 **Typing:** English, Vietnamese, Hungarian, German, French, Spanish, Italian, Brazilian
@@ -92,7 +103,7 @@ Hungarian QWERTZ or QWERTY) also get a layout choice.
 > [GitHub Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) or build from
 > source, and check the signing certificate SHA-256 in [docs/RELEASE.md](docs/RELEASE.md).
 
-1. Download `Keyboard-iOS-1.1.1.apk` from
+1. Download `Keyboard-iOS-1.2.0.apk` from
    [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) (or build from
    [source](#build-from-source)) and install it on a phone running Android 13 or newer.
 2. Open **Keyboard iOS** and enable it in Android's keyboard settings.
@@ -143,8 +154,8 @@ settings.
   connectivity, Android/OEM audio policy and partial-result support vary. The
   dictation fix was confirmed on a Xiaomi / Android 16 phone, not on every
   manufacturer. See [dictation evidence and limits](docs/DICTATION.md).
-- No local speech engine, swipe typing or personal-dictionary learning; predictions
-  come only from the bundled data.
+- No local speech engine or swipe typing. Next-word predictions come only from the
+  bundled data; learning covers single words and tap positions.
 - Landscape behavior, accessibility and compatibility with more host apps need further
   validation. Gboard or iOS parity is not claimed.
 - Signed APKs are published manually on GitHub Releases (see [docs/RELEASE.md](docs/RELEASE.md));

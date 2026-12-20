@@ -1,0 +1,21 @@
+{
+  "license": "CC-BY-SA-4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+  "inputs": {
+    "subtitles": {
+      "title": "FrequencyWords, 2018 English list of 50,000 words (from OpenSubtitles 2018)",
+      "author": "Hermit Dave",
+      "url": "https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/en/en_50k.txt",
+      "repository": "https://github.com/hermitdave/FrequencyWords",
+      "license": "CC-BY-SA-4.0 (content; the repository's code is MIT)",
+      "bytes": 622749,
+      "sha256": "5351ff405b1126ef555791dd4d9798a48e3e9a501a9fc481a9da957752cfb458"
+    }
+  },
+  "files": {
+    "subtitles_50k.txt.gz": {
+      "sha256": "dc5de836299dbc430762e1dbc9042c10d55a26021c08d9e60aa1811a00403c06"
+    }
+  },
+  "app_assets": "Not bundled itself. tools/build_letter_model.py combines it with the GPL-3.0 English wordlist in data/dictionaries into assets/letters/en_words.tsv and en.txt."
+}
