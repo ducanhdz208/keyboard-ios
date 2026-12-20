@@ -1,8 +1,7 @@
 # Privacy and data handling
 
-**Typing is local. Optional dictation uses an external service.** This distinction
-applies to the reviewed source version; it is not a promise that every APK using
-the project name is trustworthy or that the software has no bugs.
+**Typing is local. Optional dictation uses an external service.** This is
+about the source in this repository, not about every APK that uses the project's name.
 
 | Feature | Processing and destination |
 | --- | --- |
@@ -31,8 +30,8 @@ APK is safe.
 An installation-from-unknown-sources prompt, an unrecognized/debug publisher,
 a signature mismatch and a Play Protect malware warning are different issues.
 Do not dismiss all of them as the normal keyboard warning. Check the exact message,
-the APK source and the build/signature information. No production signing identity
-or independently audited safety guarantee is claimed for the current preview.
+where the APK came from and its signature: [docs/RELEASE.md](docs/RELEASE.md) has the certificate
+of the official releases. Nobody has independently audited the app.
 
 ## Typing
 
@@ -102,4 +101,4 @@ which explicitly describes remote audio processing as a possible implementation.
 The debug build has a synthetic engine benchmark receiver protected by Android's
 `DUMP` permission; it is excluded from release builds. Reports should use invented
 text. Do not attach private conversations, passwords, clipboard contents or audio
-to public issues. See [SECURITY.md](SECURITY.md) for vulnerability reporting.
+to issues.

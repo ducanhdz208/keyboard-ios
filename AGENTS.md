@@ -1,19 +1,16 @@
 # Working on this keyboard
 
-- Read README.md and docs/BUILD.md. Preserve the GPL license, component notices,
-  source inventories and the keyboard's no-INTERNET permission boundary.
-- Keep private text, clipboard contents, signing keys, device captures containing
-  conversations and machine-specific paths out of Git. Use synthetic input.
-- Reproduce an editor or gesture failure before fixing it. Run unit/lint/build
-  checks, plus IME instrumentation for input behavior. Use a disposable emulator:
-  tools/run_emulator_checks.sh refuses physical devices for automated IME changes.
-- Keep all nine interface translations and format arguments in sync. Typing
-  language, interface language and layout are independent settings.
-- The globe changes language; holding the space bar moves the cursor. Emoji swipes change pages; long press opens variants.
-  Check gestures do not accidentally insert emoji or spaces.
-- Run tools/verify_engine_sources.py, tools/verify_public_release.py and
-  tools/verify_translations.py. Generated assets must reproduce from checked-in data.
-- Do not claim all-device compatibility, offline external speech, complete glyph
-  rendering, a signed release or reproducible APKs without corresponding evidence.
-- Describe candidate changes in CHANGELOG.md and validation in docs/VALIDATION.md.
-  Keep PRs focused and never commit unrelated local changes or production keys.
+- Read README.md, docs/BUILD.md and docs/ARCHITECTURE.md first.
+- Keep the GPL license, the component notices and the source inventories. THIRD_PARTY_NOTICES.md must
+  also be in `ui-demo/app/src/main/assets/licenses/NOTICE.txt`, word for word.
+- The app must never get the INTERNET permission.
+- Keep private text, clipboard contents, signing keys, captures of conversations and machine-specific
+  paths out of Git. Test with invented text.
+- Reproduce an editor or gesture problem before fixing it. Run the unit tests, lint and source checks,
+  and the emulator tests for anything that changes typing. Never run those on a physical phone.
+- Keep all ten interface languages and their format arguments in sync. Typing language, interface
+  language and layout are independent settings.
+- The globe changes language; holding the space bar moves the cursor; the emoji panel scrolls as one
+  strip. Gestures must not insert a stray emoji or space.
+- Generated assets must reproduce from the checked-in data.
+- Describe changes in CHANGELOG.md. Keep no test logs or dated reports in the repository.

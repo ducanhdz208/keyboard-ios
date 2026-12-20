@@ -1,4 +1,4 @@
-# Architecture and current boundaries
+# Architecture
 
 `ui-demo/app` is the native Android application and input method.
 `KeyboardService` owns the editor connection, keyboard/emoji views, composition,
@@ -52,17 +52,16 @@ Unicode and CLDR sources. The device or a user-imported font supplies emoji glyp
 `EmbeddedEmojiView` shows them in `EmojiStrip`, one horizontally scrolling Canvas strip
 whose visible emoji are virtual accessibility nodes.
 
-All nine typing languages are exposed in settings and Android subtype metadata.
-Each language remembers its own layout; the globe cycles through a nonempty user selection
-in the order Settings lists it; holding the space bar moves the text cursor. Interface text uses English default Android resources plus eight locale
-packs. Android 13+ LocaleManager persists the independent interface language and
-exposes it in system app-language settings; first-use typing follows the system
-locale, independently from the interface override. Accuracy and harmful-correction
-rates have not been established across all nine dictionaries.
+Each of the ten typing languages remembers its own layout. The globe goes through the languages
+chosen in settings, in the order shown there. The interface has English resources plus nine locale
+packs; Android's `LocaleManager` stores that choice, separately from the typing language.
 
-Run `python3 tools/verify_translations.py` to check complete locale-key coverage,
-format placeholders, declared app locales and input subtypes. Native-speaker
-editorial review of the translations remains welcome.
+The app's own screens share `IosUi` (colors, type and icons) and `IosPage` (one scrolling page).
+`LiquidGlass` draws the floating controls and the held thumbs of `LiquidSwitch`, `LiquidSlider` and
+`LiquidTabs`, with the AGSL shaders in `GlassShaders`. Glass belongs to floating controls, never to
+cards or rows. On the keyboard itself, `KeyboardProofView` uses the same shaders for popups.
 
-Dictation uses an external Android speech recognizer and may upload audio. No
-speech-recognition library or audio model is bundled. See [privacy](../PRIVACY.md).
+Dictation uses the phone's speech recognizer. The recognizer chosen in Android's settings comes first,
+then Google's (`SpeechEnginePolicy`). From Android 15 on, a downloaded recognizer that is not the
+system's choice can start but hear only silence, so `Dictation.needsSetup` sends the user to
+Android's voice-input settings instead.

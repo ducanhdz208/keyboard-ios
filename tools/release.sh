@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
 # Builds, checks and, after asking, publishes the version set in ui-demo/app/build.gradle.
-# Usage: tools/release.sh [signing properties file]   (see docs/BUILD.md, "Signed maintainer build")
+# Usage: tools/release.sh [signing properties file]   (see docs/RELEASE.md, "Signing key")
 set -euo pipefail
 stop() { echo; echo "Stopped: $*" >&2; exit 1; }
 
@@ -79,7 +79,7 @@ $changes
 - Targets: Android 13+, \`arm64-v8a\` and \`armeabi-v7a\` (16 KB ELF page-aligned)
 - APK SHA-256: \`$sum\`
 - Signing certificate SHA-256: \`$known\`
-- Passed on this build: unit tests, \`lintRelease\`, source checks and APK checks. For devices and known gaps see [VALIDATION.md]($page/blob/$tag/docs/VALIDATION.md) and [COMPATIBILITY.md]($page/blob/$tag/docs/COMPATIBILITY.md).
+- Passed on this build: unit tests, \`lintRelease\`, source checks and APK checks. Known limitations are in the [README]($page/blob/$tag/README.md#known-limitations).
 NOTES
 
 adb="$(command -v adb || echo "$ANDROID_HOME/platform-tools/adb")"

@@ -110,11 +110,12 @@ Everything you type stays on your phone. There is no account and no analytics, a
 Internet permission.
 
 The one exception is **dictation**, which is optional. It uses the phone's own speech recognizer,
-usually Google's, which may upload audio. It asks first. See [dictation](docs/DICTATION.md).
+usually Google's, which may upload audio. It asks first. If it
+listens but writes nothing, open **Settings → Dictation → Recognizer** and pick Google there.
 
 ## Known limitations
 
-- This is a development preview, and not every phone brand has been tested. See [compatibility](docs/COMPATIBILITY.md).
+- This is a development preview. It is tested on emulators with Android 13 to 16 and used on few real phones so far.
 - Typo fixing and key areas are strongest in English and Vietnamese; correction in the other languages has not been measured.
 - No swipe typing and no built-in speech engine.
 - Emoji look the way your phone draws them. Apple's emoji and fonts are not included.
@@ -131,7 +132,7 @@ cd ui-demo
 
 The debug app installs next to the release one.
 
-[Architecture](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+[Architecture](docs/ARCHITECTURE.md) · [Releasing](docs/RELEASE.md) · [Changelog](CHANGELOG.md)
 
 ## Credits
 
