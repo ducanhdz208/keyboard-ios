@@ -47,6 +47,16 @@ public final class TelexFixerTest {
   }
 
   @Test
+  public void aShapeChangedAfterwardsStays() {
+    for (String previous : new String[] {"", "đám", "ngày"}) {
+      assertEquals("cuối", space(previous, "cuwowiso"));
+      assertEquals("cuối", space(previous, "cuowiso"));
+      assertEquals("muốn", space(previous, "muwownso"));
+      assertEquals("cưới", space(previous, "cuoisow"));
+    }
+  }
+
+  @Test
   public void aRealWordChangesOnlyWhenTheTapsAreClose() {
     assertEquals("đu", space("tôi", "ddu"));
     assertEquals("đi", space("tôi", "ddu", "ddi", 0.45f));

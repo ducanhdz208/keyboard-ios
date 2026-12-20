@@ -83,10 +83,21 @@ public final class KeyboardSettings {
     return code != null && Languages.get(code) != null ? code : fallbackLanguage();
   }
 
+  /** The phone's language, kept because asking Android costs a call to another process and every
+   * drawn key needs it. */
+  private static volatile String phoneLanguage;
+
+  /** Asks for the phone's language again the next time, as it may have changed. */
+  static void refreshPhoneLanguage() {
+    phoneLanguage = null;
+  }
+
   private String fallbackLanguage() {
+    String known = phoneLanguage;
+    if (known != null) return known;
     android.os.LocaleList locales = context.getSystemService(android.app.LocaleManager.class).getSystemLocales();
     Languages.Language language = locales.isEmpty() ? null : Languages.forLocale(locales.get(0).toLanguageTag());
-    return language == null ? "en" : language.code();
+    return phoneLanguage = language == null ? "en" : language.code();
   }
 
   Languages.Language current() {

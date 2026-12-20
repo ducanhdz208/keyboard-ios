@@ -75,7 +75,11 @@ final class Telex {
         char c = base.charAt(i);
         if (bare(c) != lower) continue;
         if (mark(c) == CIRCUMFLEX) return render(replace(base, i, plain(c)) + key, tone);
-        return render(replace(base, i, withMark(c, CIRCUMFLEX)), tone);
+        String shaped = replace(base, i, withMark(c, CIRCUMFLEX));
+        // No word has ưô, so an o after ươ means uô: "cưới" + o → "cuối".
+        if (lower == 'o' && i > 0 && bare(base.charAt(i - 1)) == 'u')
+          shaped = replace(shaped, i - 1, plain(base.charAt(i - 1)));
+        return render(shaped, tone);
       }
     }
 

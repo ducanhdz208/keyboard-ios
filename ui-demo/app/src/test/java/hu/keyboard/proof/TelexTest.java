@@ -65,6 +65,18 @@ public final class TelexTest {
   }
 
   @Test
+  public void anOAfterUoWithHornsGivesUoWithCircumflex() {
+    assertEquals("cuối", keys("cuwowiso"));
+    assertEquals("cuối", keys("cuowiso"));
+    assertEquals("Cuối", keys("Cuowiso"));
+    assertEquals("muốn", keys("muwownso"));
+    assertEquals("buồng", keys("buwowngfo"));
+    assertEquals("quốc", keys("quwowcso"));
+    assertEquals("cưới", keys("cuwowisow"));
+    assertEquals("cưới", keys("cuoisow"));
+  }
+
+  @Test
   public void marksMayComeAtTheEndOfTheWord() {
     assertEquals("tiếng", keys("tiengse"));
     assertEquals("Việt", keys("Vietje"));

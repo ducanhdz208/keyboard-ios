@@ -103,7 +103,7 @@ Hungarian QWERTZ or QWERTY) also get a layout choice.
 > [GitHub Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) or build from
 > source, and check the signing certificate SHA-256 in [docs/RELEASE.md](docs/RELEASE.md).
 
-1. Download `Keyboard-iOS-1.2.0.apk` from
+1. Download `Keyboard-iOS-1.2.1.apk` from
    [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) (or build from
    [source](#build-from-source)) and install it on a phone running Android 13 or newer.
 2. Open **Keyboard iOS** and enable it in Android's keyboard settings.

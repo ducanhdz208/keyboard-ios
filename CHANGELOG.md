@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.1 — 2026-12-20
+
+- Vietnamese: an O typed after "ươ" now gives "uô" ("cưới" + O → "cuối", "mướn" + O → "muốn"). It used to give "cưối".
+- Typing takes about a quarter less processor time for people who never chose a typing language: the keyboard asked Android for the phone's language again for every key it drew.
+
 ## 1.2.0 — 2026-12-20
 
 - Dynamic key areas, as on iOS: the drawn keys stay put, but a tap between two letters goes to the one that fits the word so far (after "ther", the gap between W and E types E). The middle of a key always types that key, so names and slang still work. English and Vietnamese look at every word of their dictionary, weighted by how often people use it, and at the word before; the other typing languages use the last few letters. Off in passwords and wherever words are not composed. Switch: Settings → Keyboard → Dynamic key areas.

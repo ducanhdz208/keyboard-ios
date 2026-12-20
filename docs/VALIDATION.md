@@ -1,5 +1,27 @@
 # Validation
 
+## 1.2.1: "cưới" + O, and processor time, 2026-12-20
+
+On an Android API 36 emulator (arm64-v8a); **no phone was used**. All 126 unit tests pass, and the same
+32 instrumentation tests as for 1.2.0. On the signed APK, installed over the signed 1.2.0, "cuowis" gives
+"cưới" and one more O "cuối"; "muwownso" gives "muốn" and "cuoisow" gives "cưới".
+
+Processor time of the keyboard's process for each key, typing 86 English or 92 Vietnamese keys at about
+7 keys a second into the Contacts app, as the mean of four to six runs of the signed APKs. The 1.2.1
+column was measured on the language fix alone, before the Telex fix:
+
+| | 1.1.1 | 1.2.0 | 1.2.1 |
+| --- | --- | --- | --- |
+| English, no typing language chosen yet | 31 ms | 31 ms | 24 ms |
+| Vietnamese | 23 ms | 23 ms | 22 ms |
+| 30 s open without typing | 0 ms | 0–10 ms | 0 ms |
+| 30 s hidden | 0 ms | 0 ms | 0 ms |
+| Memory (PSS) after typing, hidden | 47 MB | 52 MB | 51 MB |
+
+About 70 to 80 % of the time of a key is drawing, which the emulator does without a phone's GPU. In debug
+builds, Liquid Glass took about 20 % more than Standard. The keyboard held no wake locks, alarms or jobs.
+Battery use and the cost of the window blur on a phone's GPU were not measured.
+
 ## 1.2.0: Key areas, typo fixing and learning, 2026-12-20
 
 On an Android API 36 emulator (arm64-v8a); **no phone was used**:

@@ -45,6 +45,7 @@ public final class SettingsActivity extends Activity {
   public void onCreate(Bundle state) {
     super.onCreate(state);
     getWindow().setDecorFitsSystemWindows(false);
+    KeyboardSettings.refreshPhoneLanguage();
     settings = new KeyboardSettings(this);
     ui = new IosUi(this);
     if (state != null) {

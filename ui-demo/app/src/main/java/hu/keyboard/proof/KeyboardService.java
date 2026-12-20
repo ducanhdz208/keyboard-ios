@@ -283,6 +283,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
   @Override
   public void onStartInput(EditorInfo info, boolean restarting) {
+    KeyboardSettings.refreshPhoneLanguage();
     super.onStartInput(info, restarting);
     endDictation();
     query = "";
@@ -699,6 +700,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
   @Override
   public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+    KeyboardSettings.refreshPhoneLanguage();
     super.onConfigurationChanged(newConfig);
     applyWindowTheme();
     if (root == null || root.getChildCount() == 0) return;
