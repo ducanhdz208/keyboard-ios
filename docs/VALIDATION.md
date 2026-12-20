@@ -226,8 +226,8 @@ running Android 13 to 15 was not checked.
 Own application ID, 2026-12-19: with application ID `io.github.ducanhdz208.keyboardios`
 (debug `.debug`), the release APK reported that package and the label "Keyboard iOS"; the debug
 build installed beside the earlier `hu.keyboard.proof.debug` build on the API 36 emulator and was
-enabled and selected as its own input method. The README screenshots were captured there over the
-synthetic backdrop. 81 JVM unit tests, both lint variants (no errors), the four verify scripts and
+enabled and selected as its own input method. The README screenshots of that version were captured there
+over the synthetic backdrop. 81 JVM unit tests, both lint variants (no errors), the four verify scripts and
 the `LanguageSettingsTest` and `PrivacyBoundaryTest` instrumentation classes (6 tests, including
 the no-Internet-permission check) passed.
 

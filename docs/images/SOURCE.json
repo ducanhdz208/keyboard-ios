@@ -1,19 +1,35 @@
 {
-  "source": "Android 16 emulator captures of Keyboard iOS (debug build), 2026-12-19, downscaled to 540 x 1200 with rounded corners",
-  "host_application": "Keyboard iOS debug backdrop screen (GlassBackdropActivity, purple scene) and Keyboard iOS settings; synthetic text only",
-  "captured_build": "Keyboard iOS 1.0.2 development build: light theme, Standard style, Vietnamese Telex (keyboard-light); dark theme, Liquid Glass style, English (keyboard-dark); light settings home (settings-light)",
+  "source": "Android 16 emulator captures of Keyboard iOS 1.2.1 (release APK), 2026-12-20; phone screens downscaled to 540 x 1200, keyboard crops to 720 x 713, with rounded corners",
+  "host_application": "Keyboard iOS's own Try the keyboard page and settings; synthetic text only",
+  "captured_build": "Keyboard iOS 1.2.1, Liquid Glass style: light, Vietnamese Telex (keyboard-light); dark, English (keyboard-dark, key-areas with Show key areas on, trackpad, accents); light (emoji, drawn by the emulator's Noto Color Emoji font); light settings home (settings-light)",
   "files": {
+    "accents.png": {
+      "bytes": 164412,
+      "sha256": "d69d3323b4d6a606c3b2ecf0de205a73a010b175f2bb73d49a917eaa0e06a6e3"
+    },
+    "emoji.png": {
+      "bytes": 198742,
+      "sha256": "a4f83e74df3d8d4d71c065a27699fe064281b7c257bd22169e2a24fc8de3890c"
+    },
+    "key-areas.png": {
+      "bytes": 189916,
+      "sha256": "047b6a8c189dcc64862072907070468d341c9c50a5ee0f5725e4a42f165f54eb"
+    },
     "keyboard-dark.png": {
-      "bytes": 125699,
-      "sha256": "abac2972aee12b6d55dc4645cd238a5e8ae7638d1d3542e97eb85c4eba861ae8"
+      "bytes": 386978,
+      "sha256": "074b47971b6cc6fa973ac37300ce199bfb4dcf9383804559d9070e198d522bee"
     },
     "keyboard-light.png": {
-      "bytes": 104714,
-      "sha256": "8c28d86638c6808b468b56c7e9c5d1a1f61e5f6117061f9cec0dc85d4d207113"
+      "bytes": 295701,
+      "sha256": "5aeac963cc4aa55b697be7c25f2fe6a6bff91271e47c85c41029b2010ef8bc08"
     },
     "settings-light.png": {
-      "bytes": 101659,
-      "sha256": "11e0e085e62fa7a56257afcb0acb1a8f37fbab5dc19569c26c9c3dc11b0b47a7"
+      "bytes": 118003,
+      "sha256": "46e7d8c78dceaaf84a37423a6f6af5da6132ccfdf9bc8833643242a3833f32e8"
+    },
+    "trackpad.png": {
+      "bytes": 109361,
+      "sha256": "71fa0d5077576152bfa70590ecfdf5500c5f35cab6d381c86cd659514bb34a0a"
     }
   },
   "artwork": {
