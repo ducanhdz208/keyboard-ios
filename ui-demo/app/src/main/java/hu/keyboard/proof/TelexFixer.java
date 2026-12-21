@@ -16,26 +16,51 @@ import java.util.Set;
  */
 final class TelexFixer {
   /** How many times likelier the other word must be, as a natural log, to replace what was typed. */
-  private static final float TYPO = 2, TYPO_KNOWN = 3.5f, ENGLISH = 1.2f, SPLIT = 4;
+  private static final float TYPO = 2, TYPO_KNOWN = 3.5f, ENGLISH = 0, SPLIT = 4;
   /** The same for an English word that Telex turned into something no list has, as "soon" → "sôn". */
   private static final float ENGLISH_ONLY = -2;
+  /** The same for keys that no list has, as "xoets" for "xoét". */
+  private static final float UNHEARD = 1.2f;
   /** Cost of an order of keys that {@link TelexKeys} does not list. */
   private static final float ODD_ORDER = 6.5f;
   /** Cost of meaning a word that Telex garbled, such as "ừii" for "wifi". */
   private static final float GARBLED = 6;
   /** Cost of typing a mark key twice to get its letter, as "off" for "of"; few do that on purpose. */
   private static final float ESCAPED = 3;
-  /** Share of foreign words and of Vietnamese syllables that no list has, and of one chat spelling
-   * or word of the user. */
+  /** Above this share a syllable is no slip that happens to be one. */
+  private static final double RARE = 2e-7;
+  /**
+   * Share of foreign words and of Vietnamese syllables that no list has, and of one chat spelling
+   * or word of the user.
+   */
   private static final double NOVEL = 0.02, NOVEL_SYLLABLE = 0.01, OWN = 2e-4;
-  /** The most that a word without any pattern can cost, such as the name of a school: so much plus
-   * so much for each key. */
+  /**
+   * The most that a word without any pattern can cost, such as the name of a school: so much plus
+   * so much for each key.
+   */
   private static final float STRANGE = 12, STRANGE_KEY = 1.2f;
-  /** A word in use is only a typo when its taps fit the other word nearly as well; one that only
-   * sounds Vietnamese may be a little further off. */
-  private static final float FITS = 4.9f, FITS_RARE = 9;
-  /** Weight of the word before, whose counts come from written text. */
-  private static final double PAIRS = 0.3;
+  /**
+   * A word in use, or one that sounds Vietnamese, is only a typo when its taps fit the other word
+   * nearly as well.
+   */
+  private static final float FITS = 9;
+  /**
+   * A Vietnamese syllable gives way to a single English word this much less readily than to one of
+   * an English sentence: "bún" is no "buns".
+   */
+  private static final double SINGLE = .1;
+  /** Above this cost a foreign word is too rare for its typist to be sure to have meant it. */
+  private static final float COMMON = 15;
+  /** The least share of the uses of a syllable that are no mistakes for one that sounds alike. */
+  private static final double SURE = .02;
+  /** Cost of leaving out all marks of a word in a text that has them. */
+  private static final float FORGOTTEN = 5;
+  /**
+   * The last words that tell whether a text has marks, and how much more common than a word without
+   * marks one with them must be to tell that they were left out.
+   */
+  private static final int TELLING = 4;
+  private static final double BARELY = 20;
   /** Shorter foreign words are too easily a Vietnamese word with a typo. */
   private static final int LONG_ENOUGH = 4;
   private static final int SHOWN = 6;
@@ -89,6 +114,8 @@ final class TelexFixer {
   private final LoanWords foreign;
   private final NextKeys next;
   private final LetterModel letters, englishLetters;
+  /** What the syllables before make likely, and what the first of two does. */
+  private final Likely usual, following;
 
   TelexFixer(
       VietnameseModel model,
@@ -96,27 +123,34 @@ final class TelexFixer {
       LoanWords foreign,
       NextKeys next,
       LetterModel letters,
-      LetterModel englishLetters) {
+      LetterModel englishLetters,
+      Phrases phrases) {
     this.model = model;
     this.telex = telex;
     this.foreign = foreign;
     this.next = next;
     this.letters = letters;
     this.englishLetters = englishLetters;
+    usual = new Likely(phrases, telex.words);
+    following = new Likely(phrases, telex.words);
   }
 
   /**
    * @param typed the word as Telex composed it
    * @param taps the letter keys behind it and where they were tapped
-   * @param previous the word before, or ""
+   * @param before the text before the word
    */
-  Fix fix(String typed, Taps taps, String previous, WordMemory memory) {
+  Fix fix(String typed, Taps taps, String before, WordMemory memory) {
     String keys = taps.keys, text = typed.toLowerCase(Locale.ROOT);
     if (keys.length() < 2 || !TelexKeys.letters(keys)) return Fix.NONE;
+    int[] context = model.context(before);
+    usual.after(context[0], context[1]);
+    WordTree words = telex.words;
     float tapped = taps.asTyped();
-    double phrase = next.phrase(previous);
-    float here = cost(1 - LoanWords.BORROWED - phrase);
-    VietnameseModel.Following following = model.following(previous);
+    double phrase = next.phrase(before);
+    Phrases.After english = foreign.after(before);
+    float here = cost((1 - LoanWords.BORROWED) * (1 - phrase));
+    boolean marks = marks(before);
 
     // Typed as meant: a syllable, a word without its marks, the user's own word, or a new one.
     boolean changed = !text.equals(keys);
@@ -131,65 +165,81 @@ final class TelexFixer {
     if (syllable >= 0) asTyped = Float.POSITIVE_INFINITY; // Not new, so only as likely as listed.
     else if (!changed) asTyped = Math.min(asTyped, foreignNovel);
     else if (TelexKeys.letters(text))
-      asTyped = Math.min(asTyped + GARBLED, ESCAPED + cost(foreign.share(text, phrase)));
+      asTyped = Math.min(asTyped + GARBLED, ESCAPED + cost(foreign.share(text, phrase, english)));
     else if (!sounds && !Telex.onlyD(text)) asTyped += GARBLED;
     if (known) asTyped = Math.min(asTyped, cost(OWN));
+    List<Guess> guesses = new ArrayList<>();
+    double[] mixedUp = {0};
+    SoundAlikes.of(
+        parts.base(),
+        parts.tone(),
+        syllable >= 0 && model.real(syllable),
+        (base, tone, mixed) -> {
+          int s = model.find(Telex.render(base, tone));
+          if (s < 0 || !model.real(s)) return;
+          float cost = mixed + usual.use(VietnameseModel.number(s), model.alone(s));
+          mixedUp[0] += Math.exp(-cost);
+          add(guesses, new Guess(model.text(s), keys, here + cost + tapped, tapped));
+        });
+    // The text that was counted has the same mistakes: "mạnh mẻ" is only there because of them.
+    float doubt = 0;
+    if (syllable >= 0) {
+      if (model.probability(syllable) > RARE) known = true;
+      float use = usual.use(VietnameseModel.number(syllable), model.alone(syllable));
+      doubt = cost(Math.max(1 - mixedUp[0] / Math.exp(-use), SURE));
+      asTyped = Math.min(asTyped, here + ODD_ORDER + use + doubt);
+    }
     int node = telex.tree.find(keys);
-    if (node > 0 && telex.tree.ends(node))
-      for (int e = telex.first(node); e < telex.first(node + 1); e++) {
+    if (node > 0)
+      for (int e = words.first(node); e < words.first(node + 1); e++) {
         int s = telex.syllable(e);
-        boolean bare = !changed && VietnameseModel.fold(model.text(s)).equals(text);
-        if (s == syllable || bare) {
+        boolean bare = !changed && s != syllable && VietnameseModel.fold(model.text(s)).equals(text);
+        if (s == syllable) {
           known = true;
-          asTyped = Math.min(asTyped, here + telex.cost(e) + cost(following.probability(s, PAIRS)));
+          asTyped = Math.min(asTyped, here + usual.word(e) + doubt);
+        } else if (bare && marks) {
+          float cost = here + FORGOTTEN + usual.word(e) - words.typed(e);
+          if (model.real(s)) add(guesses, new Guess(model.text(s), keys, cost + tapped, tapped));
+        } else if (bare) {
+          known = true;
+          asTyped = Math.min(asTyped, here + usual.word(e));
         }
       }
-    if (syllable >= 0) {
-      asTyped = Math.min(asTyped, here + ODD_ORDER + cost(following.probability(syllable, PAIRS)));
-      if (model.probability(syllable) > 2e-7) known = true;
-    }
-    float foreignCost = cost(foreign.share(keys, phrase));
+    double single = foreign.alone(keys), sentence = phrase * foreign.follows(keys, english);
+    float foreignCost = cost(single + sentence);
     if (!changed && foreignCost < Float.POSITIVE_INFINITY) {
-      known = true;
+      if (foreignCost < COMMON) known = true;
       asTyped = Math.min(asTyped, foreignCost);
     }
     asTyped += tapped;
 
-    List<Guess> guesses = new ArrayList<>();
     if (changed) {
       // A real syllable only gives way to a word known to be foreign.
-      float raw = syllable < 0 ? Math.min(foreignCost, foreignNovel) : foreignCost;
+      float raw = syllable < 0 ? Math.min(foreignCost, foreignNovel) : cost(single * SINGLE + sentence);
       if (memory.knows(keys) || CHAT.contains(keys)) raw = Math.min(raw, cost(OWN));
-      if (raw < Float.POSITIVE_INFINITY) guesses.add(new Guess(keys, keys, raw + tapped, tapped));
+      if (raw < Float.POSITIVE_INFINITY) add(guesses, new Guess(keys, keys, raw + tapped, tapped));
     }
     KeyDecoder decoder = new KeyDecoder(taps);
     float[] limit = {asTyped + 4};
-    for (int id : following.ids)
-      if (model.real(id)) for (TelexKeys.Way way : TelexKeys.ways(model.base(id), model.tone(id))) {
-        float own = decoder.cost(way.keys());
-        float cost = own + here + cost(way.share()) + cost(following.probability(id, PAIRS));
-        if (cost < limit[0]) add(guesses, new Guess(model.text(id), way.keys(), cost, own));
-      }
-    float base = here + (following.ids.length == 0 ? 0 : cost(1 - PAIRS));
     decoder.search(
         telex.tree,
-        base,
-        limit[0],
+        usual,
+        limit[0] - here,
         (found, length, cost) -> {
-          for (int e = telex.first(found); e < telex.first(found + 1); e++) {
+          for (int e = words.first(found); e < words.first(found + 1); e++) {
             int s = telex.syllable(e);
-            if (!model.real(s)) continue;
-            float total = base + cost + telex.cost(e) + cost(model.probability(s));
-            if (total < limit[0]) add(guesses, new Guess(model.text(s), decoder.path(length), total, cost));
+            float total = here + cost + usual.word(e);
+            if (total >= limit[0] || !model.real(s)) continue;
+            add(guesses, new Guess(model.text(s), decoder.path(length), total, cost));
           }
           if (guesses.size() >= 2 * SHOWN) limit[0] = Math.min(limit[0], guesses.get(SHOWN).cost() + 1);
-          return limit[0];
+          return limit[0] - here;
         });
     if (keys.length() >= LONG_ENOUGH && foreignCost == Float.POSITIVE_INFINITY) {
       KeyDecoder.Found loan =
           (found, length, cost) -> {
             String word = decoder.path(length);
-            float total = cost + cost(foreign.share(word, phrase));
+            float total = cost + cost(foreign.share(word, phrase, english));
             if (length >= LONG_ENOUGH && total < limit[0]) add(guesses, new Guess(word, word, total, cost));
             return limit[0];
           };
@@ -206,8 +256,8 @@ final class TelexFixer {
       if (fix == null && others.isEmpty()) {
         float margin = known ? TYPO_KNOWN : TYPO;
         if (guess.text().equals(keys))
-          margin = known || foreignCost == Float.POSITIVE_INFINITY ? ENGLISH : ENGLISH_ONLY;
-        float fits = known ? FITS : changed && sounds ? FITS_RARE : Float.POSITIVE_INFINITY;
+          margin = foreignCost == Float.POSITIVE_INFINITY ? UNHEARD : known ? ENGLISH : ENGLISH_ONLY;
+        float fits = known || (changed && sounds) ? FITS : Float.POSITIVE_INFINITY;
         if (guess.taps() - tapped < fits && asTyped - guess.cost() >= margin) {
           fix = guess.text();
           meant = guess.keys();
@@ -218,7 +268,7 @@ final class TelexFixer {
     }
     if (!known) {
       float best = fix == null ? asTyped : guesses.get(0).cost() + SPLIT;
-      Splitter.Word two = Splitter.split(taps, Math.min(asTyped, best) - SPLIT, syllables);
+      Splitter.Word two = Splitter.split(taps, Math.min(asTyped, best) - SPLIT, syllables(context[1]));
       if (two != null) {
         if (fix != null) others.add(0, fix);
         return new Fix(two.text(), null, others, false);
@@ -227,59 +277,71 @@ final class TelexFixer {
     return new Fix(fix, meant != null && meant.length() == keys.length() ? meant : null, others, known);
   }
 
-  /** Vietnamese syllables for two words typed as one. */
-  private final Splitter.Words syllables =
-      new Splitter.Words() {
-        @Override
-        public void starts(KeyDecoder decoder, float limit, Splitter.Word[] best) {
-          decoder.starts(
-              telex.tree,
-              0,
-              limit,
-              (node, length, costs, from, to) -> {
-                for (int e = telex.first(node); e < telex.first(node + 1); e++) {
-                  int s = telex.syllable(e);
-                  if (!model.real(s)) continue;
-                  float use = telex.cost(e) + cost(model.probability(s));
-                  for (int i = from; i <= to; i++)
-                    if (best[i] == null || costs[i] + use < best[i].cost())
-                      best[i] = new Splitter.Word(model.text(s), costs[i] + use);
-                }
-              });
-        }
+  /**
+   * Whether a text is typed with its marks, so that a word without them has lost some: "không" says
+   * so, "khong" that it is typed without, and "anh" nothing.
+   */
+  private boolean marks(String before) {
+    String[] words = before.split("[^\\p{L}\\p{M}]+");
+    for (int i = words.length - 1; i >= Math.max(0, words.length - TELLING); i--) {
+      String word = words[i].toLowerCase(Locale.ROOT);
+      if (!TelexKeys.letters(word)) return !word.isEmpty();
+      int node = telex.tree.find(word), own = model.find(word);
+      if (node <= 0) continue;
+      double marked = 0;
+      for (int e = telex.first(node); e < telex.first(node + 1); e++)
+        if (telex.syllable(e) != own) marked = Math.max(marked, model.probability(telex.syllable(e)));
+      if (marked > BARELY * (own < 0 ? 1e-7 : model.probability(own))) return false;
+    }
+    return false;
+  }
 
-        @Override
-        public Splitter.Word rest(Taps taps, String previous, float limit) {
-          KeyDecoder decoder = new KeyDecoder(taps);
-          VietnameseModel.Following following = model.following(previous);
-          Splitter.Word[] best = {null};
-          float[] bound = {limit};
-          for (int id : following.ids)
-            if (model.real(id)) for (TelexKeys.Way way : TelexKeys.ways(model.base(id), model.tone(id))) {
-              float cost = decoder.cost(way.keys()) + cost(way.share() * following.probability(id, PAIRS));
-              if (cost < bound[0]) {
-                bound[0] = cost;
-                best[0] = new Splitter.Word(model.text(id), cost);
+  /** Vietnamese syllables for two words typed as one. */
+  private Splitter.Words syllables(int last) {
+    WordTree words = telex.words;
+    return new Splitter.Words() {
+      @Override
+      public void starts(KeyDecoder decoder, float limit, Splitter.Word[] best) {
+        decoder.starts(
+            telex.tree,
+            usual,
+            limit,
+            (node, length, costs, from, to) -> {
+              for (int e = words.first(node); e < words.first(node + 1); e++) {
+                int s = telex.syllable(e);
+                if (!model.real(s)) continue;
+                float use = usual.word(e);
+                for (int i = Math.max(2, from); i <= to; i++)
+                  if (best[i] == null || costs[i] + use < best[i].cost())
+                    best[i] = new Splitter.Word(model.text(s), costs[i] + use);
               }
-            }
-          float base = following.ids.length == 0 ? 0 : cost(1 - PAIRS);
-          decoder.search(
-              telex.tree,
-              base,
-              bound[0],
-              (node, length, taken) -> {
-                for (int e = telex.first(node); e < telex.first(node + 1); e++) {
-                  int s = telex.syllable(e);
-                  float cost = base + taken + telex.cost(e) + cost(model.probability(s));
-                  if (!model.real(s) || cost >= bound[0]) continue;
-                  bound[0] = cost;
-                  best[0] = new Splitter.Word(model.text(s), cost);
-                }
-                return bound[0];
-              });
-          return best[0];
-        }
-      };
+            });
+      }
+
+      @Override
+      public Splitter.Word rest(Taps rest, String previous, float limit) {
+        if (rest.size() < 2) return null;
+        following.after(last, VietnameseModel.number(model.find(previous)));
+        Splitter.Word[] best = {null};
+        float[] bound = {limit};
+        new KeyDecoder(rest)
+            .search(
+                telex.tree,
+                following,
+                limit,
+                (node, length, taken) -> {
+                  for (int e = words.first(node); e < words.first(node + 1); e++) {
+                    float cost = taken + following.word(e);
+                    if (cost >= bound[0] || !model.real(telex.syllable(e))) continue;
+                    bound[0] = cost;
+                    best[0] = new Splitter.Word(model.text(telex.syllable(e)), cost);
+                  }
+                  return bound[0];
+                });
+        return best[0];
+      }
+    };
+  }
 
   /** Keeps one guess for each word, the cheapest, sorted by cost. */
   private static void add(List<Guess> guesses, Guess guess) {

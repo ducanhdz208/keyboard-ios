@@ -369,10 +369,9 @@ public final class KeyboardRenderingTest {
   @Test
   public void tapsBetweenLettersFollowTheWord() throws Exception {
     var assets = InstrumentationRegistry.getInstrumentation().getTargetContext().getAssets();
-    NextKeys english =
-        new NextKeys(
-            LetterModel.load(assets.open("letters/en.txt")),
-            KeyTree.load(assets.open("letters/en_words.tsv")));
+    Phrases phrases = Phrases.load(assets.open("phrases/en.bin"));
+    EnglishWords words = new EnglishWords(assets.open("letters/en_words.tsv"), phrases);
+    NextKeys english = new NextKeys(LetterModel.load(assets.open("letters/en.txt")), words.words.tree);
     InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
       Context context = fixture();
       KeyboardSettings settings = new KeyboardSettings(context);

@@ -11,20 +11,50 @@ final class LoanWords {
   private static final double MOST_BORROWED = 5e-4;
 
   final KeyTree english, counted;
+  private final EnglishWords words;
+  private final Phrases phrases;
 
-  LoanWords(KeyTree english, KeyTree counted) {
-    this.english = english;
+  LoanWords(EnglishWords words, Phrases phrases, KeyTree counted) {
+    this.words = words;
+    this.phrases = phrases;
+    this.english = words.words.tree;
     this.counted = counted;
+  }
+
+  /** What English goes on with after a text. */
+  Phrases.After after(String before) {
+    int[] context = words.context(before);
+    return phrases.after(context[0], context[1]);
   }
 
   /**
    * How likely the next word is this foreign one.
    *
    * @param phrase how likely whole English sentences are here, rather than single words
+   * @param after what English goes on with here
    */
-  double share(String keys, double phrase) {
-    double any = english.word(english.find(keys)), here = counted.word(counted.find(keys));
-    return BORROWED * (COUNTED * here + (1 - COUNTED) * Math.min(any, MOST_BORROWED)) + phrase * any;
+  double share(String keys, double phrase, Phrases.After after) {
+    return alone(keys) + phrase * follows(keys, after);
+  }
+
+  /** How likely the next word is this foreign one, between Vietnamese words. */
+  double alone(String keys) {
+    return BORROWED * COUNTED * counted.word(counted.find(keys)) + borrowed(english.word(english.find(keys)));
+  }
+
+  /** How likely an English sentence goes on with this word. */
+  double follows(String keys, Phrases.After after) {
+    int node = english.find(keys);
+    double share = 0;
+    if (node > 0)
+      for (int e = words.words.first(node); e < words.words.first(node + 1); e++)
+        share += Math.exp(-after.cost(words.words.word(e), words.words.alone(e)));
+    return share;
+  }
+
+  /** The share of an English word among Vietnamese ones, from its share in English. */
+  static double borrowed(double any) {
+    return BORROWED * (1 - COUNTED) * Math.min(any, MOST_BORROWED);
   }
 
   /** The lowest cost of any English word, for a search of the English list. */

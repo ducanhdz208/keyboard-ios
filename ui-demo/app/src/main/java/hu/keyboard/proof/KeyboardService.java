@@ -180,7 +180,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
                 if (keyboard == null) return;
                 if (settings.language().equals("vi")) {
                   if (vietnamese == null) vietnamese = new VietnameseSuggestions(models, memory.words);
-                  vietnamese.request(word, keys, previous, x, y, keyboard.targets(), callback);
+                  vietnamese.request(word, keys, composition.before(), x, y, keyboard.targets(), callback);
                   return;
                 }
                 correction.request(
@@ -188,11 +188,11 @@ public final class KeyboardService extends InputMethodService implements Keyboar
                     settings.layout(),
                     keyboard.correctionLayout(),
                     word,
+                    composition.before(),
                     previous,
                     x,
                     y,
                     keyboard.targets(),
-                    composition.expected(),
                     callback);
               }
             });
@@ -541,12 +541,20 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     composition.setAutocorrect(settings.enabled("autocorrect", true) && (!telex || prose));
     composition.setLearner(prose && settings.enabled("learn_typing", true) ? memory : null);
     composition.setTelex(telex);
+    composition.setApostrophes(settings.language().equals("en"));
     composition.setAutoTone(settings.enabled("vi_auto_marks", false));
     composition.setPredictions(suggestionsEnabled());
     if (info == null) return false;
-    if (telex) return telexAllowed(info.inputType, searching);
-    if (searching || isSensitive(info)) return false;
-    return (settings.enabled("autocorrect", true) || suggestionsEnabled()) && prose(info);
+    boolean allowed =
+        telex
+            ? telexAllowed(info.inputType, searching)
+            : !searching
+                && !isSensitive(info)
+                && (settings.enabled("autocorrect", true) || suggestionsEnabled())
+                && prose(info);
+    // Loading takes a moment, so it starts before the first letter.
+    if (allowed) models.next(settings.language());
+    return allowed;
   }
 
   /** Whether a field holds ordinary text: no password, address or code, and no private mode. */
@@ -592,14 +600,14 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   public NextKeys.Odds nextLetters() {
     if (sensitive || searching || !settings.enabled("dynamic_targets", true)) return null;
     NextKeys next = models.next(settings.language());
-    String typed = composition.typedKeys(), previous = composition.previousWord();
+    String typed = composition.typedKeys(), before = composition.before();
     if (next == null || typed == null) return null;
     List<String> words = composition.expected();
-    if (next != expectedBy || words != expectedWords || !previous.equals(expectedAfter)) {
-      expected = next.expect(previous, words);
+    if (next != expectedBy || words != expectedWords || !before.equals(expectedAfter)) {
+      expected = next.expect(before, words);
       expectedBy = next;
       expectedWords = words;
-      expectedAfter = previous;
+      expectedAfter = before;
     }
     return next.after(typed, expected, memory.words.own());
   }
@@ -1036,7 +1044,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       showEmoji();
       return;
     }
-    composition.done();
+    composition.enter();
     InputConnection ic = getCurrentInputConnection();
     EditorInfo info = getCurrentInputEditorInfo();
     if (ic == null || info == null) return;

@@ -10,8 +10,6 @@ import java.util.Arrays;
 final class Splitter {
   /** Cost of a space that was not tapped at all. */
   private static final float MISSED = 5;
-  /** Shorter pieces are too easily something else. */
-  private static final int SHORTEST = 2;
   /** Places looked at for the space, the most promising first. */
   private static final int PLACES = 4;
 
@@ -32,7 +30,6 @@ final class Splitter {
   /** The best two words for the taps that cost less than the limit, or null. */
   static Word split(Taps taps, float limit, Words words) {
     int n = taps.size();
-    if (n < 2 * SHORTEST) return null;
     Word[] first = new Word[n + 1];
     words.starts(new KeyDecoder(taps), limit, first);
     // Each place twice: with a tap on the space that became a letter, and without any.
@@ -42,7 +39,7 @@ final class Splitter {
       int at = i / 2, next = at + i % 2;
       order[i] = i;
       cost[i] =
-          at < SHORTEST || n - next < SHORTEST || first[at] == null
+          at < 1 || n - next < 1 || first[at] == null
               ? Float.POSITIVE_INFINITY
               : first[at].cost() + (next > at ? taps.space[at] : MISSED);
     }

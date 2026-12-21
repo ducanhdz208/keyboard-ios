@@ -29,14 +29,17 @@ final class TypingData {
     TARGETS = new KeyTargets(LETTERS.toCharArray(), X, Y, STEP, ROW, 300, 879, TapHabit.Shift.NONE);
     try {
       SYLLABLES = VietnameseModel.load(open("vietnamese/syllables.tsv"), open("vietnamese/pairs.tsv"));
-      KeyTree words = KeyTree.load(open("letters/en_words.tsv"));
-      LoanWords foreign = new LoanWords(words, KeyTree.load(open("vietnamese/loans.tsv")));
+      Phrases phrases = Phrases.load(open("phrases/en.bin"));
+      EnglishWords words = new EnglishWords(open("letters/en_words.tsv"), phrases);
+      LoanWords foreign = new LoanWords(words, phrases, KeyTree.load(open("vietnamese/loans.tsv")));
       LetterModel english = letters("en"), vietnamese = letters("vi");
       TelexKeys telex = new TelexKeys(SYLLABLES);
-      ENGLISH_FIXER = new EnglishFixer(words, english);
-      ENGLISH = new NextKeys(english, words);
+      Mistakes mistakes = Mistakes.load(open("letters/en_mistakes.tsv"));
+      ENGLISH_FIXER = new EnglishFixer(words, phrases, letters("new_words"), mistakes);
+      ENGLISH = new NextKeys(english, words.words.tree);
       VIETNAMESE = new NextKeys(vietnamese, foreign, SYLLABLES, telex);
-      FIXER = new TelexFixer(SYLLABLES, telex, foreign, VIETNAMESE, vietnamese, english);
+      Phrases syllables = Phrases.load(open("phrases/vi.bin"));
+      FIXER = new TelexFixer(SYLLABLES, telex, foreign, VIETNAMESE, vietnamese, english, syllables);
     } catch (IOException missing) {
       throw new UncheckedIOException(missing);
     }

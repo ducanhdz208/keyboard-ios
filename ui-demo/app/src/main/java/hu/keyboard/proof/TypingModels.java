@@ -18,7 +18,7 @@ import java.util.concurrent.Executors;
  */
 final class TypingModels implements AutoCloseable {
   /** Everything for typing Vietnamese. */
-  record Vietnamese(VietnameseModel syllables, NextKeys next, TelexFixer fixer) {}
+  record Vietnamese(VietnameseModel syllables, NextKeys next, TelexFixer fixer, EnglishFixer english) {}
 
   private final Context context;
   private final Handler main = new Handler(Looper.getMainLooper());
@@ -28,7 +28,8 @@ final class TypingModels implements AutoCloseable {
   private final Set<String> asked = new HashSet<>();
   private boolean closed;
   /** Guarded by this. */
-  private KeyTree english;
+  private EnglishWords english;
+  private Phrases englishPhrases;
   private EnglishFixer englishFixer;
   private LetterModel englishLetters;
   private Vietnamese vietnamese;
@@ -62,7 +63,7 @@ final class TypingModels implements AutoCloseable {
     try {
       if (!language.equals("en")) return new NextKeys(letters(language), null);
       loadEnglish();
-      return new NextKeys(englishLetters, english);
+      return new NextKeys(englishLetters, english.words.tree);
     } catch (IOException failure) {
       report(failure);
       return null;
@@ -74,15 +75,16 @@ final class TypingModels implements AutoCloseable {
     if (vietnamese != null || failed) return vietnamese;
     try (var syllables = context.getAssets().open("vietnamese/syllables.tsv");
         var pairs = context.getAssets().open("vietnamese/pairs.tsv");
-        var loans = context.getAssets().open("vietnamese/loans.tsv")) {
+        var loans = context.getAssets().open("vietnamese/loans.tsv");
+        var phrases = context.getAssets().open("phrases/vi.bin")) {
       VietnameseModel model = VietnameseModel.load(syllables, pairs);
       TelexKeys telex = new TelexKeys(model);
       loadEnglish();
-      LoanWords foreign = new LoanWords(english, KeyTree.load(loans));
+      LoanWords foreign = new LoanWords(english, englishPhrases, KeyTree.load(loans));
       LetterModel letters = letters("vi");
       NextKeys next = new NextKeys(letters, foreign, model, telex);
-      TelexFixer fixer = new TelexFixer(model, telex, foreign, next, letters, englishLetters);
-      vietnamese = new Vietnamese(model, next, fixer);
+      TelexFixer fixer = new TelexFixer(model, telex, foreign, next, letters, englishLetters, Phrases.load(phrases));
+      vietnamese = new Vietnamese(model, next, fixer, englishFixer);
     } catch (IOException failure) {
       // Telex keeps working without suggestions.
       failed = true;
@@ -104,10 +106,15 @@ final class TypingModels implements AutoCloseable {
   private void loadEnglish() throws IOException {
     if (english != null) return;
     englishLetters = letters("en");
-    try (var words = context.getAssets().open("letters/en_words.tsv")) {
-      english = KeyTree.load(words);
+    try (var pairs = context.getAssets().open("phrases/en.bin");
+        var words = context.getAssets().open("letters/en_words.tsv");
+        var spelling = context.getAssets().open("letters/en_mistakes.tsv")) {
+      Phrases phrases = Phrases.load(pairs);
+      EnglishWords loaded = new EnglishWords(words, phrases);
+      englishFixer = new EnglishFixer(loaded, phrases, letters("new_words"), Mistakes.load(spelling));
+      englishPhrases = phrases;
+      english = loaded;
     }
-    englishFixer = new EnglishFixer(english, englishLetters);
   }
 
   private LetterModel letters(String language) throws IOException {

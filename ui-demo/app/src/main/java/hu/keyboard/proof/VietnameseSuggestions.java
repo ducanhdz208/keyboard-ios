@@ -5,21 +5,27 @@ import android.os.Handler;
 import android.os.Looper;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 /**
- * Suggests Vietnamese words and finds typos on one background thread. Only the newest request is
- * answered; nothing typed is stored.
+ * Suggests Vietnamese words and finds typos on one background thread. Skips what is no longer asked
+ * for; nothing typed is stored.
  */
 final class VietnameseSuggestions implements AutoCloseable {
+  /** From this chance on that a text is English, its words are fixed as such. */
+  private static final double ENGLISH = 0.5;
+  /** Shorter words are too easily an abbreviation or a name. */
+  private static final int LONG_ENOUGH = 5;
+
   private final TypingModels models;
   private final WordMemory memory;
   private final Handler main = new Handler(Looper.getMainLooper());
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
-  private final AtomicLong latest = new AtomicLong();
+  private final AtomicLong latest = new AtomicLong(), latestWord = new AtomicLong();
   private volatile boolean closed;
 
   VietnameseSuggestions(TypingModels models, WordMemory memory) {
@@ -28,41 +34,44 @@ final class VietnameseSuggestions implements AutoCloseable {
   }
 
   /**
-   * An empty {@code word} asks for the syllables likely to follow {@code previous}.
+   * An empty {@code word} asks for the syllables likely to come next.
    *
    * @param keys the letter keys behind the word, one for each tap in {@code x} and {@code y}
+   * @param before the text before the word
    * @param targets where the taps for each key land
    */
   void request(
       String word,
       String keys,
-      String previous,
+      String before,
       int[] x,
       int[] y,
       KeyTargets targets,
       Consumer<CompositionSession.Result> callback) {
     long token = latest.incrementAndGet();
+    if (!word.isEmpty()) latestWord.set(token);
     if (closed) return;
     worker.execute(
         () -> {
-          if (closed || token != latest.get()) return;
+          // What comes next is asked for right after a word, whose own answer still counts.
+          if (closed || token != (word.isEmpty() ? latest : latestWord).get()) return;
           TypingModels.Vietnamese loaded = models.vietnamese();
           CompositionSession.Result result =
               loaded == null
                   ? new CompositionSession.Result(true, List.of())
                   : word.isEmpty()
-                      ? predict(loaded.syllables(), previous)
-                      : suggest(loaded, word, keys, previous, x, y, targets, memory);
+                      ? predict(loaded.syllables(), before)
+                      : suggest(loaded, word, keys, before, x, y, targets, memory);
           main.post(
               () -> {
-                if (!closed && token == latest.get()) callback.accept(result);
+                if (!closed) callback.accept(result);
               });
         });
   }
 
-  private static CompositionSession.Result predict(VietnameseModel model, String previous) {
+  private static CompositionSession.Result predict(VietnameseModel model, String before) {
     List<CompositionSession.Candidate> candidates = new ArrayList<>();
-    for (String next : model.predict(previous, 3))
+    for (String next : model.predict(CompositionSession.contextWord(before), 3))
       candidates.add(new CompositionSession.Candidate(next, 1, true));
     return new CompositionSession.Result(false, List.copyOf(candidates));
   }
@@ -71,21 +80,59 @@ final class VietnameseSuggestions implements AutoCloseable {
       TypingModels.Vietnamese loaded,
       String word,
       String keys,
-      String previous,
+      String before,
       int[] x,
       int[] y,
       KeyTargets targets,
       WordMemory memory) {
-    TelexFixer.Fix fix = loaded.fixer().fix(word, targets.read(keys, x, y), previous, memory);
+    Taps taps = targets.read(keys, x, y);
+    TelexFixer.Fix fix = loaded.fixer().fix(word, taps, before, memory);
+    if (TelexKeys.letters(keys)) {
+      // Inside an English sentence, words are fixed as on the English keyboard.
+      String meant = (fix.word == null ? word : fix.word).toLowerCase(Locale.ROOT);
+      if (TelexKeys.letters(meant) && loaded.next().phrase(before) > ENGLISH)
+        return english(loaded.english(), word, taps, before, false, memory);
+      // So is a word that is no Vietnamese at all: "nộp asignment".
+      boolean open = !fix.known && (fix.word == null || meant.equals(keys));
+      if (open && keys.length() >= LONG_ENOUGH && !sounds(word)) {
+        CompositionSession.Result english = english(loaded.english(), word, taps, "", true, memory);
+        if (english.fix() != null && !english.fix().equalsIgnoreCase(keys)) return english;
+      }
+    }
     List<CompositionSession.Candidate> candidates = new ArrayList<>();
     for (String own : memory.complete(word, 1))
       candidates.add(new CompositionSession.Candidate(own, 0, true));
     // Words that go on from the typed one come first, unless it is a typo.
     if (fix.word != null) near(candidates, fix);
-    for (VietnameseModel.Suggestion s : loaded.syllables().suggest(word, previous, 6))
+    for (VietnameseModel.Suggestion s : loaded.syllables().suggest(word, CompositionSession.contextWord(before), 6))
       candidates.add(new CompositionSession.Candidate(s.text(), (float) s.probability(), true));
     if (fix.word == null) near(candidates, fix);
     return new CompositionSession.Result(fix.known, List.copyOf(candidates), fix.word, fix.keys);
+  }
+
+  /** Whether a word is built like a Vietnamese syllable, listed or not. */
+  private static boolean sounds(String word) {
+    Telex.Word parts = Telex.parse(word.toLowerCase(Locale.ROOT));
+    return Telex.sounds(parts.base(), parts.tone(), false);
+  }
+
+  /**
+   * The answer of the English keyboard for the same keys.
+   *
+   * @param named whether the word may as well be a name, as between Vietnamese words
+   */
+  private static CompositionSession.Result english(
+      EnglishFixer fixer, String word, Taps taps, String before, boolean named, WordMemory memory) {
+    String typed = taps.keys, capitals = typed.toUpperCase(Locale.ROOT);
+    if (word.length() > 1 && word.equals(word.toUpperCase(Locale.ROOT))) typed = capitals;
+    else if (Character.isUpperCase(word.charAt(0))) typed = capitals.charAt(0) + typed.substring(1);
+    EnglishFixer.Fix fix = fixer.fix(typed, taps, before, memory.own(), named);
+    List<CompositionSession.Candidate> candidates = new ArrayList<>();
+    for (String own : memory.complete(typed, 1)) candidates.add(new CompositionSession.Candidate(own, 0, true));
+    for (String other : fix.others) candidates.add(new CompositionSession.Candidate(other, 0, true));
+    // What Telex made of an English word goes back to its keys.
+    String result = fix.word == null && !word.equals(typed) ? typed : fix.word;
+    return new CompositionSession.Result(fix.known, List.copyOf(candidates), result, null);
   }
 
   private static void near(List<CompositionSession.Candidate> candidates, TelexFixer.Fix fix) {

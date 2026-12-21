@@ -16,15 +16,12 @@ import org.json.JSONObject;
 
 /** Owns the native engine on a single background worker; never reads an InputConnection. */
 final class CorrectionManager implements AutoCloseable {
-  /** Too low for a correction, but still a suggestion. */
-  private static final float UNSURE = 0.1f;
-
   private final Context context;
   private final WordMemory memory;
   private final TypingModels models;
   private final Handler main = new Handler(Looper.getMainLooper());
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
-  private final AtomicLong latest = new AtomicLong();
+  private final AtomicLong latest = new AtomicLong(), latestWord = new AtomicLong();
   private LatinImeEngine engine;
   private String loadedLanguage = "", loadedLayout = "";
   private volatile boolean closed;
@@ -35,69 +32,36 @@ final class CorrectionManager implements AutoCloseable {
     this.models = models;
   }
 
+  /**
+   * An empty {@code word} asks for the words likely to come next.
+   *
+   * @param before the text before the word, as far as it is known
+   */
   synchronized void request(
       String language,
       String layoutName,
       int[][] layout,
       String word,
+      String before,
       String previous,
       int[] x,
       int[] y,
       KeyTargets targets,
-      List<String> expected,
       Consumer<CompositionSession.Result> callback) {
     long token = latest.incrementAndGet();
+    if (!word.isEmpty()) latestWord.set(token);
     if (closed) return;
     worker.execute(
         () -> {
-          if (closed || token != latest.get()) return;
+          // What comes next is asked for right after a word, whose own answer still counts.
+          if (closed || token != (word.isEmpty() ? latest : latestWord).get()) return;
           CompositionSession.Result result = new CompositionSession.Result(false, List.of());
           try {
-            if (engine == null || !loadedLanguage.equals(language)) {
-              if (engine != null) {
-                engine.close();
-                engine = null;
-              }
-              engine = new LatinImeEngine(dictionary(language), language);
-              loadedLanguage = language;
-              loadedLayout = "";
-            }
-            String geometry = language + layoutName;
-            if (!loadedLayout.equals(geometry)) {
-              engine.setLayout(1179, 906, layout[0], layout[1]);
-              loadedLayout = geometry;
-            }
-            int[] straightX = x.clone(), straightY = y.clone();
-            String keys = LetterModel.keys(word);
-            targets.straighten(keys, straightX, straightY);
-            var candidates =
-                engine.suggest(
-                    word.toLowerCase(Locale.ROOT), straightX, straightY, previous.toLowerCase(Locale.ROOT));
-            boolean known = engine.contains(word.toLowerCase(Locale.ROOT));
-            EnglishFixer fixer =
-                language.equals("en") && !known && keys.length() == x.length && TelexKeys.letters(keys)
-                    ? models.englishFixer()
-                    : null;
-            // "mondays" only lacks its capital, so it is not a "Monday's" without an apostrophe.
-            boolean named = fixer != null && engine.contains(capitalized(word));
-            List<CompositionSession.Candidate> converted = new ArrayList<>();
-            for (String own : memory.complete(word, 1))
-              converted.add(new CompositionSession.Candidate(own, 0, true));
-            for (var c : candidates) {
-              String text = lowerVariant(engine, c.text(), language);
-              // The fixer also asks whether the word is simply new, which the engine does not
-              // ("numpy" is no "bumpy"); of the engine's own fixes it leaves "dont" and "cafe".
-              boolean spelling =
-                  c.confidence() >= CompositionSession.WHITELIST
-                      || CompositionSession.accentsOnly(word, text)
-                      || (!named && CompositionSession.apostropheOnly(word, text));
-              float confidence =
-                  fixer == null || spelling ? c.confidence() : Math.min(c.confidence(), UNSURE);
-              converted.add(new CompositionSession.Candidate(text, confidence, engine.contains(text)));
-            }
-            String fix =
-                fixer == null ? null : spelled(fixer.fix(targets.read(keys, x, y), expected), targets);
-            result = new CompositionSession.Result(known, List.copyOf(converted), fix, null);
+            EnglishFixer fixer = language.equals("en") ? models.englishFixer() : null;
+            result =
+                fixer != null
+                    ? english(fixer, word, before, x, y, targets, memory)
+                    : suggest(language, layoutName, layout, word, previous, x, y, targets);
           } catch (Exception | LinkageError failure) {
             android.util.Log.w(
                 "KeyboardCorrection", "Engine unavailable: " + failure.getClass().getSimpleName());
@@ -110,32 +74,82 @@ final class CorrectionManager implements AutoCloseable {
           final var response = result;
           main.post(
               () -> {
-                if (!closed && token == latest.get()) callback.accept(response);
+                if (!closed) callback.accept(response);
               });
         });
   }
 
-  private static String capitalized(String word) {
-    int first = Character.charCount(word.codePointAt(0));
-    return word.substring(0, first).toUpperCase(Locale.ROOT) + word.substring(first).toLowerCase(Locale.ROOT);
+  /** English has a model of its own, which knows more words, misspellings and the words before. */
+  static CompositionSession.Result english(
+      EnglishFixer fixer,
+      String word,
+      String before,
+      int[] x,
+      int[] y,
+      KeyTargets targets,
+      WordMemory memory) {
+    List<CompositionSession.Candidate> candidates = new ArrayList<>();
+    if (word.isEmpty()) {
+      for (String next : fixer.next(before, 3)) candidates.add(new CompositionSession.Candidate(next, 1, true));
+      return new CompositionSession.Result(false, List.copyOf(candidates));
+    }
+    // An apostrophe has no key of its own among the letters.
+    StringBuilder letters = new StringBuilder();
+    int[] tapX = new int[x.length], tapY = new int[y.length];
+    for (int i = 0; i < Math.min(word.length(), x.length); i++)
+      if (word.charAt(i) != '\'' && word.charAt(i) != '\u2019') {
+        tapX[letters.length()] = x[i];
+        tapY[letters.length()] = y[i];
+        letters.append(word.charAt(i));
+      }
+    String keys = LetterModel.keys(letters.toString());
+    // Someone who held a key for an accent meant it.
+    if (word.length() != x.length || !letters.toString().toLowerCase(Locale.ROOT).equals(keys))
+      return new CompositionSession.Result(true, List.of());
+    EnglishFixer.Fix fix = fixer.fix(word, targets.read(keys, tapX, tapY), before, memory.own());
+    for (String own : memory.complete(word, 1)) candidates.add(new CompositionSession.Candidate(own, 0, true));
+    for (String other : fix.others) candidates.add(new CompositionSession.Candidate(other, 0, true));
+    return new CompositionSession.Result(fix.known, List.copyOf(candidates), fix.word, null);
   }
 
-  /** Gives the keys of one or two words their apostrophes and capitals; null without such a word. */
-  private String spelled(String fix, KeyTargets targets) {
-    if (fix == null) return null;
-    StringBuilder result = new StringBuilder();
-    for (String keys : fix.split(" ")) {
-      int[][] middles = targets.middles(keys);
-      String spelled = engine.contains(keys) ? keys : null;
-      for (var c : engine.suggest(keys, middles[0], middles[1], "")) {
-        boolean same = LetterModel.keys(c.text().replace("'", "")).equals(keys);
-        if (same && (spelled == null || (c.confidence() >= CompositionSession.WHITELIST
-            && CompositionSession.apostropheOnly(keys, c.text())))) spelled = c.text();
+  /** The other languages have the dictionaries of the Android keyboard. */
+  private CompositionSession.Result suggest(
+      String language,
+      String layoutName,
+      int[][] layout,
+      String word,
+      String previous,
+      int[] x,
+      int[] y,
+      KeyTargets targets)
+      throws Exception {
+    if (engine == null || !loadedLanguage.equals(language)) {
+      if (engine != null) {
+        engine.close();
+        engine = null;
       }
-      if (spelled == null) return null;
-      result.append(result.length() == 0 ? "" : " ").append(spelled);
+      engine = new LatinImeEngine(dictionary(language), language);
+      loadedLanguage = language;
+      loadedLayout = "";
     }
-    return result.toString();
+    String geometry = language + layoutName;
+    if (!loadedLayout.equals(geometry)) {
+      engine.setLayout(1179, 906, layout[0], layout[1]);
+      loadedLayout = geometry;
+    }
+    int[] straightX = x.clone(), straightY = y.clone();
+    targets.straighten(LetterModel.keys(word), straightX, straightY);
+    var candidates =
+        engine.suggest(
+            word.toLowerCase(Locale.ROOT), straightX, straightY, previous.toLowerCase(Locale.ROOT));
+    boolean known = engine.contains(word.toLowerCase(Locale.ROOT));
+    List<CompositionSession.Candidate> converted = new ArrayList<>();
+    for (String own : memory.complete(word, 1)) converted.add(new CompositionSession.Candidate(own, 0, true));
+    for (var c : candidates) {
+      String text = lowerVariant(engine, c.text(), language);
+      converted.add(new CompositionSession.Candidate(text, c.confidence(), engine.contains(text)));
+    }
+    return new CompositionSession.Result(known, List.copyOf(converted));
   }
 
   /**

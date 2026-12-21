@@ -75,6 +75,9 @@ final class CompositionSession {
     }
   }
 
+  /** A word that was finished before its answer came. */
+  private record Late(long token, String typed, String raw, String separator, int cursor) {}
+
   /** What the suggestion strip shows; {@code correction} is applied at the next word boundary. */
   record Suggestions(String typed, String correction, List<String> others) {
     static final Suggestions NONE = new Suggestions("", null, List.of());
@@ -95,12 +98,18 @@ final class CompositionSession {
   private boolean telex;
   private final List<Integer> xs = new ArrayList<>(), ys = new ArrayList<>();
   private String previous = "", undoOriginal = "", undoSuffix = "";
+  // The text before the open word, and whether both belong together, as in "4th" and "@name".
+  private String before = "";
+  private boolean attached;
+  // English: an apostrophe goes on with the word, "don't".
+  private boolean apostrophes;
   // The finished word before the cursor: "" after punctuation, null where that is not known.
   private String follows;
   private int followsCursor = -1;
   private Learner learner;
   private Lesson lesson;
   private Result ready;
+  private Late late;
   private int undoCursor = -1, composeStart = -1;
   private boolean enabled, blocked, autocorrect = true;
   // Vietnamese: add tone marks at the boundary to a word typed without any (tieng → tiếng).
@@ -130,6 +139,11 @@ final class CompositionSession {
 
   boolean isTelex() {
     return telex;
+  }
+
+  /** Whether an apostrophe inside a word is one of its letters, as in English. */
+  void setApostrophes(boolean value) {
+    apostrophes = value;
   }
 
   boolean isEnabled() {
@@ -166,9 +180,12 @@ final class CompositionSession {
     xs.clear();
     ys.clear();
     previous = "";
+    before = "";
+    attached = false;
     follows = null;
     expected = List.of();
     ready = null;
+    late = null;
     blocked = false;
     composeStart = -1;
     predicting = false;
@@ -188,7 +205,7 @@ final class CompositionSession {
    */
   String typedKeys() {
     if (!enabled) return null;
-    if (composing()) return telex ? keys.toString() : LetterModel.keys(word.toString());
+    if (composing()) return telex ? keys.toString() : LetterModel.keys(word.toString().replaceAll("['\u2019]", ""));
     return blocked || follows == null ? null : "";
   }
 
@@ -200,6 +217,11 @@ final class CompositionSession {
   /** The word before the one being typed, or "". */
   String previousWord() {
     return composing() ? previous : follows == null ? "" : follows;
+  }
+
+  /** The text before the word being typed, or before the next one, as far as it was read. */
+  String before() {
+    return before;
   }
 
   /** Stops composing, for example because the cursor moved. The open word teaches nothing. */
@@ -216,6 +238,12 @@ final class CompositionSession {
     finish();
   }
 
+  /** Return or Send: the open word is corrected as a space would, then the text is done. */
+  void enter() {
+    if (composing() && correction() != null) boundary("");
+    done();
+  }
+
   /** Notes what a finished word teaches; it counts once the user has typed on. */
   private void teach(String original, String correction) {
     lesson = null;
@@ -224,10 +252,11 @@ final class CompositionSession {
     boolean known = ready == null || ready.originalKnown();
     String meant = null;
     if (correction == null) {
-      if ((ready != null && known) || learner.knows(original)) meant = telex ? keys.toString() : LetterModel.keys(original);
+      if ((ready != null && known) || learner.knows(original))
+        meant = telex ? keys.toString() : LetterModel.keys(original);
     } else if (telex) {
       meant = correction.equalsIgnoreCase(raw.toString()) ? keys.toString() : ready.fixKeys();
-    } else meant = LetterModel.keys(correction);
+    } else meant = LetterModel.keys(correction.replace("'", ""));
     if (meant != null && meant.length() != xs.size()) meant = null;
     lesson =
         new Lesson(
@@ -249,8 +278,11 @@ final class CompositionSession {
   void type(String value, int x, int y) {
     if (value.isEmpty()) return;
     predicting = false;
+    boolean apostrophe = apostrophes && composing() && isApostrophe(value);
     boolean letters =
-        value.codePoints().allMatch(Character::isLetter) || (telex && Telex.composes(value));
+        apostrophe
+            || value.codePoints().allMatch(Character::isLetter)
+            || (telex && Telex.composes(value));
     if (!enabled) {
       editor.commit(value);
       return;
@@ -265,10 +297,12 @@ final class CompositionSession {
     }
     clearUndo();
     learn();
+    late = null;
     if (!composing() && !blocked) {
-      String before = editor.before(128);
+      before = editor.before(128);
       if (!before.isEmpty() && Character.isLetter(before.codePointBefore(before.length())))
         blocked = true;
+      attached = attached(before);
       previous = lastWord(before);
     }
     if (blocked
@@ -290,8 +324,8 @@ final class CompositionSession {
         .codePoints()
         .forEach(
             cp -> {
-              xs.add(x);
-              ys.add(y);
+              xs.add(apostrophe ? NO_TAP : x);
+              ys.add(apostrophe ? NO_TAP : y);
             });
     if (!editor.compose(word.toString())) {
       editor.finish();
@@ -310,6 +344,7 @@ final class CompositionSession {
   private void typeTelex(String value, int x, int y) {
     clearUndo();
     learn();
+    late = null;
     boolean started = !composing();
     String tail = "";
     if (started) {
@@ -321,18 +356,18 @@ final class CompositionSession {
       // Picks up the word left of the cursor, so marks can still be added after a backspace or
       // when an editor drops the previous composing span. Skip tail pickup over active selections.
       boolean selected = editor.hasSelection();
-      String before = editor.before(48);
+      before = editor.before(128);
       int start = before.length();
       while (start > 0 && isWordChar(before.codePointBefore(start)))
         start = before.offsetByCodePoints(start, -1);
       if (!selected) {
         tail = before.substring(start);
-        previous = contextWord(before.substring(0, start));
-      } else {
-        previous = contextWord(before);
+        before = before.substring(0, start);
       }
+      attached = attached(before);
+      previous = contextWord(before);
       if (!tail.isEmpty()) {
-        boolean whole = start > 0 || before.length() < 48;
+        boolean whole = start > 0 || tail.length() < 128;
         if (!whole || tail.length() > 24) {
           editor.commit(value);
           return;
@@ -432,7 +467,7 @@ final class CompositionSession {
           if (token == generation && enabled && word.toString().equals(snapshot)) {
             ready = result;
             publish();
-          }
+          } else if (late != null && late.token() == token) correctLate(result);
         };
     if (telex) engine.request(snapshot, keys.toString(), previous, ints(xs), ints(ys), answer);
     else engine.request(snapshot, previous, ints(xs), ints(ys), answer);
@@ -499,6 +534,7 @@ final class CompositionSession {
       editor.endBatch();
     }
     clearWord();
+    passed(value + " ");
     blocked = false;
     clearUndo();
     follow(lastWord(value));
@@ -511,6 +547,7 @@ final class CompositionSession {
     if (composing() || !predicting || value.isEmpty()) return false;
     predicting = false;
     editor.commit(value + " ");
+    passed(value + " ");
     blocked = false;
     clearUndo();
     generation++;
@@ -568,13 +605,66 @@ final class CompositionSession {
 
   /** The replacement that the next boundary would apply, or null to keep the typed word. */
   private String correction() {
-    if (learner != null && composing() && learner.knows(word.toString())) return null;
+    if (attached || !composing()) return null;
+    if (before.endsWith(".") && ENDINGS.contains(word.toString().toLowerCase(Locale.ROOT))) return null;
+    if (learner != null && learner.knows(bare(word.toString()))) return null;
+    String typed = word.toString(), correction;
     if (telex) {
       String fix = autocorrect && ready != null ? ready.fix() : null;
-      if (fix != null) return fix.equalsIgnoreCase(raw.toString()) ? raw.toString() : matchCase(word.toString(), fix);
-      return autoTone ? toneCorrection() : null;
-    }
-    return autocorrect ? bestCorrection() : null;
+      if (fix == null) correction = autoTone ? toneCorrection() : null;
+      // The keys as typed have the right capitals, but "iphone" gets one inside.
+      else if (fix.equals(raw.toString().toLowerCase(Locale.ROOT))) correction = raw.toString();
+      else correction = matchCase(typed, fix);
+    } else correction = autocorrect ? bestCorrection() : null;
+    return typed.equals(correction) ? null : correction;
+  }
+
+  /** The word without the apostrophes at its end, which may be a closing quote. */
+  private String bare(String typed) {
+    int end = typed.length();
+    while (apostrophes && end > 0 && isApostrophe(typed.substring(end - 1, end))) end--;
+    return typed.substring(0, end);
+  }
+
+  private static boolean isApostrophe(String value) {
+    return value.equals("'") || value.equals("\u2019");
+  }
+
+  /**
+   * Whether a word that starts right after this text is only a part of something that no
+   * dictionary has: "4th", "@name", "some/path", "example.com".
+   */
+  private static boolean attached(String before) {
+    if (before.isEmpty()) return false;
+    int end = before.length() - 1, start = end;
+    char last = before.charAt(end);
+    if (Character.isDigit(last) || JOINTS.indexOf(last) >= 0) return true;
+    while (start > 0 && !Character.isWhitespace(before.charAt(start - 1))) start--;
+    String joined = before.substring(start, end);
+    if (last == '.')
+      return joined.equalsIgnoreCase("www")
+          || joined.codePoints().anyMatch(c -> c == '.' || JOINTS.indexOf(c) >= 0);
+    return isApostrophe(before.substring(end))
+        && !joined.isEmpty()
+        && Character.isLetterOrDigit(before.charAt(end - 1));
+  }
+
+  /** What joins letters into names, addresses and paths rather than ends a word. */
+  private static final String JOINTS = "@#_/\\=&~^$%+<|";
+  /** Ends of addresses and files, right after a dot. */
+  private static final Set<String> ENDINGS =
+      Set.of(
+          ("com net org edu gov info biz vn io co uk us eu de fr jp kr cn sg au ca in me tv ai app dev gg xyz"
+                  + " js ts py java cpp cs go rs rb php html htm css json xml yml md txt csv sql sh log pdf doc docx"
+                  + " xls xlsx ppt pptx png jpg jpeg gif svg webp mp mov avi mkv wav zip rar exe apk ipa iso")
+              .split(" "));
+
+  /** Whether what was typed after a word ends it, so that the word stands on its own. */
+  private static boolean ends(String separator) {
+    return separator.isEmpty()
+        || !(Character.isDigit(separator.charAt(0))
+            || isApostrophe(separator)
+            || JOINTS.indexOf(separator.charAt(0)) >= 0);
   }
 
   /**
@@ -606,7 +696,13 @@ final class CompositionSession {
    * rewrite real words, so they are left as suggestions.
    */
   private String bestCorrection() {
-    return ready != null && ready.fix() != null ? matchCase(word.toString(), ready.fix()) : engineCorrection();
+    String typed = word.toString(), bare = bare(typed);
+    if (ready == null || ready.fix() == null) return bare.equals(typed) ? engineCorrection() : null;
+    String fix = matchCase(bare, ready.fix());
+    // "don'" is on its way to "don't"; other apostrophes at the end are quotes.
+    if (!fix.replace('\'', '\u2019').startsWith(typed.replace('\'', '\u2019')))
+      fix += typed.substring(bare.length());
+    return fix.equals(typed) ? null : fix;
   }
 
   private String engineCorrection() {
@@ -651,11 +747,14 @@ final class CompositionSession {
   }
 
   private void boundary(String separator) {
-    String original = word.toString(), correction = correction();
+    boolean ends = ends(separator);
+    String original = word.toString(), typedKeys = raw.toString(), correction = ends ? correction() : null;
     String replacement = correction == null ? original : correction;
+    boolean unanswered = composing() && ready == null && ends && !attached && !separator.isEmpty();
+    long token = generation;
     learn();
     teach(original, original.equals(replacement) ? null : replacement);
-    String before = follows;
+    String followed = follows;
     editor.beginBatch();
     try {
       editor.commit(replacement + separator);
@@ -671,18 +770,63 @@ final class CompositionSession {
       undoSuffix = replacement + separator;
       undoCursor = editor.cursor();
     }
+    late = unanswered ? new Late(token, original, typedKeys, separator, editor.cursor()) : null;
+    passed(replacement + separator);
     boolean space = separator.equals(" ");
     // A digit or an apostrophe may be the middle of a word; after a space or a comma a new one starts.
     if (!replacement.isEmpty()) follow(space ? lastWord(replacement) : "");
-    else if (!space || before != null) follow(space ? before : "");
+    else if (!space || followed != null) follow(space ? followed : "");
     if (!separator.isEmpty() && (Character.isDigit(separator.codePointBefore(separator.length()))
         || separator.endsWith("'") || separator.endsWith("\u2019"))) follows = null;
     if (space && !replacement.isEmpty()) predict(lastWord(replacement));
   }
 
+  /** Moves the text before the next word on. */
+  private void passed(String text) {
+    before += text;
+    if (before.length() > 128) before = before.substring(before.length() - 128);
+  }
+
+  /**
+   * On a slow phone the space may come before the answer. The word is still corrected as long as
+   * nothing else happened.
+   */
+  private void correctLate(Result result) {
+    Late finished = late;
+    late = null;
+    String text = finished.typed() + finished.separator();
+    if (!enabled || composing() || editor.cursor() != finished.cursor() || !editor.before(text.length()).equals(text))
+      return;
+    word.append(finished.typed());
+    raw.append(finished.raw());
+    ready = result;
+    String correction = correction();
+    word.setLength(0);
+    raw.setLength(0);
+    ready = null;
+    if (correction == null) return;
+    editor.beginBatch();
+    try {
+      if (!editor.deleteBefore(text.length())) return;
+      editor.commit(correction + finished.separator());
+    } finally {
+      editor.endBatch();
+    }
+    if (learner != null) lesson = new Lesson(correction, true, null, new int[0], new int[0]);
+    undoOriginal = finished.typed();
+    undoSuffix = correction + finished.separator();
+    undoCursor = editor.cursor();
+    before = before.endsWith(text) ? before.substring(0, before.length() - text.length()) : "";
+    passed(undoSuffix);
+    boolean space = finished.separator().equals(" ");
+    follow(space ? lastWord(correction) : "");
+    if (space) predict(lastWord(correction));
+  }
+
   boolean delete() {
     clearPredictions();
     lesson = null;
+    late = null;
     if (!composing()) follows = null;
     if (composing() && telex) {
       String typed = word.toString();
@@ -800,13 +944,16 @@ final class CompositionSession {
   }
 
   private static String matchCase(String original, String replacement) {
-    if (original.codePointCount(0, original.length()) > 1
+    if (original.codePoints().filter(Character::isLetter).count() > 1
         && original.equals(original.toUpperCase(Locale.ROOT)))
       return replacement.toUpperCase(Locale.ROOT);
-    if (Character.isUpperCase(original.codePointAt(0)))
+    if (Character.isUpperCase(original.codePointAt(0)) && !IPHONE.matcher(replacement).lookingAt())
       return replacement.substring(0, 1).toUpperCase(Locale.ROOT) + replacement.substring(1);
     return replacement;
   }
+
+  /** A name that starts with a small letter wherever it stands. */
+  private static final java.util.regex.Pattern IPHONE = java.util.regex.Pattern.compile("[a-z]+[A-Z]");
 
   /** True when two different words match once accents are removed ("koszonom" and "köszönöm"). */
   static boolean accentsOnly(String a, String b) {

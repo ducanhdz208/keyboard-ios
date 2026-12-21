@@ -3,6 +3,7 @@ package hu.keyboard.proof;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * How likely each letter key is to come next. Looks at every word of the dictionary that starts
@@ -12,9 +13,14 @@ import java.util.List;
 final class NextKeys {
   /** Share of words that no list has, such as a new name. */
   private static final double NOVEL = 0.03;
-  /** Share of English sentences while typing Vietnamese: after an English word, where a sentence
-   * starts, and after a Vietnamese word. */
-  private static final double PHRASE_GOES_ON = 0.35, PHRASE_STARTS = 0.04, PHRASE_INSIDE = 0.003;
+  /**
+   * Share of English sentences while typing Vietnamese: where a text starts, after a Vietnamese
+   * word, and once in one.
+   */
+  private static final double PHRASE_STARTS = 0.08, PHRASE_INSIDE = 0.001, PHRASE_GOES_ON = 0.9;
+  /** The last words that tell the language, and the share of a word that a language does not list. */
+  private static final int TELLING = 8;
+  private static final double UNLISTED = 1e-7;
   /** Weight of the words expected after the previous one, against all words. */
   private static final double EXPECTED = 0.4;
 
@@ -80,8 +86,8 @@ final class NextKeys {
     this.telex = telex;
   }
 
-  /** What tends to follow a word, with the words the English engine predicts, best first. */
-  Expected expect(String previous, List<String> predicted) {
+  /** What tends to follow a text, with the words the English engine predicts, best first. */
+  Expected expect(String before, List<String> predicted) {
     if (vietnamese == null) {
       List<TelexKeys.Way> ways = new ArrayList<>();
       double total = 0;
@@ -92,25 +98,39 @@ final class NextKeys {
       }
       return new Expected(ways, 0);
     }
-    if (previous.isEmpty()) return Expected.NOTHING;
-    VietnameseModel.Following following = vietnamese.following(previous);
+    if (before.isEmpty()) return Expected.NOTHING;
+    VietnameseModel.Following following = vietnamese.following(CompositionSession.contextWord(before));
     List<TelexKeys.Way> ways = new ArrayList<>();
     for (int i = 0; i < following.ids.length; i++) {
       int id = following.ids[i];
       for (TelexKeys.Way way : TelexKeys.ways(vietnamese.base(id), vietnamese.tone(id)))
         ways.add(new TelexKeys.Way(way.keys(), way.share() * following.share(i)));
     }
-    return new Expected(ways, phrase(previous));
+    return new Expected(ways, phrase(before));
   }
 
-  /** How likely an English sentence is after a word, while typing Vietnamese. */
-  double phrase(String previous) {
-    if (previous.isEmpty()) return PHRASE_STARTS;
-    String keys = LetterModel.keys(previous);
-    int syllable = vietnamese.find(previous);
-    double here = syllable < 0 ? 0 : vietnamese.probability(syllable);
-    boolean foreign = TelexKeys.letters(keys) && PHRASE_STARTS * english.word(english.find(keys)) > here;
-    return foreign ? PHRASE_GOES_ON : PHRASE_INSIDE;
+  /**
+   * How likely it is, while typing Vietnamese, that a text goes on with an English sentence: "car"
+   * is "cả" after "tất", but itself after "I washed my". A single English word is only borrowed.
+   */
+  double phrase(String before) {
+    double share = PHRASE_STARTS;
+    String[] words = before.split("[^\\p{L}\\p{M}]+");
+    for (int i = Math.max(0, words.length - TELLING); i < words.length; i++) {
+      if (words[i].isEmpty()) continue;
+      String keys = LetterModel.keys(words[i]);
+      int syllable = vietnamese.find(words[i]);
+      boolean plain = TelexKeys.letters(words[i].toLowerCase(Locale.ROOT));
+      double any = plain ? english.word(english.find(keys)) : 0;
+      double english = share * (UNLISTED + any);
+      double spoken = syllable < 0 ? 0 : vietnamese.probability(syllable);
+      // Vietnamese typed without its marks is no English either: "hom nay toi di hoc".
+      if (plain) spoken = Math.max(spoken, telex.tree.word(telex.tree.find(keys)));
+      double other = (1 - share) * (UNLISTED + LoanWords.borrowed(any) + spoken);
+      share = english / (english + other);
+      share = share * PHRASE_GOES_ON + (1 - share) * PHRASE_INSIDE;
+    }
+    return share;
   }
 
   /**
@@ -148,7 +168,7 @@ final class NextKeys {
   /** The keys of one of the user's own words; a word with marks is typed in Telex. */
   private String keys(String word) {
     if (vietnamese == null) return LetterModel.keys(word);
-    Telex.Word parts = Telex.parse(word.toLowerCase(java.util.Locale.ROOT));
+    Telex.Word parts = Telex.parse(word.toLowerCase(Locale.ROOT));
     return TelexKeys.ways(parts.base(), parts.tone()).get(0).keys();
   }
 

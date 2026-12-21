@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- English auto-correct knows common misspellings ("falculty" → "faculty"), run-together words ("alot" → "a lot"), and missing apostrophes and capitals, and chooses words by the two before them.
+- Vietnamese auto-correct also chooses by the two words before, tells apart syllables that sound alike (hỏi/ngã, s/x, d/gi, ch/tr) and adds forgotten marks in text that has marks. Text typed wholly without marks stays as it is.
+- English sentences typed on the Vietnamese keyboard stay English and get the English corrections.
+- Word data loads as soon as a text field opens, not at the first letter.
+
 ## 1.2.3 — 2026-12-21
 
 - More room between the letters of 123, ABC, Search and the language name on the space bar, about as on iOS. They used to be squeezed together as soon as the strip had shown a word.

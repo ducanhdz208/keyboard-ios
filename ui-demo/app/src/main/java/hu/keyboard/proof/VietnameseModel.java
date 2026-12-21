@@ -8,6 +8,8 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Vietnamese suggestions from a syllable model: how often each syllable is used (subtitles for
@@ -137,6 +139,35 @@ final class VietnameseModel {
   double probability(int i) {
     return probability[i];
   }
+
+  /** What a syllable costs without any context. */
+  float alone(int i) {
+    return (float) -Math.log(probability[i]);
+  }
+
+  /** The syllable's number in {@link Phrases}. */
+  static int number(int i) {
+    return i + 3;
+  }
+
+  /** The numbers in {@link Phrases} of the last two words of a text, the older one first. */
+  int[] context(String before) {
+    int[] context = {Phrases.BREAK, Phrases.BREAK};
+    Matcher parts = PART.matcher(before);
+    while (parts.find()) {
+      char first = parts.group().charAt(0);
+      int syllable = Character.isLetter(first) ? find(parts.group()) : -1;
+      boolean word = Character.isLetterOrDigit(first);
+      context[0] = word ? context[1] : Phrases.BREAK;
+      if (!word) context[1] = Phrases.BREAK;
+      else if (Character.isDigit(first)) context[1] = Phrases.NUMBER;
+      else context[1] = syllable < 0 ? Phrases.UNKNOWN : number(syllable);
+    }
+    return context;
+  }
+
+  /** A word, a number, or a punctuation mark. */
+  private static final Pattern PART = Pattern.compile("[\\p{L}\\p{M}]+|\\d[\\d.,:/]*|\\S");
 
   /** Whether the entry is a Vietnamese syllable, rather than a foreign word or a misspelling. */
   boolean real(int i) {

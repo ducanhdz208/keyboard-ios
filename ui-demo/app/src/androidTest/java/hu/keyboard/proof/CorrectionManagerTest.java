@@ -72,10 +72,10 @@ public final class CorrectionManagerTest {
                     layout,
                     word,
                     "",
+                    "",
                     x,
                     y,
                     targets,
-                    List.of(),
                     result -> {
                       response.set(result);
                       latch.countDown();

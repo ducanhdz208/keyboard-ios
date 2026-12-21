@@ -58,7 +58,7 @@ public final class TelexFixerTest {
 
   @Test
   public void aRealWordChangesOnlyWhenTheTapsAreClose() {
-    assertEquals("đu", space("tôi", "ddu"));
+    assertEquals("đu", space("thích", "ddu"));
     assertEquals("đi", space("tôi", "ddu", "ddi", 0.45f));
     assertEquals("quê", space("nguyệt", "quee"));
     assertEquals("păng", space("xi", "pawng"));
@@ -133,6 +133,35 @@ public final class TelexFixerTest {
     assertEquals("không", space("", "khomg"));
     memory.keep("khomg");
     assertEquals("khomg", space("", "khomg"));
+  }
+
+  @Test
+  public void theTwoSyllablesBeforeDecide() {
+    assertEquals("rồi", space("con ăn cơm", "roif"));
+    assertEquals("học", space("tôi đi", "hocj"));
+    assertEquals("chữa", space("cần sửa", "chuwar"));
+    assertEquals("nghĩ", space("em cũng suy", "nghir"));
+  }
+
+  @Test
+  public void syllablesThatSoundAlikeAreToldApart() {
+    assertEquals("sẽ", space("chúng ta", "ser"));
+    assertEquals("mẽ", space("phát triển mạnh", "mer"));
+    assertEquals("nữa", space("một lần", "nuawr"));
+    // Both are right in their place.
+    assertEquals("dành", space("món quà", "danhf"));
+    assertEquals("giành", space("tranh", "gianhf"));
+  }
+
+  @Test
+  public void aForgottenMarkIsAddedInAMarkedText() {
+    assertEquals("đang", space("tôi", "dang"));
+    assertEquals("rồi", space("mình được", "roi"));
+    assertEquals("cái", space("cho mình một", "cai"));
+    // In a text without marks nothing was forgotten.
+    assertEquals("dang", space("toi", "dang"));
+    assertEquals("roi", space("minh duoc", "roi"));
+    assertEquals("ko", space("tôi", "ko"));
   }
 
   @Test

@@ -17,7 +17,9 @@ final class KeyTargets {
   /** Weight of the word against the position of the tap. */
   private static final float WORD = 0.5f;
   /** The cost of a tap that slipped right next to the key, and of one that landed elsewhere. */
-  private static final float SLIP = 8, ASTRAY = 10;
+  private static final float SLIP = 8;
+  /** The cost of a tap for a key that is not next to it. */
+  static final float ASTRAY = 10;
 
   private final char[] letters;
   private final float[] x, y;

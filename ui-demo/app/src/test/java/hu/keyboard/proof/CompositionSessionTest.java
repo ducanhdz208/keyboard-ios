@@ -115,6 +115,7 @@ public final class CompositionSessionTest {
   /** Answers like the app does, at once. */
   private static final class Fixing implements CompositionSession.Engine {
     final WordMemory memory = new WordMemory();
+    CompositionSession session;
 
     public void request(
         String word, String previous, int[] x, int[] y, Consumer<CompositionSession.Result> callback) {
@@ -132,8 +133,9 @@ public final class CompositionSessionTest {
       assertEquals(keys, keys.length(), x.length);
       callback.accept(
           VietnameseSuggestions.suggest(
-              new TypingModels.Vietnamese(TypingData.SYLLABLES, TypingData.VIETNAMESE, TypingData.FIXER),
-              word, keys, previous, x, y, TypingData.TARGETS, memory));
+              new TypingModels.Vietnamese(
+                  TypingData.SYLLABLES, TypingData.VIETNAMESE, TypingData.FIXER, TypingData.ENGLISH_FIXER),
+              word, keys, session == null ? previous : session.before(), x, y, TypingData.TARGETS, memory));
     }
   }
 
@@ -706,5 +708,98 @@ public final class CompositionSessionTest {
     assertEquals("Tiếng", engine.previous.get(engine.previous.size() - 1));
     assertEquals("", CompositionSession.contextWord("Xin chào. "));
     assertEquals("chào", CompositionSession.contextWord("Xin chào "));
+  }
+
+  /** Answers like the English keyboard does, at once or later. */
+  private static final class English implements CompositionSession.Engine {
+    final WordMemory memory = new WordMemory();
+    final List<Runnable> waiting = new ArrayList<>();
+    CompositionSession session;
+    boolean late;
+
+    public void request(
+        String word, String previous, int[] x, int[] y, Consumer<CompositionSession.Result> callback) {
+      if (word.isEmpty()) return;
+      String before = session.before();
+      Runnable answer =
+          () ->
+              callback.accept(
+                  CorrectionManager.english(
+                      TypingData.ENGLISH_FIXER, word, before, x, y, TypingData.TARGETS, memory));
+      if (late) waiting.add(answer);
+      else answer.run();
+    }
+  }
+
+  /** What the English keyboard makes of these keys, where {@code <} is Backspace and {@code |} Return. */
+  private static String english(String keys) {
+    Editor e = new Editor();
+    English engine = new English();
+    var s = engine.session = new CompositionSession(e, engine);
+    s.setApostrophes(true);
+    s.reset(true);
+    for (String part : keys.split("(?=[<|])|(?<=[<|])"))
+      if (part.equals("<")) s.delete();
+      else if (part.equals("|")) s.enter();
+      else tap(s, part);
+    return e.text;
+  }
+
+  @Test
+  public void englishIsFixedAsItIsTyped() {
+    assertEquals("I'm at the faculty of science ", english("im at the falculty of scinece "));
+    assertEquals("the, the. the", english("teh, teh. teh|"));
+    assertEquals("doesn't couldn't it's ", english("dosen't could'nt it's "));
+    assertEquals("'the' ", english("'teh' "));
+    assertEquals("a lot ", english("alot "));
+  }
+
+  @Test
+  public void aCorrectionTakenBackStaysAway() {
+    assertEquals("falculty", english("falculty <"));
+    assertEquals("falculty ", english("falculty < "));
+  }
+
+  @Test
+  public void whatIsNoWordStays() {
+    for (String text :
+        List.of("4th ", "5pm ", "mp3 ", "jhon@gmial.com ", "goggle.com ", "@teh ", "#teh ", "main.py "))
+      assertEquals(text, english(text));
+  }
+
+  @Test
+  public void aLateAnswerStillFixesTheWordJustFinished() {
+    Editor e = new Editor();
+    English engine = new English();
+    var s = engine.session = new CompositionSession(e, engine);
+    s.reset(true);
+    engine.late = true;
+    tap(s, "teh ");
+    assertEquals("teh ", e.text);
+    engine.waiting.forEach(Runnable::run);
+    assertEquals("the ", e.text);
+    engine.waiting.clear();
+    tap(s, "teh c");
+    engine.waiting.forEach(Runnable::run);
+    assertEquals("Typed on already", "the teh c", e.text);
+  }
+
+  @Test
+  public void englishOnTheVietnameseKeyboardStaysEnglish() {
+    for (String[] pair :
+        new String[][] {
+          {"she teaches at the falculty ", "she teaches at the faculty "},
+          {"this is the best house of the year ", "this is the best house of the year "},
+          {"tooi cos meeting luscs saus giowf ", "tôi có meeting lúc sáu giờ "},
+          {"noopj asignment ", "nộp assignment "}
+        }) {
+      Editor e = new Editor();
+      Fixing engine = new Fixing();
+      var s = engine.session = new CompositionSession(e, engine);
+      s.setTelex(true);
+      s.reset(true);
+      tap(s, pair[0]);
+      assertEquals(pair[1], e.text);
+    }
   }
 }

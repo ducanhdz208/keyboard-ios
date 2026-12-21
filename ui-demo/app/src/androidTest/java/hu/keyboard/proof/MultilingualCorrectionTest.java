@@ -25,8 +25,10 @@ public final class MultilingualCorrectionTest {
     CASES.put("en", new String[][] {
       {"teh", "the"}, {"dont", "don't"}, {"recieve", "receive"}, {"tomorow", "tomorrow"},
       {"thats", "that's"}, {"im", "I'm"}, {"wierd", "weird"}, {"becuase", "because"},
-      {"hello", "hello"}, {"its", "its"}, {"well", "well"}, {"cant", "can't"},
-      {"ill", "I'll"}, {"lets", "let's"}, {"hid", "hid"}, {"were", "were"}, {"nut", "nut"}
+      // a text that starts with "its" nearly always goes on with "it's"
+      {"hello", "hello"}, {"its", "it's"}, {"well", "well"}, {"cant", "can't"},
+      {"ill", "I'll"}, {"lets", "let's"}, {"hid", "hid"}, {"were", "were"}, {"nut", "nut"},
+      {"falculty", "faculty"}, {"enviroment", "environment"}, {"alot", "a lot"}, {"london", "London"}
     });
     CASES.put("hu", new String[][] {
       {"koszonom", "köszönöm"}, {"kesobb", "később"}, {"talalkozunk", "találkozunk"},
@@ -175,7 +177,7 @@ public final class MultilingualCorrectionTest {
                         editor,
                         (word, previous, x, y, callback) ->
                             manager.request(
-                                language, rows[0], layout, word, previous, x, y, targets, List.of(),
+                                language, rows[0], layout, word, previous, previous, x, y, targets,
                                 result -> {
                                   last[0] = result;
                                   callback.accept(result);

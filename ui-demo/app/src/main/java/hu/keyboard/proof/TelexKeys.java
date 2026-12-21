@@ -2,6 +2,7 @@
 package hu.keyboard.proof;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,10 +17,9 @@ final class TelexKeys {
 
   private static final double TONE_LAST = 0.80, TONE_EARLY = 0.10, SHAPES_LAST = 0.05, BARE = 0.05;
 
+  /** The words are the numbers of {@link VietnameseModel#number}. */
+  final WordTree words;
   final KeyTree tree;
-  private final int[] first;
-  private final int[] syllable;
-  private final float[] cost;
 
   TelexKeys(VietnameseModel model) {
     record Typed(String keys, int syllable, double share) {}
@@ -30,34 +30,35 @@ final class TelexKeys {
         for (Way way : ways(model.base(i), model.tone(i)))
           if (letters(way.keys())) all.add(new Typed(way.keys(), i, way.share()));
     all.sort((a, b) -> a.keys().compareTo(b.keys()));
-    KeyTree.Builder builder = new KeyTree.Builder();
-    int[] node = new int[all.size()];
-    syllable = new int[all.size()];
-    cost = new float[all.size()];
-    for (int k = 0; k < node.length; k++) {
-      Typed typed = all.get(k);
-      node[k] = builder.add(typed.keys(), typed.share() * model.probability(typed.syllable()));
-      syllable[k] = typed.syllable();
-      cost[k] = (float) -Math.log(typed.share());
+    int n = all.size();
+    String[] keys = new String[n];
+    int[] word = new int[n];
+    float[] typed = new float[n], alone = new float[n];
+    BitSet kept = new BitSet();
+    for (int k = 0; k < n; k++) {
+      Typed way = all.get(k);
+      keys[k] = way.keys();
+      word[k] = VietnameseModel.number(way.syllable());
+      typed[k] = (float) -Math.log(way.share());
+      alone[k] = model.alone(way.syllable());
+      if (!model.real(way.syllable())) kept.set(k);
     }
-    tree = builder.build();
-    first = new int[tree.size() + 1];
-    for (int n : node) first[n + 1]++;
-    for (int n = 0; n < tree.size(); n++) first[n + 1] += first[n];
+    words = new WordTree(keys, word, typed, alone, kept, VietnameseModel.number(model.size()));
+    tree = words.tree;
   }
 
   /** The syllables typed by the keys that lead to a node are numbered from here to the next node. */
   int first(int node) {
-    return first[node];
+    return words.first(node);
   }
 
   int syllable(int entry) {
-    return syllable[entry];
+    return words.word(entry) - VietnameseModel.number(0);
   }
 
   /** Negative log of how often the syllable is typed this way. */
   float cost(int entry) {
-    return cost[entry];
+    return words.typed(entry);
   }
 
   static boolean letters(String keys) {
