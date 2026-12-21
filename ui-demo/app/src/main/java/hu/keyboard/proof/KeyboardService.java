@@ -1014,11 +1014,6 @@ public final class KeyboardService extends InputMethodService implements Keyboar
               public void letters() {
                 showLetters(true);
               }
-
-              @Override
-              public void delete() {
-                KeyboardService.this.delete();
-              }
             });
     root.addView(panel, new LinearLayout.LayoutParams(-1, height));
   }

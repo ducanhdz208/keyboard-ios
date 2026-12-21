@@ -122,7 +122,7 @@ public final class KeyboardRenderingTest {
       float density = context.getResources().getDisplayMetrics().density;
       int w = 1080, h = 900;
 
-      // ClipboardPanel: Liquid Glass cards and pills replace the board tint (SRC) instead of
+      // ClipboardPanel: Liquid Glass cards replace the board tint (SRC) instead of
       // stacking SRC_OVER into opaque flat grey.
       ClipboardHistory history = new ClipboardHistory();
       history.add("hi", System.currentTimeMillis());
@@ -142,7 +142,7 @@ public final class KeyboardRenderingTest {
         Bitmap bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         try {
           panel.draw(new Canvas(bitmap));
-          ViewGroup scroll = (ViewGroup) panel.getChildAt(3);
+          ViewGroup scroll = (ViewGroup) panel.getChildAt(2);
           ViewGroup list = (ViewGroup) scroll.getChildAt(0);
           View card = list.getChildAt(0);
           int cardX =
@@ -153,15 +153,6 @@ public final class KeyboardRenderingTest {
           assertTrue(
               "dark=" + dark + " clipboard card alpha=" + cardAlpha + " expected=" + expectedAlpha,
               Math.abs(cardAlpha - expectedAlpha) <= 2);
-
-          ViewGroup bottom = (ViewGroup) panel.getChildAt(4);
-          View abc = bottom.getChildAt(0);
-          int pillX = bottom.getLeft() + abc.getLeft() + Math.round(6 * density);
-          int pillY = bottom.getTop() + abc.getTop() + abc.getHeight() / 2;
-          int pillAlpha = Color.alpha(bitmap.getPixel(pillX, pillY));
-          assertTrue(
-              "dark=" + dark + " clipboard pill alpha=" + pillAlpha + " expected=" + expectedAlpha,
-              Math.abs(pillAlpha - expectedAlpha) <= 2);
         } finally {
           bitmap.recycle();
         }
