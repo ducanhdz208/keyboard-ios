@@ -14,7 +14,7 @@ import java.util.Map;
 /**
  * How people misspell words they mean to type: "ie" for "ei", "seperate", "untill". Each rule says
  * which letters get written instead of which and what that costs. Made by
- * tools/build_typing_models.py from lists of real misspellings.
+ * tools/auto_correct from a list of real misspellings.
  */
 final class Mistakes {
   /** The longest letters written by a rule, with the edges of the word. */

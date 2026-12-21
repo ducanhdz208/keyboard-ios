@@ -62,9 +62,14 @@
 | `khoongbieets` | **không biết** | missed space |
 | `tét` | **test** | English word that Telex changed |
 | `atlk` | **talk** | swapped keys |
+| `falculty` | **faculty** | common misspelling |
+| `alot` | **a lot** | two words |
 | `ko`, `dc`, `ntn` | unchanged | that's how people text |
 
-Wrong guess? Press Backspace and your own word comes back, and stays.
+It looks at the two words before to choose the right one, in English and Vietnamese.
+
+Wrong guess? Press Backspace and your own word comes back. Names and slang then stay; misspellings of
+usual words are not learned unless you choose them in the suggestion strip.
 
 **Also in there**
 
@@ -95,7 +100,7 @@ Portuguese, Polish and Dutch. Tap the globe to switch.
 
 ## Install
 
-1. Download `Keyboard-iOS-1.2.3.apk` from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and install it.
+1. Download `Keyboard-iOS-1.3.0.apk` from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and install it.
 2. Open **Keyboard iOS** and turn it on in Android's keyboard settings.
 3. Pick it in the keyboard switcher.
 

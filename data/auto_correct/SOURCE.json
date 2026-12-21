@@ -1,0 +1,111 @@
+{
+  "generator": "tools/auto_correct/build.sh",
+  "inputs": {
+    "c4_en": {
+      "title": "C4, English, part 0 of 1024",
+      "author": "Allen Institute for AI, from Common Crawl",
+      "url": "https://huggingface.co/datasets/allenai/c4/resolve/main/en/c4-train.00000-of-01024.json.gz",
+      "license": "ODC-BY-1.0, with the Common Crawl terms of use",
+      "path": "c4_en/c4-train.00000-of-01024.json.gz",
+      "text": "c4_en.jsonl",
+      "bytes": 319308785,
+      "sha256": "8ef8d75b0e045dec4aa5123a671b4564466b0707086a7ed1ba8721626dfffbc9"
+    },
+    "c4_vi_a": {
+      "title": "mC4, Vietnamese, part 0 of 1024",
+      "author": "Allen Institute for AI, from Common Crawl",
+      "url": "https://huggingface.co/datasets/allenai/c4/resolve/main/multilingual/c4-vi.tfrecord-00000-of-01024.json.gz",
+      "license": "ODC-BY-1.0, with the Common Crawl terms of use",
+      "path": "c4_vi_a/c4-vi.tfrecord-00000-of-01024.json.gz",
+      "text": "c4_vi_a.jsonl",
+      "bytes": 114123246,
+      "sha256": "98e17b40ae10573ff3f1e39117902671296ff365924039093403ccf9941fb68f"
+    },
+    "c4_vi_b": {
+      "title": "mC4, Vietnamese, part 100 of 1024",
+      "author": "Allen Institute for AI, from Common Crawl",
+      "url": "https://huggingface.co/datasets/allenai/c4/resolve/main/multilingual/c4-vi.tfrecord-00100-of-01024.json.gz",
+      "license": "ODC-BY-1.0, with the Common Crawl terms of use",
+      "path": "c4_vi_b/c4-vi.tfrecord-00100-of-01024.json.gz",
+      "text": "c4_vi_b.jsonl",
+      "bytes": 113395579,
+      "sha256": "48d1e54553542b60439e5d57b26eb7b56b024278bcf3551cdf03d2466f3c0117"
+    },
+    "c4_vi_c": {
+      "title": "mC4, Vietnamese, part 200 of 1024",
+      "author": "Allen Institute for AI, from Common Crawl",
+      "url": "https://huggingface.co/datasets/allenai/c4/resolve/main/multilingual/c4-vi.tfrecord-00200-of-01024.json.gz",
+      "license": "ODC-BY-1.0, with the Common Crawl terms of use",
+      "path": "c4_vi_c/c4-vi.tfrecord-00200-of-01024.json.gz",
+      "text": "c4_vi_c.jsonl",
+      "bytes": 111776484,
+      "sha256": "1f70b40dbc547becb694da999fbc3f6e0f612e6ddd1aa0f7e357fcfcb809c767"
+    },
+    "tatoeba_en": {
+      "title": "Tatoeba sentences, English (weekly export, December 2026)",
+      "author": "Tatoeba contributors",
+      "url": "https://downloads.tatoeba.org/exports/per_language/eng/eng_sentences.tsv.bz2",
+      "license": "CC-BY-2.0-FR",
+      "path": "tatoeba_en/eng_sentences.tsv.bz2",
+      "text": "tatoeba_en.txt",
+      "bytes": 24989973,
+      "sha256": "3de4dfae557e97f78f579501f465af0623981aa51bcc56254277196c7258c347"
+    },
+    "tatoeba_vi": {
+      "title": "Tatoeba sentences, Vietnamese, only to check the result (weekly export, December 2026)",
+      "author": "Tatoeba contributors",
+      "url": "https://downloads.tatoeba.org/exports/per_language/vie/vie_sentences.tsv.bz2",
+      "license": "CC-BY-2.0-FR",
+      "path": "tatoeba_vi/vie_sentences.tsv.bz2",
+      "text": "tatoeba_vi.txt",
+      "bytes": 423442,
+      "sha256": "a0125e3b17c0c6c308f0d47504ab25b994e8575c7fd5544a58758153c5687be2"
+    },
+    "wordfreq_en": {
+      "title": "wordfreq, large English list",
+      "author": "Robyn Speer",
+      "url": "https://raw.githubusercontent.com/rspeer/wordfreq/ec48c0a1237f271b343fa4e38fb896c8da587804/wordfreq/data/large_en.msgpack.gz",
+      "license": "CC-BY-SA-4.0 (data)",
+      "path": "wordfreq_en/large_en.msgpack.gz",
+      "bytes": 1494836,
+      "sha256": "dffae8066b78dce0a6667cf5f58e567054f902674667090a7ac8a8a44628b05c"
+    },
+    "codespell": {
+      "title": "codespell, dictionary.txt",
+      "author": "Lucas De Marchi and codespell contributors, derived from English Wikipedia",
+      "url": "https://raw.githubusercontent.com/codespell-project/codespell/b9b0cabed25d0bdbccc20003933cb1ec0499e8c9/codespell_lib/data/dictionary.txt",
+      "license": "CC-BY-SA-3.0 (dictionary files)",
+      "path": "codespell/dictionary.txt",
+      "bytes": 1500013,
+      "sha256": "2b849e8d918d10d30dd53f6265cb09bb97181ba2a899bdacc3ef809e4650cabd"
+    }
+  },
+  "files": {
+    "seen_words.tsv": {
+      "license": "GPL-3.0-only",
+      "sha256": "6423941afcce53d287d251b0490dd6884b557c2de523a7cd65e4221bbd1be699"
+    }
+  },
+  "assets": {
+    "letters/en_words.tsv": {
+      "license": "GPL-3.0-only",
+      "sha256": "9c79b058dbc9b626f74253fddd752d9b37f1fa01f9809142408c3d342ab25c4f"
+    },
+    "phrases/en.bin": {
+      "license": "GPL-3.0-only",
+      "sha256": "f0db90c864c05ca9d0968f37daa5140f5e94292cc1a73dd59e770b192b0a52e1"
+    },
+    "phrases/vi.bin": {
+      "license": "CC-BY-SA-4.0",
+      "sha256": "1ab4c04486d0ed5d2ec5d3f8ceba24d9e97a998d74d29532072ab084d40471d9"
+    },
+    "letters/en_mistakes.tsv": {
+      "license": "CC-BY-SA-4.0",
+      "sha256": "e7998f76c9f0ecc9009b69b8dd58486a135735ebfa3aa4820fb1c208b0d52183"
+    },
+    "letters/new_words.txt": {
+      "license": "CC-BY-SA-4.0",
+      "sha256": "70b5627eebbc3478c7cc80f41381eff9cb178acab9835907f6bd401eb7561918"
+    }
+  }
+}

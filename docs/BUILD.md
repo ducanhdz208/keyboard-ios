@@ -66,3 +66,5 @@ python3 tools/build_layout.py
 python3 tools/build_emoji_catalog.py
 python3 tools/build_letter_model.py
 ```
+
+The auto-correct data needs large downloads; see [data/auto_correct](../data/auto_correct/README.md).

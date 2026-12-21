@@ -15,7 +15,7 @@ import java.util.Map;
 
 /**
  * Every English word: the letter keys that type it, how it is written ("im" types "I'm", "london"
- * types "London") and how often it is used. Made by tools/build_typing_models.py.
+ * types "London") and how often it is used. Made by tools/auto_correct.
  */
 final class EnglishWords {
   /** The ending of "John's", in {@link Phrases}. */

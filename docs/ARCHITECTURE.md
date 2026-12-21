@@ -27,8 +27,9 @@ keep the plain areas. Android reports the center of each touch; apps cannot read
 grid.
 
 Typos: `TelexFixer` and `EnglishFixer` compare two stories about a finished word, typed as meant or
-meant as another word. Each costs as much as its word is rare plus how badly the taps fit, as
-negative log probabilities. `KeyDecoder` finds the other words, allowing neighboring, missed, extra
+meant as another word. Each costs as much as its word is rare after the two words before (`Phrases`)
+plus how badly the taps fit, as negative log probabilities. `Mistakes` makes the ways people misspell
+English cheaper. `KeyDecoder` finds the other words, allowing neighboring, missed, extra
 and swapped keys, and `Splitter` a missed space bar. `TelexKeys` lists the ways to type each
 syllable, and `LoanWords` the English words inside Vietnamese text. For English, LatinIME proposes
 accents and apostrophes and `EnglishFixer` decides about other words, because the engine does not ask
@@ -39,8 +40,10 @@ keeps those that no dictionary has, except what `EnglishFixer.misspelled` finds 
 the user did not choose by hand, `TapHabit` the average offset of the taps on each key, and
 `TypingMemory` stores both in no-backup files. See [privacy](../PRIVACY.md#stored-on-the-device).
 
-The language data in `assets/letters/` is built by `tools/build_letter_model.py` from the checked-in
-wordlists, `data/english/` and `data/vietnamese/`.
+The letter tables in `assets/letters/` are built by `tools/build_letter_model.py` from the checked-in
+wordlists, `data/english/` and `data/vietnamese/`. The English words and misspellings there and the
+phrases in `assets/phrases/` come from `tools/auto_correct/`, whose sources are too large to check in:
+`data/auto_correct/` lists them with their hashes.
 
 `ui-demo/engine` isolates the JNI adapter and read-only AOSP LatinIME decoder.
 Vendored upstream files are byte-verified against `upstream/SOURCE.json`; adapter

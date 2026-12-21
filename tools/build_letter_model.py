@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Build the word and letter tables behind the dynamic key targets and the typo fixer.
+"""Build the letter tables behind the dynamic key targets and the typo fixer.
 
 Input is checked-in data only: the dictionary wordlists in data/dictionaries, the English subtitle
 counts in data/english and the Vietnamese syllable counts in data/vietnamese. Nothing typed on the
-keyboard goes into it. Writes to the app's assets/letters:
+keyboard goes into it. The English words and phrases come from tools/auto_correct instead. Writes to
+the app's assets/letters:
 
-en_words.tsv  every English dictionary word with how often it is used, per billion words.
 {language}.txt  which letter keys tend to follow the last few keys of a word. One context per line:
     the previous keys ("^" is the start of the word), a tab, then pairs of a letter and one
     character holding its cost, chr(33 + round(4 * -log2 P)). Letters too rare to matter are left out.
@@ -181,20 +181,14 @@ def build(words):
     return '\n'.join(lines) + '\n'
 
 
-def per_billion(share):
-    """Two digits are plenty and pack better."""
-    count = max(1, round(share * 1e9))
-    unit = 10 ** max(0, len(str(count)) - 2)
-    return round(count / unit) * unit
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    for code in LANGUAGES:
+        source = english().items() if code == 'en' else dictionary(code)
+        (OUT / f'{code}.txt').write_text(build(source), encoding='utf-8')
+    (OUT / 'vi.txt').write_text(build(vietnamese()), encoding='utf-8')
+    print(f'Wrote next-letter tables for {len(LANGUAGES) + 1} languages')
 
 
-OUT.mkdir(parents=True, exist_ok=True)
-words = english()
-(OUT / 'en_words.tsv').write_text(
-    '# word\tuses per billion words\n'
-    + ''.join(f'{word}\t{per_billion(words[word])}\n' for word in sorted(words)), encoding='utf-8')
-for code in LANGUAGES:
-    source = words.items() if code == 'en' else dictionary(code)
-    (OUT / f'{code}.txt').write_text(build(source), encoding='utf-8')
-(OUT / 'vi.txt').write_text(build(vietnamese()), encoding='utf-8')
-print(f'Wrote {len(words)} English words and next-letter tables for {len(LANGUAGES) + 1} languages')
+if __name__ == '__main__':
+    main()

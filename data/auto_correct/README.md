@@ -1,0 +1,34 @@
+# Auto-correct data
+
+The English words, the phrases of both languages and the misspellings in the app are counted from
+open text. Only counts go into the app, never sentences.
+
+| Source | License | Used for |
+| --- | --- | --- |
+| [C4](https://huggingface.co/datasets/allenai/c4) by the Allen Institute for AI, from Common Crawl: one English and three Vietnamese parts of 1,024 | [ODC-BY 1.0](https://opendatacommons.org/licenses/by/1-0/) and the [Common Crawl terms of use](https://commoncrawl.org/terms-of-use) | words and phrases |
+| [Tatoeba](https://tatoeba.org) sentences by its contributors | [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/) | spoken English phrases |
+| [wordfreq](https://github.com/rspeer/wordfreq) by Robyn Speer, with data from SUBTLEX (Marc Brysbaert et al.), [Google Books Ngrams](http://books.google.com/ngrams), OpenSubtitles, the Leeds Internet Corpus, Wikipedia and ParaCrawl | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | how often a word is used |
+| [codespell](https://github.com/codespell-project/codespell) `dictionary.txt`, derived from English Wikipedia | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | misspellings |
+
+The English wordlist in `data/dictionaries/` and the counts in `data/english/` and
+`data/vietnamese/` are used too.
+
+| File in the app's assets | What it holds | License |
+| --- | --- | --- |
+| `letters/en_words.tsv` | English words, how often each is used and how it is written | GPL-3.0-only |
+| `phrases/en.bin`, `phrases/vi.bin` | which words follow one or two others | GPL-3.0-only, CC BY-SA 4.0 |
+| `letters/en_mistakes.tsv` | letters people write for others, and whole misspelled words | CC BY-SA 4.0 |
+| `letters/new_words.txt` | which letters follow others in names and new words | CC BY-SA 4.0 |
+
+## Build it again
+
+```sh
+KEYBOARD_DATA=/folder/outside/the/repository tools/auto_correct/build.sh
+```
+
+The sources are about 700 MB, too large for this repository. The script fetches them and compares
+their SHA-256 with `SOURCE.json`, which also holds those of the built files. Tatoeba replaces its
+export every week, so a later one gives slightly different English phrases.
+
+`seen_words.tsv` lists words that the English text uses more often than a misspelling or a missed
+space would explain. They were picked with the app's own fixer, and the keyboard leaves them alone.

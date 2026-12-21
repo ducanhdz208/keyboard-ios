@@ -82,6 +82,16 @@ require("CC BY-SA 4.0" in (ROOT / "THIRD_PARTY_NOTICES.md").read_text()
         and "hermitdave/FrequencyWords" in (ROOT / "THIRD_PARTY_NOTICES.md").read_text(),
         "Vietnamese count attribution missing from notices")
 
+correction = json.loads((ROOT / "data/auto_correct/SOURCE.json").read_text())
+require((ROOT / correction["generator"]).is_file(), "Auto-correct data lost its generator")
+require(all(entry["license"] and len(entry["sha256"]) == 64 for entry in correction["inputs"].values()),
+        "Auto-correct inputs need pinned, licensed sources")
+for folder, files in ((ROOT / "data/auto_correct", correction["files"]),
+                      (ROOT / "ui-demo/app/src/main/assets", correction["assets"])):
+    for name, entry in files.items():
+        require(entry["license"] and digest(folder / name) == entry["sha256"],
+                f"Auto-correct data differs from data/auto_correct/SOURCE.json: {name}")
+
 geometry = json.loads((ROOT / "ui-demo/app/src/main/assets/geometry.json").read_text())
 require(geometry["schemaVersion"] == 2 and geometry["generator"] == "tools/build_layout.py",
         "Keyboard layout must be generated from row rules")
