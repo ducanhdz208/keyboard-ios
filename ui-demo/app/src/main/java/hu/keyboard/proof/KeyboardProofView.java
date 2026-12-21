@@ -336,7 +336,9 @@ public final class KeyboardProofView extends View {
   private boolean drawingBoard, emojiMode, slidingText, globeDown;
   private float boardHeight = 1;
   private final Typeface font;
-  /** Medium weight for Return action labels (Search, Go, Send, Done), matching iOS. */
+  /** The letters on the keys, whose strokes are about as heavy as on iOS. */
+  private final Typeface keyFont;
+  /** Medium weight for the letters under the number pad digits. */
   private final Typeface mediumFont;
   /** Semibold weight for the space bar's language code. */
   private final Typeface codeFont;
@@ -413,6 +415,10 @@ public final class KeyboardProofView extends View {
     font =
         new Typeface.Builder(context.getAssets(), "fonts/Inter.ttf")
             .setFontVariationSettings("'wght' 460, 'opsz' 20")
+            .build();
+    keyFont =
+        new Typeface.Builder(context.getAssets(), "fonts/Inter.ttf")
+            .setFontVariationSettings("'wght' 640, 'opsz' 20")
             .build();
     mediumFont =
         new Typeface.Builder(context.getAssets(), "fonts/Inter.ttf")
@@ -504,10 +510,11 @@ public final class KeyboardProofView extends View {
   private void drawStill(Canvas c, Popup popup) {
     c.save();
     c.concat(boardMatrix);
-    drawBoard(c, null);
+    Callout callout = popup == null ? callout(pressed) : null;
+    drawBoard(c, callout);
     drawTargets(c);
     if (popup != null) drawPopup(c, popup);
-    else if (hasKeyPreview(pressed)) drawKeyPreview(c, pressed, isDark());
+    else if (callout != null) drawCallout(c, callout, isDark());
     c.restore();
   }
 
@@ -531,98 +538,63 @@ public final class KeyboardProofView extends View {
   }
 
   private final Matrix boardMatrix = new Matrix();
-  private final RenderNode floatNode = new RenderNode("float");
-
-  /** Tint of glass floating over the keys: a little brighter than a key, so it reads as nearer. */
-  static final int GLASS_FLOAT_LIGHT = 0xa6ffffff, GLASS_FLOAT_DARK = 0x8c5a5a5f;
+  /** Glass floating over the keys is the keys' own glass, in dark mode a little brighter. */
+  static final int GLASS_FLOAT_LIGHT = GLASS_FILL_LIGHT, GLASS_FLOAT_DARK = 0xa86a6a6d;
 
   /**
-   * The body of what floats over the keys: the accent popup and the key callout. In Liquid Glass it
-   * is a frosted lens over the keys and the app behind them, elsewhere {@code solid}.
-   *
-   * @param radius corner radius of a rounded rectangle in layout units, or 0 for any other shape
+   * The body of what floats over the keys: the accent popup and the key callout. It replaces what is
+   * under it, so in Liquid Glass the blurred app shows through it as through a key; elsewhere it is
+   * {@code solid}. Only the light keyboard needs a shadow to set it apart, as on iOS.
    */
-  private void drawFloating(Canvas c, Path shape, float radius, int solid, boolean dark) {
-    float cf = cornerFactor();
-    c.save();
-    c.clipOutPath(shape);
-    fill(solid);
-    paint.setShadowLayer(16 * cf, 0, 4 * cf, dark ? 0x66000000 : 0x33000000);
-    c.drawPath(shape, paint);
-    paint.clearShadowLayer();
-    c.restore();
-    if (!glass()) {
-      fill(solid);
+  private void drawFloating(Canvas c, Path shape, int solid, boolean dark) {
+    if (!dark) {
+      // Blurred on its own and not clipped to the outside: a clip would leave a jagged edge.
+      float cf = cornerFactor();
+      fill(0x38000000);
+      paint.setMaskFilter(new BlurMaskFilter(16 * cf, BlurMaskFilter.Blur.NORMAL));
+      c.save();
+      c.translate(0, 4 * cf);
       c.drawPath(shape, paint);
-      return;
+      c.restore();
     }
-    int tint = dark ? GLASS_FLOAT_DARK : GLASS_FLOAT_LIGHT;
-    if (!c.isHardwareAccelerated()) {
-      paint.reset();
-      paint.setAntiAlias(true);
-      paint.setColor(tint);
+    int color = glass() ? (dark ? GLASS_FLOAT_DARK : GLASS_FLOAT_LIGHT) : solid;
+    Matrix back = new Matrix();
+    if (!c.isHardwareAccelerated() || !boardMatrix.invert(back)) {
+      fill(color);
       paint.setXfermode(REPLACE);
       c.drawPath(shape, paint);
       paint.setXfermode(null);
       return;
     }
-    // The rest works in pixels, where the board's vertical stretch is already part of the shape.
-    Matrix back = new Matrix();
-    if (!boardMatrix.invert(back)) return;
-    c.save();
-    c.concat(back);
+    // The GPU smooths a curved outline in four steps only, which looks ragged next to the keys. So
+    // the shape is drawn as a mask in software, in pixels, and laid over the keys.
     Path outline = new Path();
     shape.transform(boardMatrix, outline);
     RectF at = new RectF();
     outline.computeBounds(at, true);
-    float w = at.width(), h = at.height(), density = getResources().getDisplayMetrics().density;
-    float r = radius * scale, blur = 5 * density;
-    int inset = Math.round(2 * blur);
-    floatNode.setPosition(0, 0, Math.round(w) + 2 * inset, Math.round(h) + 2 * inset);
-    RecordingCanvas recording = floatNode.beginRecording();
-    recording.translate(inset - at.left, inset - at.top);
-    recording.concat(boardMatrix);
-    RectF under = new RectF();
-    shape.computeBounds(under, true);
-    under.inset(-inset / scale, -inset / scale);
-    drawBoard(recording, under);
-    floatNode.endRecording();
-    RenderEffect frost = GlassShaders.frost(blur, 1.4f);
-    floatNode.setRenderEffect(
-        radius > 0
-            ? RenderEffect.createChainEffect(
-                GlassShaders.lens(w, h, inset, r, 9 * density, 16 * density, 0), frost)
-            : frost);
-    paint.reset();
-    paint.setAntiAlias(true);
-    // The sharp keys go first, then the frosted copy of them takes their place.
-    paint.setXfermode(CLEAR);
-    c.drawPath(outline, paint);
-    paint.setXfermode(null);
+    int left = (int) Math.floor(at.left), top = (int) Math.floor(at.top);
+    Bitmap mask =
+        Bitmap.createBitmap(
+            Math.max(1, (int) Math.ceil(at.right) - left),
+            Math.max(1, (int) Math.ceil(at.bottom) - top),
+            Bitmap.Config.ALPHA_8);
+    fill(0xff000000);
+    Canvas pixels = new Canvas(mask);
+    pixels.translate(-left, -top);
+    pixels.drawPath(outline, paint);
     c.save();
-    c.clipPath(outline);
-    c.translate(at.left - inset, at.top - inset);
-    c.drawRenderNode(floatNode);
-    c.restore();
-    paint.setColor(tint);
-    c.drawPath(outline, paint);
-    c.clipPath(outline);
-    int light = dark ? 0x66ffffff : 0xccffffff;
-    paint.setStyle(Paint.Style.STROKE);
-    paint.setStrokeWidth(1.6f * density);
-    c.translate(at.left, at.top);
-    outline.offset(-at.left, -at.top);
-    paint.setColor(Color.WHITE);
-    paint.setShader(
-        radius > 0
-            ? GlassShaders.rim(w, h, r, light)
-            : new LinearGradient(0, 0, 0, h * 0.6f, light, light & 0xffffff, Shader.TileMode.CLAMP));
-    c.drawPath(outline, paint);
-    paint.setShader(null);
+    c.concat(back);
+    paint.setXfermode(CUT);
+    c.drawBitmap(mask, left, top, paint);
+    fill(color);
+    paint.setXfermode(ADD);
+    c.drawBitmap(mask, left, top, paint);
+    paint.setXfermode(null);
     c.restore();
   }
 
-  private static final PorterDuffXfermode CLEAR = new PorterDuffXfermode(PorterDuff.Mode.CLEAR);
+  private static final PorterDuffXfermode CUT = new PorterDuffXfermode(PorterDuff.Mode.DST_OUT),
+      ADD = new PorterDuffXfermode(PorterDuff.Mode.ADD);
 
   public void refreshSettings() {
     handler.removeCallbacksAndMessages(null);
@@ -1015,25 +987,20 @@ public final class KeyboardProofView extends View {
     c.restore();
   }
 
-  /**
-   * @param under null draws the whole board; otherwise only the blank keys in this area, for glass
-   *     over them, where letters would just smear
-   */
-  private void drawBoard(Canvas c, RectF under) {
+  /** @param callout covers its key, which is left out so that its edge does not show around it */
+  private void drawBoard(Canvas c, Callout callout) {
     boolean dark = isDark(), landscape = compactLandscape();
     float top = emojiSearch ? PANEL_TOP - extra() : boardTop() - (stripVisible() ? STRIP : 0);
     boolean numpad = page.equals("numpad");
     float cf = cornerFactor();
     float rx = (numpad ? 32f : 26f) * cf, ry = rx / boardHeight;
     fill(BOARD);
-    // Under glass the board goes on past its top edge, so a popup reaching over it stays even.
-    if (under != null) c.drawRect(under, paint);
-    else drawSurface(c, top, boardBottom(landscape), paint.getColor(), dark, emojiSearch, boardHeight);
-    if (under == null && stripVisible()) drawStrip(c, dark);
+    drawSurface(c, top, boardBottom(landscape), paint.getColor(), dark, emojiSearch, boardHeight);
+    if (stripVisible()) drawStrip(c, dark);
     for (Key k : keys(page)) {
-      if (under != null && !RectF.intersects(under, k.rect)) continue;
+      if (callout != null && k == callout.key) continue;
       boolean down =
-          under == null && ((pressed == k && !trackpad) || (popupKey != null && k.label.equals(popupKey)));
+          (pressed == k && !trackpad) || (popupKey != null && k.label.equals(popupKey));
       boolean secondaryNumpad =
           numpad && !(k.label.length() == 1 && Character.isDigit(k.label.charAt(0)));
       boolean frameless = secondaryNumpad && !down;
@@ -1070,9 +1037,10 @@ public final class KeyboardProofView extends View {
     }
     // As on iOS, the keys go blank while the board is a trackpad.
     int ink = Math.round(255 * (1 - Math.max(0, Math.min(1, blank.value))));
-    if (ink == 0 || under != null) return;
+    if (ink == 0) return;
     int saved = ink == 255 ? c.save() : c.saveLayerAlpha(0, boardTop(), W, boardBottom(landscape), ink);
     for (Key k : keys(page)) {
+      if (callout != null && callout.hidesLabel(k)) continue;
       if (k.label.equals("space")) {
         drawLanguageCode(c, k, dark);
         drawSpaceLabel(c, k, dark);
@@ -1276,54 +1244,76 @@ public final class KeyboardProofView extends View {
         && !List.of(CONTROLS).contains(k.label);
   }
 
-  /** iPhone-style callout above a pressed character key. */
-  private void drawKeyPreview(Canvas c, Key k, boolean dark) {
-    String label = k.label;
-    if (page.equals("letters") && !upper) label = label.toLowerCase(locale());
-    float cf = cornerFactor();
-    float keyHeight = k.rect.height();
-    float minTop = boardTop() - (stripVisible() ? STRIP : 0) + (stripVisible() ? 10f : 6f);
-    float headTop = Math.max(minTop, k.rect.top - keyHeight * 1.18f);
-    float headBottom =
-        Math.min(
-            k.rect.bottom - 30f,
-            Math.max(k.rect.top + keyHeight * 0.06f, headTop + Math.min(118f, keyHeight * 0.92f)));
-    if (headBottom - headTop < 64f) return;
-    float half = Math.min(k.rect.width() * 0.78f, k.rect.width() * 0.5f + 28f * cf);
-    float left = Math.max(10f, k.rect.centerX() - half), right = Math.min(W - 10f, left + 2 * half);
-    left = right - 2 * half;
-    float neckJoinY = Math.min(k.rect.bottom - 28f, Math.max(k.rect.top + 40f, headBottom + 24f));
-    float headRx = 34f * cf, headRy = headRx / boardHeight;
-    float baseRx = 26f * cf, baseRy = baseRx / boardHeight;
+  /** Where the callout above a pressed key goes; the shoulders join its head to the key. */
+  private record Callout(
+      Key key, float left, float right, float top, float shoulderTop, float shoulderBottom) {
+    /** Letters mostly behind the head are left out, or a sliver of them would show beside it. */
+    boolean hidesLabel(Key k) {
+      float x = k.rect.centerX(), y = k.rect.centerY();
+      return k == key || (x > left && x < right && y > top && y < shoulderBottom);
+    }
+  }
+
+  /**
+   * The callout of a pressed character key, shaped like the iPhone's; null if the key
+   * has none. The top row has less room, so its shoulders sit lower on the key.
+   */
+  private Callout callout(Key k) {
+    if (!hasKeyPreview(k)) return null;
+    RectF key = k.rect;
+    float height = key.height();
+    float ceiling = boardTop() - (stripVisible() ? STRIP : 0) + (stripVisible() ? 10f : 6f);
+    float top = Math.max(ceiling, key.top - height * 1.42f);
+    float shoulderTop = Math.max(key.top - height * 0.35f, top + height * 0.8f);
+    float shoulderBottom = Math.min(shoulderTop + height * 0.44f, key.bottom - height * 0.3f);
+    shoulderTop = Math.min(shoulderTop, shoulderBottom - height * 0.3f);
+    if (shoulderTop - top < height * 0.4f) return null;
+    float half = key.width() * 0.5f + Math.min(key.width() * 0.27f, 27f * cornerFactor());
+    float left = Math.max(10f, key.centerX() - half), right = Math.min(W - 10f, left + 2 * half);
+    return new Callout(k, right - 2 * half, right, top, shoulderTop, shoulderBottom);
+  }
+
+  private void drawCallout(Canvas c, Callout callout, boolean dark) {
+    RectF key = callout.key.rect;
+    float left = callout.left, right = callout.right, top = callout.top;
+    float from = callout.shoulderTop, to = callout.shoulderBottom, drop = to - from;
+    float cf = cornerFactor(), bottom = key.bottom + 2;
+    float headRx = 36f * cf, headRy = headRx / boardHeight;
+    float footRx = 31f * cf, footRy = footRx / boardHeight;
     // One line around the head and the key, with an S-curve for each shoulder.
-    float shoulder = headBottom - 26f, bow = (neckJoinY - shoulder) * 0.55f;
     Path p = new Path();
-    p.moveTo(left, shoulder);
-    p.lineTo(left, headTop + headRy);
-    p.arcTo(left, headTop, left + 2 * headRx, headTop + 2 * headRy, 180, 90, false);
-    p.arcTo(right - 2 * headRx, headTop, right, headTop + 2 * headRy, 270, 90, false);
-    p.lineTo(right, shoulder);
-    p.cubicTo(right, shoulder + bow, k.rect.right, neckJoinY - bow, k.rect.right, neckJoinY);
-    p.lineTo(k.rect.right, k.rect.bottom - baseRy);
-    p.arcTo(k.rect.right - 2 * baseRx, k.rect.bottom - 2 * baseRy, k.rect.right, k.rect.bottom, 0, 90, false);
-    p.arcTo(k.rect.left, k.rect.bottom - 2 * baseRy, k.rect.left + 2 * baseRx, k.rect.bottom, 90, 90, false);
-    p.lineTo(k.rect.left, neckJoinY);
-    p.cubicTo(k.rect.left, neckJoinY - bow, left, shoulder + bow, left, shoulder);
+    p.moveTo(left, from);
+    p.lineTo(left, top + headRy);
+    p.arcTo(left, top, left + 2 * headRx, top + 2 * headRy, 180, 90, false);
+    p.arcTo(right - 2 * headRx, top, right, top + 2 * headRy, 270, 90, false);
+    p.lineTo(right, from);
+    p.cubicTo(right, from + drop * 0.35f, key.right, to - drop * 0.45f, key.right, to);
+    p.lineTo(key.right, bottom - footRy);
+    p.arcTo(key.right - 2 * footRx, bottom - 2 * footRy, key.right, bottom, 0, 90, false);
+    p.arcTo(key.left, bottom - 2 * footRy, key.left + 2 * footRx, bottom, 90, 90, false);
+    p.lineTo(key.left, to);
+    p.cubicTo(key.left, to - drop * 0.45f, left, from + drop * 0.35f, left, from);
     p.close();
-    drawFloating(c, p, 0, dark ? 0xff626262 : Color.WHITE, dark);
+    drawFloating(c, p, dark ? 0xff626262 : Color.WHITE, dark);
+    String label = callout.key.label;
+    if (page.equals("letters") && !upper) label = label.toLowerCase(locale());
     fill(Color.BLACK);
-    paint.setTypeface(font);
-    float headHeight = headBottom - headTop;
-    float textScale = Math.min(1f, Math.min(keyHeight / 132f, headHeight / 148f));
-    paint.setTextSize(108 * textScale);
+    paint.setTypeface(keyFont);
+    float head = from - top;
+    paint.setTextSize(1.62f * letterSize(label) * Math.min(1f, Math.min(key.height(), head) / 108f));
     paint.setTextAlign(Paint.Align.CENTER);
     Paint.FontMetrics metrics = paint.getFontMetrics();
-    float labelY = headTop + headHeight * 0.48f;
+    // Small letters sit low in their line, so they are lifted to look centred in the head too.
+    float x = (left + right) / 2, y = top + head * (label.equals(label.toUpperCase(locale())) ? 0.6f : 0.54f);
     int saved = c.save();
-    c.scale(cf, cf / boardHeight, (left + right) / 2, labelY);
-    c.drawText(
-        label, (left + right) / 2, labelY - (metrics.ascent + metrics.descent) / 2f, paint);
+    c.scale(cf, cf / boardHeight, x, y);
+    c.drawText(label, x, y - (metrics.ascent + metrics.descent) / 2f, paint);
     c.restoreToCount(saved);
+  }
+
+  /** Capitals fill their whole height, so they are set slightly smaller than the rest, as on iOS. */
+  private static float letterSize(String label) {
+    return Character.isUpperCase(label.codePointAt(0)) ? 61 : 66;
   }
 
   private void drawKeyLabel(Canvas c, Key k) {
@@ -1336,7 +1326,7 @@ public final class KeyboardProofView extends View {
       boolean showSub = sub != null && boardHeight >= 0.65f;
       boolean topRowsPortrait = digit && !label.equals("0") && boardHeight >= 0.65f;
       fill(Color.BLACK);
-      paint.setTypeface(mediumFont);
+      paint.setTypeface(keyFont);
       paint.setTextSize(digit ? 80 : 76);
       paint.setTextAlign(Paint.Align.CENTER);
       Paint.FontMetrics metrics = paint.getFontMetrics();
@@ -1360,8 +1350,8 @@ public final class KeyboardProofView extends View {
       return;
     }
     fill(Color.BLACK);
-    paint.setTypeface(font);
-    paint.setTextSize(label.length() > 2 ? 42 : numberRowKeys.contains(k) ? 50 : 66);
+    paint.setTypeface(keyFont);
+    paint.setTextSize(label.length() > 2 ? 42 : numberRowKeys.contains(k) ? 50 : letterSize(label));
     paint.setTextAlign(Paint.Align.CENTER);
     Paint.FontMetrics metrics = paint.getFontMetrics();
     int saved = unstretch(c, k.rect.centerX(), k.rect.centerY());
@@ -1411,7 +1401,7 @@ public final class KeyboardProofView extends View {
             paint.setPathEffect(new CornerPathEffect(4));
             c.drawPath(p, paint);
           }
-          stroke(4.8f);
+          stroke(5.9f);
           paint.setPathEffect(new CornerPathEffect(4));
           c.drawPath(p, paint);
           paint.setPathEffect(null);
@@ -1434,7 +1424,7 @@ public final class KeyboardProofView extends View {
           p.lineTo(-5, 25);
           p.quadTo(-9, 25, -12, 22);
           p.close();
-          stroke(4.8f);
+          stroke(5.9f);
           paint.setPathEffect(new CornerPathEffect(5));
           c.drawPath(p, paint);
           paint.setPathEffect(null);
@@ -1447,7 +1437,7 @@ public final class KeyboardProofView extends View {
           if (imeMode && !enterLabel.isEmpty()) {
             // 0xfffffffe: pure white on the blue key, outside the dark-theme colour mapping.
             fill(blueEnter(k) ? 0xfffffffe : Color.BLACK);
-            paint.setTypeface(mediumFont);
+            paint.setTypeface(keyFont);
             float size = 40f;
             paint.setTextSize(size);
             float room = k.rect.width() / g - 28f;
@@ -1460,7 +1450,7 @@ public final class KeyboardProofView extends View {
           }
           // Bold, clean iOS return-left arrow: straight vertical stem rounding into a horizontal
           // left shaft and symmetric chevron arrowhead.
-          stroke(5.6f);
+          stroke(6.4f);
           Path p = new Path();
           p.moveTo(25, -16);
           p.lineTo(25, -3);
@@ -1485,7 +1475,7 @@ public final class KeyboardProofView extends View {
   private void drawEmojiGlyph(Canvas c, float radius) {
     c.save();
     c.scale(radius / 27f, radius / 27f);
-    stroke(4.6f);
+    stroke(5.6f);
     c.drawCircle(0, 0, 25, paint);
     fill(Color.BLACK);
     c.drawOval(new RectF(-11.5f, -13.5f, -5, -2.5f), paint);
@@ -1506,7 +1496,7 @@ public final class KeyboardProofView extends View {
     lower.close();
     c.drawPath(lower, paint);
     c.restore();
-    stroke(3.4f);
+    stroke(4.1f);
     c.drawPath(mouth, paint);
     c.restore();
   }
@@ -1598,7 +1588,7 @@ public final class KeyboardProofView extends View {
     boolean dark = isDark();
     Path shape = new Path();
     shape.addRoundRect(popup.rect, outer, outer / boardHeight, Path.Direction.CW);
-    drawFloating(c, shape, outer, dark ? 0xff4a4a4c : Color.WHITE, dark);
+    drawFloating(c, shape, dark ? 0xff4a4a4c : Color.WHITE, dark);
     drawAccents(c, popup, Color.BLACK);
   }
 
@@ -1627,8 +1617,8 @@ public final class KeyboardProofView extends View {
     for (Key cell : popup.cells) {
       String value = upper ? cell.label : cell.label.toLowerCase(locale());
       fill(color);
-      paint.setTypeface(font);
-      paint.setTextSize(66);
+      paint.setTypeface(keyFont);
+      paint.setTextSize(letterSize(value));
       paint.setTextAlign(Paint.Align.CENTER);
       Paint.FontMetrics metrics = paint.getFontMetrics();
       int saved = unstretch(c, cell.rect.centerX(), cell.rect.centerY());

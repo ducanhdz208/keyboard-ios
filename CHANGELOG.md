@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.2.2 — 2026-12-21
 
+- The letter callout is shaped like the iPhone's: its head stands higher above the key, with softer shoulders and a smooth outline, and the letter sits in its middle. It is brighter than the keys in dark mode and has no shadow there.
+- Liquid Glass style: the callout and the accent popup are see-through like the keys, so the app's color shows in them. They used to be almost solid white or grey with a bright rim.
+- The letters, numbers and icons on the keys are bolder, about as heavy as on iOS, and capitals slightly smaller.
 - Tapping the space bar still inserts a space when the device is busy and the release arrives after the trackpad hold timer fires.
 
 ## 1.2.1 — 2026-12-20
