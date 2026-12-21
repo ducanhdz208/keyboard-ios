@@ -28,6 +28,9 @@ public final class KeyboardProofView extends View {
   static final float LANDSCAPE_BOTTOM = PANEL_TOP + LANDSCAPE_BOARD_UNITS;
   /** Tighter letter tracking for suggestion words to match iOS strip typography. */
   private static final float STRIP_LETTER_SPACING = -0.039f;
+
+  /** Room between the letters of words on keys (123, Search, the language name), as on iOS. */
+  private static final float LABEL_LETTER_SPACING = 0.045f;
   /** Nominal radius of the top-left and top-right continuous corners in 1179-unit design space. */
   static final float SURFACE_RADIUS = 86;
   private static final int BOARD = Color.rgb(226, 227, 232);
@@ -818,6 +821,7 @@ public final class KeyboardProofView extends View {
 
   private void fill(int color) {
     paint.reset();
+    paint.setLetterSpacing(0); // reset() keeps it, so the strip's would squeeze the key labels
     paint.setAntiAlias(true);
     paint.setSubpixelText(true);
     if (drawingBoard && isDark()) {
@@ -1064,6 +1068,7 @@ public final class KeyboardProofView extends View {
     paint.setTypeface(codeFont);
     paint.setTextSize(37);
     paint.setTextScaleX(0.68f);
+    paint.setLetterSpacing(LABEL_LETTER_SPACING);
     paint.setTextAlign(Paint.Align.RIGHT);
     float x = k.rect.right - 22, y = k.rect.bottom - 22;
     int saved = unstretch(c, x, y);
@@ -1084,6 +1089,7 @@ public final class KeyboardProofView extends View {
     fill((Math.round(alpha * 255) << 24) | base);
     paint.setTypeface(font);
     paint.setTextSize(40);
+    paint.setLetterSpacing(LABEL_LETTER_SPACING);
     paint.setTextAlign(Paint.Align.CENTER);
     String value = spaceLabel;
     float room = k.rect.width() / glyphFactor() - 48f;
@@ -1352,6 +1358,7 @@ public final class KeyboardProofView extends View {
     fill(Color.BLACK);
     paint.setTypeface(keyFont);
     paint.setTextSize(label.length() > 2 ? 42 : numberRowKeys.contains(k) ? 50 : letterSize(label));
+    if (label.length() > 1) paint.setLetterSpacing(LABEL_LETTER_SPACING);
     paint.setTextAlign(Paint.Align.CENTER);
     Paint.FontMetrics metrics = paint.getFontMetrics();
     int saved = unstretch(c, k.rect.centerX(), k.rect.centerY());
@@ -1440,6 +1447,7 @@ public final class KeyboardProofView extends View {
             paint.setTypeface(keyFont);
             float size = 40f;
             paint.setTextSize(size);
+            paint.setLetterSpacing(LABEL_LETTER_SPACING);
             float room = k.rect.width() / g - 28f;
             float measured = paint.measureText(enterLabel);
             if (measured > room && room > 0) paint.setTextSize(size * room / measured);

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.3 — 2026-12-21
+
+- More room between the letters of 123, ABC, Search and the language name on the space bar, about as on iOS. They used to be squeezed together as soon as the strip had shown a word.
+
 ## 1.2.2 — 2026-12-21
 
 - The letter callout is shaped like the iPhone's: its head stands higher above the key, with softer shoulders and a smooth outline, and the letter sits in its middle. It is brighter than the keys in dark mode and has no shadow there.

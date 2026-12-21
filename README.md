@@ -95,7 +95,7 @@ Portuguese, Polish and Dutch. Tap the globe to switch.
 
 ## Install
 
-1. Download `Keyboard-iOS-1.2.2.apk` from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and install it.
+1. Download `Keyboard-iOS-1.2.3.apk` from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and install it.
 2. Open **Keyboard iOS** and turn it on in Android's keyboard settings.
 3. Pick it in the keyboard switcher.
 
