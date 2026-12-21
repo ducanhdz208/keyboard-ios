@@ -298,12 +298,15 @@ public final class ImeCompatibilityTest {
     float x = rect.left + designX * rect.width() / 1179f;
     float y = designToScreenY(rect, designY);
     long down = SystemClock.uptimeMillis();
-    for (int action : new int[] {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
-      MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0);
+    // Keep the release timestamp 20 ms after down: sync injection on a slow emulator can block
+    // past the hold threshold, which would otherwise synthesize a long press instead of a tap.
+    MotionEvent press = MotionEvent.obtain(down, down, MotionEvent.ACTION_DOWN, x, y, 0);
+    MotionEvent release = MotionEvent.obtain(down, down + 20, MotionEvent.ACTION_UP, x, y, 0);
+    for (MotionEvent event : new MotionEvent[] {press, release}) {
       event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
       assertTrue("Touch injection rejected", instrumentation.getUiAutomation().injectInputEvent(event, true));
       event.recycle();
-      SystemClock.sleep(20);
+      if (event == press) SystemClock.sleep(20);
     }
     instrumentation.waitForIdleSync();
   }
@@ -367,17 +370,7 @@ public final class ImeCompatibilityTest {
   }
 
   private void tapGlobe() {
-    Rect rect = keyboardBounds();
-    long down = SystemClock.uptimeMillis();
-    float x = rect.left + 130f * rect.width() / 1179f, y = designToScreenY(rect, 2440f);
-    for (int action : new int[] {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
-      MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0);
-      event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-      assertTrue("Touch injection rejected", instrumentation.getUiAutomation().injectInputEvent(event, true));
-      event.recycle();
-      SystemClock.sleep(20);
-    }
-    instrumentation.waitForIdleSync();
+    tap(130f, 2440f);
   }
 
   private void screenshot(String name) throws IOException {

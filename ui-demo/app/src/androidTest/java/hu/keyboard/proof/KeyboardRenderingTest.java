@@ -319,6 +319,52 @@ public final class KeyboardRenderingTest {
     });
   }
 
+  /** A quick space tap whose release arrives after the trackpad timer still types a space. */
+  @Test
+  public void lateDeliveredSpaceTapStillTypesASpace() {
+    var instrumentation = InstrumentationRegistry.getInstrumentation();
+    StringBuilder typed = new StringBuilder();
+    KeyboardProofView[] holder = new KeyboardProofView[1];
+    float[][] space = new float[1][];
+    long[] down = new long[1];
+    instrumentation.runOnMainSync(() -> {
+      Context context = fixture();
+      KeyboardSettings settings = new KeyboardSettings(context);
+      KeyboardProofView view = new KeyboardProofView(context);
+      view.setOutput(new KeyboardProofView.Output() {
+        public void text(String value) { typed.append(value); }
+        public void delete() {}
+        public void enter() {}
+        public void emoji() {}
+        public void settings() {}
+        public void next() {}
+        public void cursor(int columns, int rows) {}
+        public void popup(boolean shown) {}
+      });
+      view.startEditor(false, false, false, "", false);
+      int w = 1080, board = KeyboardLayoutMetrics.boardPixels(w, 2400, settings, false);
+      view.setImeBoardPixels(board, false);
+      view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+          View.MeasureSpec.makeMeasureSpec(board, View.MeasureSpec.EXACTLY));
+      view.layout(0, 0, w, board);
+      Bitmap bitmap = Bitmap.createBitmap(w, board, Bitmap.Config.ARGB_8888);
+      view.draw(new Canvas(bitmap));
+      bitmap.recycle();
+      float unit = board / KeyboardProofView.boardUnits(settings, false);
+      float bottom = KeyboardProofView.boardBottom(false);
+      holder[0] = view;
+      space[0] = new float[] {589f * w / 1179f, board - (bottom - 2280f) * unit};
+      down[0] = SystemClock.uptimeMillis();
+      touch(view, down[0], down[0], MotionEvent.ACTION_DOWN, space[0]);
+    });
+    // Let the hold timer fire on the main looper before delivering the 30 ms tap release.
+    SystemClock.sleep(550);
+    instrumentation.runOnMainSync(() -> {
+      touch(holder[0], down[0], down[0] + 30, MotionEvent.ACTION_UP, space[0]);
+      assertEquals(" ", typed.toString());
+    });
+  }
+
   /** A tap just on W's side of the gap to E, which the word so far decides. */
   @Test
   public void tapsBetweenLettersFollowTheWord() throws Exception {

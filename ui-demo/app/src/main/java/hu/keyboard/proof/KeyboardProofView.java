@@ -216,7 +216,7 @@ public final class KeyboardProofView extends View {
   private boolean targeted;
   private float downX, downY;
   // Holding or dragging the space bar turns the whole board into a trackpad for the text cursor.
-  private boolean trackpad;
+  private boolean trackpad, trackpadDragged;
   private float padX, padY;
   /** Finger travel in dp per character and per line, close to the size of body text. */
   static final float PAD_COLUMN = 9, PAD_ROW = 23;
@@ -1655,9 +1655,10 @@ public final class KeyboardProofView extends View {
     return imeMode && !emojiSearch && key != null && key.label.equals("space");
   }
 
-  private void startTrackpad() {
+  private void startTrackpad(boolean dragged) {
     handler.removeCallbacksAndMessages(null);
     trackpad = longPressed = true;
+    trackpadDragged = dragged;
     padX = touchX;
     padY = touchY;
     blank.target = 1;
@@ -1683,6 +1684,7 @@ public final class KeyboardProofView extends View {
   }
 
   private void endTrackpad() {
+    trackpadDragged = false;
     if (!trackpad) return;
     trackpad = false;
     blank.target = 0;
@@ -1984,6 +1986,7 @@ public final class KeyboardProofView extends View {
       }
       pressed = target(x, y);
       longPressed = false;
+      trackpadDragged = false;
       spaceX = downX = x;
       downY = y;
       slidingText = pressed != null && pressed.label.length() == 1;
@@ -2005,7 +2008,12 @@ public final class KeyboardProofView extends View {
                   if (globeDown) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                 },
                 emojiHoldMs());
-        } else if (opensTrackpad(pressed)) handler.postDelayed(this::startTrackpad, emojiHoldMs());
+        } else if (opensTrackpad(pressed))
+          handler.postDelayed(
+              () -> {
+                if (opensTrackpad(pressed)) startTrackpad(false);
+              },
+              emojiHoldMs());
         else scheduleAccent(pressed);
         invalidate();
       }
@@ -2020,13 +2028,18 @@ public final class KeyboardProofView extends View {
         return true;
       }
       if (trackpad) {
-        dragTrackpad(x, y);
+        if (trackpadDragged
+            || e.getEventTime() - pressTime >= emojiHoldMs()
+            || Math.abs(x - spaceX) > 42) {
+          trackpadDragged = true;
+          dragTrackpad(x, y);
+        }
         return true;
       }
       if (popupKey != null) {
         updatePopupSelection(x);
       } else if (opensTrackpad(pressed) && Math.abs(x - spaceX) > 42) {
-        startTrackpad();
+        startTrackpad(true);
       } else if (slidingText && !longPressed) {
         // A letter chosen by the word starts outside its cap: only a real slide moves off it.
         if (targeted) {
@@ -2089,10 +2102,14 @@ public final class KeyboardProofView extends View {
         if (imeMode) output.popup(false);
         if (!caps) upper = false;
         updateDescription();
-      } else if (pressed != null && !longPressed) {
-        // As with the globe, a busy main thread can deliver the release before the hold's timer
-        // runs. The touch's own timestamps keep that a hold instead of typing a space.
-        if (!opensTrackpad(pressed) || e.getEventTime() - pressTime < emojiHoldMs()) commit(pressed);
+      } else if (pressed != null) {
+        // As with the globe, judge space taps by the touch's own timestamps: a busy main thread
+        // can deliver the release after the hold timer has fired, or before it gets to run.
+        if (opensTrackpad(pressed)) {
+          if (!trackpadDragged && e.getEventTime() - pressTime < emojiHoldMs()) commit(pressed);
+        } else if (!longPressed) {
+          commit(pressed);
+        }
       }
       boolean deleted = pressed != null && pressed.label.equals("delete");
       pressed = null;

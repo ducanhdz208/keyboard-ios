@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Tapping the space bar still inserts a space when the device is busy and the release arrives after the trackpad hold timer fires.
+
 ## 1.2.1 — 2026-12-20
 
 - Vietnamese: an O typed after "ươ" now gives "uô" ("cưới" + O → "cuối", "mướn" + O → "muốn"). It used to give "cưối".
