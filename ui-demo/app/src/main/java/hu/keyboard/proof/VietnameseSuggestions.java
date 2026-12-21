@@ -85,6 +85,7 @@ final class VietnameseSuggestions implements AutoCloseable {
       int[] y,
       KeyTargets targets,
       WordMemory memory) {
+    memory.sift(keys, own -> loaded.english().misspelled(own, targets));
     Taps taps = targets.read(keys, x, y);
     TelexFixer.Fix fix = loaded.fixer().fix(word, taps, before, memory);
     if (TelexKeys.letters(keys)) {

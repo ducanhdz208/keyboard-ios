@@ -304,6 +304,15 @@ final class Telex {
     return RIMES.contains(lower.substring(s.start)) && (!stop || tone == 1 || tone == 5);
   }
 
+  private static final Set<String> BARE_RIMES =
+      RIMES.stream().map(VietnameseModel::fold).collect(java.util.stream.Collectors.toUnmodifiableSet());
+
+  /** Whether a word in plain letters could be a Vietnamese syllable without its marks: "thuy". */
+  static boolean unmarked(String word) {
+    Syllable s = Syllable.of(word);
+    return s.hasNucleus() && INITIALS.contains(s.initial) && BARE_RIMES.contains(word.substring(s.start));
+  }
+
   /** Whether đ is the only Vietnamese letter of a word, as in the abbreviations "đc" and "đhqg". */
   static boolean onlyD(String word) {
     return word.chars().allMatch(c -> c < 128 || c == 'đ' || c == 'Đ');

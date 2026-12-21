@@ -106,6 +106,7 @@ final class CorrectionManager implements AutoCloseable {
     // Someone who held a key for an accent meant it.
     if (word.length() != x.length || !letters.toString().toLowerCase(Locale.ROOT).equals(keys))
       return new CompositionSession.Result(true, List.of());
+    memory.sift(word, own -> fixer.misspelled(own, targets));
     EnglishFixer.Fix fix = fixer.fix(word, targets.read(keys, tapX, tapY), before, memory.own());
     for (String own : memory.complete(word, 1)) candidates.add(new CompositionSession.Candidate(own, 0, true));
     for (String other : fix.others) candidates.add(new CompositionSession.Candidate(other, 0, true));

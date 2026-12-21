@@ -62,6 +62,8 @@ final class EnglishFixer {
    * in each one after that.
    */
   private static final float NEAR = 9, FURTHER = 4, FURTHEST = 27;
+  /** How much likelier another word must be, without any context, for one that is never learned. */
+  private static final float SURELY = 3;
 
   /** Words that hold sentences together, so that they never make a compound. */
   private static final Set<String> SMALL =
@@ -77,18 +79,21 @@ final class EnglishFixer {
 
   /** What to do with a word, best alternatives first. */
   static final class Fix {
-    static final Fix NONE = new Fix(null, List.of(), false);
+    static final Fix NONE = new Fix(null, List.of(), false, 0);
 
     /** What to put in place of the typed word at a space, or null to leave it. */
     final String word;
     final List<String> others;
     /** Whether the typed word is one that everybody knows. */
     final boolean known;
+    /** How many times likelier, as a natural log, a word that no list has is meant for another. */
+    final float doubt;
 
-    Fix(String word, List<String> others, boolean known) {
+    Fix(String word, List<String> others, boolean known, float doubt) {
       this.word = word;
       this.others = others;
       this.known = known;
+      this.doubt = doubt;
     }
   }
 
@@ -185,7 +190,7 @@ final class EnglishFixer {
         best = guess;
         break;
       }
-    float written = known ? literal : asTyped - tapped;
+    float written = known ? literal : asTyped - tapped, doubt = known || best == null ? 0 : asTyped - best.cost();
     if (same != null && !same.text().equals(plain) && written - same.cost() >= SPELLED) {
       fix = same.text();
       asTyped = Math.min(asTyped, tapped + same.cost());
@@ -200,7 +205,10 @@ final class EnglishFixer {
     }
     if (!known && keys.length() > 2) {
       Splitter.Word two = Splitter.split(taps, asTyped - SPLIT, pieces(context[1]));
-      if (two != null) fix = two.text();
+      if (two != null) {
+        fix = two.text();
+        doubt = Math.max(doubt, written - (two.cost() - tapped) - SPLIT);
+      }
     }
     if (node > 0) complete(node, keys, tapped, guesses);
     List<String> others = new ArrayList<>();
@@ -208,7 +216,19 @@ final class EnglishFixer {
       String text = guess.text();
       if (others.size() < SHOWN && !text.equals(fix) && !text.equals(plain)) others.add(text);
     }
-    return new Fix(fix, others, usual);
+    return new Fix(fix, others, usual, doubt);
+  }
+
+  /**
+   * Whether a word looks like a misspelling of a usual one wherever it stands: "falculty", but not
+   * slang, a name, or Vietnamese without its marks. Typed often, it is still no word of the user's own.
+   */
+  boolean misspelled(String word, KeyTargets targets) {
+    String keys = word.toLowerCase(Locale.ROOT);
+    if (!TelexKeys.letters(keys) || Telex.unmarked(keys)) return false;
+    int[][] middles = targets.middles(keys);
+    // A capital may only be the start of a sentence, so it does not make a name.
+    return fix(keys, targets.read(keys, middles[0], middles[1]), "", List.of(), false).doubt >= SURELY;
   }
 
   /** The words most likely to come after a text, best first. */

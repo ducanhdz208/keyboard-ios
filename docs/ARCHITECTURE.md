@@ -35,7 +35,8 @@ accents and apostrophes and `EnglishFixer` decides about other words, because th
 whether a word is simply new.
 
 Learning: `CompositionSession` reports a word once the user has typed on after it. `WordMemory`
-keeps those that no dictionary has, `TapHabit` the average offset of the taps on each key, and
+keeps those that no dictionary has, except what `EnglishFixer.misspelled` finds to be a misspelling and
+the user did not choose by hand, `TapHabit` the average offset of the taps on each key, and
 `TypingMemory` stores both in no-backup files. See [privacy](../PRIVACY.md#stored-on-the-device).
 
 The language data in `assets/letters/` is built by `tools/build_letter_model.py` from the checked-in

@@ -33,6 +33,35 @@ public final class LearningTest {
   }
 
   @Test
+  public void misspellingsAreSiftedOutUnlessChosen() throws Exception {
+    WordMemory memory = new WordMemory();
+    for (String word : List.of("falculty", "khoi", "wierd", "rizz", "goverment", "hcmut")) memory.keep(word);
+    memory.choose("wierd");
+    WordMemory again = new WordMemory();
+    again.load(new StringReader(memory.save()));
+    List<String> asked = new java.util.ArrayList<>();
+    for (int i = 0; i < 3; i++)
+      again.sift(
+          "goverment",
+          word -> {
+            asked.add(word);
+            return List.of("falculty", "wierd", "goverment").contains(word);
+          });
+    assertEquals("The typed word comes first", "goverment", asked.get(0));
+    assertEquals("Each is looked at once: " + asked, 5, asked.size());
+    assertEquals(java.util.Set.of("khoi", "wierd", "rizz", "hcmut"), java.util.Set.copyOf(texts(again)));
+  }
+
+  @Test
+  public void theModelTellsMisspellingsFromNamesAndSlang() {
+    for (String word : List.of("falculty", "Falculty", "goverment", "tommorow", "experiance", "beautifull"))
+      assertTrue(word, TypingData.ENGLISH_FIXER.misspelled(word, TypingData.TARGETS));
+    for (String word : List.of("faculty", "ducanh", "Khoi", "hcmut", "vinuni", "rizz", "shopee", "khôi",
+        "Thuy", "canh", "Thien", "nguyen", "truong", "quynh"))
+      assertFalse(word, TypingData.ENGLISH_FIXER.misspelled(word, TypingData.TARGETS));
+  }
+
+  @Test
   public void aCapitalStaysOnlyWhileEveryUseHasIt() {
     WordMemory memory = new WordMemory();
     memory.keep("Haha");

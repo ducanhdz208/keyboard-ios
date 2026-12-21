@@ -53,15 +53,25 @@ final class CompositionSession {
     /** A word was finished and stayed. */
     void typed(String word, boolean inDictionary);
 
-    /** The user took back a correction, or chose the typed word over it. */
+    /** The user took back a correction and typed on. */
     void kept(String word);
+
+    /** The user chose the typed word by hand over a correction. */
+    void chosen(String word);
+
+    /** The user chose the correction of a word that stayed as typed. */
+    void mistaken(String word);
 
     /** The keys that were meant, one for each tap. */
     void taps(String keys, int[] x, int[] y);
   }
 
   /** What a finished word teaches once the user has typed on. */
-  private record Lesson(String word, boolean inDictionary, String keys, int[] x, int[] y) {}
+  private record Lesson(String word, boolean inDictionary, String keys, int[] x, int[] y, boolean kept) {
+    Lesson(String word, boolean inDictionary, String keys, int[] x, int[] y) {
+      this(word, inDictionary, keys, x, y, false);
+    }
+  }
 
   record Candidate(String text, float confidence, boolean known) {}
 
@@ -267,8 +277,18 @@ final class CompositionSession {
     Lesson finished = lesson;
     lesson = null;
     if (finished == null || learner == null) return;
+    if (finished.kept()) {
+      learner.kept(finished.word());
+      return;
+    }
     learner.typed(finished.word(), finished.inDictionary());
     if (finished.keys() != null) learner.taps(finished.keys(), finished.x(), finished.y());
+  }
+
+  /** Another letter: the word before is finished, unless a correction was taken back to go on with it. */
+  private void learnBeforeLetter() {
+    if (blocked && lesson != null && lesson.kept()) lesson = null;
+    learn();
   }
 
   private static int[] ints(List<Integer> values) {
@@ -296,7 +316,7 @@ final class CompositionSession {
       return;
     }
     clearUndo();
-    learn();
+    learnBeforeLetter();
     late = null;
     if (!composing() && !blocked) {
       before = editor.before(128);
@@ -343,7 +363,7 @@ final class CompositionSession {
 
   private void typeTelex(String value, int x, int y) {
     clearUndo();
-    learn();
+    learnBeforeLetter();
     late = null;
     boolean started = !composing();
     String tail = "";
@@ -523,8 +543,11 @@ final class CompositionSession {
     if (learner != null) {
       boolean typed = value.equalsIgnoreCase(word.toString()) || value.equalsIgnoreCase(raw.toString());
       // Choosing the typed word over a correction, or the plain keys over Telex, teaches it.
-      if (typed && (correction() != null || !value.equalsIgnoreCase(word.toString()))) learner.kept(value);
-      else learner.typed(value, !typed || ready == null || ready.originalKnown());
+      if (typed && (correction() != null || !value.equalsIgnoreCase(word.toString()))) learner.chosen(value);
+      else {
+        if (!typed && value.equals(bestCorrection())) learner.mistaken(bare(word.toString()));
+        learner.typed(value, !typed || ready == null || ready.originalKnown());
+      }
     }
     editor.beginBatch();
     try {
@@ -868,7 +891,8 @@ final class CompositionSession {
           && editor.deleteBefore(suffix.length())) {
         editor.commit(original);
         blocked = true;
-        if (learner != null) learner.kept(original);
+        // Who goes on deleting takes back the word too, not only its correction.
+        if (learner != null) lesson = new Lesson(original, false, null, new int[0], new int[0], true);
         return true;
       }
     }

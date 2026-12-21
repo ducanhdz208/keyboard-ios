@@ -162,6 +162,16 @@ public final class CompositionSessionTest {
       words.add(word + "!");
     }
 
+    public void chosen(String word) {
+      memory.choose(word);
+      words.add(word + "!!");
+    }
+
+    public void mistaken(String word) {
+      memory.forget(word);
+      words.add("-" + word);
+    }
+
     public void taps(String keys, int[] x, int[] y) {
       assertEquals(keys.length(), x.length);
       taps.add(keys);
@@ -226,9 +236,11 @@ public final class CompositionSessionTest {
     assertEquals(List.of("tôi"), notes.words);
     assertEquals(List.of("tooi"), notes.taps);
     assertTrue(s.delete());
+    assertEquals("The user may still delete it", List.of("tôi"), notes.words);
+    tap(s, " ");
     assertEquals("Undoing keeps the typed word", List.of("tôi", "khpng!"), notes.words);
     assertTrue(engine.memory.knows("khpng"));
-    tap(s, " khpng ");
+    tap(s, "khpng ");
     assertTrue("It is never fixed again", e.text.endsWith(" khpng "));
     tap(s, "vinuni ");
     s.finish();
@@ -731,13 +743,17 @@ public final class CompositionSessionTest {
     }
   }
 
-  /** What the English keyboard makes of these keys, where {@code <} is Backspace and {@code |} Return. */
-  private static String english(String keys) {
-    Editor e = new Editor();
-    English engine = new English();
+  private static CompositionSession english(Editor e, English engine) {
     var s = engine.session = new CompositionSession(e, engine);
     s.setApostrophes(true);
     s.reset(true);
+    return s;
+  }
+
+  /** What the English keyboard makes of these keys, where {@code <} is Backspace and {@code |} Return. */
+  private static String english(String keys) {
+    Editor e = new Editor();
+    var s = english(e, new English());
     for (String part : keys.split("(?=[<|])|(?<=[<|])"))
       if (part.equals("<")) s.delete();
       else if (part.equals("|")) s.enter();
@@ -758,6 +774,69 @@ public final class CompositionSessionTest {
   public void aCorrectionTakenBackStaysAway() {
     assertEquals("falculty", english("falculty <"));
     assertEquals("falculty ", english("falculty < "));
+  }
+
+  @Test
+  public void aWordDeletedAfterItsUndoTeachesNothing() {
+    Editor e = new Editor();
+    English engine = new English();
+    Notes notes = new Notes(engine.memory);
+    var s = english(e, engine);
+    s.setLearner(notes);
+    tap(s, "rizzler teh ");
+    assertTrue(s.delete());
+    assertTrue(e.text.endsWith("teh"));
+    s.delete();
+    tap(s, "x ");
+    s.finish();
+    assertFalse(String.valueOf(notes.words), notes.words.contains("teh!"));
+    tap(s, "teh ");
+    assertTrue(s.delete());
+    tap(s, "xt ");
+    s.finish();
+    assertFalse("Only a part of a longer word", notes.words.contains("teh!"));
+  }
+
+  @Test
+  public void aMisspellingIsNeverLearnedByTyping() {
+    Editor e = new Editor();
+    English engine = new English();
+    Notes notes = new Notes(engine.memory);
+    var s = english(e, engine);
+    s.setLearner(notes);
+    s.setAutocorrect(false);
+    for (int i = 0; i < 6; i++) tap(s, "falculty ");
+    s.setAutocorrect(true);
+    tap(s, "falculty ");
+    assertTrue("Typed often: " + e.text, e.text.endsWith(" faculty "));
+    for (int i = 0; i < 4; i++) {
+      assertTrue(s.delete());
+      assertTrue(e.text.endsWith(" falculty"));
+      tap(s, " falculty ");
+      assertTrue("Taken back: " + e.text, e.text.endsWith(" falculty faculty "));
+    }
+    tap(s, "falculty");
+    s.pick("falculty");
+    tap(s, "falculty ");
+    assertTrue("Chosen by hand: " + e.text, e.text.endsWith(" falculty falculty "));
+    tap(s, "falculty");
+    s.pick("faculty");
+    tap(s, "falculty ");
+    assertTrue("Chosen the other way: " + e.text, e.text.endsWith(" faculty faculty "));
+  }
+
+  @Test
+  public void aNameTakenBackOnceStays() {
+    Editor e = new Editor();
+    English engine = new English();
+    var s = english(e, engine);
+    s.setLearner(new Notes(engine.memory));
+    engine.memory.keep("ducanh");
+    engine.memory.keep("falculty");
+    tap(s, "ducanh falculty ");
+    assertTrue("Learned by an older version: " + e.text, e.text.toLowerCase().endsWith("ducanh faculty "));
+    assertTrue(engine.memory.knows("ducanh"));
+    assertFalse(engine.memory.knows("falculty"));
   }
 
   @Test

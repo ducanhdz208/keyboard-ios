@@ -5,6 +5,8 @@
 - English auto-correct knows common misspellings ("falculty" → "faculty"), run-together words ("alot" → "a lot"), and missing apostrophes and capitals, and chooses words by the two before them.
 - Vietnamese auto-correct also chooses by the two words before, tells apart syllables that sound alike (hỏi/ngã, s/x, d/gi, ch/tr) and adds forgotten marks in text that has marks. Text typed wholly without marks stays as it is.
 - English sentences typed on the Vietnamese keyboard stay English and get the English corrections.
+- "Learn from my typing" no longer learns misspellings of usual English words, however often they are typed or taken back with Backspace, and forgets those it had learned. To keep such a word, choose it in the suggestion strip; choosing the correction makes the keyboard forget the word again.
+- Taking back a correction and then deleting the word no longer teaches the word.
 - Word data loads as soon as a text field opens, not at the first letter.
 - The clipboard list has more room: the grey bar above its title, which did nothing, and the ABC and delete buttons below it are gone. The ✕ closes the list.
 

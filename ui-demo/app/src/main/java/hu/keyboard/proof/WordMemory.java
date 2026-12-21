@@ -11,9 +11,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
- * The user's own words: names and slang typed often, and words kept against a correction. Holds
+ * The user's own words: names and slang typed often, and words kept against a correction. A
+ * misspelling is none of them, however often it is typed, unless the user chose it by hand. Holds
  * single words with a count, never sentences or what was typed around them. Used from the main
  * thread and the correction threads.
  */
@@ -21,12 +23,18 @@ final class WordMemory {
   /** Times a word the dictionary lacks must be left as typed before it counts as the user's own. */
   private static final int USUAL = 3;
   private static final int LIMIT = 1500, LONGEST = 24;
+  /** Words looked at in one go by {@link #sift}, which runs before each answer. */
+  private static final int SIFTED = 4;
   /** Words typed before the counts say much; keeps the first learned words from dominating. */
   private static final double START = 500;
 
   private static final class Entry {
     String text;
     int count;
+    /** Chosen by hand over a correction, so it is right whatever it looks like. */
+    boolean chosen;
+    /** Known to be no misspelling. */
+    boolean checked;
   }
 
   /** Least recently typed first. */
@@ -35,6 +43,8 @@ final class WordMemory {
   private boolean changed;
   /** The answer of {@link #own}, until a word changes. */
   private List<Own> own;
+  /** Whether {@link #sift} has seen all there is. */
+  private boolean sifted;
 
   /** Whether this is one of the user's own words. */
   synchronized boolean knows(String word) {
@@ -49,31 +59,77 @@ final class WordMemory {
     add(word, 1);
   }
 
-  /** The user took back a correction or chose the typed form, so the word is right as it is. */
+  /** The user took back a correction, so the word is right as it is unless it is a misspelling. */
   synchronized void keep(String word) {
     add(word, USUAL);
   }
 
-  private void add(String word, int times) {
+  /** The user chose the typed word by hand, so it is right even if it looks like a misspelling. */
+  synchronized void choose(String word) {
+    Entry entry = add(word, USUAL);
+    if (entry != null) entry.chosen = true;
+  }
+
+  /** The user chose the correction of a word, so the word was a mistake after all. */
+  synchronized void forget(String word) {
+    if (words.remove(key(word)) == null) return;
+    changed = true;
+    own = null;
+  }
+
+  /**
+   * Drops misspellings from the user's own words, a few at a time and the typed one first. Not for
+   * the main thread, which only waits for the list itself.
+   */
+  void sift(String typed, Predicate<String> misspelled) {
+    for (String word : unchecked(typed)) {
+      boolean mistake = misspelled.test(word);
+      synchronized (this) {
+        Entry entry = words.get(key(word));
+        if (entry == null || entry.chosen) continue;
+        if (mistake) forget(word);
+        else entry.checked = true;
+      }
+    }
+  }
+
+  private synchronized List<String> unchecked(String typed) {
+    if (sifted) return List.of();
+    List<String> result = new ArrayList<>();
+    String first = key(typed);
+    for (Map.Entry<String, Entry> next : words.entrySet()) {
+      Entry entry = next.getValue();
+      if (entry.count < USUAL || entry.chosen || entry.checked) continue;
+      if (next.getKey().equals(first)) result.add(0, entry.text);
+      else result.add(entry.text);
+    }
+    sifted = result.isEmpty();
+    return List.copyOf(result.subList(0, Math.min(SIFTED, result.size())));
+  }
+
+  /** The word's entry, or null for what is no word. */
+  private Entry add(String word, int times) {
     String key = key(word);
     int length = key.codePointCount(0, key.length());
-    if (length < 2 || length > LONGEST || !key.codePoints().allMatch(Character::isLetter)) return;
+    if (length < 2 || length > LONGEST || !key.codePoints().allMatch(Character::isLetter)) return null;
     Entry entry = words.get(key);
     if (entry == null) {
       entry = new Entry();
       entry.text = word;
       words.put(key, entry);
-      if (words.size() > LIMIT) forget();
+      if (words.size() > LIMIT) makeRoom();
     }
     // A capital may only be the start of a sentence; the plainest form seen is the word itself.
     if (capitals(word) < capitals(entry.text)) entry.text = word;
     entry.count = Math.min(entry.count + times, 10000);
     changed = true;
     own = null;
+    sifted = false;
+    return entry;
   }
 
   /** Makes room: the oldest word that is not the user's own yet, else the oldest. */
-  private void forget() {
+  private void makeRoom() {
     Iterator<Map.Entry<String, Entry>> oldest = words.entrySet().iterator();
     String first = null;
     for (int i = 0; i < LIMIT; i++) {
@@ -127,7 +183,9 @@ final class WordMemory {
     if (!changed) return null;
     changed = false;
     StringBuilder out = new StringBuilder().append(typed).append('\n');
-    words.forEach((key, entry) -> out.append(entry.count).append('\t').append(entry.text).append('\n'));
+    words.forEach(
+        (key, entry) ->
+            out.append(entry.count).append('\t').append(entry.text).append(entry.chosen ? "\t!\n" : "\n"));
     return out.toString();
   }
 
@@ -138,15 +196,20 @@ final class WordMemory {
       if (line == null) return;
       typed += Long.parseLong(line);
       while ((line = reader.readLine()) != null && words.size() < LIMIT) {
-        int tab = line.indexOf('\t');
+        String[] parts = line.split("\t");
         Entry entry = new Entry();
-        entry.count = Integer.parseInt(line.substring(0, tab));
-        entry.text = line.substring(tab + 1);
+        entry.count = Integer.parseInt(parts[0]);
+        entry.text = parts[1];
+        entry.chosen = parts.length > 2;
         Entry newer = words.remove(key(entry.text));
-        if (newer != null) entry.count += newer.count;
+        if (newer != null) {
+          entry.count += newer.count;
+          entry.chosen |= newer.chosen;
+        }
         words.put(key(entry.text), entry);
       }
       own = null;
+      sifted = false;
     } catch (RuntimeException damaged) {
       throw new IOException("Damaged word memory", damaged);
     }

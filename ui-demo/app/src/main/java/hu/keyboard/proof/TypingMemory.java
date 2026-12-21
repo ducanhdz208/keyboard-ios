@@ -84,6 +84,16 @@ final class TypingMemory implements CompositionSession.Learner, AutoCloseable {
   }
 
   @Override
+  public void chosen(String word) {
+    words.choose(word);
+  }
+
+  @Override
+  public void mistaken(String word) {
+    words.forget(word);
+  }
+
+  @Override
   public void taps(String keys, int[] x, int[] y) {
     if (keyboard == null) return;
     KeyTargets targets = keyboard.targets();
