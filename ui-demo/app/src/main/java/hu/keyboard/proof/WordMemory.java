@@ -43,6 +43,8 @@ final class WordMemory {
   private boolean changed;
   /** The answer of {@link #own}, until a word changes. */
   private List<Own> own;
+  /** The answer of {@link #plain}, and the list it was made from. */
+  private List<Own> plain, plainFrom;
   /** Whether {@link #sift} has seen all there is. */
   private boolean sifted;
 
@@ -156,12 +158,30 @@ final class WordMemory {
     return own = List.copyOf(result);
   }
 
+  /**
+   * The user's own words without any marks, for the English keyboard. One with marks was learned on
+   * another keyboard, and English must never turn into it.
+   */
+  synchronized List<Own> plain() {
+    List<Own> all = own();
+    if (plainFrom == all) return plain;
+    List<Own> result = new ArrayList<>();
+    for (Own word : all) if (word.text().chars().allMatch(c -> c < 128)) result.add(word);
+    plainFrom = all;
+    return plain = List.copyOf(result);
+  }
+
   /** The user's own words that go on from what is typed, most typed first. */
   List<String> complete(String start, int limit) {
+    return complete(own(), start, limit);
+  }
+
+  /** The same from only some of them. */
+  static List<String> complete(List<Own> from, String start, int limit) {
     List<String> result = new ArrayList<>();
     String key = key(start);
     if (key.codePointCount(0, key.length()) < 2) return result;
-    for (Own word : own())
+    for (Own word : from)
       if (result.size() < limit && word.text().length() > start.length() && key(word.text()).startsWith(key))
         result.add(word.text());
     return result;

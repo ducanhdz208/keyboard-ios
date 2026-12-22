@@ -52,6 +52,24 @@ final class LoanWords {
     return share;
   }
 
+  /** Whether an English word is written just as its keys, unlike "Los". */
+  boolean plain(String keys) {
+    int node = english.find(keys);
+    if (node > 0)
+      for (int e = words.words.first(node); e < words.words.first(node + 1); e++)
+        if (words.usual(e) && words.text(e).equals(keys)) return true;
+    return false;
+  }
+
+  /** Whether a word may take the place of the other one; a swear word only does when it is commoner. */
+  boolean replaces(String keys, String other) {
+    int node = english.find(keys);
+    if (node <= 0 || english.word(node) >= english.word(english.find(other))) return true;
+    for (int e = words.words.first(node); e < words.words.first(node + 1); e++)
+      if (words.target(e)) return true;
+    return words.words.first(node) == words.words.first(node + 1);
+  }
+
   /** The share of an English word among Vietnamese ones, from its share in English. */
   static double borrowed(double any) {
     return BORROWED * (1 - COUNTED) * Math.min(any, MOST_BORROWED);

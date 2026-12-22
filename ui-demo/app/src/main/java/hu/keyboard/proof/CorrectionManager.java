@@ -107,8 +107,9 @@ final class CorrectionManager implements AutoCloseable {
     if (word.length() != x.length || !letters.toString().toLowerCase(Locale.ROOT).equals(keys))
       return new CompositionSession.Result(true, List.of());
     memory.sift(word, own -> fixer.misspelled(own, targets));
-    EnglishFixer.Fix fix = fixer.fix(word, targets.read(keys, tapX, tapY), before, memory.own());
-    for (String own : memory.complete(word, 1)) candidates.add(new CompositionSession.Candidate(own, 0, true));
+    EnglishFixer.Fix fix = fixer.fix(word, targets.read(keys, tapX, tapY), before, memory.plain());
+    for (String own : WordMemory.complete(memory.plain(), word, 1))
+      candidates.add(new CompositionSession.Candidate(own, 0, true));
     for (String other : fix.others) candidates.add(new CompositionSession.Candidate(other, 0, true));
     return new CompositionSession.Result(fix.known, List.copyOf(candidates), fix.word, null);
   }

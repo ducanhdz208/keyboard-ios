@@ -762,6 +762,30 @@ public final class CompositionSessionTest {
   }
 
   @Test
+  public void theEnglishKeyboardNeverWritesVietnamese() {
+    // Telex keys stay letters, and words learned on the Vietnamese keyboard stay there.
+    WordMemory learned = new WordMemory();
+    for (String word : new String[] {"khùm", "hihí", "bủh", "đăngg"}) learned.keep(word);
+    for (WordMemory memory : new WordMemory[] {new WordMemory(), learned})
+      for (String keys :
+          new String[] {"ddi", "did", "tooi", "tieengs", "vieetj", "nam", "aas", "khum", "khumm", "hih", "hihi",
+            "buh", "dangg", "ddangg"}) {
+        int[] x = new int[keys.length()], y = new int[keys.length()];
+        for (int i = 0; i < x.length; i++) {
+          float[] tap = TypingData.middle(keys.charAt(i));
+          x[i] = Math.round(tap[0]);
+          y[i] = Math.round(tap[1]);
+        }
+        CompositionSession.Result result =
+            CorrectionManager.english(TypingData.ENGLISH_FIXER, keys, "", x, y, TypingData.TARGETS, memory);
+        String shown = keys + " " + result.fix() + " " + result.candidates();
+        assertTrue(shown, shown.chars().allMatch(c -> c < 128));
+      }
+    // On the Vietnamese keyboard they are still the user's own.
+    assertEquals(List.of("hihí"), learned.complete("hih", 1));
+  }
+
+  @Test
   public void englishIsFixedAsItIsTyped() {
     assertEquals("I'm at the faculty of science ", english("im at the falculty of scinece "));
     assertEquals("the, the. the", english("teh, teh. teh|"));

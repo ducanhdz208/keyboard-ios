@@ -21,6 +21,23 @@ public final class TelexFixerTest {
     return fix.word == null ? word : fix.word;
   }
 
+  /** What a space makes of these keys on the Vietnamese keyboard, English sentences included. */
+  private String typed(String before, String keys) {
+    TypingModels.Vietnamese loaded =
+        new TypingModels.Vietnamese(
+            TypingData.SYLLABLES, TypingData.VIETNAMESE, TypingData.FIXER, TypingData.ENGLISH_FIXER);
+    int[] x = new int[keys.length()], y = new int[keys.length()];
+    for (int i = 0; i < x.length; i++) {
+      float[] tap = TypingData.middle(keys.charAt(i));
+      x[i] = Math.round(tap[0]);
+      y[i] = Math.round(tap[1]);
+    }
+    String word = compose(keys);
+    CompositionSession.Result result =
+        VietnameseSuggestions.suggest(loaded, word, keys, before, x, y, TypingData.TARGETS, memory);
+    return result.fix() == null ? word : result.fix();
+  }
+
   private static String compose(String keys) {
     Telex telex = new Telex();
     String word = "";
@@ -90,6 +107,39 @@ public final class TelexFixerTest {
     assertEquals("of", space("proof", "of"));
     assertEquals("thí", space("phòng", "this"));
     assertEquals("á", space("châu", "as"));
+  }
+
+  @Test
+  public void commonSyllablesStayOutsideEnglishSentences() {
+    for (String before : new String[] {"", "ok ", "t ", "hello ", "Jimmy ", "tôi ", "hôm nay "})
+      assertEquals("đi", typed(before, "did"));
+    for (String before : new String[] {"I ", "what ", "why ", "he "}) assertEquals("did", typed(before, "did"));
+    assertEquals("thêm", typed("hello ", "theme"));
+    assertEquals("this", typed("what is ", "this"));
+    // Rare syllables still give way to English.
+    assertEquals("test", typed("có ", "test"));
+    assertEquals("room", typed("cái ", "room"));
+  }
+
+  @Test
+  public void aMarkKeyTypedTwiceGivesThePlainWord() {
+    String[][] words = {
+      {"didd", "did"}, {"ass", "as"}, {"iss", "is"}, {"hiss", "his"}, {"dadd", "dad"}, {"thiss", "this"},
+      {"tesst", "test"}, {"seee", "see"}, {"carr", "car"}, {"wwere", "were"}, {"hisstory", "history"}
+    };
+    for (String before : new String[] {"", "tôi ", "cái ", "same ", "what "})
+      for (String[] word : words) assertEquals(before + word[0], word[1], typed(before, word[0]));
+    assertEquals("of", typed("one ", "off"));
+  }
+
+  @Test
+  public void wordsWithADoubleLetterStay() {
+    for (String before : new String[] {"", "cái ", "my "})
+      for (String word :
+          new String[] {"class", "pass", "less", "loss", "miss", "boss", "staff", "office", "coffee", "dessert",
+            "daddy", "sorry", "www"})
+        assertEquals(before + word, word, typed(before, word));
+    for (String before : new String[] {"", "tao ", "hôm nay ", "turn "}) assertEquals("off", typed(before, "off"));
   }
 
   @Test

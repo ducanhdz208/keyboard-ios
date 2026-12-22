@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.1 — 2026-12-22
+
+- Vietnamese: common words stay Vietnamese unless the sentence is clearly English. `did` at the start of a message gives "đi" again; 1.3.0 turned it into "did".
+- Vietnamese: typing a mark key twice gives the plain word and auto-correct leaves it alone: `didd` → "did", `ass` → "as", `dadd` → "dad".
+- English: words with marks that the keyboard learned while typing Vietnamese no longer turn up on the English keyboard.
+
 ## 1.3.0 — 2026-12-22
 
 A major upgrade for auto-correct, in English and Vietnamese. In simulated sloppy typing of sentences it had never seen, wrong words fell from 6.8% to 2.8% in English, from 3.9% to 2.1% in Vietnamese, and from 8.4% to 3.2% for English typed on the Vietnamese keyboard.

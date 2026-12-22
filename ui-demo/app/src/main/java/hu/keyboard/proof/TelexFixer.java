@@ -25,8 +25,15 @@ final class TelexFixer {
   private static final float ODD_ORDER = 6.5f;
   /** Cost of meaning a word that Telex garbled, such as "ừii" for "wifi". */
   private static final float GARBLED = 6;
-  /** Cost of typing a mark key twice to get its letter, as "off" for "of"; few do that on purpose. */
-  private static final float ESCAPED = 3;
+  /**
+   * The same for a common syllable: "did" is "đi" and only an English sentence says otherwise. Who
+   * means the English word can type "didd".
+   */
+  private static final float CLEARLY = 2.5f;
+  /** The same when a key typed twice leaves two words, as "off" and "of", or "dessert" and "desert". */
+  private static final float BOTH_WORDS = -1.5f;
+  /** From this share on a syllable is common. */
+  private static final double COMMON_SYLLABLE = 1e-4;
   /** Above this share a syllable is no slip that happens to be one. */
   private static final double RARE = 2e-7;
   /**
@@ -164,10 +171,16 @@ final class TelexFixer {
     float asTyped = Math.min(strange, cost(NOVEL_SYLLABLE) + cost(letters.start(keys)));
     if (syllable >= 0) asTyped = Float.POSITIVE_INFINITY; // Not new, so only as likely as listed.
     else if (!changed) asTyped = Math.min(asTyped, foreignNovel);
-    else if (TelexKeys.letters(text))
-      asTyped = Math.min(asTyped + GARBLED, ESCAPED + cost(foreign.share(text, phrase, english)));
+    else if (TelexKeys.letters(text)) asTyped += GARBLED;
     else if (!sounds && !Telex.onlyD(text)) asTyped += GARBLED;
     if (known) asTyped = Math.min(asTyped, cost(OWN));
+    // A mark key typed twice gives its letter on purpose: "ass" is "as". But "class" is no "clas".
+    boolean doubled = TelexKeys.doubled(text, keys) && foreign.plain(text);
+    if (doubled) {
+      float word = cost(foreign.share(text, phrase, english));
+      asTyped = Math.min(asTyped, word);
+      if (word < COMMON) known = true;
+    }
     List<Guess> guesses = new ArrayList<>();
     double[] mixedUp = {0};
     SoundAlikes.of(
@@ -213,11 +226,14 @@ final class TelexFixer {
     }
     asTyped += tapped;
 
+    boolean own = memory.knows(keys) || CHAT.contains(keys);
+    boolean common = !own && syllable >= 0 && model.probability(syllable) >= COMMON_SYLLABLE;
     if (changed) {
       // A real syllable only gives way to a word known to be foreign.
       float raw = syllable < 0 ? Math.min(foreignCost, foreignNovel) : cost(single * SINGLE + sentence);
-      if (memory.knows(keys) || CHAT.contains(keys)) raw = Math.min(raw, cost(OWN));
-      if (raw < Float.POSITIVE_INFINITY) add(guesses, new Guess(keys, keys, raw + tapped, tapped));
+      if (own) raw = Math.min(raw, cost(OWN));
+      boolean meant = doubled && !own && !foreign.replaces(keys, text);
+      if (raw < Float.POSITIVE_INFINITY && !meant) add(guesses, new Guess(keys, keys, raw + tapped, tapped));
     }
     KeyDecoder decoder = new KeyDecoder(taps);
     float[] limit = {asTyped + 4};
@@ -256,7 +272,12 @@ final class TelexFixer {
       if (fix == null && others.isEmpty()) {
         float margin = known ? TYPO_KNOWN : TYPO;
         if (guess.text().equals(keys))
-          margin = foreignCost == Float.POSITIVE_INFINITY ? UNHEARD : known ? ENGLISH : ENGLISH_ONLY;
+          margin =
+              common
+                  ? CLEARLY
+                  : doubled && foreignCost < COMMON
+                      ? BOTH_WORDS
+                      : foreignCost == Float.POSITIVE_INFINITY ? UNHEARD : known ? ENGLISH : ENGLISH_ONLY;
         float fits = known || (changed && sounds) ? FITS : Float.POSITIVE_INFINITY;
         if (guess.taps() - tapped < fits && asTyped - guess.cost() >= margin) {
           fix = guess.text();

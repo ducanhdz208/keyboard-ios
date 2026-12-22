@@ -67,6 +67,17 @@ final class TelexKeys {
     return !keys.isEmpty();
   }
 
+  /** Whether a word is its keys with a repeated key typed only once, as Telex makes "as" of "ass". */
+  static boolean doubled(String word, String keys) {
+    int at = 0;
+    for (int i = 0; i < keys.length(); i++) {
+      char key = keys.charAt(i);
+      if (at < word.length() && word.charAt(at) == key) at++;
+      else if (i == 0 || keys.charAt(i - 1) != key) return false;
+    }
+    return at == word.length() && at < keys.length();
+  }
+
   /** Every usual way to type a syllable given without its tone. The shares add up to one. */
   static List<Way> ways(String base, int tone) {
     int n = base.length();

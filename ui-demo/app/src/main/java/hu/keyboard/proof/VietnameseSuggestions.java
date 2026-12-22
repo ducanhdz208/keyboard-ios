@@ -88,7 +88,9 @@ final class VietnameseSuggestions implements AutoCloseable {
     memory.sift(keys, own -> loaded.english().misspelled(own, targets));
     Taps taps = targets.read(keys, x, y);
     TelexFixer.Fix fix = loaded.fixer().fix(word, taps, before, memory);
-    if (TelexKeys.letters(keys)) {
+    // Typing a mark key twice already said which word is meant.
+    boolean meantSo = fix.known && fix.word == null && TelexKeys.doubled(word.toLowerCase(Locale.ROOT), keys);
+    if (TelexKeys.letters(keys) && !meantSo) {
       // Inside an English sentence, words are fixed as on the English keyboard.
       String meant = (fix.word == null ? word : fix.word).toLowerCase(Locale.ROOT);
       if (TelexKeys.letters(meant) && loaded.next().phrase(before) > ENGLISH)
