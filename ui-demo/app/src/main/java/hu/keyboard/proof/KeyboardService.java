@@ -29,6 +29,9 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   private VietnameseSuggestions vietnamese;
   private TypingModels models;
   private TypingMemory memory;
+  private SwipeTyping swiping;
+  /** The text that the word of the current swipe follows. */
+  private String swipedAfter = "";
   // What to expect after the previous word, kept for all letters of the next one.
   private NextKeys.Expected expected = NextKeys.Expected.NOTHING;
   private NextKeys expectedBy;
@@ -121,12 +124,22 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     if (settings.enabled("learn_typing", true)) memory.load();
     else memory.clear(); // It may have been turned off while the keyboard was not running.
     correction = new CorrectionManager(this, memory.words, models);
+    swiping = new SwipeTyping(models, memory.words);
+    // Android starts the keyboard before it is needed, so the words are there for the first swipe.
+    prepareSwipes();
     composition =
         new CompositionSession(
             new CompositionSession.Editor() {
               public boolean compose(String value) {
                 InputConnection ic = getCurrentInputConnection();
                 return ic != null && ic.setComposingText(value, 1);
+              }
+
+              @Override
+              public boolean composePlain(String value) {
+                InputConnection ic = getCurrentInputConnection();
+                // A Spannable goes without the underline, as on iOS.
+                return ic != null && ic.setComposingText(new SpannableString(value), 1);
               }
 
               public void commit(String value) {
@@ -277,6 +290,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     if (clipboard != null) clipboard.removePrimaryClipChangedListener(clipListener);
     settings.prefs.unregisterOnSharedPreferenceChangeListener(listener);
     if (correction != null) correction.close();
+    if (swiping != null) swiping.close();
     if (vietnamese != null) vietnamese.close();
     if (models != null) models.close();
     if (memory != null) {
@@ -317,6 +331,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   public void onStartInput(EditorInfo info, boolean restarting) {
     KeyboardSettings.refreshPhoneLanguage();
     super.onStartInput(info, restarting);
+    swiping.forget();
     endDictation();
     query = "";
     searching = false;
@@ -544,6 +559,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
   @Override
   public void onFinishInputView(boolean finishing) {
+    swiping.settle();
+    swiping.cancel();
     inputViewActive = false;
     endDictation();
     if (composition != null) composition.done();
@@ -593,6 +610,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
                 && prose(info);
     // Loading takes a moment, so it starts before the first letter.
     if (allowed) models.next(settings.language());
+    if (allowed) prepareSwipes();
     return allowed;
   }
 
@@ -621,18 +639,110 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   @Override
   public void key(String value, int x, int y) {
     endDictation();
+    swiping.settle();
     if (searching) {
       text(value);
       return;
     }
+    followLanguage();
+    if (value.equals(" ") && doubleSpacePeriod()) return;
+    composition.type(value, x, y);
+  }
+
+  /** Makes sure that words are composed the way of the typing language. */
+  private void followLanguage() {
     EditorInfo info = getCurrentInputEditorInfo();
     boolean wantTelex = settings.language().equals("vi");
     if (composition.isTelex() != wantTelex
-        || (wantTelex && !composition.isEnabled() && info != null && telexAllowed(info.inputType, false))) {
+        || (wantTelex && !composition.isEnabled() && info != null && telexAllowed(info.inputType, false)))
       syncComposition(info);
-    }
-    if (value.equals(" ") && doubleSpacePeriod()) return;
-    composition.type(value, x, y);
+  }
+
+  // ---- Swipes ----
+
+  /** Loads the words of all typing languages, the current one first. */
+  private void prepareSwipes() {
+    if (!settings.enabled("swipe", true)) return;
+    List<String> languages = new ArrayList<>(settings.languages());
+    languages.remove(settings.language());
+    languages.add(0, settings.language());
+    swiping.prepare(languages);
+  }
+
+  /** Words can be swiped wherever words are typed: not in passwords, addresses and the emoji search. */
+  static boolean swipeAllowed(EditorInfo info) {
+    return info != null
+        && telexAllowed(info.inputType, false)
+        && ((info.inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT
+            || (info.inputType & InputType.TYPE_MASK_VARIATION) != InputType.TYPE_TEXT_VARIATION_URI);
+  }
+
+  @Override
+  public boolean swipes() {
+    return !searching
+        && settings.enabled("swipe", true)
+        && swipeAllowed(getCurrentInputEditorInfo())
+        && swiping.available();
+  }
+
+  @Override
+  public void swipeStarted() {
+    endDictation();
+    swiping.settleBeforeSwipe();
+    swiping.cancel();
+    followLanguage();
+    composition.startSwipe();
+    swipedAfter = composition.beforeSwipe();
+  }
+
+  private SwipeTyping.Board board(float stretch) {
+    return new SwipeTyping.Board(keyboard.targets(), stretch, settings.language(), swipedAfter);
+  }
+
+  @Override
+  public void swipeMoved(SwipePath path, float stretch, boolean capital, boolean capitals) {
+    if (keyboard == null) return;
+    swiping.guess(
+        path,
+        board(stretch),
+        words -> {
+          shown =
+              CompositionSession.Suggestions.swiping(
+                  composition.cased(words, capital || startsSentence(), capitals));
+          refreshStrip();
+        });
+  }
+
+  @Override
+  public void swiped(SwipePath path, float stretch, boolean capital, boolean capitals) {
+    if (keyboard == null) return;
+    boolean first = capital || startsSentence();
+    swiping.read(
+        path,
+        board(stretch),
+        words -> {
+          if (!words.isEmpty()) composition.swipe(words, first, capitals);
+          else {
+            swipeCancelled();
+            updateShift();
+          }
+        });
+  }
+
+  @Override
+  public void swipeCancelled() {
+    swiping.cancel();
+    composition.showAgain();
+  }
+
+  /**
+   * Whether the swiped word starts a sentence once it has got its space: after "Hello." the cursor
+   * itself does not stand at the start of one.
+   */
+  private boolean startsSentence() {
+    EditorInfo info = getCurrentInputEditorInfo();
+    if (info == null || !settings.enabled("auto_caps", true) || !composition.bringsSpace()) return false;
+    return android.text.TextUtils.getCapsMode(swipedAfter, swipedAfter.length(), info.inputType) != 0;
   }
 
   /** Letters that fit next, for the dynamic key areas; null in passwords and outside a word. */
@@ -946,6 +1056,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   @Override
   public void delete() {
     endDictation();
+    swiping.settle();
     if (searching) {
       query = removeLast(query);
       emojiResultOffset = 0;
@@ -980,6 +1091,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   @Override
   public void deleteWord() {
     endDictation();
+    swiping.settle();
     InputConnection ic = getCurrentInputConnection();
     if (searching || ic == null) {
       delete();
@@ -1010,6 +1122,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   @Override
   public void pick(String value) {
     endDictation();
+    swiping.settle();
     if (searching) return;
     if (value != null) {
       if (!composition.pick(value)) composition.pickPrediction(value);
@@ -1075,6 +1188,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   @Override
   public void enter() {
     endDictation();
+    swiping.settle();
     if (searching) {
       showEmoji();
       return;
@@ -1094,6 +1208,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   @Override
   public void emoji() {
     endDictation();
+    swiping.settle();
     if (!sensitive) {
       composition.finish();
       query = "";
@@ -1223,6 +1338,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
   @Override
   public void dictate() {
+    swiping.settle();
     if (speech.active()) {
       speech.stop();
       return;
@@ -1406,6 +1522,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
   @Override
   public void next() {
+    swiping.settle();
     List<String> enabled = settings.languages();
     if (enabled.size() == 1) {
       switchToNextInputMethod(false);
@@ -1430,6 +1547,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   @Override
   public void cursor(int columns, int rows) {
     endDictation();
+    swiping.settle();
     if (searching || getCurrentInputConnection() == null) return;
     composition.finish();
     for (int i = textWithin(columns); i > 0; i--)

@@ -37,8 +37,8 @@ import org.json.JSONObject;
 final class Updates {
   enum State { IDLE, CHECKING, CURRENT, AVAILABLE, DOWNLOADING, CONFIRMING, REFUSED, OFFLINE, FAILED }
 
-  /** A published version, and where its APK is. */
-  record Release(String version, String asset, String sum, long size) {}
+  /** A published version, what was written about it, and where its APK is. */
+  record Release(String version, String text, String asset, String sum, long size) {}
 
   private static final String TAG = "Updates";
   private static final String API = "https://api.github.com/repos/ducanhdz208/keyboard-ios-releases/";
@@ -89,6 +89,11 @@ final class Updates {
 
   int percent() {
     return percent;
+  }
+
+  /** What is new in that version, from the part of its text under this heading. */
+  String news(String heading) {
+    return release == null ? "" : part(release.text(), heading);
   }
 
   /** @param changed runs whenever something else is to be shown */
@@ -173,12 +178,24 @@ final class Updates {
         long size = asset.getLong("size");
         // The token goes along, so the address must be the one we expect.
         boolean ours = url.startsWith(api + "releases/assets/") && sum.matches("sha256:[0-9a-f]{64}");
-        return ours && size > 0 && size <= LARGEST ? new Release(version, url, sum.substring(7), size) : null;
+        if (!ours || size <= 0 || size > LARGEST) return null;
+        return new Release(version, latest.optString("body"), url, sum.substring(7), size);
       }
     } catch (JSONException unexpected) {
       Log.w(TAG, "Unexpected answer");
     }
     return null;
+  }
+
+  /** The lines of a text in Markdown under one of its headings; empty if it has no such heading. */
+  static String part(String text, String heading) {
+    StringBuilder part = new StringBuilder();
+    boolean here = false;
+    for (String line : text.split("\\R")) {
+      if (line.startsWith("## ")) here = line.substring(3).trim().equals(heading);
+      else if (here) part.append(line.replaceFirst("^[-*] ", "• ")).append('\n');
+    }
+    return part.toString().trim();
   }
 
   /** Whether version 1.10.0 is newer than 1.9.2; what follows the numbers does not count. */

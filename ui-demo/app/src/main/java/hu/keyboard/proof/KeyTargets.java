@@ -151,6 +151,42 @@ final class KeyTargets {
     return costs;
   }
 
+  // The swipe model's board is ten keys wide and three rows high, and goes from 0 to 1 both ways.
+
+  /** Where a point lies from the left to the right edge of the letters. */
+  float across(float pointX) {
+    float left = Float.MAX_VALUE;
+    for (float key : x) left = Math.min(left, key);
+    return (pointX - left) / (10 * stepX) + 0.05f;
+  }
+
+  /** Where a point lies from the top to the bottom edge of the letters. */
+  float down(float pointY) {
+    return (pointY - spaceY) / (3 * stepY) + 3.5f / 3;
+  }
+
+  /** The middle of each letter key a to z on that board, as x and y. */
+  float[] board() {
+    float[] board = new float[2 * KeyTree.LETTERS];
+    for (int l = 0; l < KeyTree.LETTERS; l++) {
+      // A key that the layout lacks lies in the lower right corner, where no letter is.
+      board[2 * l] = index[l] < 0 ? 1 : across(x[index[l]]);
+      board[2 * l + 1] = index[l] < 0 ? 1 : down(y[index[l]]);
+    }
+    return board;
+  }
+
+  /** Whether the letters lie where the swipe model saw them. */
+  boolean qwerty() {
+    float[] board = board();
+    return Math.abs(board[2 * ('q' - 'a')] - 0.05f) < 0.01f && Math.abs(board[2 * ('y' - 'a')] - 0.55f) < 0.01f;
+  }
+
+  /** The distance between two keys of a row. */
+  float step() {
+    return stepX;
+  }
+
   /** The middle of each of these letter keys, as the x and then the y of all. */
   int[][] middles(String keys) {
     int[][] result = new int[2][keys.length()];

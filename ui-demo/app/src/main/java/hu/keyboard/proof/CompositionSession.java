@@ -9,6 +9,11 @@ final class CompositionSession {
   interface Editor {
     boolean compose(String value);
 
+    /** The same without the underline, for a word that is done but may still be taken back. */
+    default boolean composePlain(String value) {
+      return compose(value);
+    }
+
     void commit(String value);
 
     void finish();
@@ -64,6 +69,13 @@ final class CompositionSession {
 
     /** The keys that were meant, one for each tap. */
     void taps(String keys, int[] x, int[] y);
+
+    /**
+     * The user chose this word by hand over the one that a swipe wrote.
+     *
+     * @param listed whether the word is in a list, rather than only what the swipe went over
+     */
+    default void preferred(String word, boolean listed) {}
   }
 
   /** What a finished word teaches once the user has typed on. */
@@ -91,6 +103,18 @@ final class CompositionSession {
   /** What the suggestion strip shows; {@code correction} is applied at the next word boundary. */
   record Suggestions(String typed, String correction, List<String> others) {
     static final Suggestions NONE = new Suggestions("", null, List.of());
+
+    /** While a finger swipes: the word it would write now, and what else it may be. */
+    static Suggestions swiping(List<String> words) {
+      return words.isEmpty()
+          ? NONE
+          : new Suggestions("", words.get(0), List.copyOf(words.subList(1, Math.min(3, words.size()))));
+    }
+
+    /** Whether the correction is the word of an unfinished swipe. */
+    boolean swiping() {
+      return typed.isEmpty() && correction != null;
+    }
   }
 
   interface Listener {
@@ -131,6 +155,19 @@ final class CompositionSession {
   private int predictCursor = -1;
   private long generation;
   private Listener listener = value -> {};
+  // The open word was swiped: it goes as a whole with one Backspace, takes no correction, and the next
+  // word needs no space before it. The strip offers what else the swipe may have been.
+  private boolean swiped;
+  /** The words that the swipe may stand for, best first and before any capitals; the first was written. */
+  private List<SwipeWords.Word> choices = List.of();
+  private boolean capital, capitals;
+  /** The space that was put before the swiped word, or "". */
+  private String gap = "";
+  /** The swiped word before its tone was changed by a tapped key, and that key; null without one. */
+  private String untoned, toneKey;
+  /** The swiped word that was just taken back, and where the cursor stood then. */
+  private String refused = "";
+  private int refusedCursor;
 
   CompositionSession(Editor editor, Engine engine) {
     this.editor = editor;
@@ -200,6 +237,7 @@ final class CompositionSession {
     composeStart = -1;
     predicting = false;
     predictCursor = -1;
+    unswipe();
     clearUndo();
     listener.suggestions(Suggestions.NONE);
   }
@@ -215,6 +253,7 @@ final class CompositionSession {
    */
   String typedKeys() {
     if (!enabled) return null;
+    if (swiped) return "";
     if (composing()) return telex ? keys.toString() : LetterModel.keys(word.toString().replaceAll("['\u2019]", ""));
     return blocked || follows == null ? null : "";
   }
@@ -226,12 +265,12 @@ final class CompositionSession {
 
   /** The word before the one being typed, or "". */
   String previousWord() {
-    return composing() ? previous : follows == null ? "" : follows;
+    return swiped ? word.toString() : composing() ? previous : follows == null ? "" : follows;
   }
 
   /** The text before the word being typed, or before the next one, as far as it was read. */
   String before() {
-    return before;
+    return swiped ? before + word + " " : before;
   }
 
   /** Stops composing, for example because the cursor moved. The open word teaches nothing. */
@@ -258,6 +297,12 @@ final class CompositionSession {
   private void teach(String original, String correction) {
     lesson = null;
     if (learner == null || original.isEmpty()) return;
+    if (swiped) {
+      SwipeWords.Word written = choices.get(0);
+      boolean same = original.equals(cased(written.text()));
+      lesson = new Lesson(same ? written.text() : original, !same || written.listed(), null, new int[0], new int[0]);
+      return;
+    }
     // Without an answer in time nothing says that the word is new.
     boolean known = ready == null || ready.originalKnown();
     String meant = null;
@@ -298,13 +343,26 @@ final class CompositionSession {
   void type(String value, int x, int y) {
     if (value.isEmpty()) return;
     predicting = false;
-    boolean apostrophe = apostrophes && composing() && isApostrophe(value);
+    boolean apostrophe = apostrophes && composing() && !swiped && isApostrophe(value);
     boolean letters =
         apostrophe
             || value.codePoints().allMatch(Character::isLetter)
             || (telex && Telex.composes(value));
+    if (swiped && (letters || startsWord(value))) {
+      if (letters && retone(value)) return;
+      String key = untoned == null ? null : toneKey;
+      if (key != null) {
+        // The tone key was no tone after all, but the first letter of this word.
+        word.setLength(0);
+        word.append(untoned);
+        editor.composePlain(untoned);
+      }
+      boundary(" ");
+      if (key != null) type(key, NO_TAP, NO_TAP);
+    }
     if (!enabled) {
-      editor.commit(value);
+      if (swiped) boundary(value);
+      else editor.commit(value);
       return;
     }
     if (!letters) {
@@ -355,6 +413,168 @@ final class CompositionSession {
       return;
     }
     request();
+  }
+
+  // ---- Swipes ----
+
+  /** A finger starts to swipe a word: the typed one before it is finished as by a space. */
+  void startSwipe() {
+    if (composing() && !swiped) boundary(" ");
+  }
+
+  /** The text that a word swiped now would follow. */
+  String beforeSwipe() {
+    if (swiped) return before();
+    before = editor.before(128);
+    return needsSpace(before) ? before + " " : before;
+  }
+
+  /**
+   * Writes a swiped word. It stays open, so that Backspace takes it back as a whole and the strip can
+   * exchange it, and the next word brings its own space.
+   *
+   * @param words what the swipe may stand for, best first
+   * @param first whether the word starts with a capital, {@code all} whether it is all capitals
+   */
+  void swipe(List<SwipeWords.Word> words, boolean first, boolean all) {
+    if (words.isEmpty()) return;
+    words = withoutRefused(words);
+    startSwipe();
+    learn();
+    // Right after another swipe everything is known: asking the editor would keep the trail waiting.
+    String known = swiped ? before + word : null;
+    int stands = swiped && composeStart >= 0 ? composeStart + gap.length() + word.length() : -1;
+    if (swiped) {
+      teach(word.toString(), null);
+      editor.finish();
+      clearWord();
+    }
+    clearPredictions();
+    clearUndo();
+    late = null;
+    blocked = attached = false;
+    capital = first;
+    capitals = all;
+    String value = cased(words.get(0).text());
+    if (known == null) before = editor.before(128);
+    else {
+      before = "";
+      passed(known);
+    }
+    String space = needsSpace(before) ? " " : "";
+    int cursor = stands >= 0 ? stands : editor.cursor();
+    boolean open;
+    editor.beginBatch();
+    try {
+      if (!space.isEmpty()) editor.commit(space);
+      open = editor.composePlain(value);
+      if (!open) editor.commit(value);
+    } finally {
+      editor.endBatch();
+    }
+    passed(space);
+    if (!open) {
+      passed(value);
+      follow(lastWord(value));
+      return;
+    }
+    generation++;
+    previous = telex ? contextWord(before) : lastWord(before);
+    word.setLength(0);
+    word.append(value);
+    raw.setLength(0);
+    keys.setLength(0);
+    xs.clear();
+    ys.clear();
+    telexKeys.reset();
+    ready = null;
+    composeStart = cursor;
+    swiped = true;
+    choices = List.copyOf(words);
+    gap = space;
+    refused = "";
+    publish();
+  }
+
+  private String cased(String text) {
+    return cased(text, capital, capitals);
+  }
+
+  private static String cased(String text, boolean first, boolean all) {
+    if (all) return text.toUpperCase(Locale.ROOT);
+    if (!first || IPHONE.matcher(text).lookingAt()) return text;
+    return text.substring(0, 1).toUpperCase(Locale.ROOT) + text.substring(1);
+  }
+
+  /** The words of a swipe as they would be written. */
+  List<String> cased(List<SwipeWords.Word> words, boolean first, boolean all) {
+    return words.stream().map(word -> cased(word.text(), first, all)).distinct().collect(java.util.stream.Collectors.toList());
+  }
+
+  /** Tells the strip again what stands open, after the guesses of a swipe that came to nothing. */
+  void showAgain() {
+    publish();
+  }
+
+  /** Whether a word swiped now puts a space before itself. */
+  boolean bringsSpace() {
+    return swiped || needsSpace(before);
+  }
+
+  /** How much better than the next word, as a log, one that was just taken back must be to come again. */
+  private static final double SURELY = 5;
+
+  /** Who takes a swiped word back and swipes about the same again means another one. */
+  private List<SwipeWords.Word> withoutRefused(List<SwipeWords.Word> words) {
+    boolean here = !refused.isEmpty() && editor.cursor() == refusedCursor;
+    if (!here || words.size() < 2 || !words.get(0).text().equalsIgnoreCase(refused)) return words;
+    if (words.get(0).score() - words.get(1).score() > SURELY) return words;
+    List<SwipeWords.Word> others = new ArrayList<>(words);
+    others.add(1, others.remove(0));
+    return others;
+  }
+
+  /** Whether a swiped word needs a space between it and the text before. */
+  static boolean needsSpace(String before) {
+    if (before.isEmpty()) return false;
+    int last = before.codePointBefore(before.length());
+    if (Character.isWhitespace(last) || Character.isSpaceChar(last)) return false;
+    if (last == '"' || last == '\'') {
+      // A quotation mark after a space opens a quotation, which the word then starts.
+      return before.length() > 1 && !Character.isWhitespace(before.charAt(before.length() - 2));
+    }
+    return "([{<\u201c\u2018\u00ab\u201e/\\@#_-~^=+*&$\u20ac\u00a3\u00a5\u20ab".indexOf(last) < 0;
+  }
+
+  /** Whether a digit or a sign starts something new after a swiped word, so that it needs a space. */
+  private static boolean startsWord(String value) {
+    int first = value.codePointAt(0);
+    return Character.isDigit(first) || "([{\u201c\u00ab@#$\u20ab".indexOf(first) >= 0;
+  }
+
+  /**
+   * A tone key right after a swiped syllable changes its tone, as Telex would: "chao" and F make
+   * "chào". Should the next key show that a new word starts with it, {@link #type} takes that back.
+   */
+  private boolean retone(String value) {
+    if (!telex || value.length() != 1 || "sfrxjzw".indexOf(Character.toLowerCase(value.charAt(0))) < 0) return false;
+    String from = word.toString(), to = new Telex().type(from, value);
+    Telex.Word parts = Telex.parse(to.toLowerCase(Locale.ROOT));
+    if (to.equals(from + value) || to.equals(from) || !Telex.sounds(parts.base(), parts.tone(), true)) return false;
+    if (untoned == null) untoned = from;
+    toneKey = value;
+    word.setLength(0);
+    word.append(to);
+    editor.composePlain(to);
+    publish();
+    return true;
+  }
+
+  private void unswipe() {
+    swiped = false;
+    choices = List.of();
+    gap = "";
+    untoned = toneKey = null;
   }
 
   private static boolean isWordChar(int cp) {
@@ -499,6 +719,15 @@ final class CompositionSession {
       listener.suggestions(Suggestions.NONE);
       return;
     }
+    if (swiped) {
+      Set<String> others = new LinkedHashSet<>();
+      if (untoned != null) others.add(untoned);
+      for (SwipeWords.Word choice : choices) others.add(cased(choice.text()));
+      others.remove(typed);
+      listener.suggestions(
+          new Suggestions("", null, others.stream().limit(3).collect(java.util.stream.Collectors.toList())));
+      return;
+    }
     if (telex) {
       // The keys as typed go on the left, in quotes, so Telex can be undone for a foreign word.
       // The middle shows what space commits: a correction (highlighted), else the composed word
@@ -540,7 +769,13 @@ final class CompositionSession {
   /** Replaces the word being composed with a strip candidate and a trailing space. */
   boolean pick(String value) {
     if (!composing() || value.isEmpty()) return false;
-    if (learner != null) {
+    if (learner != null && swiped) {
+      for (SwipeWords.Word choice : choices)
+        if (cased(choice.text()).equals(value)) {
+          learner.preferred(choice.text(), choice.listed());
+          break;
+        }
+    } else if (learner != null) {
       boolean typed = value.equalsIgnoreCase(word.toString()) || value.equalsIgnoreCase(raw.toString());
       // Choosing the typed word over a correction, or the plain keys over Telex, teaches it.
       if (typed && (correction() != null || !value.equalsIgnoreCase(word.toString()))) learner.chosen(value);
@@ -628,7 +863,7 @@ final class CompositionSession {
 
   /** The replacement that the next boundary would apply, or null to keep the typed word. */
   private String correction() {
-    if (attached || !composing()) return null;
+    if (attached || swiped || !composing()) return null;
     if (before.endsWith(".") && ENDINGS.contains(word.toString().toLowerCase(Locale.ROOT))) return null;
     if (learner != null && learner.knows(bare(word.toString()))) return null;
     String typed = word.toString(), correction;
@@ -773,7 +1008,7 @@ final class CompositionSession {
     boolean ends = ends(separator);
     String original = word.toString(), typedKeys = raw.toString(), correction = ends ? correction() : null;
     String replacement = correction == null ? original : correction;
-    boolean unanswered = composing() && ready == null && ends && !attached && !separator.isEmpty();
+    boolean unanswered = composing() && !swiped && ready == null && ends && !attached && !separator.isEmpty();
     long token = generation;
     learn();
     teach(original, original.equals(replacement) ? null : replacement);
@@ -851,6 +1086,23 @@ final class CompositionSession {
     lesson = null;
     late = null;
     if (!composing()) follows = null;
+    if (swiped) {
+      String taken = untoned == null ? word.toString() : untoned;
+      editor.beginBatch();
+      try {
+        editor.compose("");
+        editor.finish();
+        if (!gap.isEmpty()) editor.deleteBefore(gap.length());
+      } finally {
+        editor.endBatch();
+      }
+      if (before.endsWith(gap)) before = before.substring(0, before.length() - gap.length());
+      clearWord();
+      follows = null;
+      refused = taken;
+      refusedCursor = editor.cursor();
+      return true;
+    }
     if (composing() && telex) {
       String typed = word.toString();
       Telex.Word rest = Telex.parse(typed.substring(0, typed.offsetByCodePoints(typed.length(), -1)));
@@ -916,8 +1168,8 @@ final class CompositionSession {
         // composed text at the cursor.
         boolean stalePreCompose =
             composeStart >= 0
-                && end == composeStart
-                && editor.cursor() == composeStart + word.length()
+                && (end == composeStart || end == composeStart + gap.length())
+                && editor.cursor() == composeStart + gap.length() + word.length()
                 && editor.before(word.length()).equals(word.toString());
         if (!stalePreCompose) finish();
       }
@@ -938,6 +1190,7 @@ final class CompositionSession {
     ready = null;
     composeStart = -1;
     predicting = false;
+    unswipe();
     listener.suggestions(Suggestions.NONE);
   }
 

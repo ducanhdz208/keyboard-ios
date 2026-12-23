@@ -38,8 +38,8 @@ public final class CorrectionManagerTest {
     var models = new TypingModels(fixture);
     var manager = new CorrectionManager(fixture, new WordMemory(), models);
     try {
-      for (String language : new String[] {"hu", "en"}) {
-        String word = language.equals("hu") ? "hogy" : "hello";
+      for (String language : new String[] {"en"}) {
+        String word = "hello";
         List<Integer> codes = new ArrayList<>(), rectangles = new ArrayList<>();
         Map<Integer, int[]> centers = new HashMap<>();
         String[] rows = {"qwertzuiop", "asdfghjkl", "yxcvbnm"};

@@ -3,7 +3,7 @@
 from pathlib import Path
 import json,re,xml.etree.ElementTree as ET
 root=Path(__file__).resolve().parents[1]
-data=root/'data/unicode';langs=['hu','en','de','fr','es','it','pt','pl','nl'];annotations={}
+data=root/'data/unicode';langs=['en'];annotations={}
 for lang in langs:
  for file in [lang+'.xml',lang+'-derived.xml']:
   for node in ET.parse(data/file).iter('annotation'):
@@ -30,7 +30,6 @@ for line in text.splitlines():
   entries.append({'emoji':glyph,'name':name,'kw':kw,'group':groups[group],'subgroup':subgroup,'version':match.group(1)})
 assert len(entries)==len({e['emoji'] for e in entries}), 'Duplicate Unicode sequences'
 assert len(entries)==json.loads((data/'SOURCE.json').read_text())['entries'], 'Source/catalog count mismatch'
-assert coverage['hu']==len(entries), 'Missing Hungarian annotations'
 assert all(n>=0.95*len(entries) for n in coverage.values()), f'Low annotation coverage {coverage}'
 asset=root/'ui-demo/app/src/main/assets/emoji/catalog.json'
 asset.write_text(json.dumps({'version':version,'languages':langs,'entries':entries},ensure_ascii=False,separators=(',',':')))

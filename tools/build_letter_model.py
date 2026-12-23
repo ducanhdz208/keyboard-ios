@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Build the letter tables behind the dynamic key targets and the typo fixer.
 
-Input is checked-in data only: the dictionary wordlists in data/dictionaries, the English subtitle
+Input is checked-in data only: the English wordlist in data/dictionaries, the English subtitle
 counts in data/english and the Vietnamese syllable counts in data/vietnamese. Nothing typed on the
 keyboard goes into it. The English words and phrases come from tools/auto_correct instead. Writes to
 the app's assets/letters:
@@ -20,8 +20,6 @@ import unicodedata
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'ui-demo/app/src/main/assets/letters'
-LANGUAGES = {'en': 'en', 'hu': 'hu', 'de': 'de', 'fr': 'fr', 'es': 'es', 'it': 'it',
-             'pt': 'pt_BR', 'pl': 'pl', 'nl': 'nl'}
 CONTEXT = 5          # previous keys looked at, the word start included
 BACKOFF = 0.15       # share of the shorter context mixed into each longer one
 KEEP = 3000          # contexts kept per language, those that tell the most over a shorter one
@@ -48,41 +46,25 @@ NO_APOSTROPHE = 0.8
 SPECIAL = str.maketrans({'ß': 's', 'ł': 'l', 'ø': 'o', 'đ': 'd', 'œ': 'oe', 'æ': 'ae', 'ı': 'i'})
 
 
-def keys(word, own=''):
-    """The letter keys that type a word: accents fold away unless the layout has that key."""
-    result = ''
-    for c in unicodedata.normalize('NFC', word.lower()):
-        if c in own:
-            result += c
-        else:
-            result += ''.join(m for m in unicodedata.normalize('NFD', c.translate(SPECIAL))
-                              if not unicodedata.combining(m))
-    return result
+def keys(word):
+    """The letter keys that type a word: accents fold away."""
+    return ''.join(m for m in unicodedata.normalize('NFD', word.lower().translate(SPECIAL))
+                   if not unicodedata.combining(m))
 
 
-def wordlist(code):
-    """The dictionary's words as typed keys with their relative frequency."""
-    own = 'ñ' if code == 'es' else ''
-    source = ROOT / f'data/dictionaries/{LANGUAGES[code]}_wordlist.combined.gz'
-    with gzip.open(source, 'rt', encoding='utf-8') as lines:
+def wordlist():
+    """The English dictionary's words as typed keys with their relative frequency."""
+    with gzip.open(ROOT / 'data/dictionaries/en_wordlist.combined.gz', 'rt', encoding='utf-8') as lines:
         for line in lines:
             match = re.match(r' word=([^,]+),f=(\d+)', line)
             if match and int(match[2]) > 0:
-                yield keys(match[1], own).replace('\u2019', "'"), BASE ** int(match[2])
-
-
-def dictionary(code):
-    for word, weight in wordlist(code):
-        # An apostrophe ends the word being composed, so only the part before it counts.
-        word = word.split("'")[0]
-        if len(word) > 1 and re.fullmatch('[a-zñ]+', word):
-            yield word, weight
+                yield keys(match[1]).replace('\u2019', "'"), BASE ** int(match[2])
 
 
 def english():
     """Share of each English word in everyday use. Every dictionary word gets some."""
     listed = defaultdict(float)
-    for word, weight in wordlist('en'):
+    for word, weight in wordlist():
         if re.fullmatch('[a-z]{2,}|[aiu]', word):
             listed[word] = max(listed[word], weight)
     total = sum(listed.values())
@@ -183,11 +165,9 @@ def build(words):
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    for code in LANGUAGES:
-        source = english().items() if code == 'en' else dictionary(code)
-        (OUT / f'{code}.txt').write_text(build(source), encoding='utf-8')
+    (OUT / 'en.txt').write_text(build(english().items()), encoding='utf-8')
     (OUT / 'vi.txt').write_text(build(vietnamese()), encoding='utf-8')
-    print(f'Wrote next-letter tables for {len(LANGUAGES) + 1} languages')
+    print('Wrote next-letter tables for English and Vietnamese')
 
 
 if __name__ == '__main__':

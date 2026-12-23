@@ -190,6 +190,20 @@ public final class TelexFixerTest {
   }
 
   @Test
+  public void chatWordsStayAsTyped() {
+    for (String before : new String[] {"", "t", "không"})
+      for (String keys : new String[] {"bic", "mof", "khum", "hoong", "hiur", "nhiuf", "lems", "zui", "gofi", "chowif", "siu"})
+        assertEquals(compose(keys), space(before, keys));
+    // Telex itself leaves these as keys.
+    assertEquals("sđt", space("cho", "sddt"));
+    assertEquals("vđ", space("", "vdd"));
+    assertEquals("zậy", space("sao", "zaayj"));
+    assertEquals("zợ", space("", "zowj"));
+    assertEquals("gửi", space("", "gwri"));
+    assertEquals("chào", space("", "chafo"));
+  }
+
+  @Test
   public void rareWordsStay() {
     for (String keys :
         new String[] {"khuyur", "ngoawts", "nguyeetj", "hueechs", "xoets", "quajnh", "uwowns", "ddawks", "lawks", "oos"})

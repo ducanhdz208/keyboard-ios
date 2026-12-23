@@ -8,7 +8,7 @@ import java.util.function.Consumer;
 import org.junit.Test;
 
 public final class CompositionSessionTest {
-  private static final class Editor implements CompositionSession.Editor {
+  private static class Editor implements CompositionSession.Editor {
     String text = "";
     int start = -1;
 
@@ -904,5 +904,203 @@ public final class CompositionSessionTest {
       tap(s, pair[0]);
       assertEquals(pair[1], e.text);
     }
+  }
+
+  // ---- Swipes ----
+
+  private static List<SwipeWords.Word> words(String... texts) {
+    List<SwipeWords.Word> words = new ArrayList<>();
+    for (String text : texts) words.add(new SwipeWords.Word(text, true, -words.size()));
+    return words;
+  }
+
+  private static CompositionSession session(Editor e, boolean telex) {
+    var s = new CompositionSession(e, new Pending());
+    s.setTelex(telex);
+    s.setApostrophes(!telex);
+    s.reset(true);
+    return s;
+  }
+
+  @Test
+  public void swipedWordsBringTheirOwnSpaces() {
+    Editor e = new Editor();
+    var s = session(e, false);
+    s.swipe(words("how"), true, false);
+    assertEquals("How", e.text);
+    s.swipe(words("are"), false, false);
+    s.swipe(words("you"), false, false);
+    assertEquals("How are you", e.text);
+    s.type("?", 0, 0);
+    assertEquals("A mark needs no space", "How are you?", e.text);
+    s.swipe(words("fine"), true, false);
+    assertEquals("How are you? Fine", e.text);
+    s.type(" ", 0, 0);
+    s.swipe(words("thanks"), false, false);
+    assertEquals("How are you? Fine thanks", e.text);
+  }
+
+  @Test
+  public void swipesInARowNeedNoAnswerFromTheEditor() {
+    int[] asked = {0};
+    Editor e =
+        new Editor() {
+          @Override
+          public String before(int n) {
+            asked[0]++;
+            return super.before(n);
+          }
+
+          @Override
+          public int cursor() {
+            asked[0]++;
+            return super.cursor();
+          }
+        };
+    var s = session(e, true);
+    s.swipe(words("chào"), true, false);
+    int first = asked[0];
+    for (String word : List.of("bạn", "nhé")) {
+      s.startSwipe();
+      s.beforeSwipe();
+      s.swipe(words(word), false, false);
+    }
+    assertEquals("Chào bạn nhé", e.text);
+    assertEquals(first, asked[0]);
+    s.selectionChanged(12, 12, 12);
+    assertTrue(s.composing());
+    assertTrue(s.delete());
+    assertEquals("Chào bạn", e.text);
+  }
+
+  @Test
+  public void tappedWordsAndSwipedOnesMix() {
+    Editor e = new Editor();
+    var s = session(e, false);
+    s.type("i", 0, 0);
+    s.startSwipe();
+    assertEquals("i ", e.text);
+    s.swipe(words("have"), false, false);
+    s.type("a", 0, 0);
+    assertEquals("i have a", e.text);
+    s.swipe(words("cat"), false, false);
+    s.type("5", 0, 0);
+    assertEquals("i have a cat 5", e.text);
+  }
+
+  @Test
+  public void backspaceTakesASwipedWordAndItsSpaceBack() {
+    Editor e = new Editor();
+    var s = session(e, false);
+    s.swipe(words("good"), false, false);
+    s.swipe(words("moaning", "morning"), false, false);
+    assertEquals("good moaning", e.text);
+    assertTrue(s.delete());
+    assertEquals("good", e.text);
+    // The same swipe again means another word.
+    s.swipe(words("moaning", "morning"), false, false);
+    assertEquals("good morning", e.text);
+  }
+
+  @Test
+  public void aClearSwipeMayRepeatTheWordThatWasTakenBack() {
+    Editor e = new Editor();
+    var s = session(e, false);
+    var clear = List.of(new SwipeWords.Word("yes", true, 0), new SwipeWords.Word("yea", true, -20));
+    s.swipe(clear, false, false);
+    s.delete();
+    s.swipe(clear, false, false);
+    assertEquals("yes", e.text);
+  }
+
+  @Test
+  public void theStripExchangesASwipedWord() {
+    Editor e = new Editor();
+    var s = session(e, true);
+    List<CompositionSession.Suggestions> shown = new ArrayList<>();
+    s.setListener(shown::add);
+    s.swipe(words("đm", "dm", "đmm", "dmm"), true, false);
+    assertEquals("Đm", e.text);
+    assertEquals(new CompositionSession.Suggestions("", null, List.of("Dm", "Đmm", "Dmm")), shown.get(shown.size() - 1));
+    assertTrue(s.pick("Dm"));
+    assertEquals("Dm ", e.text);
+  }
+
+  @Test
+  public void capitalsFollowShift() {
+    Editor e = new Editor();
+    var s = session(e, false);
+    s.swipe(words("iPhone"), true, false);
+    s.swipe(words("cool"), false, true);
+    assertEquals("iPhone COOL", e.text);
+  }
+
+  @Test
+  public void aToneKeyAfterASwipeChangesTheTone() {
+    Editor e = new Editor();
+    var s = session(e, true);
+    s.swipe(words("chao"), false, false);
+    s.type("f", 0, 0);
+    assertEquals("chào", e.text);
+    s.type("s", 0, 0);
+    assertEquals("cháo", e.text);
+    s.type(" ", 0, 0);
+    assertEquals("cháo ", e.text);
+  }
+
+  @Test
+  public void aToneKeyThatStartsTheNextWordIsNoTone() {
+    Editor e = new Editor();
+    var s = session(e, true);
+    s.swipe(words("anh"), false, false);
+    s.type("s", 0, 0);
+    s.type("a", 0, 0);
+    s.type("o", 0, 0);
+    assertEquals("anh sao", e.text);
+    // A chat word has no tone to change.
+    s.swipe(words("vcl"), false, false);
+    s.type("s", 0, 0);
+    assertEquals("anh sao vcl s", e.text);
+  }
+
+  @Test
+  public void wordsSwipedAreNotCorrected() {
+    Editor e = new Editor();
+    Pending p = new Pending();
+    var s = new CompositionSession(e, p);
+    s.setTelex(true);
+    s.reset(true);
+    s.swipe(words("vcl"), false, false);
+    s.type(" ", 0, 0);
+    for (int i = 0; i < p.callbacks.size(); i++) p.answer(i, "vô");
+    assertEquals("vcl ", e.text);
+  }
+
+  @Test
+  public void spacesOnlyWhereWordsNeedThem() {
+    for (String before : List.of("a", "a.", "a,", "a)", "5", "ơ", "a\"", "a”", "😀"))
+      assertTrue(before, CompositionSession.needsSpace(before));
+    for (String before : List.of("", "a ", "a\n", "(", "“", "a \"", "@", "a/", "#", "a-"))
+      assertFalse(before, CompositionSession.needsSpace(before));
+  }
+
+  @Test
+  public void fieldsThatDoNotComposeStillTakeSwipes() {
+    Editor e = new Editor();
+    var s = new CompositionSession(e, new Pending());
+    s.reset(false);
+    s.swipe(words("one"), false, false);
+    s.swipe(words("two"), false, false);
+    assertEquals("one two", e.text);
+    assertTrue(s.delete());
+    assertEquals("one", e.text);
+    s.swipe(words("three"), false, false);
+    s.type(",", 0, 0);
+    s.type("a", 0, 0);
+    s.type("b", 0, 0);
+    assertEquals("one three,ab", e.text);
+    s.swipe(words("four"), false, false);
+    s.type("c", 0, 0);
+    assertEquals("one three,ab four c", e.text);
   }
 }

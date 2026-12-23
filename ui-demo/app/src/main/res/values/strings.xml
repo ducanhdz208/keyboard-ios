@@ -3,14 +3,6 @@
 <resources>
     <string name="ime_name" translatable="false">Keyboard iOS</string>
     <string name="language_en" translatable="false">English</string>
-    <string name="language_hu" translatable="false">Magyar</string>
-    <string name="language_de" translatable="false">Deutsch</string>
-    <string name="language_fr" translatable="false">Français</string>
-    <string name="language_es" translatable="false">Español</string>
-    <string name="language_it" translatable="false">Italiano</string>
-    <string name="language_pt" translatable="false">Português (Brasil)</string>
-    <string name="language_pl" translatable="false">Polski</string>
-    <string name="language_nl" translatable="false">Nederlands</string>
     <string name="language_vi" translatable="false">Tiếng Việt</string>
     <string name="back_settings">"Back to settings"</string>
     <string name="settings">"Settings"</string>
@@ -51,6 +43,8 @@
     <string name="double_space">"Double space inserts a period"</string>
     <string name="key_preview">"Key preview"</string>
     <string name="dynamic_targets">"Dynamic key areas"</string>
+    <string name="swipe">"Slide to Type"</string>
+    <string name="swipe_note">"Slide from letter to letter and lift your finger at the end of the word. Vietnamese needs no shape marks, only the tone key, last or before the last letter: khong for không, chaof or chafo for chào."</string>
     <string name="show_targets">"Show key areas"</string>
     <string name="targets_note">"A tap between two letters goes to the one that fits the word. The middle of a key always types that key. Red lines show each letter’s area, and blue is what it took from a neighbor."</string>
     <string name="learn_typing">"Learn from my typing"</string>
@@ -209,6 +203,9 @@
     <string name="update_remove">"Remove the token"</string>
     <string name="update_create">"Create a token on GitHub"</string>
     <string name="update_note">"Create a fine-grained token that can only read the repository keyboard-ios-releases: choose “Only select repositories”. Enter it above.\n\nThe token is not part of the app. It is encrypted on this phone, goes to GitHub alone and never enters the clipboard list. If it leaks, delete it on GitHub.\n\nThe app looks for a new version when you open the settings, once a day at most. Android installs it only if it has the same signature and you agree."</string>
+    <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
+    <string name="whats_new">"Big update: now with swipe.\n\n• Slide across the letters to type, in Vietnamese and English.\n• Vietnamese: leave out the shape marks and swipe the tone key last or before the last letter. chaof and chafo give chào, gwri gives gửi.\n• Teencode stays as you write it: vcl, bic, mò. sddt gives sđt.\n• The accent popup is grey, as on iOS 26.\n• Vietnamese and English are the only languages now."</string>
+    <string name="whats_new_in">"New in %1$s"</string>
     <string name="update_wrong">"This is not a fine-grained token. It begins with github_pat_."</string>
     <string name="secret_save">"Save"</string>
     <string name="secret_change">"Change"</string>

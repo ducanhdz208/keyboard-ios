@@ -93,6 +93,12 @@ final class TypingMemory implements CompositionSession.Learner, AutoCloseable {
     words.forget(word);
   }
 
+  /** Which of two ordinary words was meant, the text tells; a chat spelling or a name is a habit. */
+  @Override
+  public void preferred(String word, boolean listed) {
+    if (!listed || Teencode.has(word)) words.choose(word);
+  }
+
   @Override
   public void taps(String keys, int[] x, int[] y) {
     if (keyboard == null) return;

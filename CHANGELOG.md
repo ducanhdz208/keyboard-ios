@@ -1,5 +1,61 @@
 # Changelog
 
+## 1.5.0 — 2026-12-24
+
+**Big update: now with swipe.** Slide across the letters to type, in Vietnamese and English. The keyboard reads swipes with a model of its own, trained for this app, that runs on the phone.
+
+### Swipe typing
+
+- Slide from letter to letter and lift your finger at the end of the word. The strip shows the best guess while you slide, and what else it may have been once the word is written. Words bring their own spaces, and one Backspace takes a swiped word back; the same swipe right after that gives the next best word.
+- Vietnamese swipes need no shape marks, only the Telex key of the tone. It may come last or, as many type it, before the last letter: `khong` gives "không", `chaof` and `chafo` "chào", `duocj` and `duojc` "được", `guir`, `guri` and `gwri` "gửi". A tone key tapped right after a swipe still changes the tone.
+- A trail follows the finger as on iOS: widest under it, thinning to a point within half a second.
+- A swiped word is never auto-corrected. **Settings → Keyboard → Slide to Type** turns swiping off.
+
+### How good it is
+
+FUTO publishes real swipes of English sentences for tests like this one, and what the big keyboards make of the first 20,000 of them that are longer than a letter:
+
+| Keyboard | First word wrong | Right word not among the first four |
+| --- | --- | --- |
+| **Keyboard iOS 1.5.0** | **7.83%** | **3.72%** |
+| FUTO Swipe | 7.38% | 4.19% |
+| iOS | 10.82% | 7.14% |
+| Gboard | 11.05% | 5.66% |
+
+The other three rows are [FUTO's own](https://github.com/futo-org/android-keyboard/releases/tag/0.1.29), measured in the keyboards themselves. The first row is this app's model and word search on the same swipes, run on a computer with the words before each swipe known; swipes for words with digits, which it cannot write, count as wrong. FUTO does not say how it treats those or the words before, so take differences of a few tenths as a draw. Without the words before, the first row reads 9.59% and 3.87%.
+
+So the first word is wrong about as often as with FUTO Swipe and over a quarter less often than with Gboard or iOS.
+
+There is no public collection of Vietnamese swipes, so the Vietnamese numbers below come from swipes put together from pieces of real ones. How real people's Vietnamese swipes fare has not been measured, nor has the speed on a phone; in an emulator a swipe takes 4 to 8 ms to read.
+
+### How the model was trained
+
+- It is a small convolution net with 1.09 million weights (2.2 MB). From the path of the finger it tells for 32 moments which key was meant. It knows no words: the app weighs the path against its word lists and the two words before.
+- **First round:** 20 passes over 895,512 real swipes from [swipe.futo.org](https://swipe.futo.org) (MIT license). Half of them are mirrored, reversed and bent together with their keys, so that the net learns to read paths instead of expecting English.
+- **Second round:** English has hardly any two-letter words and no tone keys, so after the first round "đc" was not read right once in 40 tries. Now 400,000 swipes over Vietnamese syllables, teencode and random keys were glued together from pieces of the real ones, with the tone last or before the last letter and with or without `w` for ư, ơ and ă. The net made 5 more passes with a quarter of them mixed in.
+
+| First word right | After the first round | 1.5.0 |
+| --- | --- | --- |
+| Vietnamese sentences, tone last (`chaof`) | 87.2% | 93.3% |
+| Vietnamese sentences, tone before the last letter (`chafo`) | 87.2% | 91.4% |
+| Vietnamese words with ư, ơ or ă, swiped over `w` (`gwri`) | 91.8% | 97.6% |
+| Teencode and other short words | 82.2% | 96.1% |
+| English, the 20,000 swipes above | 92.1% | 92.2% |
+
+- Training takes about 75 minutes on a MacBook with an M1 Max. [data/swipe](data/swipe/README.md) has the sources and every step.
+
+### Teencode
+
+- The keyboard knows about 590 chat words, such as "vcl", "bic", "mò", "khum" and "hỉu". A swipe over their keys gives them as they are. Where a usual word has nearly the same path, as "họ" has for "hok", that word may come first and the chat word waits in the strip.
+- Typed ones stay too: auto-correct used to turn "hỉu" into "hiểu", "lém" into "ném" and "gòi" into "gì". Where Telex leaves the keys as they are, a space makes the chat word: `sddt` gives "sđt", `vdd` "vđ", `zaayj` "zậy".
+
+### Also new
+
+- The highlight in the accent popup is grey with a black letter, as on iOS 26, instead of blue with a white one.
+- **Settings → Updates** shows in a few lines what is new, also before an update.
+- Only English and Vietnamese are left, for typing and in the settings. Hungarian, German, French, Spanish, Italian, Portuguese, Polish and Dutch are gone with their dictionaries.
+- The English word list loads faster when the keyboard starts.
+
 ## 1.4.2 — 2026-12-23
 
 The app updates itself.

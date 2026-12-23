@@ -13,7 +13,7 @@ def strings(folder):
     return {v.attrib['name']: v.text for v in items if v.get('translatable') != 'false'}
 base = strings('values')
 formats = lambda value: sorted(re.findall(r'%(?:\d+\$)?[ds]', value))
-for code in ['hu', 'de', 'fr', 'es', 'it', 'pt-rBR', 'pl', 'nl', 'vi']:
+for code in ['vi']:
     translated = strings('values-' + code)
     assert set(translated) == set(base), (code, 'Missing/extra keys', set(base) ^ set(translated))
     for key, value in translated.items():
@@ -21,10 +21,8 @@ for code in ['hu', 'de', 'fr', 'es', 'it', 'pt-rBR', 'pl', 'nl', 'vi']:
         assert formats(value) == formats(base[key]), (code, key, 'Broken format arguments')
 ns = '{http://schemas.android.com/apk/res/android}'
 locales = {v.get(ns + 'name') for v in ET.parse(res / 'xml/locales_config.xml').getroot()}
-assert locales == {'en', 'hu', 'de', 'fr', 'es', 'it', 'pt-BR', 'pl', 'nl', 'vi'}
+assert locales == {'en', 'vi'}
 subtypes = [v.get(ns + 'languageTag') for v in ET.parse(res / 'xml/input_method.xml').getroot()]
-typing_only = set()
-assert len(subtypes) == 10 + len(typing_only)
-assert {tag.split('-')[0] for tag in subtypes} == {tag.split('-')[0] for tag in locales} | typing_only
-print(f'Complete: {len(base)} translated strings in 10 interface languages; '
+assert len(subtypes) == 2 and {tag.split('-')[0] for tag in subtypes} == locales
+print(f'Complete: {len(base)} translated strings in English and Vietnamese; '
       f'{len(subtypes)} Android input subtypes')

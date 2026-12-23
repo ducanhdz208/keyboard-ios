@@ -21,8 +21,8 @@ android {
         minSdk 33
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         targetSdk 36
-        versionCode 34
-        versionName '1.4.2'
+        versionCode 35
+        versionName '1.5.0'
     }
     signingConfigs {
         if (signingPath != null) {
@@ -42,6 +42,12 @@ android {
             // Opt in only to update an existing installation signed with the same debug key.
             if (!providers.gradleProperty('updateOriginal').isPresent()) {
                 applicationIdSuffix '.debug'
+            }
+            // A build to try on a phone runs as fast as a release: Android compiles no debuggable app ahead of time.
+            def trial = providers.gradleProperty('trial').orNull
+            if (trial != null) {
+                debuggable false
+                if (!trial.isEmpty()) versionNameSuffix '-' + trial
             }
         }
     }

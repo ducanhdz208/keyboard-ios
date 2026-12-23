@@ -7,19 +7,15 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Every supported typing language in one place: letter layouts, long-press accents, the offline
- * dictionary (assets/dictionaries/{code}.dict, except Vietnamese, which uses Telex instead) and the
- * dictation locale. Adding a language means
- * adding an entry here, a dictionary, a subtype in res/xml/input_method.xml and translations.
+ * The typing languages in one place: letter layouts, long-press accents and the dictation locale. English
+ * has word lists of its own, and Vietnamese types through extended Telex (see {@link Telex}).
  */
 final class Languages {
   /**
    * @param layouts letter layouts, the first is the default
-   * @param extra a tenth key on the middle row (Spanish Ñ), or null
    * @param accents long-press variants per key, "A ÁÀ|E É" (the key's own letter is added)
    */
-  record Language(
-      String code, String name, String speech, List<String> layouts, String extra, String accents) {
+  record Language(String code, String name, String speech, List<String> layouts, String accents) {
     Locale locale() {
       return Locale.forLanguageTag(code);
     }
@@ -29,30 +25,13 @@ final class Languages {
       return code.equals("vi");
     }
 
-    /** The typed word in the language's own quotation marks, as the iOS suggestion bar shows it. */
+    /** The typed word in quotation marks, as the iOS suggestion bar shows it. */
     String quote(String word) {
-      switch (code) {
-        case "hu":
-        case "pl":
-          return "\u201e" + word + "\u201d";
-        case "de":
-          return "\u201e" + word + "\u201c";
-        case "fr":
-          return "\u00ab\u202f" + word + "\u202f\u00bb";
-        case "es":
-        case "it":
-          return "\u00ab" + word + "\u00bb";
-        default:
-          return "\u201c" + word + "\u201d";
-      }
+      return "\u201c" + word + "\u201d";
     }
 
-    /** Visible order, including the base key; Hungarian O keeps Ó to its right. */
+    /** Visible order, including the base key. */
     List<String> popupLabels(String key, boolean rightward) {
-      if (code.equals("hu") && key.equals("O"))
-        return "ŌØŒÕÒÔŐÖOÓ".codePoints()
-            .mapToObj(cp -> new String(Character.toChars(cp)))
-            .collect(java.util.stream.Collectors.toList());
       List<String> labels = new java.util.ArrayList<>();
       labels.add(key);
       accentMap().getOrDefault(key, "").codePoints()
@@ -80,72 +59,13 @@ final class Languages {
               "English",
               "en-US",
               List.of("QWERTY", "QWERTZ", "AZERTY"),
-              null,
               "A ÀÁÂÄÆÃÅĀ|E ÈÉÊËĒĖĘ|I ÎÏÍĪĮÌ|O ÔÖÒÓŒØŌÕ|U ÛÜÙÚŪ|C ÇĆČ|N ÑŃ|S ßŚŠ|Y ŸÝ|Z ŽŹŻ"),
-          // Vietnamese types through extended Telex (see Telex); it has no bundled dictionary.
           new Language(
               "vi",
               "Tiếng Việt",
               "vi-VN",
               List.of("QWERTY"),
-              null,
-              "A ĂÂÁÀẢÃẠ|E ÊÉÈẺẼẸ|I ÍÌỈĨỊ|O ÔƠÓÒỎÕỌ|U ƯÚÙỦŨỤ|Y ÝỲỶỸỴ|D Đ"),
-          new Language(
-              "hu",
-              "Magyar",
-              "hu-HU",
-              List.of("QWERTZ", "QWERTY"),
-              null,
-              "A ÁÀÂÄÆÃÅĀ|E ÉÈÊËĘĖĒ|I ÍÎÏÌĮĪ|O ÓÖŐÔÒÕŒØŌ|U ÜŰÚÙÛŪ"),
-          new Language(
-              "de",
-              "Deutsch",
-              "de-DE",
-              List.of("QWERTZ", "QWERTY"),
-              null,
-              "A ÄÀÁÂÆÃÅĀ|E ÉÈÊËĖ|I ÎÏÍĪÌ|O ÖÔÒÓŒØŌÕ|U ÜÛÙÚŪ|S ßŚŠ|C ÇĆČ|N ÑŃ|Y Ÿ"),
-          new Language(
-              "fr",
-              "Français",
-              "fr-FR",
-              List.of("AZERTY", "QWERTY"),
-              null,
-              "A ÀÂÆÁÄÃÅĀ|E ÉÈÊËĘĖĒ|I ÎÏÌÍĮĪ|O ÔŒÖÒÓØŌÕ|U ÙÛÜÚŪ|C ÇĆČ|Y ŸÝ|N ÑŃ"),
-          new Language(
-              "es",
-              "Español",
-              "es-ES",
-              List.of("QWERTY"),
-              "Ñ",
-              "A ÁÀÄÂÃÅĀÆ|E ÉÈËÊĘĖĒ|I ÍÏÌÎĮĪ|O ÓÒÖÔÕØŌŒ|U ÚÜÙÛŪ|N Ń|C ÇĆČ"),
-          new Language(
-              "it",
-              "Italiano",
-              "it-IT",
-              List.of("QWERTY"),
-              null,
-              "A ÀÁÂÄÆÃÅĀ|E ÈÉÊËĘĖĒ|I ÌÍÎÏĮĪ|O ÒÓÔÖŒØŌÕ|U ÙÚÛÜŪ"),
-          new Language(
-              "pt",
-              "Português (Brasil)",
-              "pt-BR",
-              List.of("QWERTY"),
-              null,
-              "A ÃÁÀÂÄÅÆĀ|E ÉÊÈËĘĖĒ|I ÍÎÌÏĮĪ|O ÕÓÔÒÖŒØŌ|U ÚÜÙÛŪ|C ÇĆČ"),
-          new Language(
-              "pl",
-              "Polski",
-              "pl-PL",
-              List.of("QWERTY", "QWERTZ"),
-              null,
-              "A Ą|C Ć|E Ę|L Ł|N Ń|O Ó|S Ś|Z ŻŹ"),
-          new Language(
-              "nl",
-              "Nederlands",
-              "nl-NL",
-              List.of("QWERTY", "AZERTY"),
-              null,
-              "A ÁÄÀÂÃÅĀÆ|E ËÉÈÊĘĖĒ|I ÏÍÌÎĮĪ|O ÖÓÒÔÕØŌŒ|U ÜÚÙÛŪ|C ÇĆČ|N ÑŃ"));
+              "A ĂÂÁÀẢÃẠ|E ÊÉÈẺẼẸ|I ÍÌỈĨỊ|O ÔƠÓÒỎÕỌ|U ƯÚÙỦŨỤ|Y ÝỲỶỸỴ|D Đ"));
 
   /** Languages the settings and other interface text are translated into. */
   static List<Language> interfaceLanguages() {

@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package hu.keyboard.proof;
+
+import static org.junit.Assert.*;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.List;
+import java.util.Map;
+import org.junit.Test;
+
+/** Words for swipes that the model read clearly; how well it reads real ones is measured in tools/swipe. */
+public final class SwipeWordsTest {
+  private static final EnglishSwipes ENGLISH;
+  private static final VietnameseSwipes VIETNAMESE;
+
+  static {
+    try {
+      Phrases phrases = Phrases.load(TypingData.open("phrases/en.bin"));
+      LoanWords loans =
+          new LoanWords(TypingData.ENGLISH_WORDS, phrases, KeyTree.load(TypingData.open("vietnamese/loans.tsv")));
+      ENGLISH = new EnglishSwipes(TypingData.ENGLISH_WORDS, phrases, TypingData.letters("new_words"));
+      VIETNAMESE =
+          new VietnameseSwipes(
+              ENGLISH,
+              loans,
+              TypingData.SYLLABLES,
+              Phrases.load(TypingData.open("phrases/vi.bin")),
+              TypingData.VIETNAMESE,
+              TypingData.letters("vi"));
+    } catch (IOException missing) {
+      throw new UncheckedIOException(missing);
+    }
+  }
+
+  /** A swipe over these keys as the model reads a careful one: each key for a while, then none. */
+  static SwipeSearch read(String keys) {
+    float[] read = new float[32 * 27];
+    java.util.Arrays.fill(read, (float) Math.log(0.002));
+    int each = 32 / keys.length();
+    for (int t = 0; t < 32; t++) {
+      int key = Math.min(t / each, keys.length() - 1);
+      int meant = t < each * keys.length() && t % each < Math.max(1, each - 1) ? 1 + keys.charAt(key) - 'a' : 0;
+      read[t * 27 + meant] = (float) Math.log(0.95);
+    }
+    return new SwipeSearch(read);
+  }
+
+  private static String english(String keys, String before) {
+    return ENGLISH.find(read(keys), before, List.of(), 5).get(0).text();
+  }
+
+  private static String vietnamese(String keys, String before) {
+    return VIETNAMESE.find(read(keys), before, List.of(), 5).get(0).text();
+  }
+
+  @Test
+  public void aToneIsSwipedAsItsKeyAndShapesAreLeftOut() {
+    assertEquals("không", vietnamese("khong", ""));
+    assertEquals("chào", vietnamese("chaof", ""));
+    assertEquals("chân", vietnamese("chan", "bàn "));
+    assertEquals("được", vietnamese("duocj", "không "));
+    assertEquals("người", vietnamese("nguoif", "mọi "));
+    assertEquals("đi", vietnamese("di", "t "));
+    assertEquals("tiếng", vietnamese("tiengs", ""));
+    assertEquals("ở", vietnamese("or", "đang "));
+  }
+
+  /** Many type the tone before the last letter, by habit or because it is on the way. */
+  @Test
+  public void theToneMayComeBeforeTheLastLetter() {
+    for (String keys : List.of("gwri", "guri", "gwir", "guir")) assertEquals(keys, "gửi", vietnamese(keys, "đã "));
+    assertEquals("gửi", vietnamese("gwri", ""));
+    assertEquals("chào", vietnamese("chafo", ""));
+    assertEquals("người", vietnamese("nguofi", "mọi "));
+    assertEquals("người", vietnamese("ngwofi", "mọi "));
+    assertEquals("được", vietnamese("duojc", "không "));
+    assertEquals("tiếng", vietnamese("tiesng", ""));
+    assertEquals("của", vietnamese("cura", "bạn "));
+    assertEquals("trường", vietnamese("truofng", ""));
+    assertEquals("nữa", vietnamese("nuxa", "lần "));
+  }
+
+  @Test
+  public void withoutAToneKeyTheSyllableHasNoTone() {
+    assertEquals("ban", vietnamese("ban", ""));
+    assertEquals("bạn", vietnamese("banj", ""));
+    assertEquals("ma", vietnamese("ma", ""));
+    assertEquals("mà", vietnamese("maf", ""));
+    // Unless there is no such word, or the text says so clearly.
+    assertEquals("được", vietnamese("duoc", "không "));
+    assertEquals("chào", vietnamese("chao", "xin "));
+  }
+
+  @Test
+  public void allOfTelexMayBeSwipedToo() {
+    assertEquals("được", vietnamese("duwowcj", ""));
+    assertEquals("trường", vietnamese("truongwf", ""));
+    assertEquals("chưa", vietnamese("chwa", ""));
+    // The second key of a pair at the end tells "nhân" from "nhan" and "nhanh".
+    assertEquals("nhân", vietnamese("nhana", ""));
+  }
+
+  @Test
+  public void teencodeStaysAsItIs() {
+    for (String word : List.of("vcl", "vkl", "ntn", "cx", "ko", "nma", "haha", "clm", "vch", "sml", "bic", "khum"))
+      assertEquals(word, vietnamese(word, ""));
+    for (String before : List.of("", "rồi ", "t ")) assertEquals("mò", vietnamese("mof", before));
+    assertEquals("mồ", vietnamese("mof", "đổ "));
+    assertEquals("hỉu", vietnamese("hiur", "hok "));
+    assertEquals("đcm", vietnamese("dcm", ""));
+    assertEquals("vcl", vietnamese("vcl", "đẹp "));
+    assertEquals("đc", vietnamese("dc", "ko "));
+    assertEquals("đm", vietnamese("dm", ""));
+  }
+
+  @Test
+  public void teencodeGivesWayToTheUsualWord() {
+    assertEquals("hôm", vietnamese("hom", "chào bạn "));
+    assertEquals("hôm", vietnamese("hom", ""));
+    assertEquals("không", vietnamese("khong", "t "));
+    assertEquals("buồn", vietnamese("buonf", "t "));
+    assertEquals("hút", vietnamese("hust", ""));
+    assertEquals("thôi", vietnamese("thoi", "thế "));
+  }
+
+  @Test
+  public void theBareKeysOfAWordAreNoChoice() {
+    for (SwipeWords.Word word : VIETNAMESE.find(read("minhf"), "", List.of(), 5)) assertTrue(word.text(), word.listed());
+  }
+
+  @Test
+  public void theUsersChoiceComesFirst() {
+    List<WordMemory.Own> own = List.of(new WordMemory.Own("dm", 0.006), new WordMemory.Own("Jimmy", 0.004));
+    assertEquals("dm", VIETNAMESE.find(read("dm"), "", own, 5).get(0).text());
+    assertEquals("Jimmy", VIETNAMESE.find(read("jimmy"), "", own, 5).get(0).text());
+  }
+
+  @Test
+  public void englishWordsInVietnameseText() {
+    assertEquals("deadline", vietnamese("deadline", "sắp tới "));
+    assertEquals("meeting", vietnamese("meeting", "có "));
+  }
+
+  @Test
+  public void theWordsBeforeDecideInEnglish() {
+    assertEquals("hello", english("hello", ""));
+    assertEquals("don't", english("dont", "I "));
+    assertEquals("I'm", english("im", ""));
+    assertEquals("to", english("to", "I want "));
+    assertEquals("London", english("london", "in "));
+  }
+
+  @Test
+  public void aWordThatNoListHasIsWrittenAsSwiped() {
+    SwipeWords.Word word = ENGLISH.find(read("qzxvk"), "", List.of(), 5).get(0);
+    assertEquals("qzxvk", word.text());
+    assertFalse(word.listed());
+  }
+
+  @Test
+  public void englishNeverTurnsIntoVietnamese() {
+    for (String keys : List.of("khong", "chaof", "duocj", "tieengs", "dd", "aa"))
+      for (SwipeWords.Word word : ENGLISH.find(read(keys), "", List.of(), 5))
+        assertTrue(word.text(), word.text().chars().allMatch(c -> c < 128));
+  }
+
+  @Test
+  public void waysToSwipeASyllable() {
+    Map<String, Double> ways = VietnameseSwipes.ways("ngươi", 2);
+    assertEquals(1, ways.values().stream().mapToDouble(Double::doubleValue).sum(), 1e-9);
+    assertTrue(ways.get("nguoif") > ways.get("nguofi"));
+    assertTrue(ways.get("nguofi") > 0.2);
+    assertTrue(ways.get("nguoi") < 0.05);
+    assertEquals("xong", VietnameseSwipes.once("xoong"));
+  }
+
+  @Test
+  public void searchFindsWhatTheExactSumFinds() {
+    SwipeSearch swipe = read("hello");
+    double[] found = {Double.NaN};
+    swipe.words(
+        ENGLISH.tree,
+        (node, log) -> {
+          if (TypingData.ENGLISH_WORDS.words.keys(node).equals("hello")) found[0] = log;
+        });
+    assertEquals(swipe.keys("hello"), found[0], 0.01);
+    assertEquals("helo", read("helo").literal());
+  }
+}

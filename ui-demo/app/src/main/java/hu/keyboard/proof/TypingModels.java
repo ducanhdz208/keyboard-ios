@@ -4,6 +4,7 @@ package hu.keyboard.proof;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
+import hu.keyboard.engine.SwipeEncoder;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -22,6 +23,9 @@ final class TypingModels implements AutoCloseable {
   /** Everything for typing Vietnamese. */
   record Vietnamese(VietnameseModel syllables, NextKeys next, TelexFixer fixer, EnglishFixer english) {}
 
+  /** Everything for reading swipes in one language. */
+  record Swipes(SwipeEncoder encoder, SwipeWords words) {}
+
   private final Context context;
   private final Handler main = new Handler(Looper.getMainLooper());
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -33,9 +37,15 @@ final class TypingModels implements AutoCloseable {
   private EnglishWords english;
   private Phrases englishPhrases;
   private EnglishFixer englishFixer;
-  private LetterModel englishLetters;
+  private LetterModel englishLetters, novelLetters;
   private Vietnamese vietnamese;
   private boolean failed;
+  private Phrases syllablePhrases;
+  private LoanWords loanWords;
+  private LetterModel syllableLetters;
+  private SwipeEncoder encoder;
+  private EnglishSwipes englishSwipes;
+  private VietnameseSwipes vietnameseSwipes;
   /** Tells names as far as the word data is loaded. */
   private volatile Predicate<String> names = word -> false;
 
@@ -92,7 +102,10 @@ final class TypingModels implements AutoCloseable {
       LoanWords foreign = new LoanWords(english, englishPhrases, KeyTree.load(loans));
       LetterModel letters = letters("vi");
       NextKeys next = new NextKeys(letters, foreign, model, telex);
-      TelexFixer fixer = new TelexFixer(model, telex, foreign, next, letters, englishLetters, Phrases.load(phrases));
+      syllablePhrases = Phrases.load(phrases);
+      TelexFixer fixer = new TelexFixer(model, telex, foreign, next, letters, englishLetters, syllablePhrases);
+      loanWords = foreign;
+      syllableLetters = letters;
       vietnamese = new Vietnamese(model, next, fixer, englishFixer);
       names = names(english, model);
     } catch (IOException failure) {
@@ -113,6 +126,33 @@ final class TypingModels implements AutoCloseable {
     return englishFixer;
   }
 
+  /**
+   * Loads what swipes in a language need, for one background thread only. Null when it cannot be read.
+   */
+  synchronized Swipes swipes(String language) {
+    try {
+      if (encoder == null)
+        try (var in = context.getAssets().open("swipe/model.bin")) {
+          encoder = new SwipeEncoder(in.readAllBytes());
+        }
+      loadEnglish();
+      if (englishSwipes == null) englishSwipes = new EnglishSwipes(english, englishPhrases, novelLetters);
+      if (!language.equals("vi")) return new Swipes(encoder, englishSwipes);
+      Vietnamese loaded = vietnamese();
+      if (loaded == null) return null;
+      if (vietnameseSwipes == null)
+        vietnameseSwipes =
+            new VietnameseSwipes(
+                englishSwipes, loanWords, loaded.syllables(), syllablePhrases, loaded.next(), syllableLetters);
+      return new Swipes(encoder, vietnameseSwipes);
+    } catch (IOException | RuntimeException | LinkageError failure) {
+      // Tapping works without it.
+      android.util.Log.w("TypingModels", "No swipes: " + failure.getClass().getSimpleName());
+      return null;
+    }
+  }
+
+
   private void loadEnglish() throws IOException {
     if (english != null) return;
     englishLetters = letters("en");
@@ -121,7 +161,8 @@ final class TypingModels implements AutoCloseable {
         var spelling = context.getAssets().open("letters/en_mistakes.tsv")) {
       Phrases phrases = Phrases.load(pairs);
       EnglishWords loaded = new EnglishWords(words, phrases);
-      englishFixer = new EnglishFixer(loaded, phrases, letters("new_words"), Mistakes.load(spelling));
+      novelLetters = letters("new_words");
+      englishFixer = new EnglishFixer(loaded, phrases, novelLetters, Mistakes.load(spelling));
       englishPhrases = phrases;
       english = loaded;
       names = loaded::name;

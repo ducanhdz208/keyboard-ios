@@ -11,7 +11,7 @@ public final class EmojiCatalogTest {
       new EmojiCatalog.Entry(
           "🐱",
           "cat face",
-          Map.of("hu", "macskaarc | cica", "en", "kitten | pet", "de", "katzengesicht", "fr", "chat"),
+          Map.of("vi", "mặt mèo | miu", "en", "kitten | pet"),
           2);
 
   private static boolean matches(String query, String language) {
@@ -20,31 +20,29 @@ public final class EmojiCatalogTest {
 
   @Test
   public void matchesActiveLanguageEnglishAndName() {
-    assertTrue(matches("Katzen", "de"));
-    assertTrue(matches("kitten", "de"));
-    assertTrue(matches("cat face", "de"));
-    assertFalse(matches("cica", "de"));
-    assertTrue(matches("cica", "hu"));
-    assertFalse(matches("katzen", "hu"));
+    assertTrue(matches("miu", "vi"));
+    assertTrue(matches("kitten", "vi"));
+    assertTrue(matches("cat face", "vi"));
+    assertFalse(matches("miu", "en"));
   }
 
   @Test
   public void ignoresAccentsAndRegion() {
-    assertTrue(matches("MACSKAÁRC", "hu"));
-    assertTrue(matches("chat", "fr-FR"));
-    assertTrue(matches("chat", "fr_CA"));
+    assertTrue(matches("MẶT MÈO", "vi"));
+    assertTrue(matches("mat meo", "vi-VN"));
+    assertTrue(matches("mat meo", "vi_VN"));
   }
 
   @Test
   public void missingLanguageFallsBackToEnglish() {
-    assertTrue(matches("pet", "pl"));
-    assertFalse(matches("cica", "pl"));
+    assertTrue(matches("pet", "xx"));
+    assertFalse(matches("miu", "xx"));
     assertEquals("kitten | pet | cat face", CAT.keywords("en"));
   }
 
   @Test
-  public void legacyKeywordsStayHungarian() {
-    assertEquals("macskaarc | cica | kitten | pet | cat face", CAT.keywords);
+  public void keywordsWithoutALanguageAreEnglish() {
+    assertEquals("kitten | pet | cat face", CAT.keywords);
     assertEquals(2, CAT.group);
   }
 }

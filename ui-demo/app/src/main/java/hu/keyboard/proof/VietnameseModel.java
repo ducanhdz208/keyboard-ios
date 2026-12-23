@@ -136,6 +136,11 @@ final class VietnameseModel {
     return tone[i];
   }
 
+  /** The syllable's letters without any marks. */
+  String skeleton(int i) {
+    return skeleton[i];
+  }
+
   double probability(int i) {
     return probability[i];
   }
@@ -290,9 +295,12 @@ final class VietnameseModel {
 
   /** Letters without any marks: tiếng and tiêng both become tieng, đ becomes d. */
   static String fold(String value) {
-    String plain =
-        Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-            .replaceAll("\\p{M}+", "");
-    return plain.replace('đ', 'd');
+    String parts = Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD);
+    StringBuilder plain = new StringBuilder(parts.length());
+    for (int i = 0; i < parts.length(); i++) {
+      char c = parts.charAt(i);
+      if (Character.getType(c) != Character.NON_SPACING_MARK) plain.append(c == 'đ' ? 'd' : c);
+    }
+    return plain.toString();
   }
 }

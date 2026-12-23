@@ -429,8 +429,6 @@ public final class ImeCompatibilityTest {
       while (!expected.equals(settings.language()) && SystemClock.uptimeMillis() < deadline)
         SystemClock.sleep(20);
       assertEquals(expected, settings.language());
-      if (expected.equals("hu")) assertEquals("QWERTY", settings.layout());
-      if (expected.equals("fr")) assertEquals("AZERTY", settings.layout());
     }
     expect(field, "");
   }
@@ -595,7 +593,7 @@ public final class ImeCompatibilityTest {
   public void lateDeliveredGlobeTapSwitchesLanguageNotTheKeyboardPicker() throws Exception {
     KeyboardSettings settings = new KeyboardSettings(context);
     String previousLanguage = settings.language(), previousCycle = prefs.getString("languages", "");
-    settings.setLanguages(List.of("en", "hu"));
+    settings.setLanguages(List.of("en", "vi"));
     settings.setLanguage("en");
     try {
       focus(R.id.test_message);
@@ -613,7 +611,7 @@ public final class ImeCompatibilityTest {
         event.recycle();
       }
       instrumentation.waitForIdleSync();
-      assertEquals("hu", new KeyboardSettings(context).language());
+      assertEquals("vi", new KeyboardSettings(context).language());
       AtomicBoolean focused = new AtomicBoolean();
       instrumentation.runOnMainSync(() -> focused.set(activity.hasWindowFocus()));
       assertTrue("A keyboard picker took the window focus", focused.get());
@@ -637,6 +635,105 @@ public final class ImeCompatibilityTest {
     swipeEmoji(first.centerY(), false);
     assertNotNull(imeNode("😀"));
     expect(message, "");
+  }
+
+  /** Swipes over the middles of these letter keys, about as fast as a practised thumb. */
+  private void swipe(String keys) throws Exception {
+    swipe(keys, 0);
+  }
+
+  /** @param low how far below the middle of the first key the finger comes down, in units of the layout */
+  private void swipe(String keys, float low) throws Exception {
+    float[] x = new float[keys.length()], y = new float[keys.length()];
+    Rect rect = keyboardBounds();
+    for (int i = 0; i < keys.length(); i++) {
+      // The generated rows have Y and Z where a Hungarian keyboard has them.
+      char c = keys.charAt(i);
+      String label = c == 'y' ? "Z" : c == 'z' ? "Y" : String.valueOf(Character.toUpperCase(c));
+      for (int k = 0; k < letterKeys.length(); k++) {
+        JSONObject key = letterKeys.getJSONObject(k);
+        if (!key.getString("label").equals(label)) continue;
+        JSONArray r = key.getJSONArray("rect");
+        x[i] = rect.left + (float) (r.getDouble(0) + r.getDouble(2)) / 2 * rect.width() / 1179f;
+        y[i] = designToScreenY(rect, (float) (r.getDouble(1) + r.getDouble(3)) / 2 + (i == 0 ? low : 0));
+      }
+    }
+    long down = SystemClock.uptimeMillis();
+    int steps = 14 * (keys.length() - 1);
+    for (int i = 0; i <= steps + 1; i++) {
+      int action = i == 0 ? MotionEvent.ACTION_DOWN : i > steps ? MotionEvent.ACTION_UP : MotionEvent.ACTION_MOVE;
+      float at = Math.min(i, steps) / 14f;
+      int from = Math.min((int) at, keys.length() - 2);
+      // Slow at the keys, fast between them.
+      float part = (1 - (float) Math.cos(Math.PI * (at - from))) / 2;
+      // The time in the events is the swipe's own, however late a busy emulator delivers them.
+      MotionEvent event = MotionEvent.obtain(down, down + 10L * i, action,
+          x[from] + (x[from + 1] - x[from]) * part, y[from] + (y[from + 1] - y[from]) * part, 0);
+      event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+      assertTrue("Touch injection rejected", instrumentation.getUiAutomation().injectInputEvent(event, true));
+      event.recycle();
+      SystemClock.sleep(Math.max(0, down + 10L * i - SystemClock.uptimeMillis()));
+    }
+    instrumentation.waitForIdleSync();
+  }
+
+  @Test
+  public void swipedEnglishWordsGetTheirSpacesAndGoWithOneBackspace() throws Exception {
+    EditText field = focus(R.id.test_message);
+    swipe("hello");
+    for (int i = 0; i < 100 && field.length() == 0; i++) SystemClock.sleep(100);
+    expect(field, "hello");
+    swipe("world");
+    expect(field, "hello world");
+    key("delete", false);
+    expect(field, "hello");
+    swipe("keyboard");
+    expect(field, "hello keyboard");
+    // A letter that is only tapped starts the next word.
+    key("A", false);
+    expect(field, "hello keyboard a");
+  }
+
+  @Test
+  public void swipedVietnameseNeedsOnlyTheToneKeys() throws Exception {
+    prefs.edit().putString("languages", "en,vi").putString("language", "vi").commit();
+    EditText field = focus(R.id.test_message);
+    swipe("chaof");
+    // The first word waits for the word lists, which a slow emulator loads for some seconds.
+    for (int i = 0; i < 100 && field.length() == 0; i++) SystemClock.sleep(100);
+    expect(field, "chào");
+    swipe("khong");
+    expect(field, "chào không");
+    swipe("duocj");
+    expect(field, "chào không được");
+    swipe("vcl");
+    expect(field, "chào không được vcl");
+    key("space", false);
+    expect(field, "chào không được vcl ");
+  }
+
+  @Test
+  public void aSwipeMayBeginAtTheEdgeOfTheKeysBelow() throws Exception {
+    prefs.edit().putString("languages", "en,vi").putString("language", "vi").commit();
+    EditText field = focus(R.id.test_message);
+    swipe("mof", 100); // On the return key.
+    for (int i = 0; i < 100 && field.length() == 0; i++) SystemClock.sleep(100);
+    expect(field, "mò");
+    swipe("vaayj", 100); // On the space bar.
+    expect(field, "mò vậy");
+    key("return", false);
+    expect(field, "mò vậy\n");
+  }
+
+  @Test
+  public void passwordsAndTheSwitchKeepSwipesOut() throws Exception {
+    EditText password = focus(R.id.test_password);
+    swipe("hello");
+    expect(password, "o");
+    prefs.edit().putBoolean("swipe", false).commit();
+    EditText field = focus(R.id.test_message);
+    swipe("hello");
+    expect(field, "o");
   }
 
   private void imeNodeGone(String text) {

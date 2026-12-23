@@ -21,8 +21,7 @@ public final class LanguageSettingsTest {
 
   @Test
   public void everyInterfaceLocaleLoadsItsOwnResourcesAndFormatsArguments() {
-    String[] titles = {"Settings", "Cài đặt", "Beállítások", "Einstellungen", "Réglages", "Ajustes",
-        "Impostazioni", "Configurações", "Ustawienia", "Instellingen"};
+    String[] titles = {"Settings", "Cài đặt"};
     List<Languages.Language> translated = Languages.interfaceLanguages();
     assertEquals(titles.length, translated.size());
     for (int i = 0; i < translated.size(); i++) {
@@ -62,7 +61,7 @@ public final class LanguageSettingsTest {
     assertEquals(expected, actual);
     LocaleList interfaces = new android.app.LocaleConfig(target).getSupportedLocales();
     assertNotNull(interfaces);
-    assertEquals(10, interfaces.size());
+    assertEquals(2, interfaces.size());
     Set<String> interfaceCodes = new HashSet<>();
     for (int i = 0; i < interfaces.size(); i++) interfaceCodes.add(interfaces.get(i).getLanguage());
     Set<String> typingCodes = new HashSet<>();
@@ -84,32 +83,31 @@ public final class LanguageSettingsTest {
       if (!List.of("en", "vi").contains(settings.language()))
         prefs.edit().putString("language", "en").commit();
       assertEquals("English leads, Vietnamese follows", List.of("en", "vi"), settings.languages());
-      prefs.edit().putString("language", "hu").putString("layout_fr", "AZERTY")
-          .putString("layout_de", "QWERTZ").commit();
-      settings.setLanguages(Arrays.asList("fr", "de", "fr", "unsupported"));
-      assertEquals("The cycle follows the order Settings shows", List.of("de", "fr"), settings.languages());
-      assertEquals("fr", settings.language());
+      // Settings of older versions may name languages that are gone.
+      prefs.edit().putString("language", "hu").putString("languages", "hu,vi,de")
+          .putString("layout_en", "AZERTY").commit();
+      assertTrue(List.of("en", "vi").contains(settings.language()));
+      settings.setLanguages(Arrays.asList("vi", "en", "vi", "unsupported"));
+      assertEquals("The cycle follows the order Settings shows", List.of("en", "vi"), settings.languages());
+      settings.setLanguage("en");
       assertEquals("AZERTY", settings.layout());
-      prefs.edit().putString("language", "de").commit();
-      assertEquals("QWERTZ", settings.layout());
-      settings.setLanguage("pl");
-      assertEquals("pl", settings.language());
-      assertEquals(List.of("de", "fr", "pl"), settings.languages());
-      settings.setLanguage("de");
-      assertEquals("QWERTZ", settings.layout());
-      assertEquals(List.of("de", "fr", "pl"), settings.languages());
+      settings.setLanguages(List.of("vi"));
+      assertEquals("vi", settings.language());
+      assertEquals("QWERTY", settings.layout());
+      settings.setLanguage("en");
+      assertEquals(List.of("en", "vi"), settings.languages());
       try {
         settings.setLanguages(List.of("unsupported"));
         fail("An empty cycle was accepted");
       } catch (IllegalArgumentException expected) {
-        assertEquals(List.of("de", "fr", "pl"), settings.languages());
-        assertEquals("de", settings.language());
+        assertEquals(List.of("en", "vi"), settings.languages());
+        assertEquals("en", settings.language());
       }
     } finally { target.deleteSharedPreferences(name); }
   }
 
   @Test
-  public void everyLanguageSelectsItsOwnDictionaryLayoutAndEmojiKeywords() {
+  public void everyLanguageHasItsLayoutAndEmojiKeywords() {
     String name = "language-assets-test-" + System.nanoTime();
     var prefs = target.getSharedPreferences(name, 0);
     Context isolated = new ContextWrapper(target) {
@@ -118,17 +116,13 @@ public final class LanguageSettingsTest {
       }
     };
     // Vietnamese has no CLDR keywords bundled yet; English ones apply.
-    String[] queries = {"smile", "smile", "mosoly", "lächeln", "sourire", "sonrisa", "sorriso", "sorriso", "uśmiech", "glimlach"};
+    String[] queries = {"smile", "smile"};
     try {
       KeyboardSettings settings = new KeyboardSettings(isolated);
       for (int i = 0; i < Languages.ALL.size(); i++) {
         Languages.Language language = Languages.ALL.get(i);
         prefs.edit().putString("language", language.code()).commit();
         assertEquals(language.layouts().get(0), settings.layout());
-        if (!language.telex())
-          try (var dictionary = target.getAssets().open("dictionaries/" + language.code() + ".dict")) {
-            assertTrue(dictionary.read() >= 0);
-          } catch (java.io.IOException e) { throw new AssertionError(language.code(), e); }
         assertFalse(language.code() + ": " + queries[i],
             EmojiCatalog.get(target).filter(settings, 1, queries[i]).isEmpty());
       }

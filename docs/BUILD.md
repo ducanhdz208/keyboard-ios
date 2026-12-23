@@ -26,7 +26,9 @@ cd ui-demo
 | Debug | `debug/app-debug.apk` | `io.github.ducanhdz208.keyboardios.debug` |
 | Release | `release/app-release-unsigned.apk` | `io.github.ducanhdz208.keyboardios` |
 
-The two install side by side and have separate settings. For a signed release build, see
+The two install side by side and have separate settings. Add `-Ptrial=name` to a debug build that is
+only to be tried on a phone: it cannot be debugged or tested then, but runs as fast as a release and shows the name
+after its version. For a signed release build, see
 [RELEASE.md](RELEASE.md).
 
 The APK holds ARM64 and 32-bit ARM libraries. For an Intel emulator, add `-PengineAbis=x86_64` to
@@ -58,7 +60,7 @@ python3 tools/verify_translations.py
 python3 tools/verify_apk_compatibility.py ui-demo/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-They check the vendored sources and licenses, the ten interface languages, and the libraries inside
+They check the vendored sources and licenses, both interface languages, and the libraries inside
 the APK. After changing a wordlist, the emoji data or the layout, regenerate the assets and commit them:
 
 ```sh
@@ -67,4 +69,5 @@ python3 tools/build_emoji_catalog.py
 python3 tools/build_letter_model.py
 ```
 
-The auto-correct data needs large downloads; see [data/auto_correct](../data/auto_correct/README.md).
+The auto-correct data and the swipe model need large downloads; see [data/auto_correct](../data/auto_correct/README.md)
+and [data/swipe](../data/swipe/README.md).

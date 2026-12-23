@@ -30,8 +30,8 @@ public final class EngineBenchmarkReceiver extends BroadcastReceiver {
   }
 
   private void measure(Context context) throws Exception {
-    File dictionary = new File(context.getCacheDir(), "benchmark-hu.dict");
-    try (var in = context.getAssets().open("dictionaries/hu.dict");
+    File dictionary = new File(context.getCacheDir(), "benchmark-en.dict");
+    try (var in = context.getAssets().open("dictionaries/en.dict");
         var out = new FileOutputStream(dictionary)) {
       in.transferTo(out);
     }
@@ -59,14 +59,14 @@ public final class EngineBenchmarkReceiver extends BroadcastReceiver {
       centers.put(cp, new int[] {x + w / 2, y + h / 2});
     }
     long heap = Debug.getNativeHeapAllocatedSize(), t = System.nanoTime();
-    try (var engine = new LatinImeEngine(dictionary, "hu")) {
+    try (var engine = new LatinImeEngine(dictionary, "en")) {
       engine.setLayout(
           1179,
           906,
           codes.stream().mapToInt(Integer::intValue).toArray(),
           rects.stream().mapToInt(Integer::intValue).toArray());
       double load = (System.nanoTime() - t) / 1e6;
-      String[] words = {"hogy", "hogz", "szia", "szai", "hello"};
+      String[] words = {"hello", "hellp", "world", "wprld", "keyboard"};
       for (String word : words) query(engine, word, centers);
       double[] times = new double[100];
       for (int i = 0; i < times.length; i++) {

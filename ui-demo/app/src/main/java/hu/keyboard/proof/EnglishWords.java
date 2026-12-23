@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package hu.keyboard.proof;
 
-import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.BitSet;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -28,7 +25,7 @@ final class EnglishWords {
   final WordTree words;
   /** How the words are written whose keys do not say it, by entry. */
   private final Map<Integer, String> written = new HashMap<>();
-  private final BitSet kept = new BitSet(), rare = new BitSet();
+  private final BitSet kept = new BitSet(), rare = new BitSet(), rude = new BitSet();
 
   /**
    * Reads "keys, tab, uses per billion[, tab, how it is written[, tab, mark]]" in alphabetical
@@ -36,34 +33,57 @@ final class EnglishWords {
    * is only known to exist.
    */
   EnglishWords(InputStream in, Phrases phrases) throws IOException {
-    List<String> keys = new ArrayList<>(1 << 17);
-    List<Integer> uses = new ArrayList<>(1 << 17);
-    try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
-      String line;
-      while ((line = reader.readLine()) != null) {
-        if (line.startsWith("#")) continue;
-        String[] parts = line.split("\t");
-        if (parts.length > 2 && !parts[2].isEmpty()) written.put(keys.size(), parts[2]);
-        boolean seen = parts.length > 3 && parts[3].equals("?");
-        if (seen) rare.set(keys.size());
-        if (parts.length > 3 || !vowel(parts[0])) kept.set(keys.size());
-        keys.add(parts[0]);
-        uses.add(Integer.parseInt(parts[1]));
+    byte[] file = in.readAllBytes();
+    String[] keys = new String[1 << 18];
+    int[] uses = new int[1 << 18];
+    int n = 0;
+    // Read by hand, as splitting 200,000 lines takes a phone a second.
+    try {
+      for (int at = 0; at < file.length; at++) {
+        int start = at;
+        while (at < file.length && file[at] != '\n') at++;
+        if (at == start || file[start] == '#') continue;
+        if (n == keys.length) {
+          keys = Arrays.copyOf(keys, 2 * n);
+          uses = Arrays.copyOf(uses, 2 * n);
+        }
+        int tab = start;
+        boolean vowel = false;
+        for (; file[tab] != '\t'; tab++)
+          vowel |= file[tab] == 'a' || file[tab] == 'e' || file[tab] == 'i' || file[tab] == 'o' || file[tab] == 'u' || file[tab] == 'y';
+        keys[n] = new String(file, start, tab - start, StandardCharsets.US_ASCII);
+        int count = 0, i = tab + 1;
+        for (; i < at && file[i] != '\t'; i++) {
+          if (file[i] < '0' || file[i] > '9') throw new IOException("Invalid word list");
+          count = 10 * count + file[i] - '0';
+        }
+        uses[n] = count;
+        boolean marked = false;
+        if (i < at) {
+          int from = ++i;
+          while (i < at && file[i] != '\t') i++;
+          if (i > from) written.put(n, new String(file, from, i - from, StandardCharsets.UTF_8));
+          marked = i + 1 < at;
+          if (marked) (file[i + 1] == '?' ? rare : rude).set(n);
+        }
+        if (marked || !vowel) kept.set(n);
+        n++;
       }
     } catch (RuntimeException invalid) {
       throw new IOException("Invalid word list", invalid);
     }
-    int n = keys.size(), number = FIRST;
+    keys = Arrays.copyOf(keys, n);
+    int number = FIRST;
     int[] word = new int[n];
     float[] typed = new float[n], alone = new float[n];
     for (int e = 0; e < n; e++) {
-      boolean numbered = uses.get(e) >= phrases.floor && !rare.get(e) && number < phrases.words;
+      boolean numbered = uses[e] >= phrases.floor && !rare.get(e) && number < phrases.words;
       word[e] = numbered ? number++ : Phrases.UNKNOWN;
-      alone[e] = (float) -Math.log(uses.get(e) * 1e-9);
+      alone[e] = (float) -Math.log(uses[e] * 1e-9);
       String text = written.get(e);
       typed[e] = text == null ? 0 : text.indexOf('\'') >= 0 ? NO_APOSTROPHE : NO_CAPITAL;
     }
-    words = new WordTree(keys.toArray(new String[0]), word, typed, alone, kept, phrases.words);
+    words = new WordTree(keys, word, typed, alone, kept, phrases.words);
   }
 
   /** How an entry's word is written. */
@@ -80,14 +100,14 @@ final class EnglishWords {
     return !kept.get(entry);
   }
 
+  /** Whether it is a swear word. */
+  boolean rude(int entry) {
+    return rude.get(entry);
+  }
+
   /** Whether the word is more than known to exist. */
   boolean usual(int entry) {
     return !rare.get(entry);
-  }
-
-  private static boolean vowel(String keys) {
-    for (int i = 0; i < keys.length(); i++) if ("aeiouy".indexOf(keys.charAt(i)) >= 0) return true;
-    return false;
   }
 
   /** The entry of a written word, or -1. A word that starts a sentence is rather no name. */

@@ -39,7 +39,12 @@ final class LoanWords {
 
   /** How likely the next word is this foreign one, between Vietnamese words. */
   double alone(String keys) {
-    return BORROWED * COUNTED * counted.word(counted.find(keys)) + borrowed(english.word(english.find(keys)));
+    return counted(keys) + borrowed(english.word(english.find(keys)));
+  }
+
+  /** The same as far as it was counted in Vietnamese subtitles. */
+  double counted(String keys) {
+    return BORROWED * COUNTED * counted.word(counted.find(keys));
   }
 
   /** How likely an English sentence goes on with this word. */

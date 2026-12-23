@@ -71,7 +71,6 @@ public final class KeyboardRenderingTest {
           for (int cp : view.correctionLayout()[0]) letters.add(cp);
           for (int cp = 'a'; cp <= 'z'; cp++)
             assertTrue(language.code() + "/" + layout + " missing " + (char) cp, letters.contains(cp));
-          if (language.code().equals("es")) assertTrue(letters.contains((int) 'ñ'));
           for (int[] screen :
               // Width, height and smallest width in dp; the last two are one tablet, both ways up.
               new int[][] {
@@ -193,7 +192,7 @@ public final class KeyboardRenderingTest {
     looks.put("number row", (v, p) -> p.edit().putBoolean("number_row", true).commit());
     looks.put("no emoji key", (v, p) -> p.edit().putBoolean("emoji", false).commit());
     looks.put("Vietnamese", (v, p) -> p.edit().putString("language", "vi").commit());
-    looks.put("French", (v, p) -> p.edit().putString("language", "fr").commit());
+    looks.put("AZERTY", (v, p) -> p.edit().putString("layout_en", "AZERTY").commit());
     InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
       for (int[] screen : new int[][] {{1080, 2400, 411}, {1200, 800, 400}}) {
         Context context = fixture();

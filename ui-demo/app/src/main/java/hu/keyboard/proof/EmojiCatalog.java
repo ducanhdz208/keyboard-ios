@@ -35,7 +35,7 @@ public final class EmojiCatalog {
       this.emoji = emoji;
       this.name = name;
       this.kw = kw;
-      keywords = keywords("hu");
+      keywords = keywords("en");
       this.group = "heart".equals(subgroup) ? 7 : group;
       String base = emoji.replaceAll("[\\x{1F3FB}-\\x{1F3FF}]", "");
       key = base.isEmpty() ? emoji : base;

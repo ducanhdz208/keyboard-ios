@@ -59,50 +59,25 @@ public final class LatinImeEngineTest {
   }
 
   @Test
-  public void hungarianDictionaryAndDecoder() throws Exception {
-    try (var e = open("hu")) {
-      assertTrue("Hungarian common word missing", e.contains("hogy"));
-      assertTrue("Hungarian accent missing", e.contains("még"));
-      var candidates = query(e, "hogy");
-      assertTrue(
-          "Correct word should be a candidate",
-          candidates.stream().anyMatch(c -> c.text().equals("hogy")));
-      var typo = query(e, "hogz");
-      assertTrue(
-          "Adjacent-key typo should suggest hogy",
-          typo.stream().anyMatch(c -> c.text().equals("hogy")));
-    }
-  }
-
-  @Test
   public void englishDictionaryWorks() throws Exception {
     try (var e = open("en")) {
       assertTrue(e.contains("hello"));
       assertFalse(query(e, "hello").isEmpty());
-    }
-  }
-
-  @Test
-  public void allBundledDictionariesRecognizeCommonWords() throws Exception {
-    Map<String, String> examples = Map.of(
-        "hu", "hogy", "en", "hello", "de", "der", "fr", "de", "es", "de",
-        "it", "di", "pt", "de", "pl", "nie", "nl", "de");
-    for (var entry : examples.entrySet()) {
-      try (var engine = open(entry.getKey())) {
-        assertTrue("Common word missing in " + entry.getKey(), engine.contains(entry.getValue()));
-      }
+      assertTrue(
+          "Adjacent-key typo should suggest hello",
+          query(e, "hellp").stream().anyMatch(c -> c.text().equals("hello")));
     }
   }
 
   @Test
   public void limitsAndLifecycle() throws Exception {
-    var e = open("hu");
+    var e = open("en");
     assertTrue(e.suggest("a".repeat(48), new int[48], new int[48], "").isEmpty());
     assertTrue(e.suggest("a", new int[0], new int[0], "").isEmpty());
     e.close();
     e.close();
     try {
-      e.contains("hogy");
+      e.contains("hello");
       fail("Closed engine accepted a request");
     } catch (IllegalStateException expected) {
     }
@@ -113,9 +88,9 @@ public final class LatinImeEngineTest {
     var context = InstrumentationRegistry.getInstrumentation().getContext();
     long heapBefore = android.os.Debug.getNativeHeapAllocatedSize();
     long start = System.nanoTime();
-    try (var e = open("hu")) {
+    try (var e = open("en")) {
       double loadMs = (System.nanoTime() - start) / 1_000_000.0;
-      var example = query(e, "hogz");
+      var example = query(e, "hellp");
       org.json.JSONArray candidates = new org.json.JSONArray();
       for (var c : example)
         candidates.put(
@@ -124,7 +99,7 @@ public final class LatinImeEngineTest {
                 .put("confidence", c.confidence())
                 .put("score", c.score())
                 .put("known", e.contains(c.text())));
-      String[] words = {"hogy", "hogz", "szia", "szai", "hello"};
+      String[] words = {"hello", "hellp", "world", "wprld", "keyboard"};
       for (int i = 0; i < 10; i++) query(e, words[i % words.length]);
       double[] times = new double[100];
       for (int i = 0; i < times.length; i++) {
@@ -146,8 +121,8 @@ public final class LatinImeEngineTest {
                   "native_heap_delta_bytes",
                   android.os.Debug.getNativeHeapAllocatedSize() - heapBefore)
               .put("process_pss_kib", android.os.Debug.getPss())
-              .put("synthetic_hogz_candidates", candidates)
-              .put("synthetic_hogz_is_known", e.contains("hogz"));
+              .put("synthetic_hellp_candidates", candidates)
+              .put("synthetic_hellp_is_known", e.contains("hellp"));
       try (var out =
           new FileOutputStream(new File(context.getFilesDir(), "engine-benchmark.json"))) {
         out.write(report.toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8));

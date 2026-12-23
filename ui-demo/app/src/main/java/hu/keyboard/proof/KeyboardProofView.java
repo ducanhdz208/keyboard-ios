@@ -88,6 +88,28 @@ public final class KeyboardProofView extends View {
     /** Holding the emoji key lists the other keyboards, like holding the iOS globe key. */
     default void keyboardPicker() {}
 
+    /** Whether a finger that slides from a letter swipes a word here. */
+    default boolean swipes() {
+      return false;
+    }
+
+    /** A finger has begun to swipe a word. */
+    default void swipeStarted() {}
+
+    /**
+     * The swipe goes on.
+     *
+     * @param stretch how much higher the keys are drawn than in the coordinates of the path
+     * @param capital whether the word gets a capital, {@code capitals} whether it is all capitals
+     */
+    default void swipeMoved(SwipePath path, float stretch, boolean capital, boolean capitals) {}
+
+    /** The finger lifted, and the word is done. */
+    default void swiped(SwipePath path, float stretch, boolean capital, boolean capitals) {}
+
+    /** The system took the touch away in the middle of a swipe. */
+    default void swipeCancelled() {}
+
     /** Which letters fit next in the word being typed; null keeps the plain key areas. */
     default NextKeys.Odds nextLetters() {
       return null;
@@ -132,7 +154,7 @@ public final class KeyboardProofView extends View {
     if (compactLandscape()) {
       if (numericEditor) return false;
       return dictation != null
-          || (stripShown && (!suggestions.typed().isEmpty() || !suggestions.others().isEmpty()));
+          || (stripShown && !suggestions.equals(CompositionSession.Suggestions.NONE));
     }
     return dictation != null || stripShown;
   }
@@ -193,7 +215,7 @@ public final class KeyboardProofView extends View {
 
   /** Applies the editor's capitalization mode unless Caps Lock or a gesture is active. */
   public void autoShift(boolean capitals) {
-    if (caps || !page.equals("letters") || pressed != null || popupKey != null) return;
+    if (caps || !page.equals("letters") || pressed != null || popupKey != null || trailing) return;
     if (upper != capitals) {
       upper = capitals;
       invalidate();
@@ -220,12 +242,26 @@ public final class KeyboardProofView extends View {
   // The pressed letter was chosen by the word; the finger lies in a neighbour's own area.
   private boolean targeted;
   private float downX, downY;
+  // The way of the finger from a letter key, which may become a swipe; null where none can start.
+  private SwipePath path;
+  /** The trail follows the finger; from a little further on it is a word that the finger swipes. */
+  private boolean trailing, swiping;
+  private Key swipedFrom;
+  private long lastTap;
+  /** The trail of this swipe, and that of the last one, which may still run dry. */
+  private SwipeTrail trail = new SwipeTrail(), lastTrail = new SwipeTrail();
+  /**
+   * How far a finger goes, in steps from key to key, until it leaves a trail, until it is no tap any
+   * more, and the same right after a tap, when a thumb may only have slipped.
+   */
+  private static final float TRAILS = 0.6f, SWIPES = 0.85f, SWIPES_IN_HASTE = 1.3f;
+  private static final long HASTE_MS = 180;
   // Holding or dragging the space bar turns the whole board into a trackpad for the text cursor.
   private boolean trackpad, trackpadDragged;
   private float padX, padY;
   /** Finger travel in dp per character and per line, close to the size of body text. */
   static final float PAD_COLUMN = 9, PAD_ROW = 23;
-  /** How far the key labels have faded for the trackpad, and the accent the blue pill lies on. */
+  /** How far the key labels have faded for the trackpad, and the accent the highlight lies on. */
   private final LiquidGlass.Spring blank = new LiquidGlass.Spring(0, 1, 700),
       pill = new LiquidGlass.Spring(0, 0.8f, 900);
   private final LiquidGlass.Motion motion = new LiquidGlass.Motion(this::onMotion, blank, pill);
@@ -269,6 +305,9 @@ public final class KeyboardProofView extends View {
     pressed = null;
     popupKey = null;
     endTrackpad();
+    dropSwipe();
+    trail.clear();
+    lastTrail.clear();
     input.setLength(0);
     upper = capitals;
     caps = false;
@@ -386,7 +425,7 @@ public final class KeyboardProofView extends View {
 
   private static final class Popup {
     /** Over the top row this height ends right under the strip's upper edge. */
-    static final float HEIGHT = 126, PAD = 10, RADIUS = 44;
+    static final float HEIGHT = 126, PAD = 10, RADIUS = 44, HIGHLIGHT = 28;
     final RectF rect;
     final List<Key> cells = new ArrayList<>();
     final int initial;
@@ -497,7 +536,9 @@ public final class KeyboardProofView extends View {
     boardMatrix.postTranslate(0, scale * (shiftY + bottom * (1 - boardHeight)));
     drawingBoard = true;
     Popup popup = popupKey == null ? null : popups().get(popupKey);
-    if (popup == null || !c.isHardwareAccelerated()) drawStill(c, popup);
+    long now = android.view.animation.AnimationUtils.currentAnimationTimeMillis();
+    boolean trailed = trail.alive(now) || lastTrail.alive(now);
+    if ((popup == null && !trailed) || !c.isHardwareAccelerated()) drawStill(c, popup);
     else {
       if (!stillRecorded) {
         still.setPosition(0, 0, getWidth(), getHeight());
@@ -507,11 +548,33 @@ public final class KeyboardProofView extends View {
       }
       c.drawRenderNode(still);
     }
-    if (popup != null) drawPill(c, popup);
+    if (popup != null) drawChoices(c, popup);
     drawingBoard = false;
+    if (trailed) {
+      if (lastTrail.alive(now)) lastTrail.draw(c, now, scale, isDark(), glass());
+      if (trail.alive(now)) trail.draw(c, now, scale, isDark(), glass());
+      postOnAnimation(nextFrame);
+    }
+    hurry(trailed);
   }
 
-  /** Everything but the pill of an open accent popup, which alone moves from frame to frame. */
+  /** Draws again what moves by itself, over the picture of the rest. */
+  private final Runnable nextFrame = this::redraw;
+
+  private void redraw() {
+    super.invalidate();
+  }
+
+  private boolean hurried;
+
+  /** Asks for the display's highest frame rate, as long as there is a trail. */
+  private void hurry(boolean on) {
+    if (hurried == on || android.os.Build.VERSION.SDK_INT < 35) return;
+    hurried = on;
+    setRequestedFrameRate(on ? REQUESTED_FRAME_RATE_CATEGORY_HIGH : REQUESTED_FRAME_RATE_CATEGORY_DEFAULT);
+  }
+
+  /** Everything but the choices of an open accent popup and the trail, which move from frame to frame. */
   private void drawStill(Canvas c, Popup popup) {
     Callout callout = popup == null ? callout(pressed) : null;
     boolean keep = imeMode && c.isHardwareAccelerated() && ink() == 255;
@@ -611,6 +674,9 @@ public final class KeyboardProofView extends View {
     pressed = null;
     popupKey = null;
     endTrackpad();
+    dropSwipe();
+    trail.clear();
+    lastTrail.clear();
     invalidate();
   }
 
@@ -651,7 +717,7 @@ public final class KeyboardProofView extends View {
     if (wanted.equals(layoutKey)) return;
     layoutKey = wanted;
     Map<String, String> moves = MOVES.get(layout);
-    String extra = layout.equals("AZERTY") ? "M" : language.extra();
+    String extra = layout.equals("AZERTY") ? "M" : null;
     List<Key> baseRows = states.get("letters"), result = new ArrayList<>(), top = new ArrayList<>();
     List<Key> middle = new ArrayList<>();
     for (Key k : baseRows) {
@@ -1196,6 +1262,12 @@ public final class KeyboardProofView extends View {
   private String[] stripSlots() {
     if (privateEditor) return new String[3];
     if (dictation != null) return new String[] {null, dictation, null};
+    if (suggestions.swiping()) {
+      List<String> others = suggestions.others();
+      return new String[] {
+        others.size() > 0 ? others.get(0) : null, suggestions.correction(), others.size() > 1 ? others.get(1) : null
+      };
+    }
     if (predicting()) {
       List<String> next = suggestions.others();
       return new String[] {
@@ -1227,7 +1299,7 @@ public final class KeyboardProofView extends View {
     // the middle between the keyboard's edge and the first keys.
     boolean wide = dictation != null;
     float middle = (stripTop() + boardTop() + TOP_GAP) / 2;
-    boolean idle = suggestions.typed().isEmpty() && !predicting();
+    boolean idle = suggestions.typed().isEmpty() && !suggestions.swiping() && !predicting();
     float cf = cornerFactor();
     float g = glyphFactor();
     for (int i = 0; i < 3; i++) {
@@ -1672,23 +1744,22 @@ public final class KeyboardProofView extends View {
     c.restoreToCount(saved);
   }
 
-  /** The accent choices on a pane over the pressed key. */
+  /** The pane for the accent choices over the pressed key. */
   private void drawPopup(Canvas c, Popup popup) {
     float outer = Popup.RADIUS * cornerFactor();
     boolean dark = isDark();
     Path shape = new Path();
     shape.addRoundRect(popup.rect, outer, outer / boardHeight, Path.Direction.CW);
     drawFloating(c, shape, dark ? 0xff4a4a4c : Color.WHITE, dark);
-    drawAccents(c, popup, Color.BLACK);
   }
 
-  /** The blue pill that glides to the chosen accent, whose letters turn white as it passes. */
-  private void drawPill(Canvas c, Popup popup) {
+  /** The accents, and the grey highlight that glides to the chosen one, as on iOS 26. */
+  private void drawChoices(Canvas c, Popup popup) {
     RectF cell = popup.cells.get(0).rect;
     float width = cell.width(), x = cell.centerX() + pill.value * width;
-    // Glass stretches along its path while it moves.
+    // It stretches along its path while it moves.
     float half = width / 2 * (1 + Math.min(0.22f, Math.abs(pill.velocity) * 0.012f));
-    float radius = (Popup.RADIUS - Popup.PAD) * cornerFactor();
+    float radius = Popup.HIGHLIGHT * cornerFactor();
     Path shape = new Path();
     shape.addRoundRect(
         Math.max(popup.rect.left + Popup.PAD, x - half), cell.top,
@@ -1696,17 +1767,16 @@ public final class KeyboardProofView extends View {
         radius, radius / boardHeight, Path.Direction.CW);
     c.save();
     c.concat(boardMatrix);
-    fill(isDark() ? 0xff0a84ff : 0xff007aff);
+    fill(isDark() ? 0x33fffffe : 0x37767680);
     c.drawPath(shape, paint);
-    c.clipPath(shape);
-    drawAccents(c, popup, 0xfffffffe); // Not Color.WHITE, which fill() darkens on a dark board.
+    drawAccents(c, popup);
     c.restore();
   }
 
-  private void drawAccents(Canvas c, Popup popup, int color) {
+  private void drawAccents(Canvas c, Popup popup) {
     for (Key cell : popup.cells) {
       String value = upper ? cell.label : cell.label.toLowerCase(locale());
-      fill(color);
+      fill(Color.BLACK);
       paint.setTypeface(keyFont);
       paint.setTextSize(letterSize(value));
       paint.setTextAlign(Paint.Align.CENTER);
@@ -1737,6 +1807,7 @@ public final class KeyboardProofView extends View {
 
   private void startTrackpad(boolean dragged) {
     handler.removeCallbacksAndMessages(null);
+    path = null;
     trackpad = longPressed = true;
     trackpadDragged = dragged;
     padX = touchX;
@@ -1974,6 +2045,92 @@ public final class KeyboardProofView extends View {
     invalidate();
   }
 
+  // ---- Swipes ----
+
+  /** The keys below the letters; so far into them a finger that slides away meant a letter right above. */
+  private static final Set<String> BELOW = Set.of("123", "emoji", "space", "return");
+  private static final float EDGE = 20;
+
+  /** Whether a finger that comes down here may swipe a word from this key. */
+  private boolean swipesFrom(Key key, float y) {
+    if (!imeMode || key == null || !page.equals("letters")) return false;
+    boolean edge = BELOW.contains(key.label) && y < key.rect.top + EDGE;
+    return (edge || letterKeys.contains(key)) && output.swipes();
+  }
+
+  /** Follows the finger, with the moments between two frames that the system hands over in one go. */
+  private void follow(MotionEvent e, int index) {
+    int before = e.getHistorySize();
+    for (int h = 0; h < before; h++)
+      pass(e.getHistoricalX(index, h), e.getHistoricalY(index, h), e.getHistoricalEventTime(h), false);
+    // After such moments the last one is only where the system expects the finger to be by now.
+    boolean guess = before > 0 && e.getActionMasked() == MotionEvent.ACTION_MOVE;
+    pass(e.getX(index), e.getY(index), e.getEventTime(), guess);
+  }
+
+  private void pass(float pixelX, float pixelY, long time, boolean guess) {
+    path.add(pixelX / scale, boardY(pixelY / scale) - PANEL_TOP, time, guess);
+    if (trailing) trail.add(pixelX, pixelY, time, guess);
+  }
+
+  /** From the height on the screen to that on the board, which is drawn stretched. */
+  private float boardY(float screenY) {
+    return (screenY - shiftY - boardBottom() * (1 - boardHeight)) / boardHeight;
+  }
+
+  /** Follows a finger that came down on a letter; from some way on it no longer presses that key. */
+  private void followSwipe(MotionEvent e, int index) {
+    follow(e, index);
+    float reach = path.reach(boardHeight) / targets.step();
+    if (!trailing) {
+      if (reach < TRAILS || longPressed || popupKey != null) return;
+      handler.removeCallbacksAndMessages(null);
+      trailing = true;
+      swipedFrom = pressed;
+      pressed = null;
+      SwipeTrail dry = lastTrail;
+      lastTrail = trail;
+      trail = dry;
+      trail.start();
+      path.each((x, y, time) -> trail.add(x * scale, screenY(y + PANEL_TOP) * scale, time, false));
+      invalidate();
+    }
+    if (!swiping && reach >= (pressTime - lastTap < HASTE_MS ? SWIPES_IN_HASTE : SWIPES)) {
+      swiping = true;
+      output.swipeStarted();
+    }
+    if (swiping) output.swipeMoved(path, boardHeight, upper, caps);
+  }
+
+  private float screenY(float boardY) {
+    return boardY * boardHeight + shiftY + boardBottom() * (1 - boardHeight);
+  }
+
+  /** The finger lifted, or another one came down: writes the word, or the key if it hardly moved. */
+  private void endSwipe() {
+    SwipePath done = path;
+    boolean word = swiping;
+    Key from = swipedFrom;
+    trail.release();
+    dropSwipe();
+    if (word) {
+      output.swiped(done, boardHeight, upper, caps);
+      if (!caps) upper = false;
+      updateDescription();
+    } else if (from != null) {
+      touchX = downX;
+      touchY = downY;
+      commit(from);
+    }
+    invalidate();
+  }
+
+  private void dropSwipe() {
+    path = null;
+    trailing = swiping = false;
+    swipedFrom = null;
+  }
+
   @Override
   public boolean onTouchEvent(MotionEvent e) {
     int action = e.getActionMasked(), index = e.getActionIndex();
@@ -1992,7 +2149,9 @@ public final class KeyboardProofView extends View {
         else previewNextLanguage();
         return true;
       }
-      if (pressed != null && !longPressed) commit(pressed);
+      if (trailing) endSwipe();
+      else if (pressed != null && !longPressed) commit(pressed);
+      path = null;
       pressed = null;
       action = MotionEvent.ACTION_DOWN;
     } else if (action == MotionEvent.ACTION_POINTER_UP) {
@@ -2070,6 +2229,11 @@ public final class KeyboardProofView extends View {
       spaceX = downX = x;
       downY = y;
       slidingText = pressed != null && pressed.label.length() == 1;
+      path = null;
+      if (swipesFrom(pressed, y)) {
+        path = new SwipePath();
+        path.add(x, y - PANEL_TOP, e.getEventTime(), false);
+      }
       if (pressed != null) {
         if (settings.enabled("haptic", false))
           performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
@@ -2118,6 +2282,8 @@ public final class KeyboardProofView extends View {
       }
       if (popupKey != null) {
         updatePopupSelection(x);
+      } else if (path != null) {
+        followSwipe(e, index);
       } else if (opensTrackpad(pressed) && Math.abs(x - spaceX) > 42) {
         startTrackpad(true);
       } else if (slidingText && !longPressed) {
@@ -2174,6 +2340,15 @@ public final class KeyboardProofView extends View {
         invalidate();
         return true;
       }
+      if (trailing) {
+        follow(e, index);
+        endSwipe();
+        activePointer = -1;
+        performClick();
+        return true;
+      }
+      path = null;
+      lastTap = e.getEventTime();
       if (popupKey != null) {
         Popup popup = popups().get(popupKey);
         String value = popup.cells.get(popupSelection).label;
@@ -2207,6 +2382,9 @@ public final class KeyboardProofView extends View {
       pressed = null;
       activePointer = -1;
       popupKey = null;
+      if (swiping) output.swipeCancelled();
+      trail.release();
+      dropSwipe();
       endTrackpad();
       if (imeMode) output.popup(false);
       invalidate();

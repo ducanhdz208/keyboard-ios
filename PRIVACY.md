@@ -5,7 +5,7 @@ about the source in this repository, not about every APK that uses the project's
 
 | Feature | Processing and destination |
 | --- | --- |
-| Typing, accent choices, correction, next-word predictions and emoji search | On the device; text is committed to the app in which you are typing |
+| Typing, swiping, accent choices, correction, next-word predictions and emoji search | On the device; text is committed to the app in which you are typing |
 | Settings, recent emoji, copied dictionaries, optional imported font | Private application storage |
 | Learning from your typing | Words that no dictionary has and tap positions, in private app storage on the device; on by default, turning it off deletes them |
 | Clipboard history | Keeps copied text in private app storage on the device until you delete it; on by default, turning it off deletes it |
@@ -44,6 +44,8 @@ analytics or account system. It does not intentionally persist a typing history,
 passwords, audio or recognized speech. Text necessarily passes through memory and
 the Android editor connection; the host application receives committed text and
 has its own privacy practices.
+
+Swipes are read on the phone, by a model that never changes; their paths are not stored.
 
 Private/sensitive editors disable correction and the clipboard list. These
 guards depend on the editor correctly declaring its input type and options.

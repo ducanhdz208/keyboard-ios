@@ -38,6 +38,7 @@ grep -q "Keyboard-iOS-$version.apk" README.md || stop "README.md still names ano
 python3 tools/verify_engine_sources.py
 python3 tools/verify_public_release.py
 python3 tools/verify_translations.py
+news="$(python3 tools/whats_new.py)"
 
 echo "== Testing and building (a few minutes)"
 output=ui-demo/app/build/outputs/apk/release
@@ -103,6 +104,6 @@ git tag -f "$tag" >/dev/null
 git push origin HEAD:main "$tag"
 gh release create "$tag" "$apk" --repo "$repository" --title "$tag" --notes-file "$notes" --verify-tag ||
   stop "main and $tag are pushed, but there is no release yet; add one with $apk at $page/releases/new?tag=$tag"
-gh release create "$tag" "$apk" --repo "$updates" --title "$tag" --notes "$changes" ||
+gh release create "$tag" "$apk" --repo "$updates" --title "$tag" --notes "$news" ||
   stop "the release is out, but installed apps cannot see it yet: gh release create $tag $apk --repo $updates"
 echo "Published: $page/releases/tag/$tag"

@@ -10,9 +10,10 @@
   paths out of Git. Test with invented text.
 - Reproduce an editor or gesture problem before fixing it. Run the unit tests, lint and source checks,
   and the emulator tests for anything that changes typing. Never run those on a physical phone.
-- Keep all ten interface languages and their format arguments in sync. Typing language, interface
-  language and layout are independent settings.
+- Keep the English and Vietnamese interface texts and their format arguments in sync. Typing language,
+  interface language and layout are independent settings.
 - The globe changes language; holding the space bar moves the cursor; the emoji panel scrolls as one
   strip. Gestures must not insert a stray emoji or space.
-- Generated assets must reproduce from the checked-in data.
+- Generated assets must reproduce from the checked-in data, except those in `data/auto_correct/` and
+  `data/swipe/`, whose sources are too large to check in.
 - Describe changes in CHANGELOG.md. Keep no test logs or dated reports in the repository.

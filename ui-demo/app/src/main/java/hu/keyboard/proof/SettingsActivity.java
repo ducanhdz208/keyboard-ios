@@ -660,6 +660,10 @@ public final class SettingsActivity extends Activity {
             + (vietnamese ? " " + getString(R.string.vi_marks_note) : ""));
 
     page.section(null);
+    toggle(R.string.swipe, "swipe", true);
+    page.note(getString(R.string.swipe_note));
+
+    page.section(null);
     toggle(R.string.dynamic_targets, "dynamic_targets", true);
     toggle(R.string.show_targets, "show_targets", false);
     page.note(getString(R.string.targets_note));
@@ -899,10 +903,10 @@ public final class SettingsActivity extends Activity {
     page.placard("update", IosUi.GREEN, getString(R.string.updates), getString(R.string.updates_intro));
     page.section(null);
     page.row(getString(R.string.update_version), versionName(), "", Accessory.NONE, null);
+    Updates.State state = updates.state();
+    boolean install =
+        state == Updates.State.AVAILABLE || state == Updates.State.DOWNLOADING || state == Updates.State.CONFIRMING;
     if (!Secret.GITHUB.read(this).isEmpty()) {
-      Updates.State state = updates.state();
-      boolean install =
-          state == Updates.State.AVAILABLE || state == Updates.State.DOWNLOADING || state == Updates.State.CONFIRMING;
       Runnable update = () -> updates.install(Secret.GITHUB.read(this));
       if (state == Updates.State.AVAILABLE)
         page.button(getString(R.string.update_to, updates.version()), update);
@@ -923,12 +927,27 @@ public final class SettingsActivity extends Activity {
             Accessory.NONE,
             install ? update : this::checkForUpdate);
     }
+    news(install);
     page.section("GitHub");
     secretRow(
         Secret.GITHUB, R.string.update_token, R.string.update_wrong, R.string.update_remove, "",
         this::tokenSaved, updates::reset);
     page.row(getString(R.string.update_create), "", "", Accessory.LEAVE, this::newToken);
     page.note(getString(R.string.update_note));
+  }
+
+  /** What is new in the version to update to, or in this one. */
+  private void news(boolean coming) {
+    boolean vietnamese = getResources().getConfiguration().getLocales().get(0).getLanguage().equals("vi");
+    String text =
+        coming
+            ? updates.news(getString(vietnamese ? R.string.language_vi : R.string.language_en))
+            : getString(R.string.whats_new);
+    if (text.isEmpty()) return;
+    page.section(getString(R.string.whats_new_in, coming ? updates.version() : versionName()));
+    TextView news = ui.text(text, 15, ui.ink, ui.regular);
+    news.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14));
+    page.add(news);
   }
 
   private void tokenSaved() {

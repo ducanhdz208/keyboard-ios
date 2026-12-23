@@ -333,6 +333,7 @@ final class Telex {
 
   /** The lowercase letter without marks; đ stays đ. */
   private static char bare(char c) {
+    if (c < 128) return Character.toLowerCase(c); // Most letters are; the normalizer takes its time.
     if (c == 'đ' || c == 'Đ') return 'đ';
     String d = Normalizer.normalize(String.valueOf(c), Normalizer.Form.NFD);
     return Character.toLowerCase(d.charAt(0));
@@ -350,6 +351,7 @@ final class Telex {
 
   /** The shape mark of a toneless vowel (circumflex, breve or horn), or 0. */
   private static char mark(char c) {
+    if (c < 128) return 0;
     String d = Normalizer.normalize(String.valueOf(c), Normalizer.Form.NFD);
     for (int i = 1; i < d.length(); i++) {
       char m = d.charAt(i);
@@ -360,6 +362,7 @@ final class Telex {
 
   /** The letter with its case and no marks. */
   private static char plain(char c) {
+    if (c < 128) return c;
     return Normalizer.normalize(String.valueOf(c), Normalizer.Form.NFD).charAt(0);
   }
 

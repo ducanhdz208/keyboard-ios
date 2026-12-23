@@ -30,6 +30,15 @@
 <table>
   <tr>
     <td width="50%" valign="top">
+      <img src="docs/images/swipe.png" alt="A trail follows the finger from C over H, A and F to O, and the strip offers chào" />
+    </td>
+    <td width="50%" valign="top">
+      <b>New in 1.5: slide to type</b><br />
+      In Vietnamese and English, with a trail that follows your finger. A model trained for this keyboard reads the path on the phone. On FUTO's own test its first word is wrong about as often as FUTO Swipe's, and over a quarter less often than Gboard's or iOS's. <a href="CHANGELOG.md">How it was trained and measured</a>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
       <img src="docs/images/key-areas.png" alt="Live key areas after typing ther: the E key has grown over its neighbors" /><br />
       <b>Keys that grow while you type</b><br />
       After <code>ther</code>, the gap next to E types an E. The drawn keys never move, and the middle of a key always types that key.
@@ -54,6 +63,21 @@
   </tr>
 </table>
 
+**Slide to type**
+
+Slide from letter to letter and lift your finger at the end of the word. The word shows in the strip while
+you are still sliding, spaces come by themselves, and one Backspace takes the whole word back. A small
+model that runs on the phone reads the path, and the two words before help to choose.
+
+| You swipe | You get | |
+| :-- | :-- | :-- |
+| `khong` | **không** | shape marks are left out |
+| `chaof` or `chafo` | **chào** | the tone is its Telex key, last or before the last letter |
+| `gwri` | **gửi** | `w` helps, but you can leave it out: `guri` |
+| `vcl`, `bic`, `dc` | **vcl**, **bic**, **đc** | teencode is as good as any word |
+
+Forgot the tone? Tap its key right after the swipe.
+
 **It fixes typos, not slang**
 
 | You type | You get | Why |
@@ -64,7 +88,8 @@
 | `atlk` | **talk** | swapped keys |
 | `falculty` | **faculty** | common misspelling |
 | `alot` | **a lot** | two words |
-| `ko`, `dc`, `ntn` | unchanged | that's how people text |
+| `ko`, `ntn`, `hiur` | **ko**, **ntn**, **hỉu** | that's how people text |
+| `sddt` | **sđt** | and so is this |
 
 It looks at the two words before to choose the right one, in English and Vietnamese.
 
@@ -79,7 +104,7 @@ usual words are not learned unless you choose them in the suggestion strip.
 - Clipboard history with pinning
 - iOS-style numpad, compact landscape layout, optional number row
 - Light and dark, in Standard (the default) or Liquid Glass
-- iOS 26-style settings, in all ten languages
+- iOS 26-style settings, in English and Vietnamese
 - Updates itself from a private repository, with your own GitHub token
 
 ## Vietnamese
@@ -98,12 +123,11 @@ For an English word that Telex would change, type the mark key twice: `didd` giv
 | `uw`, `w` or `]` | ư | | `z` | removes the tone |
 | `dd` | đ | | | |
 
-**Other languages:** English, Hungarian, German, French, Spanish, Italian, Brazilian
-Portuguese, Polish and Dutch. Tap the globe to switch.
+Tap the globe to switch between Vietnamese and English.
 
 ## Install
 
-1. Download `Keyboard-iOS-1.4.2.apk` from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and install it.
+1. Download `Keyboard-iOS-1.5.0.apk` from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and install it.
 2. Open **Keyboard iOS** and turn it on in Android's keyboard settings.
 3. Pick it in the keyboard switcher.
 
@@ -130,9 +154,9 @@ token in **Settings → Updates**. Keys and tokens are encrypted on the phone.
 ## Known limitations
 
 - This is a development preview. It is tested on emulators with Android 13 to 16 and used on few real phones so far.
-- Typo fixing and key areas are strongest in English and Vietnamese; correction in the other languages has not been measured.
+- Swiping was measured on real swipes in English only.
 - Dictation knows the spoken names of punctuation marks in Vietnamese and English only.
-- No swipe typing and no built-in speech engine.
+- No built-in speech engine.
 - Emoji look the way your phone draws them. Apple's emoji and fonts are not included.
 - Updates are manual, through GitHub Releases.
 
@@ -153,7 +177,7 @@ The debug app installs next to the release one.
 
 **Designed and developed by Jimmy Truong ([@ducanhdz208](https://github.com/ducanhdz208)).**
 
-Liquid Glass, the Vietnamese engine, dynamic key areas, typo fixing, on-device learning, the
+Liquid Glass, the Vietnamese engine, swipe typing, dynamic key areas, typo fixing, on-device learning, the
 trackpad, the clipboard, the emoji strip, the numpad and landscape layouts and the redesigned settings
 were all built here.
 
@@ -163,8 +187,8 @@ Keyboard iOS started in December 2026 as a modified version of
 and 73% of it is new or rewritten<sup>*</sup>. The autocorrect engine integration, the
 dictation code and the original layouts still come from that project.
 
-It also builds on AOSP LatinIME, OpenBoard dictionaries, AndroidLiquidGlass shaders, Inter and
-FrequencyWords. Every source and license is in the [third-party notices](THIRD_PARTY_NOTICES.md).
+It also builds on AOSP LatinIME, an OpenBoard dictionary, AndroidLiquidGlass shaders, Inter,
+FrequencyWords and the swipes that people gave to FUTO. Every source and license is in the [third-party notices](THIRD_PARTY_NOTICES.md).
 
 <sub>* Lines of app Java in 1.2.1 that are not in the original's last version before the fork (<code>cd43c10</code>).</sub>
 

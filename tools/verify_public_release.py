@@ -92,6 +92,14 @@ for folder, files in ((ROOT / "data/auto_correct", correction["files"]),
         require(entry["license"] and digest(folder / name) == entry["sha256"],
                 f"Auto-correct data differs from data/auto_correct/SOURCE.json: {name}")
 
+swipes = json.loads((ROOT / "data/swipe/SOURCE.json").read_text())
+require((ROOT / swipes["generator"]).is_file() and swipes["license"].startswith("MIT"),
+        "The swipe model lost its generator or the license of its swipes")
+require(all(len(entry["sha256"]) == 64 for entry in swipes["inputs"].values()), "Swipe inputs need pinned sources")
+for name, entry in swipes["files"].items():
+    require(digest(ROOT / "ui-demo/app/src/main/assets" / name) == entry["sha256"],
+            f"Swipe model differs from data/swipe/SOURCE.json: {name}")
+
 geometry = json.loads((ROOT / "ui-demo/app/src/main/assets/geometry.json").read_text())
 require(geometry["schemaVersion"] == 2 and geometry["generator"] == "tools/build_layout.py",
         "Keyboard layout must be generated from row rules")
@@ -137,5 +145,5 @@ permissions = {node.get(android + "name") for node in manifest.findall("uses-per
 require(permissions == {"android.permission.INTERNET", "android.permission.RECORD_AUDIO",
                         "android.permission.REQUEST_INSTALL_PACKAGES"}, "Unexpected permission")
 require(manifest.find("application").get(android + "allowBackup") == "false", "Backup policy changed")
-print("Verified public-source boundary, 9 dictionary wordlists, font/Unicode provenance, "
+print("Verified public-source boundary, the English wordlist, font/Unicode provenance, "
       "APK notices and generated key geometry.")

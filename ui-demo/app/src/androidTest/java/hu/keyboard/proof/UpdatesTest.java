@@ -65,7 +65,8 @@ public final class UpdatesTest {
   private String release(String version, String url, byte[] apk) throws Exception {
     StringBuilder sum = new StringBuilder();
     for (byte b : MessageDigest.getInstance("SHA-256").digest(apk)) sum.append(String.format("%02x", b));
-    return "{\"tag_name\":\"v" + version + "\",\"assets\":[{\"name\":\"notes.txt\"},{\"name\":\"Keyboard-iOS-" + version
+    return "{\"tag_name\":\"v" + version
+        + "\",\"body\":\"## Tiếng Việt\\r\\n\\r\\nMới\\r\\n\\r\\n- Một\\r\\n- Hai\\r\\n\\r\\n## English\\r\\n\\r\\nNew\",\"assets\":[{\"name\":\"notes.txt\"},{\"name\":\"Keyboard-iOS-" + version
         + ".apk\",\"url\":\"" + url + "\",\"digest\":\"sha256:" + sum + "\",\"size\":" + apk.length + "}]}";
   }
 
@@ -89,6 +90,9 @@ public final class UpdatesTest {
     main(() -> updates.check(TOKEN, "1.4.2"));
     await(Updates.State.AVAILABLE);
     assertEquals("9.0.0", updates.version());
+    assertEquals("Mới\n\n• Một\n• Hai", updates.news("Tiếng Việt"));
+    assertEquals("New", updates.news("English"));
+    assertEquals("", updates.news("Deutsch"));
     RecordedRequest asked = github.takeRequest();
     assertEquals("/repos/x/releases/latest", asked.getPath());
     assertEquals("Bearer " + TOKEN, asked.getHeader("Authorization"));

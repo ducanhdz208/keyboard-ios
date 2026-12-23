@@ -1,0 +1,187 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package hu.keyboard.proof;
+
+import android.os.Handler;
+import android.os.Looper;
+import android.os.Process;
+import java.util.ArrayDeque;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+
+/**
+ * Reads swipes on one background thread: a guess now and then while the finger moves, and the answer
+ * when it lifts. Main thread only; nothing swiped is stored.
+ */
+final class SwipeTyping implements AutoCloseable {
+  /** What a swipe is read by. */
+  record Board(KeyTargets keys, float stretch, String language, String before) {}
+
+  private static final int CHOICES = 5;
+  /** The least time between two guesses. */
+  private static final long PAUSE_MS = 45;
+  /** The longest that another key waits for a word, and for one whose word lists are still loading. */
+  private static final long PATIENCE_MS = 1000, PATIENCE_LOADING_MS = 250;
+
+  private final TypingModels models;
+  private final WordMemory memory;
+  private final Handler main = new Handler(Looper.getMainLooper());
+  private final ExecutorService worker =
+      Executors.newSingleThreadExecutor(
+          task ->
+              new Thread(
+                  () -> {
+                    Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY);
+                    task.run();
+                  },
+                  "swipes"));
+  private final AtomicBoolean guessing = new AtomicBoolean();
+  private long lastGuess, swipe;
+  private final Set<String> asked = new HashSet<>(), ready = new HashSet<>();
+  private boolean closed, failed;
+
+  private static final class Answer {
+    Future<List<SwipeWords.Word>> words;
+    Consumer<List<SwipeWords.Word>> taker;
+    long patience;
+  }
+
+  /** The answers on their way, in order: more than one only while the word lists still load. */
+  private final ArrayDeque<Answer> open = new ArrayDeque<>();
+
+  SwipeTyping(TypingModels models, WordMemory memory) {
+    this.models = models;
+    this.memory = memory;
+  }
+
+  /** Loads what swipes in these languages need, the first one first. */
+  void prepare(List<String> languages) {
+    for (String language : languages)
+      if (!closed && asked.add(language))
+        worker.execute(
+            () -> {
+              boolean loaded = models.swipes(language) != null;
+              main.post(
+                  () -> {
+                    if (loaded) ready.add(language);
+                    else failed = true;
+                  });
+            });
+  }
+
+  /** Whether swipes can be read, or will be once their word lists are there. */
+  boolean available() {
+    return !closed && !failed;
+  }
+
+  /** What an unfinished swipe looks like so far, unless the last guess is still in the works. */
+  void guess(SwipePath path, Board board, Consumer<List<SwipeWords.Word>> taker) {
+    long now = android.os.SystemClock.uptimeMillis();
+    if (closed || !ready.contains(board.language()) || now - lastGuess < PAUSE_MS) return;
+    if (!guessing.compareAndSet(false, true)) return;
+    lastGuess = now;
+    long from = swipe;
+    SwipePath points = path.copy();
+    worker.execute(
+        () -> {
+          List<SwipeWords.Word> words = List.of();
+          try {
+            words = find(points, board);
+          } finally {
+            guessing.set(false);
+          }
+          List<SwipeWords.Word> found = words;
+          main.post(
+              () -> {
+                if (!closed && from == swipe && !found.isEmpty()) taker.accept(found);
+              });
+        });
+  }
+
+  /** The words that a finished swipe may stand for, best first; none when it is no word. */
+  void read(SwipePath path, Board board, Consumer<List<SwipeWords.Word>> taker) {
+    cancel();
+    if (closed) return;
+    Answer answer = new Answer();
+    answer.taker = taker;
+    answer.patience = ready.contains(board.language()) ? PATIENCE_MS : PATIENCE_LOADING_MS;
+    open.add(answer);
+    Callable<List<SwipeWords.Word>> work =
+        () -> {
+          try {
+            return find(path, board);
+          } finally {
+            main.post(() -> deliver(answer));
+          }
+        };
+    answer.words = worker.submit(work);
+  }
+
+  /** The text field is another one now: nothing on its way belongs there. */
+  void forget() {
+    cancel();
+    open.clear();
+  }
+
+  /** Guesses about the current swipe are no longer wanted. */
+  void cancel() {
+    swipe++;
+    lastGuess = 0;
+  }
+
+  /**
+   * Waits for the answer to the last swipe if it is still on its way, usually some milliseconds. Whatever
+   * the user does next has to come after that word.
+   */
+  void settle() {
+    while (!open.isEmpty()) deliver(open.peek());
+  }
+
+  /** The same before another swipe, which can wait in line while the word lists load. */
+  void settleBeforeSwipe() {
+    if (!open.isEmpty() && open.peek().patience == PATIENCE_MS) settle();
+  }
+
+  private void deliver(Answer answer) {
+    if (open.peek() != answer) return;
+    open.remove();
+    List<SwipeWords.Word> words = List.of();
+    try {
+      words = answer.words.get(answer.patience, TimeUnit.MILLISECONDS);
+    } catch (TimeoutException late) {
+      answer.words.cancel(false);
+    } catch (ExecutionException failure) {
+      android.util.Log.w("SwipeTyping", "Unreadable: " + failure.getCause().getClass().getSimpleName());
+    } catch (InterruptedException stopped) {
+      Thread.currentThread().interrupt();
+    }
+    if (!closed) answer.taker.accept(words);
+  }
+
+  private List<SwipeWords.Word> find(SwipePath path, Board board) {
+    float[] points = path.points(board.keys(), board.stretch());
+    TypingModels.Swipes loaded = points == null ? null : models.swipes(board.language());
+    if (loaded == null) return List.of();
+    float plain = board.keys().qwerty() ? loaded.words().plain() : 0;
+    SwipeSearch read = new SwipeSearch(loaded.encoder().run(points, board.keys().board(), plain));
+    // Words with marks were learned in Vietnamese, and English must never turn into it.
+    List<WordMemory.Own> own = board.language().equals("vi") ? memory.own() : memory.plain();
+    return loaded.words().find(read, board.before(), own, CHOICES);
+  }
+
+  @Override
+  public void close() {
+    closed = true;
+    open.clear();
+    worker.shutdown();
+  }
+}

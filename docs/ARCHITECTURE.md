@@ -10,11 +10,8 @@ changed keys, the strip and the callout over it; anything new that alters a rest
 
 `CompositionSession` makes conservative correction decisions at word boundaries,
 rejects stale results and supports immediate Backspace undo. `CorrectionManager`
-owns native decoding on one background executor. It verifies dictionary hashes
-before copying assets into private application storage. Decoder failures fall
-back to literal typing. Private and sensitive editors bypass correction.
-After a space it asks the same engine for next-word predictions (LatinIME's word
-pairs). For Vietnamese, `Telex` composes the letters and `VietnameseSuggestions` runs
+asks `EnglishFixer` on one background executor, also for the next word after a space. Failures fall
+back to literal typing. Private and sensitive editors bypass correction. For Vietnamese, `Telex` composes the letters and `VietnameseSuggestions` runs
 `VietnameseModel`, a read-only syllable and syllable-pair table from
 `data/vietnamese/` (built by `tools/extract_vietnamese_counts.py`), on its own
 background thread.
@@ -22,8 +19,8 @@ background thread.
 Dynamic key areas: on touch down, `KeyTargets` scores the letters around the tap by distance and by
 how likely each is to come next, and the middle of a key always wins. `NextKeys` works out those
 odds from every dictionary word that goes on from the keys typed so far (`KeyTree`), the word before
-and the user's own words; `LetterModel`, the odds of a letter after the last few, covers new words
-and the languages without a tree. `TypingModels` loads all of it in the background. The word so far
+and the user's own words; `LetterModel`, the odds of a letter after the last few, covers new
+words. `TypingModels` loads all of it in the background. The word so far
 comes from `CompositionSession.typedKeys()`, so fields that do not compose words, such as passwords,
 keep the plain areas. Android reports the center of each touch; apps cannot read the raw capacitive
 grid.
@@ -34,9 +31,19 @@ meant as another word. Each costs as much as its word is rare after the two word
 people misspell English cheaper. `KeyDecoder` finds the other words, allowing neighboring, missed,
 extra and swapped keys, and `Splitter` a missed space bar. `TelexKeys` lists the ways to type each
 syllable, and `LoanWords` the English words inside Vietnamese text. A common syllable only gives
-way to English keys in an English sentence, and a mark key typed twice counts as meant. For
-English, LatinIME proposes accents and apostrophes and `EnglishFixer` decides about other words,
-because the engine does not ask whether a word is simply new.
+way to English keys in an English sentence, and a mark key typed twice counts as meant.
+
+Swipes: `KeyboardProofView` records the finger's way from a letter key as a `SwipePath`, and `SwipeTrail`
+draws the trail over the kept picture of the board, one mesh for each frame. From 0.85 key widths on it is
+a word. `SwipeTyping` reads it on its own thread, now and then while the finger moves and once when it
+lifts; what the user does next waits for that answer (`settle`). First `SwipeEncoder`, a small convolution
+net in `swipe_net.h`, says for each of 32 moments which key is meant. It knows paths, not words, so the same
+net serves both languages. Then `SwipeSearch` goes through a tree of all words at once and adds up every way
+to spread a word's keys over the moments, and `SwipeWords` weighs that against how likely the word is after
+the two before it. `VietnameseSwipes` knows the keys of each syllable, without shape marks and with the tone
+key at the end, chat words (`Teencode`) and English words. The keys as read are the last resort, for names.
+`CompositionSession` keeps a swiped word open: Backspace takes it back whole, the strip exchanges it, and the
+next word brings the space. The model is trained by `tools/swipe/`; see `data/swipe/`.
 
 Learning: `CompositionSession` reports a word once the user has typed on after it. `WordMemory`
 keeps those that no dictionary has, except what `EnglishFixer.misspelled` finds to be a misspelling and
@@ -48,7 +55,8 @@ wordlists, `data/english/` and `data/vietnamese/`. The English words and misspel
 phrases in `assets/phrases/` come from `tools/auto_correct/`, whose sources are too large to check in:
 `data/auto_correct/` lists them with their hashes.
 
-`ui-demo/engine` isolates the JNI adapter and read-only AOSP LatinIME decoder.
+`ui-demo/engine` holds the native code: the swipe model's net, and the JNI adapter and read-only AOSP
+LatinIME decoder, which only steps in for English when the app's own word lists cannot be read.
 Vendored upstream files are byte-verified against `upstream/SOURCE.json`; adapter
 changes belong outside that tree.
 
@@ -59,9 +67,8 @@ Unicode and CLDR sources. The device or a user-imported font supplies emoji glyp
 `EmbeddedEmojiView` shows them in `EmojiStrip`, one horizontally scrolling Canvas strip
 whose visible emoji are virtual accessibility nodes.
 
-Each of the ten typing languages remembers its own layout. The globe goes through the languages
-chosen in settings, in the order shown there. The interface has English resources plus nine locale
-packs; Android's `LocaleManager` stores that choice, separately from the typing language.
+English and Vietnamese each remember their own layout. The globe goes through the languages
+chosen in settings, in the order shown there. The interface has English and Vietnamese texts; Android's `LocaleManager` stores that choice, separately from the typing language.
 
 The app's own screens share `IosUi` (colors, type and icons) and `IosPage` (one scrolling page).
 `LiquidGlass` draws the floating controls and the held thumbs of `LiquidSwitch`, `LiquidSlider` and

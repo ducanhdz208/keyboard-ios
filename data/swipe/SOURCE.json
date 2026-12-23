@@ -1,0 +1,37 @@
+{
+  "generator": "tools/swipe/train.py",
+  "license": "MIT, Copyright (c) 2025 FUTO",
+  "inputs": {
+    "train.jsonl": {
+      "url": "https://huggingface.co/datasets/futo-org/swipe.futo.org/resolve/main/train.jsonl",
+      "bytes": 5157753763,
+      "sha256": "6e12f113459857e08f235ad7007af5519e6b3f01e0fdaaff39b988827e588365",
+      "used_for": "training"
+    },
+    "dev.jsonl": {
+      "url": "https://huggingface.co/datasets/futo-org/swipe.futo.org/resolve/main/dev.jsonl",
+      "bytes": 304264958,
+      "sha256": "8d9d34ec1c12f564d02dcb69cf132ba19d45b75632a205af90d3a81290e24972",
+      "used_for": "choosing the weights of path and language"
+    },
+    "test.jsonl": {
+      "url": "https://huggingface.co/datasets/futo-org/swipe.futo.org/resolve/main/test.jsonl",
+      "bytes": 269612671,
+      "sha256": "d4e42e34ced1cae925a5ec94672bdaf48b4532598a1e39d72884f9c7b588721e",
+      "used_for": "the final measure"
+    },
+    "swipe5.jsonl": {
+      "url": "https://huggingface.co/datasets/futo-org/swipe.futo.org/resolve/main/swipe-5/swipe5.jsonl",
+      "bytes": 327143325,
+      "sha256": "08f1a805dbfc4348959f088ef9f829cbcb41f76af33d3235b4932cb65e215555",
+      "used_for": "checking that the net does not expect English everywhere"
+    }
+  },
+  "files": {
+    "swipe/model.bin": {
+      "bytes": 2178618,
+      "sha256": "c9484b8a17763b726a516b5431d742ceb6be3efdf867137b378e59785dda1bce",
+      "license": "GPL-3.0-only"
+    }
+  }
+}

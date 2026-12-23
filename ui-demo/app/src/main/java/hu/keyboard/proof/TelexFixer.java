@@ -4,7 +4,6 @@ package hu.keyboard.proof;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 
 /**
  * Fixes typos while typing Vietnamese. It weighs two stories about a finished word: that it was
@@ -72,26 +71,6 @@ final class TelexFixer {
   private static final int LONG_ENOUGH = 4;
   private static final int SHOWN = 6;
   private static final float WIDEST = 14;
-
-  /** Abbreviations and spellings common in Vietnamese chats, which are right as they are. */
-  private static final Set<String> CHAT =
-      Set.of(
-          "afk", "ahihi", "ak", "alo", "bb", "bbi", "bik", "bit", "bn", "bt", "bth", "bthg", "btw",
-          "cgai", "cj", "ck", "clg", "cmn", "cmt", "ctrai", "cty", "cv", "cx", "dc", "dhs", "dk",
-          "dm", "dmm", "dt", "dth", "ez", "fb", "ftu", "gato", "gd", "gg", "gr", "grr", "gv", "gđ",
-          "haha", "hc", "hcm", "hcmut", "hdh", "hehe", "hem", "hic", "hihi", "hmm", "hn", "hnay",
-          "hok", "hong", "hoy", "hqa", "hqua", "hsbg", "hsg", "huhu", "hust", "hông", "hơm", "ib",
-          "idk", "ig", "ik", "insta", "iu", "ji", "kaka", "kb", "kbh", "kcj", "kg", "kh", "khg",
-          "kk", "kkk", "klm", "klq", "ko", "kp", "kq", "kt", "ktx", "lazada", "lm", "lol", "lq",
-          "lun", "lz", "lắk", "mess", "mjk", "mk", "mn", "mng", "momo", "ms", "mxh", "nc", "nch",
-          "nchung", "neu", "ng", "ngl", "ngta", "ngte", "nhma", "nma", "nt", "ntn", "nv", "nx",
-          "ny", "nyc", "oke", "oki", "okie", "okla", "omg", "ph", "pk", "plz", "ptit", "pv", "pắk",
-          "qh", "qtr", "qua", "qá", "r", "rcm", "rk", "rùi", "sdt", "shopee", "sn", "stt", "sv",
-          "sđt", "tbh", "tgian", "th", "thg", "thik", "thui", "tiktok", "tk", "tks", "tl", "tn",
-          "tnao", "tphcm", "tq", "tr", "trc", "trg", "trùi", "ts", "tt", "ttin", "ttoan", "uet",
-          "uhm", "uk", "ukie", "ukm", "um", "umm", "vch", "vcl", "vd", "vk", "vkl", "vl", "vn",
-          "vnu", "vs", "vđ", "wa", "wow", "wtf", "xl", "xog", "ytb", "zalo", "zui", "đb", "đbqh",
-          "đc", "đg", "đhqg", "đhs", "đk", "đkm", "đm", "đmm", "đt", "đth", "đắk", "í");
 
   /** What to do with a word, best alternatives first. */
   static final class Fix {
@@ -165,7 +144,7 @@ final class TelexFixer {
     int syllable = model.find(text);
     if (syllable >= 0 && changed && !model.real(syllable)) syllable = -1;
     boolean sounds = Telex.sounds(parts.base(), parts.tone(), false);
-    boolean known = memory.knows(text) || CHAT.contains(text);
+    boolean known = memory.knows(text) || Teencode.typed(text);
     float strange = STRANGE + STRANGE_KEY * keys.length();
     float foreignNovel = Math.min(strange, cost(NOVEL) + cost(englishLetters.start(keys)));
     float asTyped = Math.min(strange, cost(NOVEL_SYLLABLE) + cost(letters.start(keys)));
@@ -179,7 +158,7 @@ final class TelexFixer {
     // So it does when nothing is spelled like the keys: "offc" is "ofc". A longer word may still be
     // a typo of an English one: "proffesor".
     boolean undone =
-        foreign.alone(keys) == 0 && !CHAT.contains(keys) && !memory.chose(keys) && TelexKeys.undone(text, keys, model);
+        foreign.alone(keys) == 0 && !Teencode.typed(keys) && !memory.chose(keys) && TelexKeys.undone(text, keys, model);
     if (undone) {
       asTyped = Math.min(asTyped, cost(OWN));
       known = known || keys.length() <= LONG_ENOUGH + 1;
@@ -234,7 +213,7 @@ final class TelexFixer {
     }
     asTyped += tapped;
 
-    boolean own = memory.knows(keys) || CHAT.contains(keys);
+    boolean own = memory.knows(keys) || Teencode.typed(keys);
     boolean common = !own && syllable >= 0 && model.probability(syllable) >= COMMON_SYLLABLE;
     if (changed) {
       // A real syllable only gives way to a word known to be foreign.
@@ -243,6 +222,8 @@ final class TelexFixer {
       boolean meant = undone || (doubled && !own && !foreign.replaces(keys, text));
       if (raw < Float.POSITIVE_INFINITY && !meant) add(guesses, new Guess(keys, keys, raw + tapped, tapped));
     }
+    String chat = Teencode.meant(keys);
+    if (chat != null) add(guesses, new Guess(chat, keys, cost(Teencode.share(chat)) + tapped, tapped));
     KeyDecoder decoder = new KeyDecoder(taps);
     float[] limit = {asTyped + 4};
     decoder.search(
