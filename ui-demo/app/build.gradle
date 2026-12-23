@@ -21,8 +21,8 @@ android {
         minSdk 33
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         targetSdk 36
-        versionCode 32
-        versionName '1.4.0'
+        versionCode 33
+        versionName '1.4.1'
     }
     signingConfigs {
         if (signingPath != null) {
@@ -52,5 +52,10 @@ android {
 }
 
 dependencies { implementation project(':engine'); testImplementation 'junit:junit:4.13.2' }
+
+// Only OnlineDictation uses it.
+dependencies { implementation 'com.squareup.okhttp3:okhttp:4.12.0' }
+
+dependencies { androidTestImplementation 'com.squareup.okhttp3:mockwebserver:4.12.0'; androidTestImplementation 'com.squareup.okhttp3:okhttp-tls:4.12.0' }
 
 dependencies { androidTestImplementation 'androidx.test:runner:1.6.2'; androidTestImplementation 'androidx.test.ext:junit:1.2.1' }

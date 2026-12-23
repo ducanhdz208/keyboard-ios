@@ -26,6 +26,9 @@ import java.util.List;
  * segmented controls. Every change is saved at once.
  */
 public final class SettingsActivity extends Activity {
+  /** Names the page to open with; Back then returns to the app before. */
+  static final String SCREEN = "screen";
+
   private KeyboardSettings settings;
   private IosUi ui;
   private FrameLayout stage;
@@ -54,7 +57,7 @@ public final class SettingsActivity extends Activity {
       if (saved != null) stack = saved;
       ArrayList<Integer> positions = state.getIntegerArrayList("offsets");
       if (positions != null) offsets = positions;
-    }
+    } else if ("dictation".equals(getIntent().getStringExtra(SCREEN))) screen = "dictation";
     stage = new FrameLayout(this);
     stage.setBackgroundColor(ui.ground);
     setContentView(stage);
@@ -720,6 +723,33 @@ public final class SettingsActivity extends Activity {
     toggle(R.string.microphone_dictation, "dictation", true);
     page.note(getString(R.string.dictation_note));
 
+    page.section(getString(R.string.online_model));
+    boolean keyed = !OnlineKey.read(this).isEmpty();
+    View[] row = new View[1];
+    row[0] =
+        page.row(
+            getString(R.string.online_key),
+            getString(keyState != 0 ? keyState : keyed ? R.string.online_saved : R.string.online_paste),
+            "",
+            keyed ? Accessory.MENU : Accessory.NONE,
+            () -> {
+              if (OnlineKey.read(this).isEmpty()) pasteKey();
+              else
+                page.showMenu(
+                    row[0],
+                    new IosPage.MenuItem(getString(R.string.online_paste), false, this::pasteKey),
+                    new IosPage.MenuItem(
+                        getString(R.string.online_remove),
+                        false,
+                        () -> {
+                          OnlineKey.forget(this);
+                          keyState = 0;
+                          refresh();
+                        }));
+            });
+    toggle(R.string.online_smart, OnlineDictation.CORRECT, true);
+    page.note(getString(R.string.online_note));
+
     page.section(getString(R.string.speech_recognition));
     boolean approved = settings.enabled(MicPermissionActivity.CONSENT_KEY, false);
     page.row(
@@ -748,6 +778,33 @@ public final class SettingsActivity extends Activity {
               settings.prefs.edit().remove(MicPermissionActivity.CONSENT_KEY).apply();
               refresh();
             });
+  }
+
+  /** What Google said about the key; 0 before it was asked. */
+  private int keyState;
+
+  /** Takes the key from the clipboard and asks Google at once whether it works. */
+  private void pasteKey() {
+    String key = OnlineKey.copied(this);
+    if (key.isEmpty()) {
+      Toast.makeText(this, R.string.online_copy_first, Toast.LENGTH_LONG).show();
+      return;
+    }
+    OnlineKey.save(this, key);
+    keyState = R.string.online_checking;
+    refresh();
+    OnlineDictation.check(
+        key,
+        reason -> {
+          keyState =
+              switch (reason) {
+                case 0 -> R.string.online_works;
+                case OnlineDictation.KEY_REFUSED -> R.string.online_refused;
+                case OnlineDictation.LIMIT_REACHED -> R.string.online_works;
+                default -> R.string.online_saved;
+              };
+          if (!isDestroyed() && screen.equals("dictation")) refresh();
+        });
   }
 
   @Override

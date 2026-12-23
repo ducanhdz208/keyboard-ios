@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.1 — 2026-12-23
+
+Online dictation, with Internet access for it.
+
+- Dictation can use Google's live model with your own Gemini API key: copy the key, then tap **Settings → Dictation → API key**. Words appear while you speak, with Vietnamese and English mixed.
+- With the live model, what you correct aloud is carried out: "Jimmy, not Gemini", "à nhầm, 8 giờ", "xóa câu vừa rồi", also after the microphone was off. You can turn this off.
+- Without a key or a connection the phone's recognizer takes over, and Google's now comes before the one that the phone's maker preset. Until now the preset one was used even where it did not work. A recognizer that you installed and chose yourself still comes first.
+- The app now has the Internet permission. Only dictation uses it: it sends your voice and the dictated text to Google while the microphone is on. What you type never leaves the phone.
+
 ## 1.4.0 — 2026-12-23
 
 A major upgrade for dictation. It uses the phone's speech recognizer as before, and the app still has no Internet permission.

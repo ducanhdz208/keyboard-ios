@@ -15,6 +15,7 @@ import android.text.SpannableString;
 import android.view.*;
 import android.view.inputmethod.*;
 import android.widget.*;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.regex.*;
@@ -49,6 +50,9 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   private static final long DOUBLE_SPACE_MS = 700;
   private final ClipboardManager.OnPrimaryClipChangedListener clipListener = this::clipChanged;
   private Dictation dictation;
+  private OnlineDictation online;
+  /** What listens now, or listened last. */
+  private Speech speech;
   private final java.util.function.Consumer<Boolean> blurListener =
       enabled -> {
         applyWindowTheme();
@@ -60,8 +64,13 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   // Looked up before each piece of dictation: what it follows, and if it needs a capital.
   private CharSequence dictationBefore = "";
   private boolean dictationCaps;
+  /** The same for the last online dictation. */
+  private CharSequence dictatedAfter = "";
+  private boolean dictatedCaps;
   /** The dictated text that may still change; it is the editor's composing text. */
   private String dictated = "";
+  /** What the last online dictation wrote here, for the next one to correct and to add to. */
+  private String dictatedLast = "";
   private final Handler mainHandler = new Handler(Looper.getMainLooper());
   private final android.content.SharedPreferences.OnSharedPreferenceChangeListener listener =
       (p, k) -> {
@@ -206,9 +215,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
         });
     clipboard = getSystemService(ClipboardManager.class);
     if (clipboard != null) clipboard.addPrimaryClipChangedListener(clipListener);
-    dictation =
-        new Dictation(
-            this,
+    Dictation.Listener dictationListener =
             new Dictation.Listener() {
               public void ready() {
                 if (keyboard != null && settings.enabled("haptic", false))
@@ -228,21 +235,34 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
               public void piece(String text) {
                 InputConnection ic = getCurrentInputConnection();
-                if (ic != null)
-                  ic.commitText(DictationText.fit(text, dictationBefore, dictationCaps), 1);
+                String fitted = DictationText.fit(text, dictationBefore, dictationCaps);
+                if (ic != null) ic.commitText(fitted, 1);
+                CharSequence before = dictationBefore;
+                boolean capital = dictationCaps;
                 dictationPlace();
+                dictatedLast = speech == online ? fitted : "";
+                dictatedAfter = before;
+                dictatedCaps = capital;
               }
 
               public void finished(int error) {
                 InputConnection ic = getCurrentInputConnection();
                 if (ic != null) ic.finishComposingText();
                 dictated = "";
+                if (speech == online && error < 0) {
+                  // The better model cannot be reached: the phone's recognizer goes on at once.
+                  onlineError(error);
+                  dictateByPhone(online.unheard());
+                  return;
+                }
                 showDictation(null);
                 updateShift();
                 if (error != 0) dictationError(error);
               }
-            },
-            models.names());
+            };
+    dictation = new Dictation(this, dictationListener, models.names());
+    online = new OnlineDictation(this, dictationListener, models.names());
+    speech = dictation;
     settings.prefs.registerOnSharedPreferenceChangeListener(listener);
     WindowManager wm = getSystemService(WindowManager.class);
     if (wm != null) wm.addCrossWindowBlurEnabledListener(getMainExecutor(), blurListener);
@@ -253,7 +273,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     inputViewActive = false;
     WindowManager wm = getSystemService(WindowManager.class);
     if (wm != null) wm.removeCrossWindowBlurEnabledListener(blurListener);
-    if (dictation != null) dictation.cancel();
+    if (speech != null) speech.cancel();
     if (clipboard != null) clipboard.removePrimaryClipChangedListener(clipListener);
     settings.prefs.unregisterOnSharedPreferenceChangeListener(listener);
     if (correction != null) correction.close();
@@ -320,7 +340,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     if (MicPermissionActivity.justAllowed())
       mainHandler.postDelayed(
           () -> {
-            if (inputViewActive && !dictation.active()) dictate();
+            if (inputViewActive && !speech.active()) dictate();
           },
           300);
   }
@@ -592,7 +612,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   public void onUpdateSelection(
       int oldStart, int oldEnd, int newStart, int newEnd, int candidatesStart, int candidatesEnd) {
     super.onUpdateSelection(oldStart, oldEnd, newStart, newEnd, candidatesStart, candidatesEnd);
-    if (dictation != null && dictation.active()) followDictation(newStart, newEnd, candidatesEnd);
+    if (speech != null && speech.active()) followDictation(newStart, newEnd, candidatesEnd);
     if (composition != null) composition.selectionChanged(newStart, newEnd, candidatesEnd);
     updateShift();
     refreshStrip();
@@ -1203,8 +1223,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
   @Override
   public void dictate() {
-    if (dictation.active()) {
-      dictation.stop();
+    if (speech.active()) {
+      speech.stop();
       return;
     }
     if (sensitive || searching) {
@@ -1222,15 +1242,85 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       askMicrophone();
       return;
     }
-    if (Dictation.needsSetup(this)) {
-      Toast.makeText(this, R.string.recognizer_setup, Toast.LENGTH_LONG).show();
-      Dictation.openSettings(this);
+    String key = OnlineKey.read(this);
+    if (key.isEmpty() && !settings.enabled("online_asked", false)) {
+      // Once; whoever has no key then dictates with the phone's recognizer.
+      settings.prefs.edit().putBoolean("online_asked", true).apply();
+      Toast.makeText(this, R.string.online_no_key, Toast.LENGTH_LONG).show();
+      startActivity(
+          new Intent(this, SettingsActivity.class)
+              .putExtra(SettingsActivity.SCREEN, "dictation")
+              .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
       return;
     }
     composition.finish();
     dictationPlace();
-    if (!dictation.start(settings.current().speech()))
+    if (key.isEmpty()) dictateByPhone(List.of());
+    else {
+      speech = online;
+      boolean correct = settings.enabled(OnlineDictation.CORRECT, true);
+      boolean goOn = correct && dictateOn();
+      dictatedLast = "";
+      online.start(key, spokenLanguages(), correct, goOn);
+    }
+  }
+
+  /**
+   * Takes up the text of the last dictation if it still stands right before the cursor, so that
+   * "Jimmy, not Gemini" can correct it after the microphone was off.
+   */
+  private boolean dictateOn() {
+    InputConnection ic = getCurrentInputConnection();
+    int length = dictatedLast.length();
+    if (ic == null || length == 0 || !online.canGoOn()) return false;
+    CharSequence before = ic.getTextBeforeCursor(length + 1, 0);
+    if (before == null) return false;
+    // A space typed after it does not matter.
+    if (before.toString().equals(dictatedLast + " ")) length++;
+    else if (!before.toString().endsWith(dictatedLast)) return false;
+    ExtractedText all = ic.getExtractedText(new ExtractedTextRequest(), 0);
+    if (all == null || all.selectionStart != all.selectionEnd) return false;
+    int end = all.startOffset + all.selectionEnd;
+    if (end < length || !ic.setComposingRegion(end - length, end)) return false;
+    dictated = dictatedLast;
+    dictationBefore = dictatedAfter;
+    dictationCaps = dictatedCaps;
+    ic.setComposingText(new SpannableString(dictated), 1); // Without the underline.
+    return true;
+  }
+
+  private void dictateByPhone(List<byte[]> before) {
+    speech = dictation;
+    if (Dictation.needsSetup(this)) {
+      showDictation(null);
+      Toast.makeText(this, R.string.recognizer_setup, Toast.LENGTH_LONG).show();
+      Dictation.openSettings(this);
+    } else if (!dictation.start(settings.current().speech(), before)) {
+      showDictation(null);
       Toast.makeText(this, getString(R.string.recognizer_missing), Toast.LENGTH_LONG).show();
+    }
+  }
+
+  /** The typing languages, the current one first: people mix them within a sentence. */
+  private List<String> spokenLanguages() {
+    List<String> result = new ArrayList<>(List.of(settings.current().speech()));
+    for (String code : settings.languages()) {
+      String speech = Languages.get(code).speech();
+      if (!result.contains(speech)) result.add(speech);
+    }
+    return result;
+  }
+
+  private void onlineError(int error) {
+    int message =
+        switch (error) {
+          case OnlineDictation.KEY_REFUSED -> R.string.online_key_refused;
+          case OnlineDictation.LIMIT_REACHED -> R.string.online_limit;
+          case OnlineDictation.NO_CONNECTION -> R.string.online_no_connection;
+          case OnlineDictation.BUSY -> R.string.online_busy;
+          default -> 0;
+        };
+    if (message != 0) Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
   }
 
   /** Looks at the text before the cursor, where the next piece of dictation goes. */
@@ -1265,11 +1355,11 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
   /** Typing, leaving the field or closing the keyboard keeps what was heard so far. */
   private void endDictation() {
-    if (dictation == null || !dictation.active()) return;
-    dictation.cancel();
+    if (speech == null || !speech.active()) return;
+    speech.cancel();
     InputConnection ic = getCurrentInputConnection();
     if (ic != null) ic.finishComposingText();
-    dictated = "";
+    dictated = dictatedLast = "";
     showDictation(null);
   }
 

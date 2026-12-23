@@ -134,7 +134,7 @@ require(not re.search(r"inkPath|drawMeasuredText|optJSONArray\(\"paths\"", rende
 manifest = ET.parse(ROOT / "ui-demo/app/src/main/AndroidManifest.xml")
 android = "{http://schemas.android.com/apk/res/android}"
 permissions = {node.get(android + "name") for node in manifest.findall("uses-permission")}
-require("android.permission.INTERNET" not in permissions, "Unexpected keyboard network permission")
+require(permissions == {"android.permission.INTERNET", "android.permission.RECORD_AUDIO"}, "Unexpected permission")
 require(manifest.find("application").get(android + "allowBackup") == "false", "Backup policy changed")
 print("Verified public-source boundary, 9 dictionary wordlists, font/Unicode provenance, "
       "APK notices and generated key geometry.")

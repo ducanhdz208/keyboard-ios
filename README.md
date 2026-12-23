@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/ducanhdz208/keyboard-ios/releases/latest"><b>Download</b></a>
-  &nbsp;·&nbsp; Android 13+ &nbsp;·&nbsp; No Internet permission &nbsp;·&nbsp; GPL-3.0
+  &nbsp;·&nbsp; Android 13+ &nbsp;·&nbsp; Typing stays on the phone &nbsp;·&nbsp; GPL-3.0
 </p>
 
 <br />
@@ -73,7 +73,7 @@ usual words are not learned unless you choose them in the suggestion strip.
 
 **Also in there**
 
-- Dictation that keeps listening through pauses and writes only the punctuation you say: "phẩy", "chấm hỏi", "new line"
+- Dictation that keeps listening through pauses and writes only the punctuation you say: "phẩy", "chấm hỏi", "new line". With your own Gemini API key it is live, and "Jimmy, not Gemini" corrects what you said before
 - Learns where your taps land and the words only you use, on the phone only
 - Next-word predictions after every space
 - Clipboard history with pinning
@@ -102,7 +102,7 @@ Portuguese, Polish and Dutch. Tap the globe to switch.
 
 ## Install
 
-1. Download `Keyboard-iOS-1.4.0.apk` from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and install it.
+1. Download `Keyboard-iOS-1.4.1.apk` from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and install it.
 2. Open **Keyboard iOS** and turn it on in Android's keyboard settings.
 3. Pick it in the keyboard switcher.
 
@@ -113,17 +113,22 @@ Android shows a warning for every third-party keyboard. [PRIVACY.md](PRIVACY.md)
 
 ## Privacy
 
-Everything you type stays on your phone. There is no account and no analytics, and the app has no
-Internet permission.
+Everything you type stays on your phone. There is no account and no analytics.
 
-The one exception is **dictation**, which is optional. It uses the phone's own speech recognizer,
-usually Google's, which may upload audio. It asks first. If it
-listens but writes nothing, open **Settings → Dictation → Recognizer** and pick Google there.
+The one exception is **dictation**, which is optional and asks first. It is all that the Internet
+permission is for:
+
+- With your own Gemini API key ([get one](https://aistudio.google.com/apikey), copy it and tap **Settings →
+  Dictation → API key**), it sends your voice and the dictated text to Google while the microphone is on.
+  With a free key, Google may use them to improve its products.
+- Without a key or a connection it uses the phone's speech recognizer, usually Google's, which may upload
+  audio too. If that listens but writes nothing, open **Settings → Dictation → Recognizer** and pick Google there.
 
 ## Known limitations
 
 - This is a development preview. It is tested on emulators with Android 13 to 16 and used on few real phones so far.
 - Typo fixing and key areas are strongest in English and Vietnamese; correction in the other languages has not been measured.
+- Dictation knows the spoken names of punctuation marks in Vietnamese and English only.
 - No swipe typing and no built-in speech engine.
 - Emoji look the way your phone draws them. Apple's emoji and fonts are not included.
 - Updates are manual, through GitHub Releases.

@@ -1,6 +1,6 @@
 # Privacy and data handling
 
-**Typing is local. Optional dictation uses an external service.** This is
+**Typing is local. Optional dictation sends your voice to Google.** This is
 about the source in this repository, not about every APK that uses the project's name.
 
 | Feature | Processing and destination |
@@ -9,12 +9,13 @@ about the source in this repository, not about every APK that uses the project's
 | Settings, recent emoji, copied dictionaries, optional imported font | Private application storage |
 | Learning from your typing | Words that no dictionary has and tap positions, in private app storage on the device; on by default, turning it off deletes them |
 | Clipboard history | Keeps copied text in private app storage on the device until you delete it; on by default, turning it off deletes it |
-| Optional dictation | Installed speech-recognition provider, usually Google; audio may be uploaded after separate approval |
+| Optional dictation with your own API key | Google's Gemini API: your voice while the microphone is on, and the dictated text to correct it, after separate approval |
+| Optional dictation without a key | Installed speech-recognition provider, usually Google; audio may be uploaded after separate approval |
 | GitHub repository | Hosts source code and project documentation; it is not a keyboard backend |
 
-There is no developer-operated API, login, analytics service, advertising SDK,
-automatic dictionary download, remote configuration or background GitHub
-connection in the application. Reading source code or opening a license/source
+Apart from that there is no connection of any kind: no developer-operated API,
+login, analytics service, advertising SDK, automatic dictionary download, remote
+configuration or background GitHub connection in the application. Reading source code or opening a license/source
 link in a browser is separate from typing. The GitHub build workflow uses network
 access to fetch development dependencies; that does not run on an installed phone.
 
@@ -35,7 +36,8 @@ of the official releases. Nobody has independently audited the app.
 
 ## Typing
 
-The keyboard application declares no `INTERNET` permission. Offline correction
+The keyboard application declares the `INTERNET` permission for dictation only: one
+class uses the network, and a test keeps it that way. Offline correction
 runs locally using bundled read-only dictionaries. The application has no
 analytics or account system. It does not intentionally persist a typing history,
 passwords, audio or recognized speech. Text necessarily passes through memory and
@@ -81,14 +83,21 @@ removes the application's private files and preferences.
 
 ## Optional speech recognition
 
-Tapping the microphone invokes an installed Android speech recognizer, preferring
-Google Speech Services or the Google application and otherwise using the system
-default. Microphone permission and a separate first-use approval are required.
+**With your own API key.** Once you have pasted a Gemini API key in the dictation settings, the
+keyboard sends the sound of the microphone to Google's live transcription model while dictation is
+on, together with the languages you type in. Dictated text that may hold a spoken correction goes to
+a Google text model, also with what was recognized just before. If you go on dictating right after
+an earlier dictation, that text is included. Nothing that you type is sent. Google's terms for the
+Gemini API apply; with a free key, Google may use the data to improve its products. The key is kept
+in private app storage, which is not backed up, and is sent to Google alone; you can remove it in the same place.
+
+**Without a key or a connection**, tapping the microphone invokes an installed Android speech
+recognizer: Google Speech Services if present, unless you installed and chose another one, otherwise
+the system default. Microphone permission and a separate first-use approval are required.
 The first-use screen explains this before requesting microphone permission; accepting
 the screen does not start a recording automatically. Tap the microphone again to
 start. **The recognizer may record and upload
-audio for processing.** The absence of `INTERNET` on the keyboard does not prevent
-another application or service from sending audio. The recognizer provider's
+audio for processing.** The recognizer provider's
 privacy policy applies. Disable dictation in settings to avoid invoking it.
 Approval can also be revoked in dictation settings, which stops an active
 recognition session. If approval is declined, ordinary typing continues locally.

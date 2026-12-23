@@ -68,8 +68,9 @@ The app's own screens share `IosUi` (colors, type and icons) and `IosPage` (one 
 `LiquidTabs`, with the AGSL shaders in `GlassShaders`. Glass belongs to floating controls, never to
 cards or rows. On the keyboard itself, `KeyboardProofView` uses the same shaders for popups.
 
-Dictation uses the phone's speech recognizer. The recognizer chosen in Android's settings comes first,
-then Google's (`SpeechEnginePolicy`); `Dictation` goes on to the next when one fails or hears nothing.
+Without a key or a connection, dictation uses the phone's speech recognizer: Google's first, unless the
+user installed and chose another one (`SpeechEnginePolicy`). `Dictation` goes on to the next when one fails
+or hears nothing.
 Google's gets the sound from the keyboard's own `Microphone`, as one session with many pieces: with its
 own recording it often loses what follows a pause. Other recognizers may not take sound from an app, so
 they record themselves and are started again after every piece. From Android 15 on, a downloaded one that
@@ -77,3 +78,10 @@ is not the system's choice can start but hear only silence, so `Dictation.needsS
 Android's voice-input settings instead. `SpokenText` turns
 spoken marks into punctuation and drops the ones that a recognizer adds at pauses, and `DictationText`
 fits each piece to the text before the cursor.
+
+With the user's own API key (`OnlineKey`), `OnlineDictation` comes first. It is the only class that may use
+the network (`NetworkBoundaryTest`). It sends the `Tape` of the microphone to Google's live model, in the mode that
+writes every word as spoken: the smart mode also rewords. `LiveTranscript` keeps the text as the model
+writes it, `SpokenText` what is shown. `Correction` carries out plain corrections itself ("Jimmy, not
+Gemini"). It asks a text model about others only where the words before bear them out, because such a
+model also turns "It's a cat, not a dog" into "It's a dog".

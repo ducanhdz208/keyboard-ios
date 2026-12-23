@@ -481,7 +481,7 @@ public final class ImeCompatibilityTest {
     tap(1072, 2436);
     appNode(context.getString(R.string.speech_consent_title));
     assertTrue(String.valueOf(appNode(context.getString(R.string.speech_consent_message)).getText())
-        .contains("upload microphone audio"));
+        .contains("sends your voice to Google"));
     assertTrue(appNode(context.getString(R.string.speech_consent_decline))
         .performAction(AccessibilityNodeInfo.ACTION_CLICK));
     instrumentation.waitForIdleSync();
@@ -733,15 +733,19 @@ public final class ImeCompatibilityTest {
     String testPackage = instrumentation.getContext().getPackageName();
     String engine = new ComponentName(testPackage, SyntheticRecognitionService.class.getName())
         .flattenToShortString();
+    String key = OnlineKey.read(context);
     try {
+      OnlineKey.forget(context);
       shell("settings put secure voice_recognition_service " + quote(engine));
       instrumentation.getUiAutomation().grantRuntimePermission(context.getPackageName(),
           android.Manifest.permission.RECORD_AUDIO);
       instrumentation.getUiAutomation().grantRuntimePermission(testPackage,
           android.Manifest.permission.RECORD_AUDIO);
-      prefs.edit().putBoolean(MicPermissionActivity.CONSENT_KEY, true).commit();
+      // Without a key for the online model, dictation is the phone's own.
+      prefs.edit().putBoolean(MicPermissionActivity.CONSENT_KEY, true).putBoolean("online_asked", true).commit();
       check.run();
     } finally {
+      if (!key.isEmpty()) OnlineKey.save(context, key);
       // The fixture runs in a process of its own, which starts its sessions anew.
       shell("am force-stop " + testPackage);
       if (previousEngine.isEmpty() || previousEngine.equals("null"))

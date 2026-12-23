@@ -5,18 +5,32 @@ import android.speech.SpeechRecognizer;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Preserve the user's system recognizer choice before considering fallback providers. */
+/** Which recognizers to try, and in which order. */
 final class SpeechEnginePolicy {
   private SpeechEnginePolicy() {}
 
-  /** The recognizers to try, best first; other apps are never picked on their own. */
-  static List<String> order(String configured, List<String> available) {
+  /** Google's recognizer that takes the keyboard's own sound, so it works on every phone. */
+  static final String GOOGLE = "com.google.android.tts";
+
+  /**
+   * The recognizers to try, best first; other apps are never picked on their own.
+   *
+   * @param chosen whether the user installed the configured one. One that came with the phone is
+   *     nobody's choice, and often worse than Google's, so Google's goes before it.
+   */
+  static List<String> order(String configured, boolean chosen, List<String> available) {
     List<String> result = new ArrayList<>();
-    if (configured != null && available.contains(configured)) result.add(configured);
-    for (String wanted : List.of("com.google.android.tts", "com.google.android.googlequicksearchbox"))
-      for (String component : available)
-        if (component.startsWith(wanted + "/") && !result.contains(component)) result.add(component);
+    boolean set = configured != null && available.contains(configured);
+    if (set && chosen) result.add(configured);
+    add(GOOGLE, available, result);
+    if (set && !chosen && !result.contains(configured)) result.add(configured);
+    add("com.google.android.googlequicksearchbox", available, result);
     return result;
+  }
+
+  private static void add(String wanted, List<String> available, List<String> result) {
+    for (String component : available)
+      if (component.startsWith(wanted + "/") && !result.contains(component)) result.add(component);
   }
 
   /** Errors that often pass: worth a second try with the same recognizer. */

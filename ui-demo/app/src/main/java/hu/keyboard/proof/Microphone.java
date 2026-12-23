@@ -14,7 +14,7 @@ import android.os.SystemClock;
 import java.io.IOException;
 
 /** Records speech while dictation listens and hands it on at once. It keeps nothing. */
-final class Microphone {
+class Microphone {
   static final int RATE = 16000;
   /** 100 ms of 16-bit mono sound. */
   static final int CHUNK = RATE / 10 * 2;

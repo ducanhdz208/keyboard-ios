@@ -11,6 +11,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Dictated text with only the punctuation that was spoken. Recognizers put full stops and commas
@@ -44,8 +46,12 @@ final class SpokenText {
   private static final Map<String, Command> COMMANDS = new HashMap<>();
   private static final int LONGEST = 4;
 
+  /** One name for each mark. */
+  private static final Map<String, String> NAMED = new HashMap<>();
+
   private static void add(String mark, boolean sure, String... names) {
     for (String name : names) COMMANDS.put(name, new Command(mark, sure));
+    if (sure) NAMED.put(mark, names[0]);
   }
 
   static {
@@ -90,7 +96,7 @@ final class SpokenText {
 
   /** The words of a text as it was heard, with the commands among them. */
   private static void hear(String guess, List<Heard> words, List<Spoken> spoken) {
-    String text = guess.replaceAll("\\{\\s*([^{}]*?)\\s*\\}", " { $1 } ");
+    String text = guess.replace('_', ' ').replaceAll("\\{\\s*([^{}]*?)\\s*\\}", " { $1 } ");
     int open = text.lastIndexOf('{');
     if (open >= 0 && text.indexOf('}', open) < 0) text = text.substring(0, open); // Still being said.
     List<String> keys = new ArrayList<>();
@@ -109,6 +115,12 @@ final class SpokenText {
       if (marked) {
         length = end - i;
         command = COMMANDS.get(phrase(keys, i, length));
+        // "{chấm} than": the brace closed a word early.
+        String more = end + 1 < keys.size() ? phrase(keys, i, length) + " " + key(keys.get(end + 1)) : "";
+        if (command != null && COMMANDS.containsKey(more)) {
+          command = COMMANDS.get(more);
+          keys.remove(end + 1);
+        }
       } else
         for (int n = Math.min(LONGEST, keys.size() - i); n > 0 && command == null; n--) {
           command = COMMANDS.get(phrase(keys, i, n));
@@ -442,12 +454,17 @@ final class SpokenText {
           "anh", "em", "chị", "mẹ", "bố", "ba", "má", "cô", "chú", "bác", "cậu", "ông", "bà", "con", "cháu", "mày",
           "bạn", "thầy", "dì", "vợ", "chồng", "cưng", "bé", "trời", "giời", "sếp", "ê", "này", "alo");
 
+  /** Whether a word is a name wherever it stands. */
+  static boolean name(String word, Predicate<String> names) {
+    return NAMES.contains(key(word)) || names.test(word);
+  }
+
   private static boolean name(List<Written> written, int i, Predicate<String> names) {
     Written word = written.get(i);
     String text = word.text;
     if (text.equals("I") || text.startsWith("I'") || text.startsWith("I’")) return true;
     for (int k = 1; k < text.length(); k++) if (Character.isUpperCase(text.charAt(k))) return true;
-    if (NAMES.contains(word.key) || names.test(text)) return true;
+    if (name(text, names)) return true;
     Written next = i + 1 < written.size() ? written.get(i + 1) : null;
     if (next != null && word.after.isEmpty()) {
       // Hà Nội; Trang ơi, but not Em ơi.
@@ -459,6 +476,42 @@ final class SpokenText {
       if (k != i && !written.get(k).starts && written.get(k).text.equals(text)) return true;
     return false;
   }
+
+  // ---- Several guesses ----
+
+  /**
+   * A guess with the marks of the ones before it. The recognizer tells a spoken mark only as long as it
+   * is the last one: "Mẹ ơi {phẩy}" becomes "Mẹ ơi, con về trễ nha {chấm}".
+   */
+  static String merge(String before, String guess) {
+    List<Heard> heard = new ArrayList<>();
+    List<Spoken> spoken = new ArrayList<>();
+    hear(before, heard, spoken);
+    if (spoken.isEmpty()) return guess;
+    List<String> parts = new ArrayList<>();
+    for (Matcher part = PART.matcher(guess); part.find(); ) parts.add(part.group());
+    List<Written> words = new ArrayList<>();
+    for (String part : parts) if (!part.startsWith("{")) words.add(new Written(part));
+    int[] at = align(heard, words);
+    String[] marks = new String[words.size()];
+    for (Spoken one : spoken) {
+      int word = one.from - 1;
+      // It is still there as words, or nothing tells where it belongs.
+      if (!one.sure || word < 0 || at[word] < 0 || (one.to > one.from && at[one.from] >= 0)) continue;
+      marks[at[word]] = (marks[at[word]] == null ? "" : marks[at[word]]) + " {" + NAMED.get(one.mark) + "}";
+    }
+    StringBuilder merged = new StringBuilder();
+    for (int i = 0, word = 0; i < parts.size(); i++) {
+      merged.append(i > 0 ? " " : "").append(parts.get(i));
+      if (parts.get(i).startsWith("{")) continue;
+      boolean told = i + 1 < parts.size() && parts.get(i + 1).startsWith("{");
+      if (marks[word] != null && !told) merged.append(marks[word]);
+      word++;
+    }
+    return merged.toString();
+  }
+
+  private static final Pattern PART = Pattern.compile("\\{[^}]*\\}?|[^\\s{]+");
 
   // ---- Text to show ----
 

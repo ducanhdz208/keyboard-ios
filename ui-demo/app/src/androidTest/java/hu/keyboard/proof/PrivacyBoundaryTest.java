@@ -10,7 +10,8 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
-import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -18,13 +19,13 @@ import org.junit.runner.RunWith;
 @RunWith(AndroidJUnit4.class)
 public final class PrivacyBoundaryTest {
   @Test
-  public void installedKeyboardHasNoInternetPermission() throws Exception {
+  public void asksForNothingButTheMicrophoneAndTheNetwork() throws Exception {
     Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
     String[] permissions = context.getPackageManager()
         .getPackageInfo(context.getPackageName(), PackageManager.GET_PERMISSIONS).requestedPermissions;
-    assertFalse(Arrays.asList(permissions).contains(Manifest.permission.INTERNET));
-    assertEquals(PackageManager.PERMISSION_DENIED,
-        context.checkSelfPermission(Manifest.permission.INTERNET));
+    // The network is for dictation alone, see NetworkBoundaryTest.
+    assertEquals(Set.of(Manifest.permission.INTERNET, Manifest.permission.RECORD_AUDIO),
+        Set.of(permissions));
   }
 
   @Test
@@ -43,6 +44,16 @@ public final class PrivacyBoundaryTest {
       public void finished(int error) { callback.set(true); }
     };
     InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+      OnlineDictation online = new OnlineDictation(context, listener, word -> false);
+      try {
+        online.start("AQ.synthetic", List.of("en-US"), true, false);
+        fail("Online speech started before approval");
+      } catch (IllegalStateException expected) {
+        assertFalse(online.active());
+        assertFalse(callback.get());
+      } finally {
+        online.cancel();
+      }
       Dictation dictation = new Dictation(context, listener, word -> false);
       try {
         dictation.start("en-US");

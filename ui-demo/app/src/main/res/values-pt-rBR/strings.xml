@@ -153,10 +153,10 @@
     <string name="speech_error">"Erro de ditado (%1$d)"</string>
     <string name="preview_input_description">"Teclado. Texto digitado: %1$s"</string>
     <string name="speech_consent_title">"Permitir o ditado?"</string>
-    <string name="speech_consent_message">"O ditado usa o reconhecedor de voz do celular, geralmente Google, que pode enviar o áudio do microfone. O teclado não tem acesso à Internet e a digitação fica neste celular. Você pode desativar nas configurações de ditado."</string>
+    <string name="speech_consent_message">"Com sua própria chave de API, o ditado envia sua voz ao Google enquanto o microfone está ligado, e o texto ditado para corrigi-lo. Sem chave ou Internet, usa o reconhecedor de voz do celular, que também pode enviar sua voz. Nada do que você digita é enviado. Com uma chave gratuita, o Google pode usar isso para melhorar seus produtos. Você pode desativar nas configurações de ditado."</string>
     <string name="speech_consent_allow">"Permitir"</string>
     <string name="speech_consent_decline">"Agora não"</string>
-    <string name="privacy_summary">"Digitação local\nDigitação, correção e busca de emojis funcionam neste dispositivo. Sem permissão de Internet, conta, análise, servidor do desenvolvedor ou conexão ao GitHub em segundo plano. O GitHub hospeda o código, não um serviço de digitação.\n\nDitado opcional\nUm reconhecedor externo, geralmente Google, pode gravar e enviar áudio após aprovação separada e permissão do microfone. Você pode revogar a aprovação nas configurações de ditado.\n\nAvisos do Android\nUm teclado pode receber o que você digita. O aviso do Android descreve essa capacidade; sozinho não indica malware. Código aberto não garante um APK seguro. Avalie separadamente alertas do Play Protect, de assinatura e adulteração. Esta prévia não tem assinatura de produção confiável nem garantia independente de segurança.\n\nArmazenamento local\nConfigurações, emojis recentes, dicionários e uma fonte opcional ficam no armazenamento privado. Também ficam lá as palavras digitadas que não estão em nenhum dicionário, com o número de usos, e a posição dos seus toques, até você desativar o aprendizado. O histórico da área de transferência guarda o texto copiado no armazenamento privado até você apagá-lo ou desativar o histórico. Não há histórico de digitação. O aplicativo que recebe o texto tem sua própria política de privacidade."</string>
+    <string name="privacy_summary">"Digitação local\nDigitação, correção e busca de emojis funcionam neste dispositivo. A permissão de Internet serve para uma só coisa: com sua própria chave de API, o ditado envia sua voz e o texto ditado ao Google enquanto o microfone está ligado. Sem conta, análise, servidor do desenvolvedor ou conexão ao GitHub em segundo plano. O GitHub hospeda o código, não um serviço de digitação.\n\nDitado opcional\nUm reconhecedor externo, geralmente Google, pode gravar e enviar áudio após aprovação separada e permissão do microfone. Você pode revogar a aprovação nas configurações de ditado.\n\nAvisos do Android\nUm teclado pode receber o que você digita. O aviso do Android descreve essa capacidade; sozinho não indica malware. Código aberto não garante um APK seguro. Avalie separadamente alertas do Play Protect, de assinatura e adulteração. Esta prévia não tem assinatura de produção confiável nem garantia independente de segurança.\n\nArmazenamento local\nConfigurações, emojis recentes, dicionários e uma fonte opcional ficam no armazenamento privado. Também ficam lá as palavras digitadas que não estão em nenhum dicionário, com o número de usos, e a posição dos seus toques, até você desativar o aprendizado. O histórico da área de transferência guarda o texto copiado no armazenamento privado até você apagá-lo ou desativar o histórico. Não há histórico de digitação. O aplicativo que recebe o texto tem sua própria política de privacidade."</string>
     <string name="recognizer_setup">"Selecione um reconhecedor de fala padrão nas configurações de entrada de voz do Android e toque novamente no microfone."</string>
     <string name="number_row">"Linha de números"</string>
     <string name="telex_note">"O vietnamita usa Telex estendido: aa â, aw ă, ee ê, oo ô, ow ou [ ơ, uw, w ou ] ư, dd đ. s f r x j adicionam os tons e z os remove; as marcas podem vir no fim da palavra e tocar duas vezes uma tecla de marca mantém a letra."</string>
@@ -168,4 +168,20 @@
     <string name="donate_qr_saved">"Imagem QR salva em Fotos"</string>
     <string name="donate_qr_save_failed">"Não foi possível salvar a imagem QR"</string>
     <string name="donate_account_copied">"Copiado: 3602092008 (Techcombank)"</string>
+    <string name="online_model">"Modelo ao vivo do Google"</string>
+    <string name="online_key">"Chave de API"</string>
+    <string name="online_paste">"Colar da área de transferência"</string>
+    <string name="online_saved">"Salva"</string>
+    <string name="online_checking">"Verificando…"</string>
+    <string name="online_works">"Funciona"</string>
+    <string name="online_refused">"Recusada pelo Google"</string>
+    <string name="online_remove">"Remover a chave"</string>
+    <string name="online_smart">"Corrigir palavras anteriores"</string>
+    <string name="online_note">"Copie sua chave de API do Gemini e toque em “Chave de API”. As palavras aparecem enquanto você fala. Diga os sinais que quiser: “comma”, “period”, “question mark”, “new line”. Com “Corrigir palavras anteriores”, “Jimmy, not Gemini” ou “delete that” muda o que você disse antes; sem isso, cada palavra fica como foi dita.\n\nEnquanto o microfone está ligado, sua voz vai para o Google com a sua própria chave, e também o texto ditado, para corrigi-lo. Nada do que você digita é enviado. Com uma chave gratuita, o Google pode usar ambos para melhorar seus produtos. Sem Internet, o reconhecedor do celular abaixo assume."</string>
+    <string name="online_copy_first">"Copie primeiro sua chave de API e toque aqui de novo."</string>
+    <string name="online_no_key">"Cole aqui sua chave de API do Google para usar o modelo melhor."</string>
+    <string name="online_no_connection">"Sem conexão com o Google. Usando o reconhecedor do celular."</string>
+    <string name="online_key_refused">"O Google recusou a chave de API. Usando o reconhecedor do celular."</string>
+    <string name="online_limit">"O limite do Google foi atingido por enquanto. Usando o reconhecedor do celular."</string>
+    <string name="online_busy">"O Google está sobrecarregado agora. Usando o reconhecedor do celular."</string>
 </resources>

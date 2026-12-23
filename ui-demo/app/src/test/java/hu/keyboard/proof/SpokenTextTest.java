@@ -121,6 +121,25 @@ public final class SpokenTextTest {
                 + " dấu phẩy. Cảm ơn anh dấu chấm than."));
   }
 
+  /** Only the last mark is told as a spoken one; the ones before it turn into the recognizer's own. */
+  @Test
+  public void marksOfEarlierGuessesStay() {
+    String guess = "";
+    for (String next :
+        new String[] {
+          "Mẹ ơi", "Mẹ ơi {phẩy}", "Mẹ ơi, con về trễ", "Mẹ ơi, con về trễ nha {chấm}",
+          "Mẹ ơi, con về trễ nha. Mẹ ăn cơm trước đi {chấm} than."
+        }) guess = SpokenText.merge(guess, next);
+    assertEquals("Mẹ ơi, {phẩy} con về trễ nha. {dấu chấm} Mẹ ăn cơm trước đi {chấm} than.", guess);
+    assertEquals(
+        "Mẹ ơi, con về trễ nha. Mẹ ăn cơm trước đi!", settled(guess, "Mẹ ơi, con về trễ nha. Mẹ ăn cơm trước đi."));
+    assertEquals("Lan ơi, {phẩy} mai đi", SpokenText.merge("Lan ơi phẩy", "Lan ơi, mai đi"));
+    assertEquals("Lan ơi phẩy mai đi", SpokenText.merge("Lan ơi phẩy", "Lan ơi phẩy mai đi"));
+    assertEquals("Lan ơi {phẩy} mai đi", SpokenText.merge("Lan ơi {phẩy}", "Lan ơi {phẩy} mai đi"));
+    assertEquals("We made it! {chấm than} Yes", SpokenText.merge("We made it! {exclamation_mark}", "We made it! Yes"));
+    assertEquals("Mai đi", SpokenText.merge("Bay {phẩy}", "Mai đi"));
+  }
+
   /** The model heard the mark, and the guess had another word for its name. */
   @Test
   public void misheardNamesOfMarksCount() {

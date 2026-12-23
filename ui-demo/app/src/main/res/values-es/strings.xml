@@ -153,10 +153,10 @@
     <string name="speech_error">"Error de dictado (%1$d)"</string>
     <string name="preview_input_description">"Teclado. Texto escrito: %1$s"</string>
     <string name="speech_consent_title">"¿Permitir el dictado?"</string>
-    <string name="speech_consent_message">"El dictado usa el reconocedor de voz del teléfono, normalmente Google, que puede subir el audio del micrófono. El teclado no tiene acceso a Internet y la escritura se queda en este teléfono. Puedes desactivarlo en los ajustes de dictado."</string>
+    <string name="speech_consent_message">"Con tu propia clave de API, el dictado envía tu voz a Google mientras el micrófono está activo, y el texto dictado para corregirlo. Sin clave o sin Internet usa el reconocedor de voz del teléfono, que también puede subir tu voz. No se envía nada de lo que escribes. Con una clave gratuita, Google puede usarlo para mejorar sus productos. Puedes desactivarlo en los ajustes de dictado."</string>
     <string name="speech_consent_allow">"Permitir"</string>
     <string name="speech_consent_decline">"Ahora no"</string>
-    <string name="privacy_summary">"Escritura local\nLa escritura, corrección y búsqueda de emojis se ejecutan en este dispositivo. Sin permiso de Internet, cuenta, analítica, servidor del desarrollador ni conexión a GitHub en segundo plano. GitHub aloja el código, no un servicio de escritura.\n\nDictado opcional\nUn servicio externo, normalmente Google, puede grabar y subir audio tras una aprobación independiente y permiso del micrófono. Puedes revocar la aprobación en los ajustes de dictado.\n\nAvisos de Android\nUn teclado puede recibir lo que escribes. El aviso de Android describe esta capacidad; por sí solo no indica malware. El código abierto no garantiza un APK seguro. Revisa por separado las alertas de Play Protect, firma y manipulación. Esta versión previa no tiene firma de producción de confianza ni garantía de seguridad independiente.\n\nAlmacenamiento local\nAjustes, emojis recientes, diccionarios y fuente opcional quedan en almacenamiento privado. También quedan allí las palabras que escribes y no están en ningún diccionario, con su número de usos, y dónde caen tus toques, hasta que desactives el aprendizaje. El historial del portapapeles guarda el texto copiado en almacenamiento privado hasta que lo elimines o lo desactives. No hay historial de escritura. La aplicación que recibe el texto tiene su propia política de privacidad."</string>
+    <string name="privacy_summary">"Escritura local\nLa escritura, corrección y búsqueda de emojis se ejecutan en este dispositivo. El permiso de Internet sirve para una sola cosa: con tu propia clave de API, el dictado envía tu voz y el texto dictado a Google mientras el micrófono está activo. Sin cuenta, analítica, servidor del desarrollador ni conexión a GitHub en segundo plano. GitHub aloja el código, no un servicio de escritura.\n\nDictado opcional\nUn servicio externo, normalmente Google, puede grabar y subir audio tras una aprobación independiente y permiso del micrófono. Puedes revocar la aprobación en los ajustes de dictado.\n\nAvisos de Android\nUn teclado puede recibir lo que escribes. El aviso de Android describe esta capacidad; por sí solo no indica malware. El código abierto no garantiza un APK seguro. Revisa por separado las alertas de Play Protect, firma y manipulación. Esta versión previa no tiene firma de producción de confianza ni garantía de seguridad independiente.\n\nAlmacenamiento local\nAjustes, emojis recientes, diccionarios y fuente opcional quedan en almacenamiento privado. También quedan allí las palabras que escribes y no están en ningún diccionario, con su número de usos, y dónde caen tus toques, hasta que desactives el aprendizaje. El historial del portapapeles guarda el texto copiado en almacenamiento privado hasta que lo elimines o lo desactives. No hay historial de escritura. La aplicación que recibe el texto tiene su propia política de privacidad."</string>
     <string name="recognizer_setup">"Selecciona un reconocedor de voz predeterminado en los ajustes de entrada de voz de Android y vuelve a tocar el micrófono."</string>
     <string name="number_row">"Fila de números"</string>
     <string name="telex_note">"El vietnamita usa Telex ampliado: aa â, aw ă, ee ê, oo ô, ow o [ ơ, uw, w o ] ư, dd đ. s f r x j añaden los tonos y z los quita; las marcas pueden ir al final de la palabra y pulsar dos veces una tecla de marca deja la letra."</string>
@@ -168,4 +168,20 @@
     <string name="donate_qr_saved">"Imagen QR guardada en Fotos"</string>
     <string name="donate_qr_save_failed">"No se pudo guardar la imagen QR"</string>
     <string name="donate_account_copied">"Copiado: 3602092008 (Techcombank)"</string>
+    <string name="online_model">"Modelo en vivo de Google"</string>
+    <string name="online_key">"Clave de API"</string>
+    <string name="online_paste">"Pegar del portapapeles"</string>
+    <string name="online_saved">"Guardada"</string>
+    <string name="online_checking">"Comprobando…"</string>
+    <string name="online_works">"Funciona"</string>
+    <string name="online_refused">"Rechazada por Google"</string>
+    <string name="online_remove">"Quitar la clave"</string>
+    <string name="online_smart">"Corregir palabras anteriores"</string>
+    <string name="online_note">"Copia tu clave de API de Gemini y toca «Clave de API». Las palabras aparecen mientras hablas. Di los signos que quieras: «comma», «period», «question mark», «new line». Con «Corregir palabras anteriores», «Jimmy, not Gemini» o «delete that» cambia lo que dijiste antes; sin ello, cada palabra queda como se dijo.\n\nMientras el micrófono está activo, tu voz va a Google con tu propia clave, y también el texto dictado, para corregirlo. No se envía nada de lo que escribes. Con una clave gratuita, Google puede usar ambos para mejorar sus productos. Sin Internet, se usa el reconocedor del teléfono de abajo."</string>
+    <string name="online_copy_first">"Primero copia tu clave de API y vuelve a tocar aquí."</string>
+    <string name="online_no_key">"Pega aquí tu clave de API de Google para usar el modelo mejor."</string>
+    <string name="online_no_connection">"Sin conexión con Google. Se usa el reconocedor del teléfono."</string>
+    <string name="online_key_refused">"Google rechazó la clave de API. Se usa el reconocedor del teléfono."</string>
+    <string name="online_limit">"Se alcanzó por ahora el límite de Google. Se usa el reconocedor del teléfono."</string>
+    <string name="online_busy">"Google está saturado ahora. Se usa el reconocedor del teléfono."</string>
 </resources>

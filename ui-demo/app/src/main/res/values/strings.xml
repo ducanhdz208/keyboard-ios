@@ -164,10 +164,10 @@
     <string name="speech_error">"Dictation error (%1$d)"</string>
     <string name="preview_input_description">"Keyboard. Entered text: %1$s"</string>
     <string name="speech_consent_title">"Allow dictation?"</string>
-    <string name="speech_consent_message">"Dictation uses your phone’s speech recognizer, usually Google, which may upload microphone audio. The keyboard has no Internet access, and typing stays on this phone. You can turn this off in Dictation settings."</string>
+    <string name="speech_consent_message">"With your own API key, dictation sends your voice to Google while the microphone is on, and the dictated text to correct it. Without a key or Internet it uses your phone’s speech recognizer, which may upload your voice too. Nothing you type is sent. With a free key, Google may use this to improve its products. You can turn this off in Dictation settings."</string>
     <string name="speech_consent_allow">"Allow"</string>
     <string name="speech_consent_decline">"Not now"</string>
-    <string name="privacy_summary">"Local typing\nTyping, correction and emoji search run on this device. There is no Internet permission, account, analytics, developer server or background GitHub connection. GitHub hosts the source, not a typing service.\n\nOptional dictation\nAn external recognizer, usually Google, may record and upload audio after separate approval and microphone permission. You can revoke approval in dictation settings.\n\nAndroid warnings\nA keyboard can receive what you type. Android’s keyboard warning describes this capability; it is not by itself a malware finding. Open source does not guarantee a safe APK. Review Play Protect, signature and tampering alerts separately. This preview has no trusted production signing identity or independent security guarantee.\n\nLocal storage\nSettings, recent emoji, dictionaries and an optional font stay in private app storage. Words you type that no dictionary has, with a count, and where your taps land are kept there too until you turn learning off. Clipboard history keeps copied text in private app storage until you delete it or turn the history off. There is no typing-history database. The app receiving your text has its own privacy policy."</string>
+    <string name="privacy_summary">"Local typing\nTyping, correction and emoji search run on this device. The Internet permission is for one thing: with your own API key, dictation sends your voice and the dictated text to Google while the microphone is on. There is no account, analytics, developer server or background GitHub connection. GitHub hosts the source, not a typing service.\n\nOptional dictation\nAn external recognizer, usually Google, may record and upload audio after separate approval and microphone permission. You can revoke approval in dictation settings.\n\nAndroid warnings\nA keyboard can receive what you type. Android’s keyboard warning describes this capability; it is not by itself a malware finding. Open source does not guarantee a safe APK. Review Play Protect, signature and tampering alerts separately. This preview has no trusted production signing identity or independent security guarantee.\n\nLocal storage\nSettings, recent emoji, dictionaries and an optional font stay in private app storage. Words you type that no dictionary has, with a count, and where your taps land are kept there too until you turn learning off. Clipboard history keeps copied text in private app storage until you delete it or turn the history off. There is no typing-history database. The app receiving your text has its own privacy policy."</string>
     <string name="recognizer_setup">"Select a default speech recognizer in Android voice input settings, then tap the microphone again."</string>
     <string name="number_row">"Number row"</string>
     <string name="telex_note">"Vietnamese uses extended Telex: aa â, aw ă, ee ê, oo ô, ow or [ ơ, uw, w or ] ư, dd đ. s f r x j add the tones and z removes them; marks may come at the end of the word, and typing a mark key twice keeps the letter."</string>
@@ -179,4 +179,20 @@
     <string name="donate_qr_saved">"QR image saved to Photos"</string>
     <string name="donate_qr_save_failed">"Could not save QR image"</string>
     <string name="donate_account_copied">"Copied: 3602092008 (Techcombank)"</string>
+    <string name="online_model">"Google live model"</string>
+    <string name="online_key">"API key"</string>
+    <string name="online_paste">"Paste from clipboard"</string>
+    <string name="online_saved">"Saved"</string>
+    <string name="online_checking">"Checking…"</string>
+    <string name="online_works">"Works"</string>
+    <string name="online_refused">"Refused by Google"</string>
+    <string name="online_remove">"Remove the key"</string>
+    <string name="online_smart">"Fix earlier words"</string>
+    <string name="online_note">"Copy your Gemini API key, then tap “API key”. The words appear while you speak. Say the marks you want: “comma”, “period”, “question mark”, “new line”. With “Fix earlier words” on, “Jimmy, not Gemini” or “delete that” changes what you said before; off, every word stays as spoken.\n\nWhile the microphone is on, your voice goes to Google with your own key, and so does the dictated text, to correct it. Nothing you type is sent. With a free key, Google may use both to improve its products. Without Internet, the phone’s recognizer below takes over."</string>
+    <string name="online_copy_first">"Copy your API key first, then tap here again."</string>
+    <string name="online_no_key">"Paste your Google API key here for the better model."</string>
+    <string name="online_no_connection">"No connection to Google. Using the phone’s recognizer."</string>
+    <string name="online_key_refused">"Google refused the API key. Using the phone’s recognizer."</string>
+    <string name="online_limit">"Google’s limit is reached for now. Using the phone’s recognizer."</string>
+    <string name="online_busy">"Google is overloaded right now. Using the phone’s recognizer."</string>
 </resources>

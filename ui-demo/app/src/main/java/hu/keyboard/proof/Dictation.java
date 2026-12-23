@@ -25,15 +25,15 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 /**
- * Speech through the system-selected recognizer, with Google fallbacks, until the user stops it or
- * stays silent. The provider may upload audio. Explicit approval is required; this keyboard stores
+ * Speech through the phone's recognizer, Google's if there is one, until the user stops it or stays
+ * silent. The provider may upload audio. Explicit approval is required; this keyboard stores
  * no recording.
  *
  * <p>Google's recognizer gets the sound from the keyboard's own {@link Microphone}: with its own it
  * often loses what is said after a pause, and on some phones it hears nothing at all. Others may
  * not know how to take sound from an app, so they use theirs.
  */
-final class Dictation {
+final class Dictation implements Speech {
   interface Listener {
     default void ready() {}
 
@@ -71,6 +71,7 @@ final class Dictation {
   private int unclear, engine;
   private List<ComponentName> engines = List.of();
   private String tag, partial = "";
+  private List<byte[]> before = List.of();
   // Recognizers that listened and heard nothing at all: some phones ship one that is deaf for
   // keyboards, so the next dictation begins with another.
   private final Set<ComponentName> silent = new HashSet<>();
@@ -85,7 +86,8 @@ final class Dictation {
     microphone = new Microphone(context);
   }
 
-  boolean active() {
+  @Override
+  public boolean active() {
     return active;
   }
 
@@ -100,7 +102,7 @@ final class Dictation {
       if (info.serviceInfo.enabled && info.serviceInfo.exported)
         available.add(new ComponentName(info.serviceInfo.packageName, info.serviceInfo.name).flattenToString());
     List<ComponentName> result = new ArrayList<>();
-    for (String name : SpeechEnginePolicy.order(configured(context), available))
+    for (String name : SpeechEnginePolicy.order(configured(context), chosen(context), available))
       result.add(ComponentName.unflattenFromString(name));
     return result;
   }
@@ -119,6 +121,22 @@ final class Dictation {
     return component == null ? null : component.flattenToString();
   }
 
+  /** Whether the user installed the configured recognizer; one that came with the phone is no choice. */
+  private static boolean chosen(Context context) {
+    String value = configured(context);
+    try {
+      return value != null && !system(context, ComponentName.unflattenFromString(value));
+    } catch (android.content.pm.PackageManager.NameNotFoundException missing) {
+      return false;
+    }
+  }
+
+  private static boolean system(Context context, ComponentName service)
+      throws android.content.pm.PackageManager.NameNotFoundException {
+    return (context.getPackageManager().getApplicationInfo(service.getPackageName(), 0).flags
+        & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0;
+  }
+
   static boolean needsSetup(Context context) {
     ComponentName selected = service(context);
     return selected != null && needsSetup(context, selected);
@@ -127,10 +145,8 @@ final class Dictation {
   private static boolean needsSetup(Context context, ComponentName selected) {
     if (takesSound(selected)) return false; // It need not reach the microphone itself.
     try {
-      boolean system = (context.getPackageManager().getApplicationInfo(selected.getPackageName(), 0).flags
-          & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0;
       boolean systemChoice = selected.flattenToString().equals(configured(context));
-      if (system || systemChoice) return false;
+      if (systemChoice || system(context, selected)) return false;
       return SpeechEnginePolicy.needsSetup(android.os.Build.VERSION.SDK_INT, false, false,
           selected.equals(onDeviceService()));
     } catch (android.content.pm.PackageManager.NameNotFoundException missing) {
@@ -178,6 +194,11 @@ final class Dictation {
    * @param language a BCP 47 locale such as hu-HU
    */
   boolean start(String language) {
+    return start(language, List.of());
+  }
+
+  /** @param before sound from just now that this recognizer should hear first, if it can */
+  boolean start(String language, List<byte[]> before) {
     if (!new KeyboardSettings(context).enabled(MicPermissionActivity.CONSENT_KEY, false))
       throw new IllegalStateException("External speech recognition has not been approved");
     cancel();
@@ -189,6 +210,7 @@ final class Dictation {
     }
     if (silent.containsAll(usable)) silent.clear();
     usable.sort(Comparator.comparing(silent::contains));
+    this.before = before;
     engines = usable;
     engine = unclear = 0;
     tag = language;
@@ -226,7 +248,7 @@ final class Dictation {
   }
 
   private static boolean takesSound(ComponentName component) {
-    return component != null && component.getPackageName().equals("com.google.android.tts");
+    return component != null && component.getPackageName().equals(SpeechEnginePolicy.GOOGLE);
   }
 
   /** Lets the recognizer take the sound from the keyboard, as one session with many pieces. */
@@ -241,8 +263,12 @@ final class Dictation {
     boolean recording =
         microphone.start(
             new Microphone.Sink() {
+              private List<byte[]> first = before;
+
               @Override
               public void sound(byte[] pcm) throws IOException {
+                for (byte[] piece : first) out.write(piece);
+                first = List.of();
                 out.write(pcm);
               }
 
@@ -256,6 +282,7 @@ final class Dictation {
       close(pipe[0]);
       return false;
     }
+    before = List.of();
     source = pipe[0];
     intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, source);
     intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1);
@@ -281,7 +308,8 @@ final class Dictation {
   }
 
   /** Stops recording; what was said last still arrives through {@link Listener#piece}. */
-  void stop() {
+  @Override
+  public void stop() {
     if (!active) return;
     if (stopping || recognizer == null) {
       finish(0);
@@ -296,7 +324,8 @@ final class Dictation {
     handler.postDelayed(late, LAST_MS);
   }
 
-  void cancel() {
+  @Override
+  public void cancel() {
     active = false;
     handler.removeCallbacksAndMessages(null);
     release();

@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import struct
+import re
 import subprocess
 import zipfile
 
@@ -28,12 +29,13 @@ if args.aapt is None:
     args.aapt = Path(sdk) / "build-tools/36.0.0" / ("aapt.exe" if os.name == "nt" else "aapt")
 badging = subprocess.check_output([str(args.aapt), "dump", "badging", str(args.apk)], text=True)
 permissions = subprocess.check_output([str(args.aapt), "dump", "permissions", str(args.apk)], text=True)
-assert "android.permission.INTERNET" not in permissions, "Packaged APK has network access"
+asked = set(re.findall(r"^uses-permission: name='([^']+)'", permissions, re.M))
+assert asked == {"android.permission.INTERNET", "android.permission.RECORD_AUDIO"}, f"Unexpected permissions: {asked}"
 assert "sdkVersion:'33'" in badging, "Minimum Android version changed: review the test matrix"
 for feature in ["android.hardware.microphone", "android.hardware.screen.portrait"]:
     assert f"uses-feature-not-required: name='{feature}'" in badging, f"Unnecessary device filter: {feature}"
 report["minimum_api"] = 33
-report["internet_permission"] = False
+report["permissions"] = sorted(asked)
 report["microphone_required"] = False
 report["portrait_hardware_required"] = False
 seen = set()
