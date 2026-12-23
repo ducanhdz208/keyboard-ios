@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.2 — 2026-12-23
+
+The app updates itself.
+
+- **Settings → Updates** finds new versions in the private repository `keyboard-ios-releases`, downloads them and hands them to Android, which asks you before it installs. It needs a GitHub token of your own that can read this one repository. The app looks once a day at most, when you open the settings.
+- An update is only installed if its checksum is the published one and its signature is the same as before.
+- The token and the API key for dictation are now encrypted with a key that never leaves the phone's keystore. A key saved by 1.4.1 is encrypted when it is next used.
+- API keys and access tokens no longer enter the clipboard list; those already in it are removed.
+- **Settings → Dictation → API key** is a text field with a Save button; it no longer takes the key from the clipboard by itself. Below it stands whether the key is valid.
+
 ## 1.4.1 — 2026-12-23
 
 Online dictation, with Internet access for it.

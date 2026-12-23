@@ -30,7 +30,8 @@ if args.aapt is None:
 badging = subprocess.check_output([str(args.aapt), "dump", "badging", str(args.apk)], text=True)
 permissions = subprocess.check_output([str(args.aapt), "dump", "permissions", str(args.apk)], text=True)
 asked = set(re.findall(r"^uses-permission: name='([^']+)'", permissions, re.M))
-assert asked == {"android.permission.INTERNET", "android.permission.RECORD_AUDIO"}, f"Unexpected permissions: {asked}"
+assert asked == {"android.permission.INTERNET", "android.permission.RECORD_AUDIO",
+                 "android.permission.REQUEST_INSTALL_PACKAGES"}, f"Unexpected permissions: {asked}"
 assert "sdkVersion:'33'" in badging, "Minimum Android version changed: review the test matrix"
 for feature in ["android.hardware.microphone", "android.hardware.screen.portrait"]:
     assert f"uses-feature-not-required: name='{feature}'" in badging, f"Unnecessary device filter: {feature}"

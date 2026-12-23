@@ -342,6 +342,13 @@ final class IosPage extends FrameLayout {
     return row;
   }
 
+  /** A row that does something, in the colour of links, like a button in an iOS list. */
+  View button(String title, Runnable action) {
+    LinearLayout row = rowShell(false, action);
+    row.addView(ui.text(title, 17, ui.link, ui.regular));
+    return row;
+  }
+
   /** A row of a choice list: the selected one carries a checkmark. Returns the checkmark. */
   View checkRow(String title, boolean checked, Runnable action) {
     LinearLayout row = rowShell(false, action);

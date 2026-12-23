@@ -15,7 +15,7 @@ import android.widget.*;
  */
 final class IosUi {
   static final int BLUE = 0xff0088ff, PINK = 0xffff2d55, GREY = 0xff8e8e93, RED = 0xffff383c,
-      PURPLE = 0xffcb30e0;
+      PURPLE = 0xffcb30e0, GREEN = 0xff34c759;
   private static Typeface regularFace, mediumFace, semiboldFace, boldFace, displayFace;
 
   final Activity activity;
@@ -358,6 +358,22 @@ final class IosUi {
           star(p, 10.2f, 13.4f, 7.4f);
           star(p, 17.8f, 5.6f, 3.3f);
           star(p, 18.4f, 17.6f, 2f);
+          c.drawPath(p, pen);
+          break;
+        case "update":
+          // square.and.arrow.down
+          stroke(1.75f);
+          p.moveTo(8.6f, 9.4f);
+          p.lineTo(6.4f, 9.4f);
+          p.lineTo(6.4f, 19.4f);
+          p.lineTo(17.6f, 19.4f);
+          p.lineTo(17.6f, 9.4f);
+          p.lineTo(15.4f, 9.4f);
+          p.moveTo(12, 3.8f);
+          p.lineTo(12, 14.6f);
+          p.moveTo(8.9f, 11.6f);
+          p.lineTo(12, 14.7f);
+          p.lineTo(15.1f, 11.6f);
           c.drawPath(p, pen);
           break;
         case "heart":

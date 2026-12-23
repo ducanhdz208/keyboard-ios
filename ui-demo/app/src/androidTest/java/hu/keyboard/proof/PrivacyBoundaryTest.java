@@ -19,12 +19,13 @@ import org.junit.runner.RunWith;
 @RunWith(AndroidJUnit4.class)
 public final class PrivacyBoundaryTest {
   @Test
-  public void asksForNothingButTheMicrophoneAndTheNetwork() throws Exception {
+  public void asksForNothingButTheMicrophoneTheNetworkAndUpdates() throws Exception {
     Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
     String[] permissions = context.getPackageManager()
         .getPackageInfo(context.getPackageName(), PackageManager.GET_PERMISSIONS).requestedPermissions;
-    // The network is for dictation alone, see NetworkBoundaryTest.
-    assertEquals(Set.of(Manifest.permission.INTERNET, Manifest.permission.RECORD_AUDIO),
+    // The network is for dictation and updates alone, see NetworkBoundaryTest.
+    assertEquals(Set.of(Manifest.permission.INTERNET, Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.REQUEST_INSTALL_PACKAGES),
         Set.of(permissions));
   }
 

@@ -8,7 +8,7 @@ import java.util.List;
 /**
  * The keyboard's clipboard list: copied text kept in private app storage until the user deletes
  * it. Pinned items stay at the top and are never pushed out; at most {@link #LIMIT} items are kept,
- * the oldest unpinned one leaving first. The last seen clip is remembered by its key (the system
+ * the oldest unpinned one leaving first. API keys and access tokens are not kept. The last seen clip is remembered by its key (the system
  * clip's timestamp, or a hash), so an item the user deleted is not added again while it is still on
  * the clipboard.
  */
@@ -45,7 +45,7 @@ final class ClipboardHistory {
 
   /** Adds copied text at the top of its group; copying an item again moves it up. */
   void add(String text, long now) {
-    if (text == null || text.isBlank() || text.length() > MAX_CHARS) return;
+    if (text == null || text.isBlank() || text.length() > MAX_CHARS || Secret.in(text)) return;
     int existing = indexOf(text);
     boolean pinned = existing >= 0 && items.get(existing).pinned();
     if (existing >= 0) items.remove(existing);
@@ -107,7 +107,7 @@ final class ClipboardHistory {
       if (parts.length != 3) continue;
       try {
         String text = unescape(parts[2]);
-        if (text.isBlank() || text.length() > MAX_CHARS) continue;
+        if (text.isBlank() || text.length() > MAX_CHARS || Secret.in(text)) continue;
         Item item = new Item(text, Long.parseLong(parts[0]), parts[1].equals("1"));
         (item.pinned() ? pinned : recent).add(item);
       } catch (NumberFormatException skipped) {

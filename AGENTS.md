@@ -3,8 +3,9 @@
 - Read README.md, docs/BUILD.md and docs/ARCHITECTURE.md first.
 - Keep the GPL license, the component notices and the source inventories. THIRD_PARTY_NOTICES.md must
   also be in `ui-demo/app/src/main/assets/licenses/NOTICE.txt`, word for word.
-- The INTERNET permission is for dictation only. `OnlineDictation` is the only class that may use the
-  network (`NetworkBoundaryTest`), and what is typed must never leave the phone.
+- The INTERNET permission is for dictation and the app's own updates. Only `OnlineDictation` and `Updates`
+  may use the network (`NetworkBoundaryTest`), and what is typed must never leave the phone.
+- Keys and tokens are the user's own, entered on the phone and kept in `Secret`. Never put one in the APK or in Git.
 - Keep private text, clipboard contents, signing keys, captures of conversations and machine-specific
   paths out of Git. Test with invented text.
 - Reproduce an editor or gesture problem before fixing it. Run the unit tests, lint and source checks,

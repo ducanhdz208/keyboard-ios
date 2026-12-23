@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package hu.keyboard.proof;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Log;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.KeyStore;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.regex.Pattern;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+
+/**
+ * What the user entered so that the app may use their accounts. It is no part of the APK. On the phone
+ * it is encrypted with a key that Android's keystore keeps and never hands out, so a copy of the
+ * app's files is worth nothing on another device.
+ */
+enum Secret {
+  /** For dictation. Google's keys are one long word that begins with AIza or AQ. */
+  GOOGLE("key", "(AIza|AQ\\.)[A-Za-z0-9_-]{25,200}"),
+  /**
+   * For updates. Only a fine-grained token, which can be made to read a single repository; the classic
+   * ones open everything.
+   */
+  GITHUB("github", "github_pat_[A-Za-z0-9_]{40,250}");
+
+  private static final String TAG = "Secret", KEYSTORE = "AndroidKeyStore", ALIAS = "secrets";
+  /** Before an encrypted value; without it the value is from version 1.4.1, which kept it as it was. */
+  private static final String SEALED = "v1:";
+  private static final int TAG_BITS = 128;
+  private static final Pattern BETWEEN = Pattern.compile("[\\s\"'`<>,;]+");
+  private static final Pattern CLASSIC = Pattern.compile("gh[a-z]_[A-Za-z0-9]{30,250}");
+  /** Read once; the keyboard needs the key at every tap on the microphone. */
+  private static final Map<Secret, String> READ = new EnumMap<>(Secret.class);
+
+  private final String name;
+  private final Pattern shape;
+
+  Secret(String name, String shape) {
+    this.name = name;
+    this.shape = Pattern.compile(shape);
+  }
+
+  private static SharedPreferences store(Context context) {
+    return context.getSharedPreferences("online_speech", Context.MODE_PRIVATE);
+  }
+
+  /** Empty when there is none. */
+  String read(Context context) {
+    synchronized (READ) {
+      String known = READ.get(this);
+      if (known != null) return known;
+      String value = store(context).getString(name, "");
+      if (value.startsWith(SEALED)) value = open(value);
+      else if (!value.isEmpty()) save(context, value);
+      READ.put(this, value);
+      return value;
+    }
+  }
+
+  void save(Context context, String secret) {
+    synchronized (READ) {
+      READ.put(this, secret);
+    }
+    String sealed = seal(secret);
+    // Without a keystore it is forgotten when the app ends; it is never written as it is.
+    if (sealed.isEmpty()) store(context).edit().remove(name).apply();
+    else store(context).edit().putString(name, sealed).apply();
+  }
+
+  void forget(Context context) {
+    synchronized (READ) {
+      READ.put(this, "");
+    }
+    store(context).edit().remove(name).apply();
+  }
+
+  /** As if the app had just started, for tests. */
+  static void restart() {
+    synchronized (READ) {
+      READ.clear();
+    }
+  }
+
+  private static SecretKey key() throws GeneralSecurityException, java.io.IOException {
+    KeyStore keys = KeyStore.getInstance(KEYSTORE);
+    keys.load(null);
+    if (keys.getKey(ALIAS, null) instanceof SecretKey there) return there;
+    KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE);
+    generator.init(
+        new KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build());
+    return generator.generateKey();
+  }
+
+  private static String seal(String secret) {
+    try {
+      Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+      cipher.init(Cipher.ENCRYPT_MODE, key());
+      byte[] sealed = cipher.doFinal(secret.getBytes(StandardCharsets.UTF_8)), start = cipher.getIV();
+      byte[] all = Arrays.copyOf(start, start.length + sealed.length);
+      System.arraycopy(sealed, 0, all, start.length, sealed.length);
+      return SEALED + start.length + ":" + Base64.getEncoder().encodeToString(all);
+    } catch (GeneralSecurityException | java.io.IOException | RuntimeException unavailable) {
+      Log.w(TAG, "Cannot encrypt: " + unavailable.getClass().getSimpleName());
+      return "";
+    }
+  }
+
+  private static String open(String value) {
+    try {
+      String[] parts = value.split(":", 3);
+      int start = Integer.parseInt(parts[1]);
+      byte[] all = Base64.getDecoder().decode(parts[2]);
+      Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+      cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(TAG_BITS, all, 0, start));
+      return new String(cipher.doFinal(all, start, all.length - start), StandardCharsets.UTF_8);
+    } catch (GeneralSecurityException | java.io.IOException | RuntimeException unreadable) {
+      Log.w(TAG, "Cannot decrypt: " + unreadable.getClass().getSimpleName());
+      return "";
+    }
+  }
+
+  // ---- What they look like ----
+
+  /** The secret in what the user entered, which may have more around it; empty if there is none. */
+  String find(String text) {
+    for (String word : BETWEEN.split(text)) if (shape.matcher(word).matches()) return word;
+    return "";
+  }
+
+  /** Whether a text holds something that the clipboard list must not keep. */
+  static boolean in(String text) {
+    for (Secret one : values()) if (!one.find(text).isEmpty()) return true;
+    for (String word : BETWEEN.split(text)) if (CLASSIC.matcher(word).matches()) return true;
+    return false;
+  }
+}

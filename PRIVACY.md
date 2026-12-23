@@ -11,6 +11,7 @@ about the source in this repository, not about every APK that uses the project's
 | Clipboard history | Keeps copied text in private app storage on the device until you delete it; on by default, turning it off deletes it |
 | Optional dictation with your own API key | Google's Gemini API: your voice while the microphone is on, and the dictated text to correct it, after separate approval |
 | Optional dictation without a key | Installed speech-recognition provider, usually Google; audio may be uploaded after separate approval |
+| Updates, with your own GitHub token | GitHub: the token and a request for the newest version, when you open the settings, once a day at most |
 | GitHub repository | Hosts source code and project documentation; it is not a keyboard backend |
 
 Apart from that there is no connection of any kind: no developer-operated API,
@@ -36,8 +37,8 @@ of the official releases. Nobody has independently audited the app.
 
 ## Typing
 
-The keyboard application declares the `INTERNET` permission for dictation only: one
-class uses the network, and a test keeps it that way. Offline correction
+The keyboard application declares the `INTERNET` permission for dictation and its own
+updates: two classes use the network, and a test keeps it that way. Offline correction
 runs locally using bundled read-only dictionaries. The application has no
 analytics or account system. It does not intentionally persist a typing history,
 passwords, audio or recognized speech. Text necessarily passes through memory and
@@ -83,13 +84,13 @@ removes the application's private files and preferences.
 
 ## Optional speech recognition
 
-**With your own API key.** Once you have pasted a Gemini API key in the dictation settings, the
+**With your own API key.** Once you have entered a Gemini API key in the dictation settings, the
 keyboard sends the sound of the microphone to Google's live transcription model while dictation is
 on, together with the languages you type in. Dictated text that may hold a spoken correction goes to
 a Google text model, also with what was recognized just before. If you go on dictating right after
 an earlier dictation, that text is included. Nothing that you type is sent. Google's terms for the
-Gemini API apply; with a free key, Google may use the data to improve its products. The key is kept
-in private app storage, which is not backed up, and is sent to Google alone; you can remove it in the same place.
+Gemini API apply; with a free key, Google may use the data to improve its products. The key is sent to
+Google alone and kept as described under "Keys and tokens"; you can remove it in the same place.
 
 **Without a key or a connection**, tapping the microphone invokes an installed Android speech
 recognizer: Google Speech Services if present, unless you installed and chose another one, otherwise
@@ -104,6 +105,22 @@ recognition session. If approval is declined, ordinary typing continues locally.
 No offline speech recognition guarantee is made. See the Android
 [SpeechRecognizer documentation](https://developer.android.com/reference/android/speech/SpeechRecognizer),
 which explicitly describes remote audio processing as a possible implementation.
+
+## Updates
+
+Nothing happens until you enter a GitHub token in Settings → Updates. Then the app asks GitHub for the
+newest version in the private repository `keyboard-ios-releases` when you open the settings, once a day
+at most, and when you tap the row. GitHub sees the token and your IP address. The app never installs
+anything on its own: it checks the published SHA-256 checksum, and Android then checks the signature and
+asks you.
+
+## Keys and tokens
+
+Your API key and GitHub token are not part of the APK. They are encrypted with AES-GCM in private app
+storage that is not backed up; the encryption key is kept by Android's keystore and cannot be exported.
+Copied keys and tokens of these kinds are left out of the clipboard list. Somebody who controls the
+unlocked or rooted phone could still use them, so give the token read access to that one repository only,
+and delete it on GitHub if the phone is lost.
 
 ## Development and reports
 

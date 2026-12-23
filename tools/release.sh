@@ -18,6 +18,7 @@ tag="v$version"
 apk="release/Keyboard-iOS-$version.apk"
 repository="ducanhdz208/keyboard-ios"
 page="https://github.com/$repository"
+updates="ducanhdz208/keyboard-ios-releases" # Private, for the APKs alone: installed apps update from it.
 
 echo "== $tag (versionCode $code): checking the repository"
 command -v gh >/dev/null || stop "the GitHub command line tool is missing: brew install gh && gh auth login"
@@ -102,4 +103,6 @@ git tag -f "$tag" >/dev/null
 git push origin HEAD:main "$tag"
 gh release create "$tag" "$apk" --repo "$repository" --title "$tag" --notes-file "$notes" --verify-tag ||
   stop "main and $tag are pushed, but there is no release yet; add one with $apk at $page/releases/new?tag=$tag"
+gh release create "$tag" "$apk" --repo "$updates" --title "$tag" --notes "$changes" ||
+  stop "the release is out, but installed apps cannot see it yet: gh release create $tag $apk --repo $updates"
 echo "Published: $page/releases/tag/$tag"

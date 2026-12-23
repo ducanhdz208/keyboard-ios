@@ -79,9 +79,13 @@ Android's voice-input settings instead. `SpokenText` turns
 spoken marks into punctuation and drops the ones that a recognizer adds at pauses, and `DictationText`
 fits each piece to the text before the cursor.
 
-With the user's own API key (`OnlineKey`), `OnlineDictation` comes first. It is the only class that may use
-the network (`NetworkBoundaryTest`). It sends the `Tape` of the microphone to Google's live model, in the mode that
+With the user's own API key (`Secret`), `OnlineDictation` comes first. Besides `Updates` it is the only class
+that may use the network (`NetworkBoundaryTest`). It sends the `Tape` of the microphone to Google's live model, in the mode that
 writes every word as spoken: the smart mode also rewords. `LiveTranscript` keeps the text as the model
 writes it, `SpokenText` what is shown. `Correction` carries out plain corrections itself ("Jimmy, not
 Gemini"). It asks a text model about others only where the words before bear them out, because such a
 model also turns "It's a cat, not a dog" into "It's a dog".
+
+`Updates` asks GitHub's API for the newest release of the private repository `keyboard-ios-releases`, with
+the user's token, and streams the APK into a `PackageInstaller` session, which is only committed if size and
+checksum match. `Secret` holds the token and the API key, encrypted through Android's keystore.

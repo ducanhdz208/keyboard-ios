@@ -80,6 +80,7 @@ usual words are not learned unless you choose them in the suggestion strip.
 - iOS-style numpad, compact landscape layout, optional number row
 - Light and dark, in Standard (the default) or Liquid Glass
 - iOS 26-style settings, in all ten languages
+- Updates itself from a private repository, with your own GitHub token
 
 ## Vietnamese
 
@@ -102,7 +103,7 @@ Portuguese, Polish and Dutch. Tap the globe to switch.
 
 ## Install
 
-1. Download `Keyboard-iOS-1.4.1.apk` from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and install it.
+1. Download `Keyboard-iOS-1.4.2.apk` from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and install it.
 2. Open **Keyboard iOS** and turn it on in Android's keyboard settings.
 3. Pick it in the keyboard switcher.
 
@@ -115,14 +116,16 @@ Android shows a warning for every third-party keyboard. [PRIVACY.md](PRIVACY.md)
 
 Everything you type stays on your phone. There is no account and no analytics.
 
-The one exception is **dictation**, which is optional and asks first. It is all that the Internet
-permission is for:
+The one exception is **dictation**, which is optional and asks first:
 
-- With your own Gemini API key ([get one](https://aistudio.google.com/apikey), copy it and tap **Settings →
+- With your own Gemini API key ([get one](https://aistudio.google.com/apikey), enter it in **Settings →
   Dictation → API key**), it sends your voice and the dictated text to Google while the microphone is on.
   With a free key, Google may use them to improve its products.
 - Without a key or a connection it uses the phone's speech recognizer, usually Google's, which may upload
   audio too. If that listens but writes nothing, open **Settings → Dictation → Recognizer** and pick Google there.
+
+Besides that, the app only goes online to look for its own updates, and only once you have entered a GitHub
+token in **Settings → Updates**. Keys and tokens are encrypted on the phone.
 
 ## Known limitations
 

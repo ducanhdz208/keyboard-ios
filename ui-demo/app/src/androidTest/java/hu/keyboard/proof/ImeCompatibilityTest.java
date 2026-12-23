@@ -691,8 +691,8 @@ public final class ImeCompatibilityTest {
       expect(field, "próba beszéd");
       assertEquals("Final result must commit the existing composition", -1, composingStart(field));
       // The silence that follows ends dictation, so the next tap starts a new one. If it had not,
-      // the tap would only stop the first.
-      SystemClock.sleep(600);
+      // the tap would only stop the first. Slow emulators need their time for it.
+      SystemClock.sleep(1800);
       expect(field, "próba beszéd");
       tap(1072, 2436);
       expect(field, "próba beszéd próba");
@@ -733,9 +733,9 @@ public final class ImeCompatibilityTest {
     String testPackage = instrumentation.getContext().getPackageName();
     String engine = new ComponentName(testPackage, SyntheticRecognitionService.class.getName())
         .flattenToShortString();
-    String key = OnlineKey.read(context);
+    String key = Secret.GOOGLE.read(context);
     try {
-      OnlineKey.forget(context);
+      Secret.GOOGLE.forget(context);
       shell("settings put secure voice_recognition_service " + quote(engine));
       instrumentation.getUiAutomation().grantRuntimePermission(context.getPackageName(),
           android.Manifest.permission.RECORD_AUDIO);
@@ -745,7 +745,7 @@ public final class ImeCompatibilityTest {
       prefs.edit().putBoolean(MicPermissionActivity.CONSENT_KEY, true).putBoolean("online_asked", true).commit();
       check.run();
     } finally {
-      if (!key.isEmpty()) OnlineKey.save(context, key);
+      if (!key.isEmpty()) Secret.GOOGLE.save(context, key);
       // The fixture runs in a process of its own, which starts its sessions anew.
       shell("am force-stop " + testPackage);
       if (previousEngine.isEmpty() || previousEngine.equals("null"))

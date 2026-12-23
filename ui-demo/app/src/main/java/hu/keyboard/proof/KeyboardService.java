@@ -1242,7 +1242,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       askMicrophone();
       return;
     }
-    String key = OnlineKey.read(this);
+    String key = Secret.GOOGLE.read(this);
     if (key.isEmpty() && !settings.enabled("online_asked", false)) {
       // Once; whoever has no key then dictates with the phone's recognizer.
       settings.prefs.edit().putBoolean("online_asked", true).apply();

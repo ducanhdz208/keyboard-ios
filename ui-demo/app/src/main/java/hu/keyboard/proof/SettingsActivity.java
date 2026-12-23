@@ -9,7 +9,11 @@ import android.content.Intent;
 import android.graphics.*;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.*;
+import android.view.inputmethod.EditorInfo;
 import android.widget.*;
 import android.window.BackEvent;
 import android.window.OnBackAnimationCallback;
@@ -31,6 +35,8 @@ public final class SettingsActivity extends Activity {
 
   private KeyboardSettings settings;
   private IosUi ui;
+  private Updates updates;
+  private final Runnable updated = this::updateChanged;
   private FrameLayout stage;
   private IosPage page;
   private String screen = "home";
@@ -51,6 +57,7 @@ public final class SettingsActivity extends Activity {
     KeyboardSettings.refreshPhoneLanguage();
     settings = new KeyboardSettings(this);
     ui = new IosUi(this);
+    updates = Updates.get(this);
     if (state != null) {
       screen = state.getString("screen", "home");
       ArrayList<String> saved = state.getStringArrayList("stack");
@@ -67,6 +74,9 @@ public final class SettingsActivity extends Activity {
             | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
     if (controller != null) controller.setSystemBarsAppearance(ui.dark ? 0 : lightBars, lightBars);
     replace(state == null ? 0 : state.getInt("scroll", 0));
+    updates.listen(updated);
+    long last = settings.prefs.getLong("update_checked", 0), now = System.currentTimeMillis();
+    if (state == null && (now - last > CHECK_MS || now < last)) checkForUpdate();
     if (state == null) {
       int opens = settings.number("settings_opens", 0) + 1;
       settings.prefs.edit().putInt("settings_opens", opens).apply();
@@ -96,6 +106,7 @@ public final class SettingsActivity extends Activity {
 
   @Override
   protected void onDestroy() {
+    updates.unlisten(updated);
     if (donateDialog != null && donateDialog.isShowing()) donateDialog.dismissNow();
     if (backRegistered) {
       getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
@@ -142,6 +153,8 @@ public final class SettingsActivity extends Activity {
     stack.add(screen);
     offsets.add(page.scroll.getScrollY());
     screen = next;
+    changing = null;
+    draft = "";
     IosPage front = make(next, 0);
     stage.addView(front);
     under = page;
@@ -310,6 +323,7 @@ public final class SettingsActivity extends Activity {
         case "dictation" -> dictation();
         case "privacy" -> privacy();
         case "licenses" -> licenses();
+        case "update" -> updateScreen();
         default -> home();
       }
     made.scrollTo(scroll);
@@ -333,6 +347,7 @@ public final class SettingsActivity extends Activity {
           case "dictation" -> R.string.dictation;
           case "privacy" -> R.string.privacy_title;
           case "licenses" -> R.string.open_source_licenses;
+          case "update" -> R.string.updates;
           default -> R.string.settings;
         });
   }
@@ -552,6 +567,8 @@ public final class SettingsActivity extends Activity {
         getString(R.string.donate_row_subtitle), Accessory.NONE, this::showDonateDialog);
 
     page.section(null);
+    page.row("update", IosUi.GREEN, getString(R.string.updates), updateSummary(), "",
+        Accessory.PUSH, () -> open("update"));
     page.row("lock", IosUi.BLUE, getString(R.string.privacy_title), "", "",
         Accessory.PUSH, () -> open("privacy"));
     page.row("sparkle", IosUi.PURPLE, getString(R.string.open_source_licenses), "", "",
@@ -724,29 +741,9 @@ public final class SettingsActivity extends Activity {
     page.note(getString(R.string.dictation_note));
 
     page.section(getString(R.string.online_model));
-    boolean keyed = !OnlineKey.read(this).isEmpty();
-    View[] row = new View[1];
-    row[0] =
-        page.row(
-            getString(R.string.online_key),
-            getString(keyState != 0 ? keyState : keyed ? R.string.online_saved : R.string.online_paste),
-            "",
-            keyed ? Accessory.MENU : Accessory.NONE,
-            () -> {
-              if (OnlineKey.read(this).isEmpty()) pasteKey();
-              else
-                page.showMenu(
-                    row[0],
-                    new IosPage.MenuItem(getString(R.string.online_paste), false, this::pasteKey),
-                    new IosPage.MenuItem(
-                        getString(R.string.online_remove),
-                        false,
-                        () -> {
-                          OnlineKey.forget(this);
-                          keyState = 0;
-                          refresh();
-                        }));
-            });
+    secretRow(
+        Secret.GOOGLE, R.string.online_key, R.string.online_wrong, R.string.online_remove,
+        keyState == 0 ? "" : getString(keyState), this::checkKey, () -> keyState = 0);
     toggle(R.string.online_smart, OnlineDictation.CORRECT, true);
     page.note(getString(R.string.online_note));
 
@@ -780,17 +777,181 @@ public final class SettingsActivity extends Activity {
             });
   }
 
+  /** The secret that is being replaced, and what was entered so far, for when the page is drawn anew. */
+  private Secret changing;
+  private String draft = "";
+
+  /**
+   * A text field for a key or token. Once saved, only its last letters are shown, and a menu changes or
+   * removes it.
+   *
+   * @param state what is known about the saved one
+   */
+  private void secretRow(
+      Secret secret, int title, int wrong, int remove, String state, Runnable saved, Runnable removed) {
+    String there = secret.read(this);
+    if (!there.isEmpty() && changing != secret) {
+      View[] row = new View[1];
+      row[0] =
+          page.row(
+              getString(title),
+              "•••• " + there.substring(there.length() - 4),
+              state,
+              Accessory.MENU,
+              () ->
+                  page.showMenu(
+                      row[0],
+                      new IosPage.MenuItem(
+                          getString(R.string.secret_change),
+                          false,
+                          () -> {
+                            changing = secret;
+                            draft = "";
+                            refresh();
+                          }),
+                      new IosPage.MenuItem(
+                          getString(remove),
+                          false,
+                          () -> {
+                            secret.forget(this);
+                            removed.run();
+                            refresh();
+                          })));
+      return;
+    }
+    EditText field = new EditText(this);
+    field.setContentDescription(getString(title));
+    field.setHint(getString(R.string.secret_hint));
+    field.setHintTextColor(ui.chevron);
+    // Shown as it is entered, but treated like a password: nothing is learned or corrected.
+    field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+    field.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+    field.setSingleLine(true);
+    ui.style(field, 17, ui.ink, ui.regular);
+    field.setBackground(null);
+    field.setPadding(ui.dp(16), ui.dp(15), ui.dp(16), ui.dp(15));
+    field.setText(draft);
+    field.addTextChangedListener(
+        new TextWatcher() {
+          @Override
+          public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+
+          @Override
+          public void onTextChanged(CharSequence text, int start, int before, int count) {}
+
+          @Override
+          public void afterTextChanged(Editable text) {
+            draft = text.toString();
+          }
+        });
+    Runnable save =
+        () -> {
+          String found = secret.find(field.getText().toString());
+          if (found.isEmpty()) {
+            Toast.makeText(this, wrong, Toast.LENGTH_LONG).show();
+            return;
+          }
+          secret.save(this, found);
+          changing = null;
+          draft = "";
+          WindowInsetsController controller = field.getWindowInsetsController();
+          if (controller != null) controller.hide(WindowInsets.Type.ime());
+          saved.run();
+        };
+    field.setOnEditorActionListener(
+        (view, action, event) -> {
+          save.run();
+          return true;
+        });
+    page.row(getString(title), "", "", Accessory.NONE, null);
+    page.add(field);
+    page.button(getString(R.string.secret_save), save);
+  }
+
+  // ---- Updates ----
+
+  /** At most one check a day on its own. */
+  private static final long CHECK_MS = 20 * 60 * 60 * 1000L;
+  /** GitHub's page for a new token, filled in; the user picks the repository. */
+  private static final String NEW_TOKEN =
+      "https://github.com/settings/personal-access-tokens/new"
+          + "?name=Keyboard+iOS+updates&target_name=ducanhdz208&expires_in=366&contents=read";
+
+  private void checkForUpdate() {
+    String token = Secret.GITHUB.read(this);
+    if (token.isEmpty()) return;
+    settings.prefs.edit().putLong("update_checked", System.currentTimeMillis()).apply();
+    updates.check(token, versionName());
+  }
+
+  private void updateChanged() {
+    if (screen.equals("update") || screen.equals("home")) refresh();
+  }
+
+  /** The version to update to, or this one's. */
+  private String updateSummary() {
+    return updates.state() == Updates.State.AVAILABLE
+        ? getString(R.string.update_to, updates.version())
+        : versionName();
+  }
+
+  private void updateScreen() {
+    page.placard("update", IosUi.GREEN, getString(R.string.updates), getString(R.string.updates_intro));
+    page.section(null);
+    page.row(getString(R.string.update_version), versionName(), "", Accessory.NONE, null);
+    if (!Secret.GITHUB.read(this).isEmpty()) {
+      Updates.State state = updates.state();
+      boolean install =
+          state == Updates.State.AVAILABLE || state == Updates.State.DOWNLOADING || state == Updates.State.CONFIRMING;
+      Runnable update = () -> updates.install(Secret.GITHUB.read(this));
+      if (state == Updates.State.AVAILABLE)
+        page.button(getString(R.string.update_to, updates.version()), update);
+      else
+        page.row(
+            install ? getString(R.string.update_to, updates.version()) : getString(R.string.update_check),
+            switch (state) {
+              case IDLE, AVAILABLE -> "";
+              case CHECKING -> getString(R.string.online_checking);
+              case CURRENT -> getString(R.string.update_current);
+              case DOWNLOADING -> updates.percent() + " %";
+              case CONFIRMING -> getString(R.string.update_confirm);
+              case REFUSED -> getString(R.string.update_refused);
+              case OFFLINE -> getString(R.string.update_offline);
+              case FAILED -> getString(R.string.update_failed);
+            },
+            "",
+            Accessory.NONE,
+            install ? update : this::checkForUpdate);
+    }
+    page.section("GitHub");
+    secretRow(
+        Secret.GITHUB, R.string.update_token, R.string.update_wrong, R.string.update_remove, "",
+        this::tokenSaved, updates::reset);
+    page.row(getString(R.string.update_create), "", "", Accessory.LEAVE, this::newToken);
+    page.note(getString(R.string.update_note));
+  }
+
+  private void tokenSaved() {
+    updates.reset();
+    refresh();
+    checkForUpdate();
+  }
+
+  private void newToken() {
+    try {
+      startActivity(
+          new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(NEW_TOKEN)));
+    } catch (android.content.ActivityNotFoundException noBrowser) {
+      Toast.makeText(this, NEW_TOKEN, Toast.LENGTH_LONG).show();
+    }
+  }
+
   /** What Google said about the key; 0 before it was asked. */
   private int keyState;
 
-  /** Takes the key from the clipboard and asks Google at once whether it works. */
-  private void pasteKey() {
-    String key = OnlineKey.copied(this);
-    if (key.isEmpty()) {
-      Toast.makeText(this, R.string.online_copy_first, Toast.LENGTH_LONG).show();
-      return;
-    }
-    OnlineKey.save(this, key);
+  /** Asks Google at once whether the key that was entered works. */
+  private void checkKey() {
+    String key = Secret.GOOGLE.read(this);
     keyState = R.string.online_checking;
     refresh();
     OnlineDictation.check(
