@@ -54,6 +54,17 @@ final class WordMemory {
     return entry != null && entry.count >= USUAL;
   }
 
+  /** Whether the user picked this word by hand. */
+  synchronized boolean chose(String word) {
+    Entry entry = words.get(key(word));
+    return entry != null && entry.chosen;
+  }
+
+  /** Forgets a word that was only learned by counting, not one picked by hand. */
+  synchronized void unlearn(String word) {
+    if (words.containsKey(key(word)) && !chose(word)) forget(word);
+  }
+
   /** Counts a finished word. Only one that the dictionary lacks is remembered. */
   synchronized void typed(String word, boolean inDictionary) {
     typed++;

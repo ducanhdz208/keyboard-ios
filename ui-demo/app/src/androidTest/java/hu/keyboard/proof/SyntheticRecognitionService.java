@@ -7,9 +7,14 @@ import android.speech.*;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Disposable emulator fixture: delivers controlled partial/final text without opening the mic. */
+/**
+ * Disposable emulator fixture: delivers controlled partial/final text without opening the mic.
+ * Every time it is asked to listen it plays the next of its sessions: a network error, a sentence
+ * whose end waits for {@link #FINISH}, and silence.
+ */
 public final class SyntheticRecognitionService extends RecognitionService {
   static final String FINISH = "hu.keyboard.proof.test.FINISH_SPEECH";
+  private static int session;
   private Callback callback;
   private final BroadcastReceiver finish = new BroadcastReceiver() {
     @Override public void onReceive(Context context, Intent intent) {
@@ -38,8 +43,19 @@ public final class SyntheticRecognitionService extends RecognitionService {
         listener.error(SpeechRecognizer.ERROR_CLIENT);
         return;
       }
-      listener.readyForSpeech(new Bundle());
-      listener.partialResults(result("próba"));
+      switch (session++ % 3) {
+        case 0 -> listener.error(SpeechRecognizer.ERROR_NETWORK);
+        case 1 -> {
+          listener.readyForSpeech(new Bundle());
+          listener.beginningOfSpeech();
+          listener.partialResults(result("próba"));
+          listener.partialResults(result("")); // Some recognizers send these; nothing may go.
+        }
+        default -> {
+          listener.readyForSpeech(new Bundle());
+          listener.error(SpeechRecognizer.ERROR_SPEECH_TIMEOUT);
+        }
+      }
     } catch (android.os.RemoteException disconnected) { callback = null; }
   }
 

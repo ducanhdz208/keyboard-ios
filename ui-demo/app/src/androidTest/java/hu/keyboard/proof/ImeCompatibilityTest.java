@@ -678,8 +678,57 @@ public final class ImeCompatibilityTest {
     assertNotNull(imeNode("❤️"));
   }
 
+  /** The recognizer fails once, hears a sentence and then nothing: see the fixture's sessions. */
   @Test
   public void dictationStreamsIntoTheEditorBeforeFinalResultWithoutDuplicatingText() throws Exception {
+    withSyntheticSpeech(() -> {
+      EditText field = focus(R.id.test_message);
+      tap(1072, 2436);
+      expect(field, "próba");
+      assertEquals("Partial recognition must already be composing in the real editor", 0,
+          composingStart(field));
+      sendSpeechEnd();
+      expect(field, "próba beszéd");
+      assertEquals("Final result must commit the existing composition", -1, composingStart(field));
+      // The silence that follows ends dictation, so the next tap starts a new one. If it had not,
+      // the tap would only stop the first.
+      SystemClock.sleep(600);
+      expect(field, "próba beszéd");
+      tap(1072, 2436);
+      expect(field, "próba beszéd próba");
+    });
+  }
+
+  @Test
+  public void sendingOrMovingTheCursorEndsDictation() throws Exception {
+    withSyntheticSpeech(() -> {
+      EditText field = focus(R.id.test_message);
+      tap(1072, 2436);
+      expect(field, "próba");
+      // An app takes the text when its own Send button is tapped and empties the field.
+      instrumentation.runOnMainSync(() -> field.setText(""));
+      SystemClock.sleep(400);
+      sendSpeechEnd();
+      SystemClock.sleep(400);
+      expect(field, "");
+    });
+    withSyntheticSpeech(() -> {
+      EditText field = focus(R.id.test_message);
+      tap(1072, 2436);
+      expect(field, "próba");
+      instrumentation.runOnMainSync(() -> field.setSelection(2));
+      SystemClock.sleep(400);
+      sendSpeechEnd();
+      SystemClock.sleep(400);
+      expect(field, "próba");
+    });
+  }
+
+  private interface Check {
+    void run() throws Exception;
+  }
+
+  private void withSyntheticSpeech(Check check) throws Exception {
     String previousEngine = shell("settings get secure voice_recognition_service").trim();
     String testPackage = instrumentation.getContext().getPackageName();
     String engine = new ComponentName(testPackage, SyntheticRecognitionService.class.getName())
@@ -691,25 +740,28 @@ public final class ImeCompatibilityTest {
       instrumentation.getUiAutomation().grantRuntimePermission(testPackage,
           android.Manifest.permission.RECORD_AUDIO);
       prefs.edit().putBoolean(MicPermissionActivity.CONSENT_KEY, true).commit();
-      EditText field = focus(R.id.test_message);
-      tap(1072, 2436);
-      expect(field, "próba");
-      AtomicInteger composing = new AtomicInteger(-1);
-      instrumentation.runOnMainSync(() -> composing.set(
-          android.view.inputmethod.BaseInputConnection.getComposingSpanStart(field.getText())));
-      assertEquals("Partial recognition must already be composing in the real editor", 0, composing.get());
-      context.sendBroadcast(new Intent(SyntheticRecognitionService.FINISH).setPackage(testPackage));
-      expect(field, "próba beszéd");
-      instrumentation.runOnMainSync(() -> composing.set(
-          android.view.inputmethod.BaseInputConnection.getComposingSpanStart(field.getText())));
-      assertEquals("Final result must commit the existing composition", -1, composing.get());
+      check.run();
     } finally {
+      // The fixture runs in a process of its own, which starts its sessions anew.
+      shell("am force-stop " + testPackage);
       if (previousEngine.isEmpty() || previousEngine.equals("null"))
         shell("settings delete secure voice_recognition_service");
       else shell("settings put secure voice_recognition_service " + quote(previousEngine));
       // Revoking a runtime permission would kill this instrumentation process.
       // The disposable test target is uninstalled by the connected-test runner.
     }
+  }
+
+  private void sendSpeechEnd() {
+    context.sendBroadcast(new Intent(SyntheticRecognitionService.FINISH)
+        .setPackage(instrumentation.getContext().getPackageName()));
+  }
+
+  private int composingStart(EditText field) {
+    AtomicInteger composing = new AtomicInteger(-1);
+    instrumentation.runOnMainSync(() -> composing.set(
+        android.view.inputmethod.BaseInputConnection.getComposingSpanStart(field.getText())));
+    return composing.get();
   }
 
   @Test

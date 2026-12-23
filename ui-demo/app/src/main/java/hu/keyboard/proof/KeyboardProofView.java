@@ -18,6 +18,8 @@ public final class KeyboardProofView extends View {
   private static final float W = 1179, H = 2556, PANEL_TOP = 1650, ROW = 162;
   /** The suggestion strip above the board; it also uses the board's top margin below it. */
   static final float STRIP = 58;
+  /** From the top of the board, below the strip, to its first keys. */
+  private static final float TOP_GAP = 78;
   /** Height the optional number row adds: square keys as wide as the letter keys plus a row gap. */
   static final float NUMBER_ROW = 130;
   /** Height of the four letter rows in layout units; the number row adds {@link #NUMBER_ROW}. */
@@ -421,7 +423,7 @@ public final class KeyboardProofView extends View {
             .build();
     keyFont =
         new Typeface.Builder(context.getAssets(), "fonts/Inter.ttf")
-            .setFontVariationSettings("'wght' 640, 'opsz' 20")
+            .setFontVariationSettings("'wght' 580, 'opsz' 20")
             .build();
     mediumFont =
         new Typeface.Builder(context.getAssets(), "fonts/Inter.ttf")
@@ -511,10 +513,14 @@ public final class KeyboardProofView extends View {
 
   /** Everything but the pill of an open accent popup, which alone moves from frame to frame. */
   private void drawStill(Canvas c, Popup popup) {
+    Callout callout = popup == null ? callout(pressed) : null;
+    boolean keep = imeMode && c.isHardwareAccelerated() && ink() == 255;
+    if (keep) drawKept(c, callout);
     c.save();
     c.concat(boardMatrix);
-    Callout callout = popup == null ? callout(pressed) : null;
-    drawBoard(c, callout);
+    if (keep) {
+      if (stripVisible()) drawStrip(c, isDark());
+    } else drawBoard(c, callout);
     drawTargets(c);
     if (popup != null) drawPopup(c, popup);
     else if (callout != null) drawCallout(c, callout, isDark());
@@ -991,69 +997,153 @@ public final class KeyboardProofView extends View {
     c.restore();
   }
 
+  // The board with no key pressed is kept as a picture on the GPU. A key press then draws that
+  // picture and, over it, only what differs: a few keys, the suggestion strip and the callout.
+  private final RenderNode ground = new RenderNode("ground"), rest = new RenderNode("rest");
+  private Look restLook;
+
+  /** Everything the picture of the resting board depends on; a new look draws it again. */
+  private record Look(
+      int width, int height, float boardHeight, float top, String layout, String page,
+      boolean upper, boolean caps, boolean dark, boolean glass, boolean blurred,
+      String enterLabel, boolean primaryEnter, boolean privateEditor, boolean dictating) {}
+
+  private void drawKept(Canvas c, Callout callout) {
+    ensureLayout();
+    boolean dark = isDark();
+    Look look =
+        new Look(
+            getWidth(), getHeight(), boardHeight, surfaceTop(), layoutKey, page,
+            upper, caps, dark, glass(), blurred,
+            enterLabel, primaryEnter, privateEditor, dictation != null);
+    // The system drops the picture of a hidden keyboard, so a known look may still need drawing.
+    if (!look.equals(restLook) || !rest.hasDisplayList() || !ground.hasDisplayList()) {
+      restLook = look;
+      ground.setPosition(0, 0, getWidth(), getHeight());
+      Canvas g = ground.beginRecording();
+      g.concat(boardMatrix);
+      drawGround(g, dark);
+      ground.endRecording();
+      rest.setPosition(0, 0, getWidth(), getHeight());
+      rest.setUseCompositingLayer(true, null);
+      Canvas r = rest.beginRecording();
+      r.drawRenderNode(ground);
+      r.concat(boardMatrix);
+      for (Key k : keys(page)) drawCap(r, k, dark, false);
+      for (Key k : keys(page)) drawFace(r, k, dark);
+      drawBottomKeys(r);
+      rest.endRecording();
+    }
+    c.drawRenderNode(rest);
+    RectF hole = new RectF();
+    for (Key k : keys(page)) {
+      boolean named = spaceLabel != null && k.label.equals("space");
+      boolean covered = callout != null && callout.hidesLabel(k);
+      if (!isDown(k) && !named && !covered) continue;
+      // Keys are see-through, so the resting key goes before the changed one is drawn. The gap
+      // between keys is wider than the margin, which takes in the key's smoothed edge.
+      boardMatrix.mapRect(hole, k.rect);
+      c.save();
+      c.clipRect(
+          (int) Math.floor(hole.left) - 1, (int) Math.floor(hole.top) - 1,
+          (int) Math.ceil(hole.right) + 1, (int) Math.ceil(hole.bottom) + 1);
+      c.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR);
+      c.drawRenderNode(ground);
+      c.concat(boardMatrix);
+      if (callout == null || k != callout.key) drawCap(c, k, dark, isDown(k));
+      if (!covered) drawFace(c, k, dark);
+      if (named) drawSpaceLabel(c, k, dark);
+      c.restore();
+    }
+  }
+
   /** @param callout covers its key, which is left out so that its edge does not show around it */
   private void drawBoard(Canvas c, Callout callout) {
-    boolean dark = isDark(), landscape = compactLandscape();
-    float top = emojiSearch ? PANEL_TOP - extra() : boardTop() - (stripVisible() ? STRIP : 0);
+    boolean dark = isDark();
+    drawGround(c, dark);
+    if (stripVisible()) drawStrip(c, dark);
+    for (Key k : keys(page))
+      if (callout == null || k != callout.key) drawCap(c, k, dark, isDown(k));
+    int ink = ink();
+    if (ink == 0) return;
+    int saved =
+        ink == 255 ? c.save() : c.saveLayerAlpha(0, boardTop(), W, boardBottom(), ink);
+    for (Key k : keys(page)) {
+      if (callout != null && callout.hidesLabel(k)) continue;
+      drawFace(c, k, dark);
+      if (k.label.equals("space")) drawSpaceLabel(c, k, dark);
+    }
+    drawBottomKeys(c);
+    c.restoreToCount(saved);
+  }
+
+  /** As on iOS, the keys go blank while the board is a trackpad: 255 is full ink, 0 is none. */
+  private int ink() {
+    return Math.round(255 * (1 - Math.max(0, Math.min(1, blank.value))));
+  }
+
+  private boolean isDown(Key k) {
+    return (pressed == k && !trackpad) || (popupKey != null && k.label.equals(popupKey));
+  }
+
+  private float surfaceTop() {
+    return emojiSearch ? PANEL_TOP - extra() : boardTop() - (stripVisible() ? STRIP : 0);
+  }
+
+  private void drawGround(Canvas c, boolean dark) {
+    fill(BOARD);
+    drawSurface(c, surfaceTop(), boardBottom(), paint.getColor(), dark, emojiSearch, boardHeight);
+  }
+
+  /** The key without its label. */
+  private void drawCap(Canvas c, Key k, boolean dark, boolean down) {
     boolean numpad = page.equals("numpad");
     float cf = cornerFactor();
     float rx = (numpad ? 32f : 26f) * cf, ry = rx / boardHeight;
-    fill(BOARD);
-    drawSurface(c, top, boardBottom(landscape), paint.getColor(), dark, emojiSearch, boardHeight);
-    if (stripVisible()) drawStrip(c, dark);
-    for (Key k : keys(page)) {
-      if (callout != null && k == callout.key) continue;
-      boolean down =
-          (pressed == k && !trackpad) || (popupKey != null && k.label.equals(popupKey));
-      boolean secondaryNumpad =
-          numpad && !(k.label.length() == 1 && Character.isDigit(k.label.charAt(0)));
-      boolean frameless = secondaryNumpad && !down;
-      if (!frameless) {
-        int keyColor =
-            glass()
-                ? (down ? glassFillDown(dark) : glassFill(dark))
-                : dark
-                ? (down
-                    ? (secondaryNumpad ? 0x88555555 : 0xf2656565)
-                    : blurred
-                        ? 0xe04f4f4f
-                        : 0xff4f4f4f)
-                : (down
-                    ? (secondaryNumpad ? 0x88c4c5cc : 0xffd1d2d6)
-                    : blurred
-                        ? 0xf0ffffff
-                        : 0xffffffff);
-        boolean blue = blueEnter(k);
-        if (blue) keyColor = down ? (dark ? 0xff0a6fd6 : 0xff0062cc) : (dark ? 0xff0a84ff : 0xff007aff);
-        fill(keyColor);
-        // A glass key replaces the board under it (SRC), so only the key's own translucency covers
-        // the blurred app there; anti-aliased edges blend into the board without a seam.
-        if (glass() && !blue) paint.setXfermode(REPLACE);
-        c.drawRoundRect(k.rect, rx, ry, paint);
-        paint.setXfermode(null);
-        if (down && !blue && !secondaryNumpad) {
-          paint.setStyle(Paint.Style.STROKE);
-          paint.setStrokeWidth(0.7f * cf);
-          paint.setColor(dark ? 0x88909090 : 0x99c7c7ca);
-          c.drawRoundRect(k.rect, rx, ry, paint);
-        }
-      }
+    boolean secondaryNumpad =
+        numpad && !(k.label.length() == 1 && Character.isDigit(k.label.charAt(0)));
+    if (secondaryNumpad && !down) return;
+    int keyColor =
+        glass()
+            ? (down ? glassFillDown(dark) : glassFill(dark))
+            : dark
+            ? (down
+                ? (secondaryNumpad ? 0x88555555 : 0xf2656565)
+                : blurred
+                    ? 0xe04f4f4f
+                    : 0xff4f4f4f)
+            : (down
+                ? (secondaryNumpad ? 0x88c4c5cc : 0xffd1d2d6)
+                : blurred
+                    ? 0xf0ffffff
+                    : 0xffffffff);
+    boolean blue = blueEnter(k);
+    if (blue) keyColor = down ? (dark ? 0xff0a6fd6 : 0xff0062cc) : (dark ? 0xff0a84ff : 0xff007aff);
+    fill(keyColor);
+    // A glass key replaces the board under it (SRC), so only the key's own translucency covers
+    // the blurred app there; anti-aliased edges blend into the board without a seam.
+    if (glass() && !blue) paint.setXfermode(REPLACE);
+    c.drawRoundRect(k.rect, rx, ry, paint);
+    paint.setXfermode(null);
+    if (down && !blue && !secondaryNumpad) {
+      paint.setStyle(Paint.Style.STROKE);
+      paint.setStrokeWidth(0.7f * cf);
+      paint.setColor(dark ? 0x88909090 : 0x99c7c7ca);
+      c.drawRoundRect(k.rect, rx, ry, paint);
     }
-    // As on iOS, the keys go blank while the board is a trackpad.
-    int ink = Math.round(255 * (1 - Math.max(0, Math.min(1, blank.value))));
-    if (ink == 0) return;
-    int saved = ink == 255 ? c.save() : c.saveLayerAlpha(0, boardTop(), W, boardBottom(landscape), ink);
-    for (Key k : keys(page)) {
-      if (callout != null && callout.hidesLabel(k)) continue;
-      if (k.label.equals("space")) {
-        drawLanguageCode(c, k, dark);
-        drawSpaceLabel(c, k, dark);
-      } else if (ICON_KEYS.contains(k.label)) drawKeyIcon(c, k);
-      else drawKeyLabel(c, k);
-    }
-    if (!landscape && !emojiSearch && !numpad) drawGlobe(c);
-    if (!landscape && !privateEditor && !emojiSearch && !numpad) drawMicrophone(c);
-    c.restoreToCount(saved);
+  }
+
+  /** The label or icon of a key. */
+  private void drawFace(Canvas c, Key k, boolean dark) {
+    if (k.label.equals("space")) drawLanguageCode(c, k, dark);
+    else if (ICON_KEYS.contains(k.label)) drawKeyIcon(c, k);
+    else drawKeyLabel(c, k);
+  }
+
+  private void drawBottomKeys(Canvas c) {
+    if (compactLandscape() || emojiSearch || page.equals("numpad")) return;
+    drawGlobe(c);
+    if (!privateEditor) drawMicrophone(c);
   }
 
   private boolean blueEnter(Key k) {
@@ -1133,8 +1223,10 @@ public final class KeyboardProofView extends View {
     // The strip also uses the gap above the first key row.
     float top = stripTop() + 4, bottom = stripTop() + STRIP + 60, slot = W / 3;
     String[] slots = stripSlots();
-    // Dictation status is one long line; everything else is three equal cells, as on iOS.
+    // Everything is in three equal cells, as on iOS, but the dictation status is one plain line in
+    // the middle between the keyboard's edge and the first keys.
     boolean wide = dictation != null;
+    float middle = (stripTop() + boardTop() + TOP_GAP) / 2;
     boolean idle = suggestions.typed().isEmpty() && !predicting();
     float cf = cornerFactor();
     float g = glyphFactor();
@@ -1142,10 +1234,9 @@ public final class KeyboardProofView extends View {
       if (slots[i] == null) continue;
       RectF cell =
           wide
-              ? new RectF(150, top + 8, W - 150, bottom - 8)
+              ? new RectF(150, middle - 40, W - 150, middle + 40)
               : new RectF(i * slot + 12, top + 8, (i + 1) * slot - 12, bottom - 8);
-      boolean highlight =
-          i == stripSlot || (i == 1 && (wide || suggestions.correction() != null));
+      boolean highlight = !wide && (i == stripSlot || (i == 1 && suggestions.correction() != null));
       if (highlight) {
         boolean glass = glass();
         fill(glass ? glassFill(dark) : dark ? 0xa05b5b5b : 0xe0ffffff);
@@ -1408,7 +1499,7 @@ public final class KeyboardProofView extends View {
             paint.setPathEffect(new CornerPathEffect(4));
             c.drawPath(p, paint);
           }
-          stroke(5.9f);
+          stroke(5.5f);
           paint.setPathEffect(new CornerPathEffect(4));
           c.drawPath(p, paint);
           paint.setPathEffect(null);
@@ -1431,7 +1522,7 @@ public final class KeyboardProofView extends View {
           p.lineTo(-5, 25);
           p.quadTo(-9, 25, -12, 22);
           p.close();
-          stroke(5.9f);
+          stroke(5.5f);
           paint.setPathEffect(new CornerPathEffect(5));
           c.drawPath(p, paint);
           paint.setPathEffect(null);
@@ -1458,7 +1549,7 @@ public final class KeyboardProofView extends View {
           }
           // Bold, clean iOS return-left arrow: straight vertical stem rounding into a horizontal
           // left shaft and symmetric chevron arrowhead.
-          stroke(6.4f);
+          stroke(6.1f);
           Path p = new Path();
           p.moveTo(25, -16);
           p.lineTo(25, -3);
@@ -1483,7 +1574,7 @@ public final class KeyboardProofView extends View {
   private void drawEmojiGlyph(Canvas c, float radius) {
     c.save();
     c.scale(radius / 27f, radius / 27f);
-    stroke(5.6f);
+    stroke(5.3f);
     c.drawCircle(0, 0, 25, paint);
     fill(Color.BLACK);
     c.drawOval(new RectF(-11.5f, -13.5f, -5, -2.5f), paint);
@@ -1504,28 +1595,17 @@ public final class KeyboardProofView extends View {
     lower.close();
     c.drawPath(lower, paint);
     c.restore();
-    stroke(4.1f);
+    stroke(3.9f);
     c.drawPath(mouth, paint);
     c.restore();
   }
 
-  /** Grey of the globe and microphone below the keys, lighter in dark mode, as on iOS. */
+  /** The globe below the keys, in design units, and the scale of the microphone beside it. */
+  static final float GLOBE_RADIUS = 35, GLOBE_STROKE = 5, MICROPHONE_SCALE = 0.94f, MICROPHONE_STROKE = 5.8f;
+
+  /** The globe and microphone below the keys are as dark as the letters, as on iOS 26. */
   static int bottomGlyphColor(boolean dark) {
-    return dark ? 0xffcccccc : 0xff505155;
-  }
-
-  private int glyphGrey() {
-    return bottomGlyphColor(isDark(), glass());
-  }
-
-  /** Light glass can turn mid-grey over dark apps, so its globe and microphone go darker. */
-  static int bottomGlyphColor(boolean dark, boolean glass) {
-    return glass && !dark ? 0xff2c2c2e : bottomGlyphColor(dark);
-  }
-
-  private void greyStroke(float width) {
-    stroke(width);
-    paint.setColor(glyphGrey());
+    return dark ? Color.WHITE : Color.BLACK;
   }
 
   /** Draws the iOS globe centered at the origin with radius {@code r}. */
@@ -1566,27 +1646,29 @@ public final class KeyboardProofView extends View {
   private void drawGlobe(Canvas c) {
     int saved = unstretch(c, 124, 2436);
     c.translate(124, 2436);
-    drawGlobeGlyph(c, paint, 33, glyphGrey(), 4.6f);
+    drawGlobeGlyph(c, paint, GLOBE_RADIUS, bottomGlyphColor(isDark()), GLOBE_STROKE);
     c.restoreToCount(saved);
   }
 
+  /**
+   * The microphone below the keys. While it listens it is turned inside out, as on iOS 26: a light
+   * glyph on a dark grey disc of 48 points, or a dark one on white in dark mode.
+   */
   private void drawMicrophone(Canvas c) {
-    // iOS keeps the dictation key neutral while listening (no red): the glyph fills in and sits
-    // on a key-coloured disc, and the strip shows the listening status.
-    boolean listening = dictation != null;
+    int color = bottomGlyphColor(isDark());
+    float stroke = MICROPHONE_STROKE;
     int saved = unstretch(c, 1051, 2436);
     c.translate(1051, 2436);
-    c.scale(0.88f, 0.88f);
-    if (listening) {
-      fill(Color.WHITE);
-      paint.setShadowLayer(3, 0, 1.5f, 0x40000000);
-      c.drawCircle(0, -2, 56, paint);
-      paint.clearShadowLayer();
-      fill(Color.BLACK);
-      c.drawRoundRect(new RectF(-12, -41, 12, 9), 12, 12, paint);
+    if (dictation == null) c.scale(MICROPHONE_SCALE, MICROPHONE_SCALE);
+    else {
+      fill(Color.TRANSPARENT); // It would turn white into the colour of dark keys.
+      paint.setColor(isDark() ? Color.WHITE : 0xff50555c);
+      // On a low board the keys are close, so it is a little smaller there.
+      c.drawCircle(0, -1.5f, Math.min(72, 89 * boardHeight / glyphFactor() - 13), paint);
+      color = isDark() ? 0xff28282a : 0xfff0f2f4;
+      stroke = 5.2f;
     }
-    int color = listening ? (isDark() ? Color.WHITE : Color.BLACK) : glyphGrey();
-    drawMicrophoneOutline(c, paint, color, 5.2f);
+    drawMicrophoneOutline(c, paint, color, stroke);
     c.restoreToCount(saved);
   }
 

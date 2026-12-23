@@ -102,7 +102,6 @@
     <string name="number">"Nombre"</string>
     <string name="password_test">"Test de mot de passe"</string>
     <string name="search_action_works">"La recherche fonctionne"</string>
-    <string name="microphone_granted">"Micro autorisé. Touchez à nouveau le micro."</string>
     <string name="microphone_denied">"La dictée nécessite l’autorisation du micro."</string>
     <string name="next">"Suivant"</string>
     <string name="done">"Terminé"</string>
@@ -157,7 +156,6 @@
     <string name="speech_consent_message">"La dictée utilise la reconnaissance vocale du téléphone, généralement Google, qui peut envoyer le son du micro. Le clavier n’a pas accès à Internet et la saisie reste sur ce téléphone. Vous pouvez la désactiver dans les réglages de dictée."</string>
     <string name="speech_consent_allow">"Autoriser"</string>
     <string name="speech_consent_decline">"Plus tard"</string>
-    <string name="speech_ready">"Accord enregistré. Touchez à nouveau le micro pour dicter."</string>
     <string name="privacy_summary">"Saisie locale\nLa saisie, la correction et la recherche emoji fonctionnent sur cet appareil. Aucun accès Internet, compte, analyse, serveur du développeur ou connexion GitHub en arrière-plan. GitHub héberge le code, pas un service de saisie.\n\nDictée facultative\nUn service externe, généralement Google, peut enregistrer et envoyer l’audio après accord distinct et autorisation du micro. L’accord peut être retiré dans les réglages de dictée.\n\nAvertissements Android\nUn clavier peut recevoir vos saisies. L’avertissement Android décrit cette capacité ; il ne prouve pas à lui seul un logiciel malveillant. L’open source ne garantit pas un APK sûr. Examinez séparément les alertes Play Protect, de signature ou de modification. Cet aperçu n’a ni signature de production de confiance ni garantie de sécurité indépendante.\n\nStockage local\nRéglages, emojis récents, dictionnaires et police facultative restent dans le stockage privé. Les mots saisis absents des dictionnaires, avec leur nombre, et la position de vos appuis y restent aussi jusqu’à la désactivation de l’apprentissage. L’historique du presse-papiers garde le texte copié dans le stockage privé jusqu’à ce que vous le supprimiez ou désactiviez l’historique. Aucun historique de saisie n’est conservé. L’application recevant le texte a sa propre politique de confidentialité."</string>
     <string name="recognizer_setup">"Choisissez un service de reconnaissance vocale par défaut dans les paramètres de saisie vocale Android, puis touchez à nouveau le micro."</string>
     <string name="number_row">"Rangée de chiffres"</string>

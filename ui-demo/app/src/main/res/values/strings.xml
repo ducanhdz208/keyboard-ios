@@ -113,7 +113,6 @@
     <string name="number">"Number"</string>
     <string name="password_test">"Password test"</string>
     <string name="search_action_works">"Search action works"</string>
-    <string name="microphone_granted">"Microphone allowed. Tap the microphone again."</string>
     <string name="microphone_denied">"Dictation needs microphone permission."</string>
     <string name="next">"Next"</string>
     <string name="done">"Done"</string>
@@ -168,7 +167,6 @@
     <string name="speech_consent_message">"Dictation uses your phone’s speech recognizer, usually Google, which may upload microphone audio. The keyboard has no Internet access, and typing stays on this phone. You can turn this off in Dictation settings."</string>
     <string name="speech_consent_allow">"Allow"</string>
     <string name="speech_consent_decline">"Not now"</string>
-    <string name="speech_ready">"Approval saved. Tap the microphone again to dictate."</string>
     <string name="privacy_summary">"Local typing\nTyping, correction and emoji search run on this device. There is no Internet permission, account, analytics, developer server or background GitHub connection. GitHub hosts the source, not a typing service.\n\nOptional dictation\nAn external recognizer, usually Google, may record and upload audio after separate approval and microphone permission. You can revoke approval in dictation settings.\n\nAndroid warnings\nA keyboard can receive what you type. Android’s keyboard warning describes this capability; it is not by itself a malware finding. Open source does not guarantee a safe APK. Review Play Protect, signature and tampering alerts separately. This preview has no trusted production signing identity or independent security guarantee.\n\nLocal storage\nSettings, recent emoji, dictionaries and an optional font stay in private app storage. Words you type that no dictionary has, with a count, and where your taps land are kept there too until you turn learning off. Clipboard history keeps copied text in private app storage until you delete it or turn the history off. There is no typing-history database. The app receiving your text has its own privacy policy."</string>
     <string name="recognizer_setup">"Select a default speech recognizer in Android voice input settings, then tap the microphone again."</string>
     <string name="number_row">"Number row"</string>

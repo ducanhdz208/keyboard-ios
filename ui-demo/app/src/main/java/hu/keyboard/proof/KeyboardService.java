@@ -11,6 +11,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.speech.SpeechRecognizer;
 import android.text.InputType;
+import android.text.SpannableString;
 import android.view.*;
 import android.view.inputmethod.*;
 import android.widget.*;
@@ -56,9 +57,11 @@ public final class KeyboardService extends InputMethodService implements Keyboar
         else if (root.getChildAt(0) instanceof ClipboardPanel) showClipboard();
         else if (root.getChildAt(0) instanceof EmbeddedEmojiView) showEmoji();
       };
-  // Decided when dictation starts: the space and capital the recognized text needs here.
-  private String dictationSpace = "", dictationPartial = "";
+  // Looked up before each piece of dictation: what it follows, and if it needs a capital.
+  private CharSequence dictationBefore = "";
   private boolean dictationCaps;
+  /** The dictated text that may still change; it is the editor's composing text. */
+  private String dictated = "";
   private final Handler mainHandler = new Handler(Looper.getMainLooper());
   private final android.content.SharedPreferences.OnSharedPreferenceChangeListener listener =
       (p, k) -> {
@@ -217,20 +220,29 @@ public final class KeyboardService extends InputMethodService implements Keyboar
               }
 
               public void partial(String text) {
-                dictationPartial = text;
+                dictated = DictationText.fit(text, dictationBefore, dictationCaps);
                 InputConnection ic = getCurrentInputConnection();
-                if (ic != null) ic.setComposingText(dictated(text), 1);
+                // A Spannable goes without the underline, as on iOS.
+                if (ic != null) ic.setComposingText(new SpannableString(dictated), 1);
               }
 
-              public void done(String text) {
-                commitDictation(text.isBlank() ? dictationPartial : text);
+              public void piece(String text) {
+                InputConnection ic = getCurrentInputConnection();
+                if (ic != null)
+                  ic.commitText(DictationText.fit(text, dictationBefore, dictationCaps), 1);
+                dictationPlace();
               }
 
-              public void failed(int error) {
-                commitDictation(dictationPartial);
-                dictationError(error);
+              public void finished(int error) {
+                InputConnection ic = getCurrentInputConnection();
+                if (ic != null) ic.finishComposingText();
+                dictated = "";
+                showDictation(null);
+                updateShift();
+                if (error != 0) dictationError(error);
               }
-            });
+            },
+            models.names());
     settings.prefs.registerOnSharedPreferenceChangeListener(listener);
     WindowManager wm = getSystemService(WindowManager.class);
     if (wm != null) wm.addCrossWindowBlurEnabledListener(getMainExecutor(), blurListener);
@@ -304,6 +316,13 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     hideSystemImeBar();
     if (root != null) showLetters(true);
     clipChanged();
+    // Back from the question about the microphone: go on with what the user wanted.
+    if (MicPermissionActivity.justAllowed())
+      mainHandler.postDelayed(
+          () -> {
+            if (inputViewActive && !dictation.active()) dictate();
+          },
+          300);
   }
 
   @Override
@@ -573,6 +592,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   public void onUpdateSelection(
       int oldStart, int oldEnd, int newStart, int newEnd, int candidatesStart, int candidatesEnd) {
     super.onUpdateSelection(oldStart, oldEnd, newStart, newEnd, candidatesStart, candidatesEnd);
+    if (dictation != null && dictation.active()) followDictation(newStart, newEnd, candidatesEnd);
     if (composition != null) composition.selectionChanged(newStart, newEnd, candidatesEnd);
     updateShift();
     refreshStrip();
@@ -1208,43 +1228,39 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       return;
     }
     composition.finish();
-    InputConnection ic = getCurrentInputConnection();
-    CharSequence before = ic == null ? null : ic.getTextBeforeCursor(1, 0);
-    dictationSpace =
-        before != null && before.length() > 0 && !Character.isWhitespace(before.charAt(0))
-            ? " "
-            : "";
-    dictationCaps = capitalsAtCursor();
-    dictationPartial = "";
+    dictationPlace();
     if (!dictation.start(settings.current().speech()))
       Toast.makeText(this, getString(R.string.recognizer_missing), Toast.LENGTH_LONG).show();
+  }
+
+  /** Looks at the text before the cursor, where the next piece of dictation goes. */
+  private void dictationPlace() {
+    InputConnection ic = getCurrentInputConnection();
+    CharSequence before = ic == null ? null : ic.getTextBeforeCursor(40, 0);
+    dictationBefore = before == null ? "" : before;
+    dictationCaps = capitalsAtCursor();
+    dictated = "";
+  }
+
+  /** Sending the message or moving the cursor away ends dictation; its text stays as it is. */
+  private void followDictation(int start, int end, int candidatesEnd) {
+    if (dictated.isEmpty()) {
+      dictationPlace();
+      return;
+    }
+    boolean left = start != end || (candidatesEnd >= 0 && end != candidatesEnd);
+    if (!left && candidatesEnd < 0) {
+      // Either the text is gone, or this is a late report from before it was there.
+      InputConnection ic = getCurrentInputConnection();
+      CharSequence before = ic == null ? null : ic.getTextBeforeCursor(dictated.length(), 0);
+      left = before != null && !dictated.contentEquals(before);
+    }
+    if (left) endDictation();
   }
 
   private void askMicrophone() {
     startActivity(
         new Intent(this, MicPermissionActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-  }
-
-  private String dictated(String text) {
-    String value = text.strip();
-    if (value.isEmpty()) return "";
-    if (dictationCaps)
-      value =
-          new String(Character.toChars(Character.toUpperCase(value.codePointAt(0))))
-              + value.substring(Character.charCount(value.codePointAt(0)));
-    return dictationSpace + value;
-  }
-
-  private void commitDictation(String text) {
-    InputConnection ic = getCurrentInputConnection();
-    if (ic != null) {
-      String value = dictated(text);
-      if (value.isEmpty()) ic.finishComposingText();
-      else ic.commitText(value, 1);
-    }
-    dictationPartial = "";
-    showDictation(null);
-    updateShift();
   }
 
   /** Typing, leaving the field or closing the keyboard keeps what was heard so far. */
@@ -1253,7 +1269,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     dictation.cancel();
     InputConnection ic = getCurrentInputConnection();
     if (ic != null) ic.finishComposingText();
-    dictationPartial = "";
+    dictated = "";
     showDictation(null);
   }
 
@@ -1286,8 +1302,6 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       case SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE:
         message = getString(R.string.speech_language_unavailable);
         break;
-      case SpeechRecognizer.ERROR_CLIENT:
-        return;
       default:
         message = getString(R.string.speech_error, error);
     }

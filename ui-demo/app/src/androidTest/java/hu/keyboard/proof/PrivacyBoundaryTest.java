@@ -39,11 +39,11 @@ public final class PrivacyBoundaryTest {
     Dictation.Listener listener = new Dictation.Listener() {
       public void status(String value) { callback.set(true); }
       public void partial(String value) { callback.set(true); }
-      public void done(String value) { callback.set(true); }
-      public void failed(int error) { callback.set(true); }
+      public void piece(String value) { callback.set(true); }
+      public void finished(int error) { callback.set(true); }
     };
     InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
-      Dictation dictation = new Dictation(context, listener);
+      Dictation dictation = new Dictation(context, listener, word -> false);
       try {
         dictation.start("en-US");
         fail("Speech started before approval");

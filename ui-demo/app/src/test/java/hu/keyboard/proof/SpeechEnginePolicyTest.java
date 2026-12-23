@@ -9,13 +9,14 @@ public final class SpeechEnginePolicyTest {
   private final List<String> engines = List.of("com.google.android.tts/Recognizer", "chosen.engine/Recognizer");
 
   @Test public void configuredEngineWinsOverGoogleFallback() {
-    assertEquals("chosen.engine/Recognizer", SpeechEnginePolicy.select("chosen.engine/Recognizer", engines));
+    assertEquals(List.of("chosen.engine/Recognizer", "com.google.android.tts/Recognizer"),
+        SpeechEnginePolicy.order("chosen.engine/Recognizer", engines));
   }
 
   @Test public void missingOrRemovedChoiceFallsBackWithoutSelectingUnapprovedArbitraryApps() {
-    assertEquals(engines.get(0), SpeechEnginePolicy.select(null, engines));
-    assertEquals(engines.get(0), SpeechEnginePolicy.select("removed/Engine", engines));
-    assertNull(SpeechEnginePolicy.select(null, List.of("other.app/Recognizer")));
+    assertEquals(engines.subList(0, 1), SpeechEnginePolicy.order(null, engines));
+    assertEquals(engines.subList(0, 1), SpeechEnginePolicy.order("removed/Engine", engines));
+    assertEquals(List.of(), SpeechEnginePolicy.order(null, List.of("other.app/Recognizer")));
   }
 
   @Test public void unconfiguredDownloadedEngineNeedsSetupOnModernAndroid() {

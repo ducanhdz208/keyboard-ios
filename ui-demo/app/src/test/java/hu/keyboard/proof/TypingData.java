@@ -17,6 +17,7 @@ final class TypingData {
   static final NextKeys ENGLISH, VIETNAMESE;
   static final TelexFixer FIXER;
   static final EnglishFixer ENGLISH_FIXER;
+  static final EnglishWords ENGLISH_WORDS;
   static final KeyTargets TARGETS;
 
   static {
@@ -31,6 +32,7 @@ final class TypingData {
       SYLLABLES = VietnameseModel.load(open("vietnamese/syllables.tsv"), open("vietnamese/pairs.tsv"));
       Phrases phrases = Phrases.load(open("phrases/en.bin"));
       EnglishWords words = new EnglishWords(open("letters/en_words.tsv"), phrases);
+      ENGLISH_WORDS = words;
       LoanWords foreign = new LoanWords(words, phrases, KeyTree.load(open("vietnamese/loans.tsv")));
       LetterModel english = letters("en"), vietnamese = letters("vi");
       TelexKeys telex = new TelexKeys(SYLLABLES);

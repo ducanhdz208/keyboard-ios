@@ -3,7 +3,9 @@
 `ui-demo/app` is the native Android application and input method.
 `KeyboardService` owns the editor connection, keyboard/emoji views, composition,
 clipboard history (`ClipboardHistory`, shown by `ClipboardPanel`) and speech-recognition lifecycle. `KeyboardProofView` draws the
-keyboard with Canvas. `Languages` defines layouts, accents and dictation locales.
+keyboard with Canvas. It keeps the board with no key pressed as a picture on the GPU and draws only the
+changed keys, the strip and the callout over it; anything new that alters a resting key belongs in its
+`Look`, or the picture goes out of date. `Languages` defines layouts, accents and dictation locales.
 `KeyboardSettings` stores preferences; `SettingsActivity` exposes the current UI.
 
 `CompositionSession` makes conservative correction decisions at word boundaries,
@@ -67,6 +69,11 @@ The app's own screens share `IosUi` (colors, type and icons) and `IosPage` (one 
 cards or rows. On the keyboard itself, `KeyboardProofView` uses the same shaders for popups.
 
 Dictation uses the phone's speech recognizer. The recognizer chosen in Android's settings comes first,
-then Google's (`SpeechEnginePolicy`). From Android 15 on, a downloaded recognizer that is not the
-system's choice can start but hear only silence, so `Dictation.needsSetup` sends the user to
-Android's voice-input settings instead.
+then Google's (`SpeechEnginePolicy`); `Dictation` goes on to the next when one fails or hears nothing.
+Google's gets the sound from the keyboard's own `Microphone`, as one session with many pieces: with its
+own recording it often loses what follows a pause. Other recognizers may not take sound from an app, so
+they record themselves and are started again after every piece. From Android 15 on, a downloaded one that
+is not the system's choice can start but hear only silence, so `Dictation.needsSetup` sends the user to
+Android's voice-input settings instead. `SpokenText` turns
+spoken marks into punctuation and drops the ones that a recognizer adds at pauses, and `DictationText`
+fits each piece to the text before the cursor.

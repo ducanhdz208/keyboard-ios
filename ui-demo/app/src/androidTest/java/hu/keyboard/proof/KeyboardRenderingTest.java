@@ -9,6 +9,14 @@ import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorSpace;
+import android.graphics.HardwareRenderer;
+import android.graphics.PixelFormat;
+import android.graphics.RenderNode;
+import android.hardware.HardwareBuffer;
+import android.hardware.SyncFence;
+import android.media.Image;
+import android.media.ImageReader;
 import android.os.Process;
 import android.os.SystemClock;
 import android.view.InputDevice;
@@ -17,6 +25,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
+import java.io.IOException;
 import java.util.*;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -89,6 +98,136 @@ public final class KeyboardRenderingTest {
             } finally {
               bitmap.recycle();
             }
+          }
+        }
+      }
+    });
+  }
+
+  /** Draws a view with the GPU, as in a window; only there does the keyboard keep its picture. */
+  private static final class Gpu implements AutoCloseable {
+    private final HardwareRenderer renderer = new HardwareRenderer();
+    private final RenderNode root = new RenderNode("root");
+    private final ImageReader reader;
+
+    Gpu(int width, int height) {
+      reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2,
+          HardwareBuffer.USAGE_GPU_COLOR_OUTPUT | HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE);
+      renderer.setSurface(reader.getSurface());
+      renderer.setOpaque(false);
+      root.setPosition(0, 0, width, height);
+      renderer.setContentRoot(root);
+    }
+
+    Bitmap draw(View view) {
+      view.draw(root.beginRecording());
+      root.endRecording();
+      renderer.createRenderRequest().setWaitForPresent(true).syncAndDraw();
+      Image image = reader.acquireLatestImage();
+      for (int i = 0; i < 2000 && image == null; i++) {
+        SystemClock.sleep(1);
+        image = reader.acquireLatestImage();
+      }
+      assertNotNull("no frame", image);
+      try (Image frame = image; SyncFence done = frame.getFence();
+          HardwareBuffer buffer = frame.getHardwareBuffer()) {
+        if (done.isValid()) assertTrue(done.awaitForever());
+        return Bitmap.wrapHardwareBuffer(buffer, ColorSpace.get(ColorSpace.Named.SRGB))
+            .copy(Bitmap.Config.ARGB_8888, false);
+      } catch (IOException e) {
+        throw new AssertionError(e);
+      }
+    }
+
+    @Override
+    public void close() {
+      renderer.destroy();
+      reader.close();
+    }
+  }
+
+  private static KeyboardProofView sized(Context context, int width, int height, boolean compact) {
+    KeyboardProofView view = new KeyboardProofView(context);
+    view.setOutput(OUTPUT);
+    view.setSuggestionStrip(true);
+    view.setImeBoardPixels(height, compact);
+    view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+        View.MeasureSpec.makeMeasureSpec(height + 200, View.MeasureSpec.EXACTLY));
+    view.layout(0, 0, width, height + 200);
+    return view;
+  }
+
+  private static void touch(View view, int action, float x, float y) {
+    long now = SystemClock.uptimeMillis();
+    MotionEvent event = MotionEvent.obtain(now, now, action, x, y, 0);
+    view.onTouchEvent(event);
+    event.recycle();
+  }
+
+  /**
+   * The resting board is drawn once and kept. A keyboard that went through many looks must show
+   * each one like a keyboard that has never shown another, and a key press must leave no trace.
+   */
+  @Test
+  public void keptPictureFollowsEveryChange() {
+    Map<String, java.util.function.BiConsumer<KeyboardProofView, SharedPreferences>> looks =
+        new LinkedHashMap<>();
+    looks.put("letters", (v, p) -> v.startEditor(false, false, false, "", false));
+    looks.put("capitals", (v, p) -> v.startEditor(true, false, false, "", false));
+    looks.put("search", (v, p) -> v.startEditor(true, false, false, "Search", true));
+    looks.put("next", (v, p) -> v.startEditor(true, false, false, "Next", false));
+    looks.put("password", (v, p) -> v.startEditor(true, false, true, "", false));
+    looks.put("numpad", (v, p) -> v.startEditor(true, true, false, "", false));
+    looks.put("numbers", (v, p) -> v.showPreview("numbers"));
+    looks.put("symbols", (v, p) -> v.showPreview("symbols"));
+    looks.put("address", (v, p) -> v.setFieldLayout(true, false));
+    looks.put("emoji search", (v, p) -> v.setFieldLayout(false, true));
+    looks.put("no strip", (v, p) -> v.setSuggestionStrip(false));
+    looks.put("dictation", (v, p) -> v.setDictation("Listening"));
+    looks.put("blurred", (v, p) -> v.setBlurred(true));
+    looks.put("dark", (v, p) -> p.edit().putString("theme", "dark").commit());
+    looks.put("glass", (v, p) -> {
+      p.edit().putString("style", "glass").commit();
+      v.setBlurred(true);
+    });
+    looks.put("number row", (v, p) -> p.edit().putBoolean("number_row", true).commit());
+    looks.put("no emoji key", (v, p) -> p.edit().putBoolean("emoji", false).commit());
+    looks.put("Vietnamese", (v, p) -> p.edit().putString("language", "vi").commit());
+    looks.put("French", (v, p) -> p.edit().putString("language", "fr").commit());
+    InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+      for (int[] screen : new int[][] {{1080, 2400, 411}, {1200, 800, 400}}) {
+        Context context = fixture();
+        SharedPreferences prefs = new KeyboardSettings(context).prefs;
+        Runnable plain = () -> prefs.edit().clear().putString("theme", "light")
+            .putString("language", "en").commit();
+        plain.run();
+        int width = screen[0];
+        boolean compact = KeyboardLayoutMetrics.compactLandscape(width, screen[1], screen[2]);
+        int board = KeyboardLayoutMetrics.boardPixels(
+            width, screen[1], new KeyboardSettings(context), compact);
+        KeyboardProofView walked = sized(context, width, board, compact);
+        int height = walked.getHeight();
+        try (Gpu gpu = new Gpu(width, height); Gpu other = new Gpu(width, height)) {
+          for (var look : looks.entrySet()) {
+            String name = look.getKey() + " at " + width;
+            plain.run();
+            walked.setSuggestionStrip(true);
+            walked.setDictation(null);
+            walked.setBlurred(false);
+            walked.setFieldLayout(false, false);
+            walked.startEditor(false, false, false, "", false);
+            gpu.draw(walked);
+            look.getValue().accept(walked, prefs);
+            Bitmap shown = gpu.draw(walked);
+            KeyboardProofView fresh = sized(context, width, board, compact);
+            fresh.startEditor(false, false, false, "", false);
+            look.getValue().accept(fresh, prefs);
+            assertTrue(name + " is out of date", other.draw(fresh).sameAs(shown));
+            float x = width * 0.45f, y = height * 0.6f;
+            touch(walked, MotionEvent.ACTION_DOWN, x, y);
+            assertFalse(name + " shows no pressed key", gpu.draw(walked).sameAs(shown));
+            touch(walked, MotionEvent.ACTION_CANCEL, x, y);
+            assertTrue(name + " keeps a pressed key", gpu.draw(walked).sameAs(shown));
           }
         }
       }

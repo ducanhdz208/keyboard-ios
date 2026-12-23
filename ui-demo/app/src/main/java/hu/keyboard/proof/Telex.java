@@ -195,6 +195,14 @@ final class Telex {
     return new Word(base.toString(), tone);
   }
 
+  /** What these keys make when typed one after the other. */
+  static String compose(String keys) {
+    Telex telex = new Telex();
+    String word = "";
+    for (int i = 0; i < keys.length(); i++) word = telex.type(word, keys.substring(i, i + 1));
+    return word;
+  }
+
   /** The key that types a tone, for tones 1 to 5. */
   static String toneKey(int tone) {
     return TONE_KEYS.substring(tone - 1, tone);

@@ -176,6 +176,14 @@ final class TelexFixer {
     if (known) asTyped = Math.min(asTyped, cost(OWN));
     // A mark key typed twice gives its letter on purpose: "ass" is "as". But "class" is no "clas".
     boolean doubled = TelexKeys.doubled(text, keys) && foreign.plain(text);
+    // So it does when nothing is spelled like the keys: "offc" is "ofc". A longer word may still be
+    // a typo of an English one: "proffesor".
+    boolean undone =
+        foreign.alone(keys) == 0 && !CHAT.contains(keys) && !memory.chose(keys) && TelexKeys.undone(text, keys, model);
+    if (undone) {
+      asTyped = Math.min(asTyped, cost(OWN));
+      known = known || keys.length() <= LONG_ENOUGH + 1;
+    }
     if (doubled) {
       float word = cost(foreign.share(text, phrase, english));
       asTyped = Math.min(asTyped, word);
@@ -232,7 +240,7 @@ final class TelexFixer {
       // A real syllable only gives way to a word known to be foreign.
       float raw = syllable < 0 ? Math.min(foreignCost, foreignNovel) : cost(single * SINGLE + sentence);
       if (own) raw = Math.min(raw, cost(OWN));
-      boolean meant = doubled && !own && !foreign.replaces(keys, text);
+      boolean meant = undone || (doubled && !own && !foreign.replaces(keys, text));
       if (raw < Float.POSITIVE_INFINITY && !meant) add(guesses, new Guess(keys, keys, raw + tapped, tapped));
     }
     KeyDecoder decoder = new KeyDecoder(taps);

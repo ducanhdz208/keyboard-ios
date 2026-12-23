@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package hu.keyboard.proof;
+
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioFormat;
+import android.media.AudioManager;
+import android.media.AudioRecord;
+import android.media.MediaRecorder;
+import android.os.Process;
+import android.os.SystemClock;
+import java.io.IOException;
+
+/** Records speech while dictation listens and hands it on at once. It keeps nothing. */
+final class Microphone {
+  static final int RATE = 16000;
+  /** 100 ms of 16-bit mono sound. */
+  static final int CHUNK = RATE / 10 * 2;
+  /** The last word is still on its way when the user taps the microphone to stop. */
+  private static final int TAIL_MS = 300;
+  /** Peaks above this are more than the noise of a quiet room. */
+  private static final int LOUD = 1500;
+
+  /** Called on the recording thread. */
+  interface Sink {
+    /** A piece of sound; the array is the sink's to keep. An exception ends the recording. */
+    void sound(byte[] pcm) throws IOException;
+
+    /** Nothing more comes. */
+    void end();
+  }
+
+  private final AudioManager audio;
+  private final AudioFocusRequest focus =
+      new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+          .setAudioAttributes(
+              new AudioAttributes.Builder()
+                  .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                  .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                  .build())
+          .build();
+  private Recording recording;
+
+  Microphone(Context context) {
+    audio = context.getSystemService(AudioManager.class);
+  }
+
+  /** Returns false when the microphone cannot be opened. */
+  @SuppressLint("MissingPermission") // The callers ask first; without it the state below is wrong.
+  boolean start(Sink sink) {
+    cancel();
+    AudioRecord record;
+    try {
+      record =
+          new AudioRecord(
+              MediaRecorder.AudioSource.VOICE_RECOGNITION,
+              RATE,
+              AudioFormat.CHANNEL_IN_MONO,
+              AudioFormat.ENCODING_PCM_16BIT,
+              CHUNK * 10);
+      if (record.getState() == AudioRecord.STATE_INITIALIZED) record.startRecording();
+    } catch (IllegalArgumentException | IllegalStateException | SecurityException refused) {
+      return false;
+    }
+    if (record.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
+      record.release();
+      return false;
+    }
+    if (audio != null) audio.requestAudioFocus(focus); // Music pauses, as on iOS.
+    recording = new Recording(record, sink);
+    recording.start();
+    return true;
+  }
+
+  /** Ends the recording after the last word; {@link Sink#end} follows. */
+  void stop() {
+    if (recording != null) recording.until = SystemClock.uptimeMillis() + TAIL_MS;
+    release();
+  }
+
+  /** Ends the recording now. */
+  void cancel() {
+    if (recording != null) recording.until = 0;
+    release();
+  }
+
+  private void release() {
+    if (recording != null && audio != null) audio.abandonAudioFocusRequest(focus);
+    recording = null;
+  }
+
+  /** Whether this recording, or the last one, has heard anything like a voice. */
+  boolean heard() {
+    return loudest > LOUD;
+  }
+
+  /** Whether there was nothing at all, not even noise: Android has muted the microphone. */
+  boolean mute() {
+    return loudest == 0;
+  }
+
+  private volatile int loudest;
+
+  private final class Recording extends Thread {
+    private final AudioRecord record;
+    private final Sink sink;
+    volatile long until = Long.MAX_VALUE;
+
+    Recording(AudioRecord record, Sink sink) {
+      super("dictation");
+      this.record = record;
+      this.sink = sink;
+      loudest = 0;
+    }
+
+    @Override
+    public void run() {
+      Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);
+      try {
+        while (SystemClock.uptimeMillis() < until) {
+          byte[] pcm = new byte[CHUNK];
+          int size = record.read(pcm, 0, CHUNK);
+          if (size <= 0) break;
+          if (size < CHUNK) pcm = java.util.Arrays.copyOf(pcm, size);
+          loudest = Math.max(loudest, peak(pcm));
+          sink.sound(pcm);
+        }
+      } catch (IOException closed) {
+        // The recognizer has stopped listening.
+      } finally {
+        record.release();
+        sink.end();
+      }
+    }
+  }
+
+  /** The loudest moment in 16-bit little-endian sound. */
+  static int peak(byte[] pcm) {
+    int peak = 0;
+    for (int i = 0; i + 1 < pcm.length; i += 2)
+      peak = Math.max(peak, Math.abs((pcm[i] & 0xff) | pcm[i + 1] << 8));
+    return peak;
+  }
+}

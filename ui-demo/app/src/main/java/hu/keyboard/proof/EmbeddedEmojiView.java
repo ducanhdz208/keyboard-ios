@@ -303,7 +303,7 @@ public final class EmbeddedEmojiView extends LinearLayout {
 
     BottomBar(Context context, Runnable dictate, Runnable nextLanguage, Runnable keyboardPicker) {
       super(context);
-      int glyphColor = KeyboardProofView.bottomGlyphColor(dark, glass);
+      int glyphColor = KeyboardProofView.bottomGlyphColor(dark);
       long holdMs = Math.max(450, settings.number("long_press", 360));
       Runnable holdFeedback =
           () -> {
@@ -318,7 +318,12 @@ public final class EmbeddedEmojiView extends LinearLayout {
               float scale = glyphScale();
               canvas.save();
               canvas.translate(getWidth() / 2f, getHeight() / 2f);
-              KeyboardProofView.drawGlobeGlyph(canvas, paint, 33f * scale, glyphColor, 4.6f * scale);
+              KeyboardProofView.drawGlobeGlyph(
+                  canvas,
+                  paint,
+                  KeyboardProofView.GLOBE_RADIUS * scale,
+                  glyphColor,
+                  KeyboardProofView.GLOBE_STROKE * scale);
               canvas.restore();
             }
 
@@ -361,11 +366,11 @@ public final class EmbeddedEmojiView extends LinearLayout {
           new View(context) {
             @Override
             protected void onDraw(Canvas canvas) {
-              float scale = glyphScale() * 0.88f;
+              float scale = glyphScale() * KeyboardProofView.MICROPHONE_SCALE;
               canvas.save();
               canvas.translate(getWidth() / 2f, getHeight() / 2f);
               canvas.scale(scale, scale);
-              KeyboardProofView.drawMicrophoneOutline(canvas, paint, glyphColor, 5.2f);
+              KeyboardProofView.drawMicrophoneOutline(canvas, paint, glyphColor, KeyboardProofView.MICROPHONE_STROKE);
               canvas.restore();
             }
           };

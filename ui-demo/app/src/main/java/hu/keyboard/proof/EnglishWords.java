@@ -105,6 +105,18 @@ final class EnglishWords {
     return found;
   }
 
+  /** Whether a word is a name: about as often written with a capital as without, or more often. */
+  boolean name(String text) {
+    String keys = text.replace("\u2019", "").replace("'", "").toLowerCase(Locale.ROOT);
+    int node = TelexKeys.letters(keys) ? words.tree.find(keys) : -1;
+    if (node <= 0) return false;
+    double capital = 0, small = 0;
+    for (int e = words.first(node); e < words.first(node + 1); e++)
+      if (Character.isUpperCase(text(e).codePointAt(0))) capital += Math.exp(-words.alone(e));
+      else small += Math.exp(-words.alone(e));
+    return capital > small / 3;
+  }
+
   /** The numbers in {@link Phrases} of the last two words of a text, the older one first. */
   int[] context(String before) {
     int[] context = {Phrases.BREAK, Phrases.BREAK};

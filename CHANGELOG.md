@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.0 — 2026-12-23
+
+A major upgrade for dictation. It uses the phone's speech recognizer as before, and the app still has no Internet permission.
+
+- Dictation keeps listening through pauses and stops after four seconds of silence or a tap on the microphone. It used to end at the first short pause, because the recognizer never got the setting for it.
+- Dictation tries again after a network or recognizer error, and with the phone's other recognizer if the first one fails. It used to give up, sometimes without a word.
+- Google's recognizer now gets the sound from the keyboard itself. With its own recording it often lost what was said after a pause.
+- Dictation writes only the marks that you speak: "phẩy", "dấu chấm", "chấm than", "xuống dòng", "comma", "question mark" and so on. Only the question mark still comes by itself.
+- While dictation listens, its status is plain text in the middle of the strip, and the microphone stands on a large disc as on iOS 26, dark grey or white in dark mode.
+- Dictation starts as soon as you have allowed the microphone, goes on in the case of the sentence it continues, and ends when you send the message or move the cursor. Its text is no longer underlined.
+- Vietnamese: a mark taken back by typing its key twice stays away in abbreviations too: `offc` stays "ofc" after a space; it used to turn back into "offc".
+- The letters and icons on the keys are slightly lighter. The globe and microphone below them are a little larger, and black or white instead of grey.
+- Drawing a key press takes about a third of the work it used to.
+
 ## 1.3.1 — 2026-12-22
 
 - Vietnamese: common words stay Vietnamese unless the sentence is clearly English. `did` at the start of a message gives "đi" again; 1.3.0 turned it into "did".

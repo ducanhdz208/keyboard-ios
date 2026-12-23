@@ -133,6 +133,27 @@ public final class TelexFixerTest {
   }
 
   @Test
+  public void aMarkTakenBackStaysAwayInAbbreviations() {
+    String[][] words = {
+      {"offc", "ofc"}, {"affk", "afk"}, {"irrl", "irl"}, {"assap", "asap"}, {"omffg", "omfg"}, {"offcc", "ofcc"}
+    };
+    for (String before : new String[] {"", "tôi ", "ok ", "yes ", "I will come ", "hôm nay tao đi "})
+      for (String[] word : words) assertEquals(before + word[0], word[1], typed(before, word[0]));
+    // Learned by mistake, it is forgotten; picked by hand, it stays.
+    for (int i = 0; i < 5; i++) memory.typed("offc", false);
+    assertTrue(memory.knows("offc"));
+    assertEquals("ofc", typed("", "offc"));
+    assertFalse(memory.knows("offc"));
+    memory.choose("offc");
+    assertEquals("offc", typed("", "offc"));
+    // A slip on the tone key is still one, and so is a typo in an English word.
+    assertEquals("một", typed("", "mootjj"));
+    assertEquals("professor", typed("", "proffesor"));
+    assertEquals("message", typed("", "messege"));
+    assertEquals("www", typed("", "www"));
+  }
+
+  @Test
   public void wordsWithADoubleLetterStay() {
     for (String before : new String[] {"", "cái ", "my "})
       for (String word :

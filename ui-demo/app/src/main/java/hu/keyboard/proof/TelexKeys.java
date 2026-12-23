@@ -78,6 +78,21 @@ final class TelexKeys {
     return at == word.length() && at < keys.length();
   }
 
+  /**
+   * Whether a mark was taken back on purpose, as in "offc" for "ofc": a mark key was typed twice in
+   * a row where typed once it makes no Vietnamese word, so that it is no slip as in "banss". A key
+   * alone, as in "www", is only held or stressed.
+   */
+  static boolean undone(String word, String keys, VietnameseModel model) {
+    if (!letters(word) || !doubled(word, keys) || keys.chars().distinct().count() < 2) return false;
+    for (int i = 1; i < keys.length(); i++)
+      if (keys.charAt(i) == keys.charAt(i - 1) && "sfrxjwd".indexOf(keys.charAt(i)) >= 0) {
+        int once = model.find(Telex.compose(keys.substring(0, i) + keys.substring(i + 1)));
+        if (once < 0 || !model.real(once)) return true;
+      }
+    return false;
+  }
+
   /** Every usual way to type a syllable given without its tone. The shares add up to one. */
   static List<Way> ways(String base, int tone) {
     int n = base.length();

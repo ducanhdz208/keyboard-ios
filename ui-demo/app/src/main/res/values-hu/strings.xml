@@ -102,7 +102,6 @@
     <string name="number">"Szám"</string>
     <string name="password_test">"Jelszópróba"</string>
     <string name="search_action_works">"Keresés művelet működik"</string>
-    <string name="microphone_granted">"Mikrofon engedélyezve. Koppints újra a mikrofonra."</string>
     <string name="microphone_denied">"Mikrofon nélkül nem lehet diktálni."</string>
     <string name="next">"Tovább"</string>
     <string name="done">"Kész"</string>
@@ -157,7 +156,6 @@
     <string name="speech_consent_message">"A diktálás a telefon beszédfelismerőjét használja, általában a Google-t, amely feltöltheti a mikrofon hangját. A billentyűzetnek nincs internetelérése, a gépelés a telefonon marad. A Diktálás beállításainál kikapcsolhatod."</string>
     <string name="speech_consent_allow">"Engedélyezés"</string>
     <string name="speech_consent_decline">"Most nem"</string>
-    <string name="speech_ready">"Jóváhagyás mentve. Diktáláshoz koppints újra a mikrofonra."</string>
     <string name="privacy_summary">"Helyi gépelés\nA gépelés, javítás és emojikeresés az eszközön fut. Nincs internetengedély, fiók, analitika, fejlesztői szerver vagy háttérkapcsolat a GitHubhoz. A GitHub a forráskódot tárolja, nem gépelési szolgáltatás.\n\nVálasztható diktálás\nA külső felismerő, általában a Google, külön jóváhagyás és mikrofonengedély után rögzítheti és feltöltheti a hangot. A jóváhagyás a diktálás beállításainál visszavonható.\n\nAndroid-figyelmeztetések\nA billentyűzet hozzáférhet a beírt szöveghez. Az Android figyelmeztetése ezt a képességet jelzi; önmagában nem kártevőtalálat. A nyílt forráskód nem garantál biztonságos APK-t. A Play Protect, aláírási és módosítási riasztásokat külön vizsgáld meg. Ennek az előzetes verziónak nincs megbízható kiadási aláírása vagy független biztonsági garanciája.\n\nHelyi tárolás\nA beállítások, legutóbbi emojik, szótárak és az opcionális betűkészlet az alkalmazás privát tárhelyén maradnak. Ugyanott maradnak a szótárakból hiányzó beírt szavak a számukkal együtt, valamint a koppintásaid helye, amíg ki nem kapcsolod a tanulást. A vágólap-előzmények a másolt szöveget az alkalmazás privát tárhelyén őrzik, amíg nem törlöd vagy ki nem kapcsolod őket. Gépelési előzményeket nem tárol. A szöveget fogadó alkalmazás saját adatvédelmi szabályai érvényesek."</string>
     <string name="recognizer_setup">"Válassz alapértelmezett beszédfelismerőt az Android hangbeviteli beállításaiban, majd koppints újra a mikrofonra."</string>
     <string name="number_row">"Számsor"</string>

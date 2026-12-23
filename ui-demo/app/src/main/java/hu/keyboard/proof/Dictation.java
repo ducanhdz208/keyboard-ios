@@ -5,17 +5,33 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ResolveInfo;
+import android.media.AudioFormat;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.ParcelFileDescriptor;
 import android.speech.RecognitionListener;
 import android.speech.RecognitionService;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
+import java.io.Closeable;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.function.Predicate;
 
 /**
- * One utterance through the system-selected recognizer, with Google fallbacks.
- * The provider may upload audio. Explicit approval is required; this keyboard stores no recording.
+ * Speech through the system-selected recognizer, with Google fallbacks, until the user stops it or
+ * stays silent. The provider may upload audio. Explicit approval is required; this keyboard stores
+ * no recording.
+ *
+ * <p>Google's recognizer gets the sound from the keyboard's own {@link Microphone}: with its own it
+ * often loses what is said after a pause, and on some phones it hears nothing at all. Others may
+ * not know how to take sound from an app, so they use theirs.
  */
 final class Dictation {
   interface Listener {
@@ -23,28 +39,58 @@ final class Dictation {
 
     void status(String value);
 
+    /** What is heard of the current piece so far; replaces the last partial text. */
     void partial(String text);
 
-    void done(String text);
+    /** The final text of a piece. More pieces may follow. */
+    void piece(String text);
 
-    void failed(int error);
+    /** Dictation is over; {@code error} is 0 unless it failed before writing anything. */
+    void finished(int error);
   }
+
+  private static final String TAG = "KeyboardDictation";
+  /** How long the user may think between words before dictation ends. */
+  private static final int SILENCE_MS = 4000;
+  /** A recognizer that has not begun to listen by then does not work. */
+  private static final int READY_MS = 8000;
+  /** The last words arrive well within this after the user stops. */
+  private static final int LAST_MS = 5000;
+  private static final int RETRY_MS = 350;
+  /** Pieces in a row that were heard but not understood. */
+  private static final int UNCLEAR_MAX = 3;
 
   private final Context context;
   private final Listener listener;
+  private final Predicate<String> names;
+  private final Microphone microphone;
+  private final Handler handler = new Handler(Looper.getMainLooper());
+  private final Runnable late = () -> trouble(SpeechRecognizer.ERROR_SERVER_DISCONNECTED);
   private SpeechRecognizer recognizer;
-  private boolean active;
+  private boolean active, stopping, wrote, retried, notified, feeding;
+  private int unclear, engine;
+  private List<ComponentName> engines = List.of();
+  private String tag, partial = "";
+  // Recognizers that listened and heard nothing at all: some phones ship one that is deaf for
+  // keyboards, so the next dictation begins with another.
+  private final Set<ComponentName> silent = new HashSet<>();
+  // Recognizers that made nothing of the keyboard's own recording although it held a voice.
+  private final Set<ComponentName> unfed = new HashSet<>();
 
-  Dictation(Context context, Listener listener) {
+  /** @param names tells names, which keep their capital; see {@link SpokenText} */
+  Dictation(Context context, Listener listener, Predicate<String> names) {
     this.context = context;
     this.listener = listener;
+    this.names = names;
+    microphone = new Microphone(context);
   }
 
   boolean active() {
     return active;
   }
 
-  static ComponentName service(Context context) {
+  /** The installed recognizers to try, best first. */
+  private static List<ComponentName> services(Context context) {
     List<ResolveInfo> services =
         context
             .getPackageManager()
@@ -53,8 +99,17 @@ final class Dictation {
     for (ResolveInfo info : services)
       if (info.serviceInfo.enabled && info.serviceInfo.exported)
         available.add(new ComponentName(info.serviceInfo.packageName, info.serviceInfo.name).flattenToString());
-    String selected = SpeechEnginePolicy.select(configured(context), available);
-    return selected == null ? null : ComponentName.unflattenFromString(selected);
+    List<ComponentName> result = new ArrayList<>();
+    for (String name : SpeechEnginePolicy.order(configured(context), available))
+      result.add(ComponentName.unflattenFromString(name));
+    return result;
+  }
+
+  /** The recognizer that dictation begins with; one that can hear goes before one that cannot. */
+  static ComponentName service(Context context) {
+    List<ComponentName> all = services(context);
+    for (ComponentName one : all) if (!needsSetup(context, one)) return one;
+    return all.isEmpty() ? null : all.get(0);
   }
 
   private static String configured(Context context) {
@@ -66,7 +121,11 @@ final class Dictation {
 
   static boolean needsSetup(Context context) {
     ComponentName selected = service(context);
-    if (selected == null) return false;
+    return selected != null && needsSetup(context, selected);
+  }
+
+  private static boolean needsSetup(Context context, ComponentName selected) {
+    if (takesSound(selected)) return false; // It need not reach the microphone itself.
     try {
       boolean system = (context.getPackageManager().getApplicationInfo(selected.getPackageName(), 0).flags
           & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0;
@@ -94,7 +153,7 @@ final class Dictation {
       context.startActivity(new Intent(android.provider.Settings.ACTION_VOICE_INPUT_SETTINGS)
           .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     } catch (android.content.ActivityNotFoundException unavailable) {
-      android.util.Log.w("KeyboardDictation", "System voice input settings are unavailable");
+      android.util.Log.w(TAG, "System voice input settings are unavailable");
     }
   }
 
@@ -113,19 +172,44 @@ final class Dictation {
     return service(context) != null || SpeechRecognizer.isRecognitionAvailable(context);
   }
 
-  /** Returns false when no recognizer is installed. */
-  /** @param tag a BCP 47 locale such as hu-HU */
-  boolean start(String tag) {
+  /**
+   * Returns false when no recognizer is installed.
+   *
+   * @param language a BCP 47 locale such as hu-HU
+   */
+  boolean start(String language) {
     if (!new KeyboardSettings(context).enabled(MicPermissionActivity.CONSENT_KEY, false))
       throw new IllegalStateException("External speech recognition has not been approved");
     cancel();
-    ComponentName component = service(context);
-    if (component == null && !SpeechRecognizer.isRecognitionAvailable(context)) return false;
-    recognizer =
-        component == null
-            ? SpeechRecognizer.createSpeechRecognizer(context)
-            : SpeechRecognizer.createSpeechRecognizer(context, component);
-    recognizer.setRecognitionListener(new Callbacks(recognizer));
+    List<ComponentName> usable = new ArrayList<>();
+    for (ComponentName one : services(context)) if (!needsSetup(context, one)) usable.add(one);
+    if (usable.isEmpty()) {
+      if (!SpeechRecognizer.isRecognitionAvailable(context)) return false;
+      usable.add(null); // The system's own choice, which this app cannot see.
+    }
+    if (silent.containsAll(usable)) silent.clear();
+    usable.sort(Comparator.comparing(silent::contains));
+    engines = usable;
+    engine = unclear = 0;
+    tag = language;
+    stopping = wrote = retried = notified = false;
+    active = true;
+    listener.status(context.getString(R.string.connecting));
+    listen(true);
+    return true;
+  }
+
+  private void listen(boolean anew) {
+    if (anew) release();
+    partial = "";
+    ComponentName component = engines.get(engine);
+    if (recognizer == null) {
+      recognizer =
+          component == null
+              ? SpeechRecognizer.createSpeechRecognizer(context)
+              : SpeechRecognizer.createSpeechRecognizer(context, component);
+      recognizer.setRecognitionListener(new Callbacks(recognizer));
+    }
     Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
     intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
     intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag);
@@ -133,32 +217,168 @@ final class Dictation {
     intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
     intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
     intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.getPackageName());
-    intent.putExtra(
-        RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L);
-    intent.putExtra(
-        RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L);
-    android.util.Log.i("KeyboardDictation", "Starting provider="
-        + (component == null ? "system-default" : component.flattenToShortString()) + " language=" + tag);
-    active = true;
-    listener.status(context.getString(R.string.connecting));
+    feeding = takesSound(component) && !unfed.contains(component) && feed(intent);
+    android.util.Log.i(TAG, "Starting provider="
+        + (component == null ? "system-default" : component.flattenToShortString())
+        + " language=" + tag + " own microphone=" + feeding);
+    handler.postDelayed(late, READY_MS);
     recognizer.startListening(intent);
+  }
+
+  private static boolean takesSound(ComponentName component) {
+    return component != null && component.getPackageName().equals("com.google.android.tts");
+  }
+
+  /** Lets the recognizer take the sound from the keyboard, as one session with many pieces. */
+  private boolean feed(Intent intent) {
+    ParcelFileDescriptor[] pipe;
+    try {
+      pipe = ParcelFileDescriptor.createPipe();
+    } catch (IOException noPipe) {
+      return false;
+    }
+    OutputStream out = new ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]);
+    boolean recording =
+        microphone.start(
+            new Microphone.Sink() {
+              @Override
+              public void sound(byte[] pcm) throws IOException {
+                out.write(pcm);
+              }
+
+              @Override
+              public void end() {
+                close(out);
+              }
+            });
+    if (!recording) {
+      close(out);
+      close(pipe[0]);
+      return false;
+    }
+    source = pipe[0];
+    intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, source);
+    intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1);
+    intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT);
+    intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, Microphone.RATE);
+    intent.putExtra(
+        RecognizerIntent.EXTRA_SEGMENTED_SESSION,
+        RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS);
+    // An int: the recognizer reads a long as 0, which ends dictation at the first short pause.
+    intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, SILENCE_MS);
     return true;
   }
 
-  /** Stops recording; the final text still arrives through {@link Listener#done}. */
-  void stop() {
-    if (recognizer != null && active) {
-      recognizer.stopListening();
-      listener.status(context.getString(R.string.processing));
+  /** The recognizer's end of the pipe; it holds a copy of its own once it listens. */
+  private ParcelFileDescriptor source;
+
+  private static void close(Closeable stream) {
+    try {
+      if (stream != null) stream.close();
+    } catch (IOException alreadyGone) {
+      // Nothing is lost.
     }
+  }
+
+  /** Stops recording; what was said last still arrives through {@link Listener#piece}. */
+  void stop() {
+    if (!active) return;
+    if (stopping || recognizer == null) {
+      finish(0);
+      return;
+    }
+    stopping = true;
+    listener.status(context.getString(R.string.processing));
+    // The end of the sound ends the session; a recognizer with its own microphone has to be told.
+    if (feeding) microphone.stop();
+    else recognizer.stopListening();
+    handler.removeCallbacks(late);
+    handler.postDelayed(late, LAST_MS);
   }
 
   void cancel() {
     active = false;
+    handler.removeCallbacksAndMessages(null);
+    release();
+  }
+
+  private void release() {
+    handler.removeCallbacks(late);
+    microphone.cancel();
+    close(source);
+    source = null;
     if (recognizer != null) {
       recognizer.destroy();
       recognizer = null;
     }
+  }
+
+  private void finish(int error) {
+    keep(partial);
+    cancel();
+    listener.finished(wrote ? 0 : error);
+  }
+
+  /** Writes a piece for good. */
+  private void keep(String text) {
+    String value = SpokenText.EMPTY.with(text.isBlank() ? partial : text, true, names).text();
+    partial = "";
+    if (value.isBlank()) return;
+    wrote = true;
+    unclear = 0;
+    silent.remove(engines.get(engine));
+    listener.piece(value);
+  }
+
+  /** The recognizer itself failed: once more, then the next one. */
+  private void trouble(int error) {
+    if (!active) return;
+    keep(partial);
+    if (stopping) {
+      finish(0);
+      return;
+    }
+    if (!retried && SpeechEnginePolicy.passing(error)) retried = true;
+    else if (engine + 1 < engines.size()) {
+      engine++;
+      retried = false;
+    } else {
+      finish(error);
+      return;
+    }
+    release();
+    listener.status(context.getString(R.string.connecting));
+    handler.postDelayed(() -> listen(true), RETRY_MS);
+  }
+
+  /** The recognizer has heard nothing for a while, or nothing it understood. */
+  private void silence(int error, boolean spoke) {
+    boolean heard = spoke || !partial.isBlank();
+    keep(partial);
+    if (stopping || (!heard && wrote)) finish(0);
+    else if (feeding) {
+      // A whole session has passed without a word. If there was a voice in our recording that the
+      // recognizer did not even notice, or Android muted us, let it use its own microphone.
+      if (heard || !(microphone.heard() || microphone.mute())) finish(error);
+      else {
+        unfed.add(engines.get(engine));
+        again();
+      }
+    } else if (heard && ++unclear < UNCLEAR_MAX) again();
+    else {
+      if (!heard) silent.add(engines.get(engine));
+      finish(error);
+    }
+  }
+
+  /** The recognizer has ended a piece; the user has not ended dictation. */
+  private void again() {
+    retried = false;
+    boolean anew = feeding;
+    if (anew) release();
+    handler.post(() -> {
+      if (active) listen(anew);
+    });
   }
 
   private static String first(Bundle results) {
@@ -169,7 +389,7 @@ final class Dictation {
 
   private final class Callbacks implements RecognitionListener {
     private final SpeechRecognizer owner;
-    private boolean readyNotified;
+    private boolean spoke;
 
     Callbacks(SpeechRecognizer owner) {
       this.owner = owner;
@@ -181,17 +401,21 @@ final class Dictation {
 
     @Override
     public void onReadyForSpeech(Bundle params) {
-      android.util.Log.i("KeyboardDictation", "Ready for speech; current=" + current());
+      android.util.Log.i(TAG, "Ready for speech; current=" + current());
       if (!current()) return;
-      if (!readyNotified) {
-        readyNotified = true;
+      if (!stopping) handler.removeCallbacks(late);
+      spoke = false;
+      if (!notified) {
+        notified = true;
         listener.ready();
       }
-      listener.status(context.getString(R.string.listening));
+      if (!stopping) listener.status(context.getString(R.string.listening));
     }
 
     @Override
-    public void onBeginningOfSpeech() {}
+    public void onBeginningOfSpeech() {
+      spoke = true;
+    }
 
     @Override
     public void onRmsChanged(float rms) {}
@@ -201,30 +425,52 @@ final class Dictation {
 
     @Override
     public void onEndOfSpeech() {
-      if (current()) listener.status(context.getString(R.string.processing));
+      // In a session with many pieces this is only a pause.
+      if (current() && !feeding) listener.status(context.getString(R.string.processing));
     }
 
     @Override
     public void onError(int error) {
-      android.util.Log.w("KeyboardDictation", "Recognition error=" + error + "; current=" + current());
+      android.util.Log.w(TAG, "Recognition error=" + error + "; current=" + current());
       if (!current()) return;
-      cancel();
-      listener.failed(error);
+      handler.removeCallbacks(late);
+      if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+        silence(error, spoke);
+      else trouble(error);
     }
 
     @Override
     public void onResults(Bundle results) {
-      android.util.Log.i("KeyboardDictation", "Final result received; current=" + current());
+      android.util.Log.i(TAG, "Final result received; current=" + current());
       if (!current()) return;
-      String text = first(results);
-      cancel();
-      listener.done(text);
+      handler.removeCallbacks(late);
+      keep(first(results));
+      if (stopping) finish(0);
+      else again();
     }
 
     @Override
     public void onPartialResults(Bundle results) {
-      android.util.Log.i("KeyboardDictation", "Partial result received; current=" + current());
-      if (current()) listener.partial(first(results));
+      if (!current()) return;
+      String text = first(results);
+      if (text.isBlank()) return; // An empty update must not wipe what was heard.
+      partial = text;
+      listener.partial(SpokenText.EMPTY.with(text, false, names).text());
+    }
+
+    @Override
+    public void onSegmentResults(Bundle results) {
+      android.util.Log.i(TAG, "Piece received; current=" + current());
+      if (current()) keep(first(results));
+    }
+
+    @Override
+    public void onEndOfSegmentedSession() {
+      android.util.Log.i(TAG, "End of session; current=" + current());
+      if (!current()) return;
+      handler.removeCallbacks(late);
+      if (wrote || !partial.isBlank()) finish(0);
+      else silence(SpeechRecognizer.ERROR_SPEECH_TIMEOUT, false);
     }
 
     @Override

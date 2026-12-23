@@ -7,10 +7,12 @@ import android.os.Looper;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Predicate;
 
 /**
  * Loads what the key areas and the Vietnamese suggestions know about each language, once, from the
@@ -34,6 +36,8 @@ final class TypingModels implements AutoCloseable {
   private LetterModel englishLetters;
   private Vietnamese vietnamese;
   private boolean failed;
+  /** Tells names as far as the word data is loaded. */
+  private volatile Predicate<String> names = word -> false;
 
   TypingModels(Context context) {
     this.context = context.getApplicationContext();
@@ -70,6 +74,11 @@ final class TypingModels implements AutoCloseable {
     }
   }
 
+  /** Tells names such as Jimmy and Messenger; for any thread, and never waits for the data. */
+  Predicate<String> names() {
+    return word -> names.test(word);
+  }
+
   /** Loads on first use, so for background threads only. Null when the data cannot be read. */
   synchronized Vietnamese vietnamese() {
     if (vietnamese != null || failed) return vietnamese;
@@ -85,6 +94,7 @@ final class TypingModels implements AutoCloseable {
       NextKeys next = new NextKeys(letters, foreign, model, telex);
       TelexFixer fixer = new TelexFixer(model, telex, foreign, next, letters, englishLetters, Phrases.load(phrases));
       vietnamese = new Vietnamese(model, next, fixer, englishFixer);
+      names = names(english, model);
     } catch (IOException failure) {
       // Telex keeps working without suggestions.
       failed = true;
@@ -114,7 +124,16 @@ final class TypingModels implements AutoCloseable {
       englishFixer = new EnglishFixer(loaded, phrases, letters("new_words"), Mistakes.load(spelling));
       englishPhrases = phrases;
       english = loaded;
+      names = loaded::name;
     }
+  }
+
+  /** A Vietnamese word is no English name: "Mai", "An", "Long". */
+  static Predicate<String> names(EnglishWords english, VietnameseModel model) {
+    return word -> {
+      int syllable = model.find(word.toLowerCase(Locale.ROOT));
+      return english.name(word) && (syllable < 0 || !model.real(syllable));
+    };
   }
 
   private LetterModel letters(String language) throws IOException {

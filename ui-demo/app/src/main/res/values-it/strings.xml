@@ -102,7 +102,6 @@
     <string name="number">"Numero"</string>
     <string name="password_test">"Prova password"</string>
     <string name="search_action_works">"L’azione di ricerca funziona"</string>
-    <string name="microphone_granted">"Microfono consentito. Tocca di nuovo il microfono."</string>
     <string name="microphone_denied">"La dettatura richiede il permesso del microfono."</string>
     <string name="next">"Avanti"</string>
     <string name="done">"Fine"</string>
@@ -157,7 +156,6 @@
     <string name="speech_consent_message">"La dettatura usa il riconoscimento vocale del telefono, di solito Google, che può caricare l’audio del microfono. La tastiera non ha accesso a Internet e la digitazione resta su questo telefono. Puoi disattivarla nelle impostazioni di dettatura."</string>
     <string name="speech_consent_allow">"Consenti"</string>
     <string name="speech_consent_decline">"Non ora"</string>
-    <string name="speech_ready">"Consenso salvato. Tocca di nuovo il microfono per dettare."</string>
     <string name="privacy_summary">"Digitazione locale\nDigitazione, correzione e ricerca emoji avvengono sul dispositivo. Nessun permesso Internet, account, analisi, server dello sviluppatore o collegamento GitHub in background. GitHub ospita il codice, non un servizio di digitazione.\n\nDettatura facoltativa\nUn servizio esterno, solitamente Google, può registrare e caricare audio dopo consenso separato e permesso microfono. Puoi revocare il consenso nelle impostazioni di dettatura.\n\nAvvisi Android\nUna tastiera può ricevere ciò che digiti. L’avviso Android descrive questa capacità; da solo non dimostra la presenza di malware. L’open source non garantisce un APK sicuro. Valuta separatamente gli avvisi Play Protect, di firma e manomissione. Questa anteprima non ha una firma di produzione attendibile né una garanzia di sicurezza indipendente.\n\nArchiviazione locale\nImpostazioni, emoji recenti, dizionari e un carattere facoltativo restano nell’archivio privato. Vi restano anche le parole digitate che mancano nei dizionari, con il loro numero, e la posizione dei tuoi tocchi, finché non disattivi l’apprendimento. La cronologia degli appunti conserva il testo copiato nell’archivio privato finché non lo elimini o la disattivi. Nessuna cronologia di digitazione. L’app che riceve il testo ha una propria informativa privacy."</string>
     <string name="recognizer_setup">"Scegli un servizio di riconoscimento vocale predefinito nelle impostazioni di input vocale Android, poi tocca di nuovo il microfono."</string>
     <string name="number_row">"Riga dei numeri"</string>

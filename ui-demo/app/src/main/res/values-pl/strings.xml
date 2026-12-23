@@ -102,7 +102,6 @@
     <string name="number">"Liczba"</string>
     <string name="password_test">"Test hasła"</string>
     <string name="search_action_works">"Akcja wyszukiwania działa"</string>
-    <string name="microphone_granted">"Mikrofon dozwolony. Dotknij mikrofonu ponownie."</string>
     <string name="microphone_denied">"Dyktowanie wymaga uprawnienia mikrofonu."</string>
     <string name="next">"Dalej"</string>
     <string name="done">"Gotowe"</string>
@@ -157,7 +156,6 @@
     <string name="speech_consent_message">"Dyktowanie korzysta z rozpoznawania mowy w telefonie, zwykle Google, które może wysyłać dźwięk z mikrofonu. Klawiatura nie ma dostępu do Internetu, a pisanie zostaje w telefonie. Możesz to wyłączyć w ustawieniach dyktowania."</string>
     <string name="speech_consent_allow">"Zezwól"</string>
     <string name="speech_consent_decline">"Nie teraz"</string>
-    <string name="speech_ready">"Zgoda zapisana. Dotknij mikrofonu ponownie, aby dyktować."</string>
     <string name="privacy_summary">"Lokalne pisanie\nPisanie, korekta i wyszukiwanie emoji działają na urządzeniu. Brak uprawnienia Internetu, konta, analityki, serwera twórcy i połączenia z GitHubem w tle. GitHub udostępnia kod, a nie usługę pisania.\n\nOpcjonalne dyktowanie\nZewnętrzna usługa, zwykle Google, może nagrywać i wysyłać dźwięk po osobnej zgodzie i udzieleniu uprawnienia mikrofonu. Zgodę można cofnąć w ustawieniach dyktowania.\n\nOstrzeżenia Androida\nKlawiatura może otrzymywać wpisywany tekst. Ostrzeżenie Androida opisuje tę możliwość; samo w sobie nie jest wykryciem malware. Otwarty kod nie gwarantuje bezpiecznego APK. Osobno sprawdzaj alerty Play Protect, podpisu i modyfikacji. Ta wersja podglądowa nie ma zaufanego podpisu produkcyjnego ani niezależnej gwarancji bezpieczeństwa.\n\nLokalne dane\nUstawienia, ostatnie emoji, słowniki i opcjonalna czcionka pozostają w prywatnej pamięci aplikacji. Pozostają tam też wpisane słowa spoza słowników wraz z liczbą użyć oraz miejsca Twoich dotknięć, dopóki nie wyłączysz uczenia. Historia schowka przechowuje skopiowany tekst w prywatnej pamięci aplikacji, dopóki go nie usuniesz lub jej nie wyłączysz. Brak bazy historii pisania. Aplikacja otrzymująca tekst ma własną politykę prywatności."</string>
     <string name="recognizer_setup">"Wybierz domyślną usługę rozpoznawania mowy w ustawieniach wprowadzania głosowego Androida i ponownie dotknij mikrofonu."</string>
     <string name="number_row">"Rząd cyfr"</string>

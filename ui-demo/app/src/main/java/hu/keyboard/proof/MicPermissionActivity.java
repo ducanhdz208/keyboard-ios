@@ -7,6 +7,7 @@ import android.app.AlertDialog;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.widget.Toast;
 
 /** Explicitly disclose the external recognizer before requesting microphone access. */
@@ -46,22 +47,28 @@ public final class MicPermissionActivity extends Activity {
     else requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, 1);
   }
 
+  private static long allowedAt;
+
+  /** True once after the user has allowed dictation, if the keyboard is back soon. */
+  static boolean justAllowed() {
+    boolean just = allowedAt != 0 && SystemClock.elapsedRealtime() - allowedAt < 5000;
+    allowedAt = 0;
+    return just;
+  }
+
   private void ready() {
-    Toast.makeText(this, R.string.speech_ready, Toast.LENGTH_SHORT).show();
+    allowedAt = SystemClock.elapsedRealtime();
     finish();
   }
 
   @Override
   public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
     super.onRequestPermissionsResult(code, permissions, results);
-    boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
-    Toast.makeText(
-            this,
-            granted
-                ? getString(R.string.microphone_granted)
-                : getString(R.string.microphone_denied),
-            Toast.LENGTH_SHORT)
-        .show();
+    if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+      ready();
+      return;
+    }
+    Toast.makeText(this, R.string.microphone_denied, Toast.LENGTH_SHORT).show();
     finish();
   }
 }

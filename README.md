@@ -73,6 +73,7 @@ usual words are not learned unless you choose them in the suggestion strip.
 
 **Also in there**
 
+- Dictation that keeps listening through pauses and writes only the punctuation you say: "phẩy", "chấm hỏi", "new line"
 - Learns where your taps land and the words only you use, on the phone only
 - Next-word predictions after every space
 - Clipboard history with pinning
@@ -101,7 +102,7 @@ Portuguese, Polish and Dutch. Tap the globe to switch.
 
 ## Install
 
-1. Download `Keyboard-iOS-1.3.1.apk` from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and install it.
+1. Download `Keyboard-iOS-1.4.0.apk` from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and install it.
 2. Open **Keyboard iOS** and turn it on in Android's keyboard settings.
 3. Pick it in the keyboard switcher.
 
