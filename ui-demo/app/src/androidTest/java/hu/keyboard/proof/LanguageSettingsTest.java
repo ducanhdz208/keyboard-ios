@@ -29,10 +29,10 @@ public final class LanguageSettingsTest {
       config.setLocales(LocaleList.forLanguageTags(translated.get(i).speech()));
       Context localized = target.createConfigurationContext(config);
       assertEquals(translated.get(i).code(), titles[i], localized.getString(R.string.settings));
-      String count = localized.getString(R.string.emoji_count, 123, "17.0");
-      assertTrue(count, count.contains("123") && count.contains("17.0"));
-      assertFalse(count, count.contains("%"));
-      assertEquals("No stray resource quotes", count, count.replace("\"", ""));
+      String height = localized.getString(R.string.default_accessibility, "Height", 100, "percent");
+      assertTrue(height, height.contains("Height") && height.contains("100") && height.contains("percent"));
+      assertFalse(height, height.contains("%"));
+      assertEquals("No stray resource quotes", height, height.replace("\"", ""));
       assertTrue(localized.getString(R.string.privacy_summary).contains("GitHub"));
       assertTrue(localized.getString(R.string.speech_consent_message).contains("Google"));
       if (i != 0) {
@@ -198,7 +198,8 @@ public final class LanguageSettingsTest {
   @SuppressWarnings("deprecation")
   public void settingsSubpagesPopOnLegacyOnBackPressedAndFinishOnlyAtRoot() throws Exception {
     var instrumentation = InstrumentationRegistry.getInstrumentation();
-    new KeyboardSettings(target).prefs.edit().putBoolean("donate_prompt_shown", true).commit();
+    new KeyboardSettings(target).prefs.edit()
+        .putBoolean("donate_prompt_shown", true).putBoolean("update_auto", false).commit();
     Intent intent = new Intent(target, SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     SettingsActivity activity = (SettingsActivity) instrumentation.startActivitySync(intent);
     try {

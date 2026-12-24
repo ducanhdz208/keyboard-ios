@@ -32,10 +32,10 @@ one in the release notes.
    tools/release.sh /absolute/private/release.properties
    ```
 
-   It stops if the pictures show another version. It runs the source checks, unit tests and lint, builds the signed APK and compares its certificate
-   with the one above. Then it stops, so you can try the APK on a phone. Only after a "y" does it move
-   `main` to this commit, push it with the tag and create the GitHub release. It publishes the APK in
-   `keyboard-ios-releases` too, where installed apps look for updates.
+   It stops if the pictures show another version. It runs the source checks, unit tests and lint, builds the
+   signed APK and compares its certificate with the one above. Then it stops, so you can try the APK on a
+   phone. Only after a "y" does it move `main` to this commit, push it with the tag and create the GitHub
+   release. That is where installed apps look for updates, so they are offered it from then on.
 
 ## Signing key
 

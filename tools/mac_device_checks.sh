@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
-# Runs the emulator tests on a new Android 16 emulator without a window, which is deleted afterwards. The
-# GitHub runner on a Mac uses it; emulators of your own are left alone.
+# Runs the emulator tests on a new Android 16 emulator without a window, which is deleted afterwards.
+# Emulators of your own are left alone. For Macs with Apple silicon.
 # Usage: tools/mac_device_checks.sh pixel_7|pixel_c
 set -euo pipefail
 profile="${1:?Which device? pixel_7 is a phone, pixel_c a tablet.}"
@@ -9,8 +9,7 @@ sdk="${ANDROID_HOME:?ANDROID_HOME must be the Android SDK.}"
 port=5580
 export ANDROID_SERIAL="emulator-$port"
 export PATH="$sdk/platform-tools:$PATH"
-# The runner empties RUNNER_TEMP itself, also after a job that was cancelled half way.
-work="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/checks.XXXXXX")"
+work="$(mktemp -d "${TMPDIR:-/tmp}/checks.XXXXXX")"
 export ANDROID_AVD_HOME="$work/avd"
 mkdir -p "$ANDROID_AVD_HOME"
 emulator=
@@ -24,8 +23,7 @@ finish() {
 trap finish EXIT
 trap 'exit 130' INT TERM
 
-# The runner ends whatever a job has started. The adb server is shared with the rest of the Mac, so it stays.
-RUNNER_TRACKING_ID='' adb start-server
+adb start-server
 if adb get-state >/dev/null 2>&1; then
   echo "$ANDROID_SERIAL is already running." >&2
   exit 1

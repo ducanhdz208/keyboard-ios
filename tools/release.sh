@@ -18,7 +18,6 @@ tag="v$version"
 apk="release/Keyboard-iOS-$version.apk"
 repository="ducanhdz208/keyboard-ios"
 page="https://github.com/$repository"
-updates="ducanhdz208/keyboard-ios-releases" # Private, for the APKs alone: installed apps update from it.
 
 echo "== $tag (versionCode $code): checking the repository"
 command -v gh >/dev/null || stop "the GitHub command line tool is missing: brew install gh && gh auth login"
@@ -64,16 +63,16 @@ commit="$(git rev-parse --short=7 HEAD)"
 
 notes="$(mktemp)"
 trap 'rm -f "$notes"' EXIT
+# Installed apps show the first two parts to whoever updates; see Updates.news.
 cat > "$notes" <<NOTES
-Keyboard iOS $version (\`io.github.ducanhdz208.keyboardios\`). Installs directly over earlier \`1.x\` releases and keeps your settings.
+$news
 
 ## Changes
 $changes
 
-## Install / Update
+## Install
 
-1. Download \`Keyboard-iOS-$version.apk\` below and install it on Android 13 or newer, over the previous release if you have one.
-2. If installing for the first time, open **Keyboard iOS**, enable it in Android's input-method settings, and choose it in the system keyboard picker.
+Download \`Keyboard-iOS-$version.apk\` below and open it on a phone with Android 13 or newer. It installs over earlier versions and keeps your settings; from 1.5.5 on, **Settings → Updates** does it for you. The first time, open **Keyboard iOS** and tap the card at the top to turn the keyboard on.
 
 ## Verification
 
@@ -96,7 +95,7 @@ Try it on a phone before publishing; it installs over the version you have:
   "$adb" install -r "$PWD/$apk"
 
 Publishing moves main to $commit, which also starts the GitHub checks, pushes the tag $tag and
-creates the GitHub release.
+creates the GitHub release, which installed apps then offer as an update.
 DONE
 read -r -p "Publish $tag now? [y/N] " answer
 [[ "$answer" == [yY] ]] || { echo "Nothing was published. Run this again when you are ready."; exit 0; }
@@ -106,6 +105,4 @@ git tag -f "$tag" >/dev/null
 git push origin HEAD:main "$tag"
 gh release create "$tag" "$apk" --repo "$repository" --title "$tag" --notes-file "$notes" --verify-tag ||
   stop "main and $tag are pushed, but there is no release yet; add one with $apk at $page/releases/new?tag=$tag"
-gh release create "$tag" "$apk" --repo "$updates" --title "$tag" --notes "$news" ||
-  stop "the release is out, but installed apps cannot see it yet: gh release create $tag $apk --repo $updates"
 echo "Published: $page/releases/tag/$tag"

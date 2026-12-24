@@ -20,25 +20,22 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
 /**
- * What the user entered so that the app may use their accounts. It is no part of the APK. On the phone
+ * What the user entered so that the app may use their account. It is no part of the APK. On the phone
  * it is encrypted with a key that Android's keystore keeps and never hands out, so a copy of the
  * app's files is worth nothing on another device.
  */
 enum Secret {
   /** For dictation. Google's keys are one long word that begins with AIza or AQ. */
-  GOOGLE("key", "(AIza|AQ\\.)[A-Za-z0-9_-]{25,200}"),
-  /**
-   * For updates. Only a fine-grained token, which can be made to read a single repository; the classic
-   * ones open everything.
-   */
-  GITHUB("github", "github_pat_[A-Za-z0-9_]{40,250}");
+  GOOGLE("key", "(AIza|AQ\\.)[A-Za-z0-9_-]{25,200}");
 
   private static final String TAG = "Secret", KEYSTORE = "AndroidKeyStore", ALIAS = "secrets";
   /** Before an encrypted value; without it the value is from version 1.4.1, which kept it as it was. */
   private static final String SEALED = "v1:";
   private static final int TAG_BITS = 128;
   private static final Pattern BETWEEN = Pattern.compile("[\\s\"'`<>,;]+");
-  private static final Pattern CLASSIC = Pattern.compile("gh[a-z]_[A-Za-z0-9]{30,250}");
+  /** GitHub's tokens, which people copy as well. */
+  private static final Pattern TOKEN =
+      Pattern.compile("github_pat_[A-Za-z0-9_]{40,250}|gh[a-z]_[A-Za-z0-9]{30,250}");
   /** Read once; the keyboard needs the key at every tap on the microphone. */
   private static final Map<Secret, String> READ = new EnumMap<>(Secret.class);
 
@@ -82,6 +79,12 @@ enum Secret {
       READ.put(this, "");
     }
     store(context).edit().remove(name).apply();
+  }
+
+  /** Updates took a GitHub token from version 1.4.2 to 1.5.4. One that is still here goes. */
+  static void dropToken(Context context) {
+    SharedPreferences store = store(context);
+    if (store.contains("github")) store.edit().remove("github").apply();
   }
 
   /** As if the app had just started, for tests. */
@@ -144,7 +147,7 @@ enum Secret {
   /** Whether a text holds something that the clipboard list must not keep. */
   static boolean in(String text) {
     for (Secret one : values()) if (!one.find(text).isEmpty()) return true;
-    for (String word : BETWEEN.split(text)) if (CLASSIC.matcher(word).matches()) return true;
+    for (String word : BETWEEN.split(text)) if (TOKEN.matcher(word).matches()) return true;
     return false;
   }
 }

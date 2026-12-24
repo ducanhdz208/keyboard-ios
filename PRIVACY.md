@@ -1,7 +1,8 @@
-# Privacy and data handling
+# Privacy
 
-**Typing is local. Optional dictation sends your voice to Google.** This is
-about the source in this repository, not about every APK that uses the project's name.
+**What you type stays on your phone.** Only two things use the Internet: dictation, which is optional and
+asks first, and the search for new versions of the app. This is about the source in this repository and the
+releases built from it, not about every APK that uses the project's name.
 
 | Feature | Processing and destination |
 | --- | --- |
@@ -11,14 +12,11 @@ about the source in this repository, not about every APK that uses the project's
 | Clipboard history | Keeps copied text in private app storage on the device until you delete it; on by default, turning it off deletes it |
 | Optional dictation with your own API key | Google's Gemini API: your voice while the microphone is on, and the dictated text to correct it, after separate approval |
 | Optional dictation without a key | Installed speech-recognition provider, usually Google; audio may be uploaded after separate approval |
-| Updates, with your own GitHub token | GitHub: the token and a request for the newest version, when you open the settings, once a day at most |
-| GitHub repository | Hosts source code and project documentation; it is not a keyboard backend |
+| Updates | GitHub: a request for the newest version when you open the settings, once a day at most; can be turned off |
 
-Apart from that there is no connection of any kind: no developer-operated API,
-login, analytics service, advertising SDK, automatic dictionary download, remote
-configuration or background GitHub connection in the application. Reading source code or opening a license/source
-link in a browser is separate from typing. The GitHub build workflow uses network
-access to fetch development dependencies; that does not run on an installed phone.
+Apart from that there is no connection of any kind: no server of the developer, login, analytics,
+advertising, automatic dictionary download, remote configuration or connection in the background.
+Links in the settings open in your browser.
 
 ## Android warnings: what they mean
 
@@ -37,7 +35,7 @@ of the official releases. Nobody has independently audited the app.
 
 ## Typing
 
-The keyboard application declares the `INTERNET` permission for dictation and its own
+The app declares the `INTERNET` permission for dictation and its own
 updates: two classes use the network, and a test keeps it that way. Offline correction
 runs locally using bundled read-only dictionaries. The application has no
 analytics or account system. It does not intentionally persist a typing history,
@@ -92,7 +90,7 @@ on, together with the languages you type in. Dictated text that may hold a spoke
 a Google text model, also with what was recognized just before. If you go on dictating right after
 an earlier dictation, that text is included. Nothing that you type is sent. Google's terms for the
 Gemini API apply; with a free key, Google may use the data to improve its products. The key is sent to
-Google alone and kept as described under "Keys and tokens"; you can remove it in the same place.
+Google alone and kept as described under "Your API key"; you can remove it in the same place.
 
 **Without a key or a connection**, tapping the microphone invokes an installed Android speech
 recognizer: Google Speech Services if present, unless you installed and chose another one, otherwise
@@ -110,19 +108,21 @@ which explicitly describes remote audio processing as a possible implementation.
 
 ## Updates
 
-Nothing happens until you enter a GitHub token in Settings → Updates. Then the app asks GitHub for the
-newest version in the private repository `keyboard-ios-releases` when you open the settings, once a day
-at most, and when you tap the row. GitHub sees the token and your IP address. The app never installs
-anything on its own: it checks the published SHA-256 checksum, and Android then checks the signature and
-asks you.
+When you open the settings, once a day at most, and when you tap **Check for updates**, the app asks GitHub
+for the newest [release](https://github.com/ducanhdz208/keyboard-ios/releases) of this project. **Settings →
+Updates → Check automatically** turns the first of the two off. GitHub sees your IP address, as with any
+visit, and nothing else about you. The app never installs anything on its own: you tap the update, it
+compares the file with the SHA-256 checksum that GitHub lists, and Android checks the signature and asks you.
 
-## Keys and tokens
+## Your API key
 
-Your API key and GitHub token are not part of the APK. They are encrypted with AES-GCM in private app
-storage that is not backed up; the encryption key is kept by Android's keystore and cannot be exported.
-Copied keys and tokens of these kinds are left out of the clipboard list. Somebody who controls the
-unlocked or rooted phone could still use them, so give the token read access to that one repository only,
-and delete it on GitHub if the phone is lost.
+Your API key is not part of the APK. It is encrypted with AES-GCM in private app storage that is not backed
+up; the encryption key is kept by Android's keystore and cannot be exported. Copied keys of this kind and
+GitHub tokens are left out of the clipboard list. Somebody who controls the unlocked or rooted phone could
+still use the key, so delete it at Google if the phone is lost.
+
+Versions 1.4.2 to 1.5.4 took a GitHub token for updates. Now none is needed, and one that you had entered is
+deleted from the phone when you open the settings. Delete it on GitHub too.
 
 ## Development and reports
 

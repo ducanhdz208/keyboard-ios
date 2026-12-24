@@ -27,21 +27,23 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Updates from the private repository that holds the released APKs, with a token of the user. It asks
- * only while the settings are open. An APK is installed if its checksum is the one GitHub tells, and
- * Android takes it only with the same signature as this app and after the user has agreed.
+ * Updates from the project's public releases on GitHub. It asks only while the settings are open. An APK
+ * is installed if its checksum is the one GitHub tells, and Android takes it only with the same signature
+ * as this app and after the user has agreed.
  *
- * <p>Besides {@link OnlineDictation} this is the only class that uses the network. It sends nothing but
- * the token, and that to GitHub's API alone.
+ * <p>Besides {@link OnlineDictation} this is the only class that uses the network. It fetches public files
+ * and says nothing about the user or the phone.
  */
 final class Updates {
-  enum State { IDLE, CHECKING, CURRENT, AVAILABLE, DOWNLOADING, CONFIRMING, REFUSED, OFFLINE, FAILED }
+  enum State { IDLE, CHECKING, CURRENT, AVAILABLE, DOWNLOADING, CONFIRMING, OFFLINE, FAILED }
 
   /** A published version, what was written about it, and where its APK is. */
-  record Release(String version, String text, String asset, String sum, long size) {}
+  record Release(String version, String text, String apk, String sum, long size) {}
 
   private static final String TAG = "Updates";
-  private static final String API = "https://api.github.com/repos/ducanhdz208/keyboard-ios-releases/";
+  private static final String API = "https://api.github.com/repos/ducanhdz208/keyboard-ios/";
+  /** Where the files of its releases are. */
+  private static final String FILES = "https://github.com/ducanhdz208/keyboard-ios/releases/download/";
   private static final String INSTALLED = "hu.keyboard.proof.INSTALLED";
   private static final long LARGEST = 200L << 20;
 
@@ -57,13 +59,14 @@ final class Updates {
                   .connectTimeout(10, TimeUnit.SECONDS)
                   .followSslRedirects(false) // Never from https to http.
                   .build(),
-              API);
+              API,
+              FILES);
     return shared;
   }
 
   private final Context context;
   private final OkHttpClient client;
-  private final String api;
+  private final String api, files;
   private final Handler handler = new Handler(Looper.getMainLooper());
   private State state = State.IDLE;
   private Release release;
@@ -71,10 +74,11 @@ final class Updates {
   private Runnable listener = () -> {};
   private boolean registered;
 
-  Updates(Context context, OkHttpClient client, String api) {
+  Updates(Context context, OkHttpClient client, String api, String files) {
     this.context = context;
     this.client = client;
     this.api = api;
+    this.files = files;
   }
 
   /** Everything here is for the main thread. */
@@ -110,11 +114,6 @@ final class Updates {
     listener.run();
   }
 
-  /** The token was replaced or removed. */
-  void reset() {
-    if (state != State.DOWNLOADING && state != State.CONFIRMING) show(State.IDLE);
-  }
-
   private boolean busy() {
     return state == State.CHECKING || state == State.DOWNLOADING;
   }
@@ -122,11 +121,16 @@ final class Updates {
   // ---- What there is ----
 
   /** Asks for the newest version. */
-  void check(String token, String installed) {
+  void check(String installed) {
     if (busy()) return;
     show(State.CHECKING);
     client
-        .newCall(request(api + "releases/latest", token, "application/vnd.github+json"))
+        .newCall(
+            new Request.Builder()
+                .url(api + "releases/latest")
+                .header("Accept", "application/vnd.github+json")
+                .header("X-GitHub-Api-Version", "2022-11-28")
+                .build())
         .enqueue(
             new Callback() {
               @Override
@@ -137,36 +141,21 @@ final class Updates {
               @Override
               public void onResponse(Call call, Response response) throws IOException {
                 try (response) {
-                  int code = response.code();
-                  Release found = code == 200 ? parse(response.body().string(), api) : null;
+                  Release found = response.code() == 200 ? parse(response.body().string(), files) : null;
                   handler.post(
                       () -> {
                         if (found != null) {
                           release = found;
                           show(newer(found.version(), installed) ? State.AVAILABLE : State.CURRENT);
-                        } else show(refused(code) ? State.REFUSED : State.FAILED);
+                        } else show(State.FAILED);
                       });
                 }
               }
             });
   }
 
-  private static Request request(String url, String token, String accept) {
-    return new Request.Builder()
-        .url(url)
-        .header("Authorization", "Bearer " + token)
-        .header("Accept", accept)
-        .header("X-GitHub-Api-Version", "2022-11-28")
-        .build();
-  }
-
-  /** GitHub does not tell a repository that the token may not see from one that is not there. */
-  private static boolean refused(int code) {
-    return code == 401 || code == 403 || code == 404;
-  }
-
   /** The newest release, or null if it is not one of ours. */
-  static Release parse(String json, String api) {
+  static Release parse(String json, String files) {
     try {
       JSONObject latest = new JSONObject(json);
       String version = latest.getString("tag_name").replaceFirst("^v", "");
@@ -174,10 +163,9 @@ final class Updates {
       for (int i = 0; i < assets.length(); i++) {
         JSONObject asset = assets.getJSONObject(i);
         if (!asset.getString("name").equals("Keyboard-iOS-" + version + ".apk")) continue;
-        String url = asset.getString("url"), sum = asset.getString("digest");
+        String url = asset.getString("browser_download_url"), sum = asset.getString("digest");
         long size = asset.getLong("size");
-        // The token goes along, so the address must be the one we expect.
-        boolean ours = url.startsWith(api + "releases/assets/") && sum.matches("sha256:[0-9a-f]{64}");
+        boolean ours = url.startsWith(files) && sum.matches("sha256:[0-9a-f]{64}");
         if (!ours || size <= 0 || size > LARGEST) return null;
         return new Release(version, latest.optString("body"), url, sum.substring(7), size);
       }
@@ -216,13 +204,13 @@ final class Updates {
   // ---- Getting it ----
 
   /** Downloads the version that was found straight into Android's installer, which then asks the user. */
-  void install(String token) {
+  void install() {
     if (busy() || release == null) return;
     Release wanted = release;
     percent = 0;
     show(State.DOWNLOADING);
     client
-        .newCall(request(wanted.asset(), token, "application/octet-stream"))
+        .newCall(new Request.Builder().url(wanted.apk()).build())
         .enqueue(
             new Callback() {
               @Override
@@ -234,10 +222,7 @@ final class Updates {
               public void onResponse(Call call, Response response) {
                 try (response) {
                   if (response.isSuccessful()) hand(wanted, response.body().byteStream());
-                  else {
-                    int code = response.code();
-                    handler.post(() -> show(refused(code) ? State.REFUSED : State.FAILED));
-                  }
+                  else handler.post(() -> show(State.FAILED));
                 } catch (IOException | RuntimeException broken) {
                   Log.w(TAG, "Update failed: " + broken.getClass().getSimpleName());
                   handler.post(() -> show(State.FAILED));

@@ -5,7 +5,7 @@
   also be in `ui-demo/app/src/main/assets/licenses/NOTICE.txt`, word for word.
 - The INTERNET permission is for dictation and the app's own updates. Only `OnlineDictation` and `Updates`
   may use the network (`NetworkBoundaryTest`), and what is typed must never leave the phone.
-- Keys and tokens are the user's own, entered on the phone and kept in `Secret`. Never put one in the APK or in Git.
+- The API key is the user's own, entered on the phone and kept in `Secret`. Never put a key or token in the APK or in Git.
 - Keep private text, clipboard contents, signing keys, captures of conversations and machine-specific
   paths out of Git. Test with invented text.
 - Reproduce an editor or gesture problem before fixing it. Run the unit tests, lint and source checks,
@@ -14,6 +14,8 @@
   interface language and layout are independent settings.
 - The globe changes language; holding the space bar moves the cursor; the emoji panel scrolls as one
   strip. Gestures must not insert a stray emoji or space.
+- The labels in the settings speak for themselves. Under a section goes at most one short sentence, and only
+  for what the rows cannot say. No row that does nothing, and nothing said twice.
 - Generated assets must reproduce from the checked-in data, except those in `data/auto_correct/` and
   `data/swipe/`, whose sources are too large to check in.
 - Describe changes in CHANGELOG.md. Keep no test logs or dated reports in the repository.

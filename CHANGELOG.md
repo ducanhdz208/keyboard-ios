@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.5 — 2026-12-25
+
+- **Updates need no GitHub token any more.** The project is public now, and **Settings → Updates** finds new versions among its releases. As before, the app looks once a day at most, when you open the settings; **Check automatically** turns that off. A token that you entered in an earlier version is deleted from the phone. Delete it on GitHub too.
+- **Settings are tidier.** Most of the small print is gone, and what is left is one short line. Telex is a small table, the privacy page is four short parts with a link to the full policy, and rows that did nothing are gone.
+- **Settings → Dictation** shows where to get a free API key.
+- On Android 13, dictation no longer stops after the first sentence on the app's own **Try the keyboard** page.
+- **Support the developer** has a better-looking bank name and an evenly drawn QR code, also in the saved picture.
+
 ## 1.5.4 — 2026-12-25
 
 - Vietnamese no longer jumps back to English by itself after you switch to another keyboard and return. Android then sometimes repeated the language it has on file for this keyboard, which the globe key does not change, and the keyboard took it for your choice. Now only another language than before counts as one, so picking a language in Android's own keyboard list still works while this keyboard is open.

@@ -23,14 +23,13 @@ public final class TypingActivity extends Activity {
         new IosPage(
             ui, getString(R.string.try_keyboard), getString(R.string.back_settings), this::finish);
     page.wallpaper(new Wallpaper(ui));
-    page.note(getString(R.string.typing_test_note));
     field(
         getString(R.string.message),
         InputType.TYPE_CLASS_TEXT
             | InputType.TYPE_TEXT_FLAG_MULTI_LINE
             | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES,
         EditorInfo.IME_ACTION_NONE,
-        4);
+        5);
     field(getString(R.string.search), InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_SEARCH, 1);
     field(
         getString(R.string.number),
@@ -38,7 +37,7 @@ public final class TypingActivity extends Activity {
         EditorInfo.IME_ACTION_NEXT,
         1);
     field(
-        getString(R.string.password_test),
+        getString(R.string.password),
         InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD,
         EditorInfo.IME_ACTION_DONE,
         1);

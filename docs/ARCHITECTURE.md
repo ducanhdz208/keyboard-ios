@@ -98,6 +98,7 @@ writes it, `SpokenText` what is shown. `Correction` carries out plain correction
 Gemini"). It asks a text model about others only where the words before bear them out, because such a
 model also turns "It's a cat, not a dog" into "It's a dog".
 
-`Updates` asks GitHub's API for the newest release of the private repository `keyboard-ios-releases`, with
-the user's token, and streams the APK into a `PackageInstaller` session, which is only committed if size and
-checksum match. `Secret` holds the token and the API key, encrypted through Android's keystore.
+`Updates` asks GitHub's API for the newest release of this repository and streams the APK into a
+`PackageInstaller` session, which is only committed if size and checksum match. What it shows about a new
+version is the part of the release's text under `## English` or `## Tiếng Việt`, which `tools/release.sh`
+takes from `whats_new`. `Secret` holds the API key, encrypted through Android's keystore.

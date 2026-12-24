@@ -4,25 +4,30 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
-    inputs:
-      hosted:
-        description: Also test Android 13 to 15 and 32-bit on GitHub's machines, which uses about 70 included minutes
-        type: boolean
-        default: false
 permissions:
   contents: read
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
-# The jobs for every push run on the maintainer's Mac, which costs no minutes. Its JDK 21 and Android SDK are
-# installed there, and `.env` in the runner's folder names them. caffeinate keeps the Mac awake meanwhile.
 jobs:
   build:
     name: Build, unit tests and provenance
-    runs-on: [self-hosted, macOS, ARM64]
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle # Maven Central turns away too many downloads at once.
+      - name: Set up Android SDK tools
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          cmdline-tools-version: '15859902'
+          log-accepted-android-sdk-licenses: false
+      - name: Install pinned Android toolchain
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018'
       - name: Verify upstream provenance and emoji reproducibility
         run: |
           python3 tools/verify_engine_sources.py
@@ -34,7 +39,7 @@ jobs:
           git diff --exit-code -- ui-demo/app/src/main/assets/letters ui-demo/app/src/main/assets/emoji/catalog.json ui-demo/app/src/main/assets/geometry.json
       - name: Compile, lint and test
         working-directory: ui-demo
-        run: caffeinate -i ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease :app:lintRelease :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug :engine:assembleDebugAndroidTest
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease :app:lintRelease :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug :engine:assembleDebugAndroidTest
       - name: Verify packaged CPU architectures and 16 KB alignment
         run: |
           python3 tools/verify_apk_compatibility.py ui-demo/app/build/outputs/apk/debug/app-debug.apk
@@ -49,45 +54,18 @@ jobs:
             ui-demo/engine/build/reports/
           if-no-files-found: warn
 
-  device:
-    name: Android 16 (${{ matrix.device }})
-    runs-on: [self-hosted, macOS, ARM64]
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {device: phone, profile: pixel_7}
-          - {device: tablet, profile: pixel_c}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Run native and app integration tests
-        run: caffeinate -i tools/mac_device_checks.sh ${{ matrix.profile }}
-      - name: Preserve instrumentation results
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: instrumentation-android16-${{ matrix.device }}
-          path: |
-            ui-demo/app/build/reports/androidTests/
-            ui-demo/engine/build/reports/androidTests/
-            ui-demo/app/build/outputs/androidTest-results/
-            ui-demo/app/build/outputs/device-diagnostics/
-            ui-demo/engine/build/outputs/androidTest-results/
-          if-no-files-found: warn
-
-  hosted:
+  instrumentation:
     name: Android API ${{ matrix.api }} (${{ matrix.variant }})
-    if: github.event_name == 'workflow_dispatch' && inputs.hosted
     strategy:
       fail-fast: false
-      max-parallel: 5
       matrix:
         include:
           - {api: 33, variant: phone-64bit, target: google_apis, abi: x86_64, process64: true, page-size: 4096, profile: pixel_7, emulator-arch: x86_64, app-tests: true, ram: 2048M}
           - {api: 34, variant: phone-64bit, target: google_apis, abi: x86_64, process64: true, page-size: 4096, profile: pixel_7, emulator-arch: x86_64, app-tests: true, ram: 2048M}
           - {api: 35, variant: phone-64bit, target: google_apis, abi: x86_64, process64: true, page-size: 4096, profile: pixel_7, emulator-arch: x86_64, app-tests: true, ram: 2048M}
-          - {api: 35, variant: phone-16kb, target: google_apis_ps16k, abi: x86_64, process64: true, page-size: 16384, profile: pixel_7, emulator-arch: x86_64, app-tests: true, ram: 4096M}
+          - {api: 36, variant: phone-64bit, target: google_apis, abi: x86_64, process64: true, page-size: 4096, profile: pixel_7, emulator-arch: x86_64, app-tests: true, ram: 2048M}
+          - {api: 36, variant: tablet-64bit, target: google_apis, abi: x86_64, process64: true, page-size: 4096, profile: pixel_c, emulator-arch: x86_64, app-tests: true, ram: 2048M}
+          - {api: 36, variant: phone-16kb, target: google_apis_ps16k, abi: x86_64, process64: true, page-size: 16384, profile: pixel_7, emulator-arch: x86_64, app-tests: true, ram: 4096M}
           - {api: 33, variant: engine-32bit-tv, target: android-tv, abi: x86, process64: false, page-size: 4096, profile: tv_1080p, emulator-arch: x86, app-tests: false, ram: 2048M}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -97,6 +75,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle # Maven Central turns away too many downloads at once.
       - name: Free runner disk for the emulator userdata partition
         run: |
           df -h /

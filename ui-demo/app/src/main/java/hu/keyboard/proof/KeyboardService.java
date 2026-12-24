@@ -250,9 +250,12 @@ public final class KeyboardService extends InputMethodService implements Keyboar
               public void piece(String text) {
                 InputConnection ic = getCurrentInputConnection();
                 String fitted = DictationText.fit(text, dictationBefore, dictationCaps);
-                if (ic != null) ic.commitText(fitted, 1);
                 CharSequence before = dictationBefore;
                 boolean capital = dictationCaps;
+                // Settled first: from the app's own fields Android 13 reports the new cursor while this
+                // still writes, and followDictation would take that for a move by the user.
+                dictated = "";
+                if (ic != null) ic.commitText(fitted, 1);
                 dictationPlace();
                 dictatedLast = speech == online ? fitted : "";
                 dictatedAfter = before;

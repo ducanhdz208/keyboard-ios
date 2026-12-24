@@ -129,7 +129,8 @@ public final class ReadmePictures {
     shell("cmd uimode night " + (dark ? "yes" : "no"));
     SharedPreferences prefs = new KeyboardSettings(context).prefs;
     prefs.edit().clear().putBoolean("height_v2", true).putString("languages", "en,vi").putString("language", language)
-        .putString("style", "glass").putBoolean("learn_typing", false).putBoolean("show_targets", areas).commit();
+        .putString("style", "glass").putBoolean("learn_typing", false).putBoolean("show_targets", areas)
+        .putBoolean("update_auto", false).commit();
     TypingActivity page =
         (TypingActivity)
             instrumentation.startActivitySync(

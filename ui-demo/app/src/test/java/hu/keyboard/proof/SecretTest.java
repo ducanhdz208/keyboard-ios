@@ -15,17 +15,12 @@ public final class SecretTest {
     assertEquals(OLD, Secret.GOOGLE.find(OLD));
     assertEquals(NEW, Secret.GOOGLE.find("  this is my API key: " + NEW + "\n"));
     assertEquals(NEW, Secret.GOOGLE.find("\"" + NEW + "\","));
-    assertEquals(TOKEN, Secret.GITHUB.find("token: " + TOKEN + "\n"));
   }
 
   @Test
   public void takesNothingElse() {
-    for (Secret one : Secret.values())
-      for (String text : new String[] {"", "Mai mình đi học nhé", "AQ.short", "github_pat_short", "https://example.com/" + "a".repeat(60)})
-        assertEquals("", one.find(text));
-    assertEquals("", Secret.GOOGLE.find(TOKEN));
-    assertEquals("", Secret.GITHUB.find(NEW));
-    assertEquals("A classic token opens every repository", "", Secret.GITHUB.find(CLASSIC));
+    for (String text : new String[] {"", "Mai mình đi học nhé", "AQ.short", TOKEN, "https://example.com/" + "a".repeat(60)})
+      assertEquals("", Secret.GOOGLE.find(text));
   }
 
   @Test
@@ -35,7 +30,7 @@ public final class SecretTest {
       history.add(text, 1);
       assertTrue(text, history.items().isEmpty());
     }
-    history.add("Mai mình đi học nhé", 2);
+    history.add("Mai mình đi học nhé, github_pat_short", 2);
     String saved = history.encode() + "3\t1\t" + TOKEN + "\n";
     assertEquals("One from an earlier version goes", 1, ClipboardHistory.decode(saved).items().size());
   }

@@ -479,7 +479,7 @@ public final class ImeCompatibilityTest {
     tap(1072, 2436);
     appNode(context.getString(R.string.speech_consent_title));
     assertTrue(String.valueOf(appNode(context.getString(R.string.speech_consent_message)).getText())
-        .contains("sends your voice to Google"));
+        .contains("sends your voice and the dictated text to Google"));
     assertTrue(appNode(context.getString(R.string.speech_consent_decline))
         .performAction(AccessibilityNodeInfo.ACTION_CLICK));
     instrumentation.waitForIdleSync();

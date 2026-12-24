@@ -36,14 +36,14 @@ final class IosPage extends FrameLayout {
   private View heading;
   private FrameLayout menu;
   private int top, startAt = -1;
-  /** Colours of the text that lies on the page itself rather than on a card. */
-  private int headerInk, noteInk;
+  /** Colour of the headers, which lie on the page itself rather than on a card. */
+  private int headerInk;
   private boolean frosted;
 
   IosPage(IosUi ui, String title, String backLabel, Runnable onBack) {
     super(ui.activity);
     this.ui = ui;
-    headerInk = noteInk = ui.secondary;
+    headerInk = ui.secondary;
     setBackgroundColor(ui.ground);
     backdrop = new LiquidGlass.Backdrop(ui.activity, ui.ground);
     addView(backdrop, new LayoutParams(-1, -1));
@@ -95,7 +95,6 @@ final class IosPage extends FrameLayout {
     setBackgroundColor(picture.top);
     backdrop.wallpaper(picture, picture.top);
     headerInk = ui.ink;
-    noteInk = ui.dark ? 0xccffffff : 0xb3000000;
     frosted = true;
   }
 
@@ -180,8 +179,8 @@ final class IosPage extends FrameLayout {
     heading(v);
   }
 
-  /** The card that opens a page of iOS Settings: its icon, its name and one line about it. */
-  void placard(String icon, int tint, String title, String description) {
+  /** The card that opens a page of iOS Settings: its icon and its name. */
+  void placard(String icon, int tint, String title) {
     section(null);
     group.setGravity(Gravity.CENTER_HORIZONTAL);
     group.setPadding(ui.dp(20), ui.dp(20), ui.dp(20), ui.dp(20));
@@ -191,11 +190,6 @@ final class IosPage extends FrameLayout {
     LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-2, -2);
     np.setMargins(0, ui.dp(12), 0, 0);
     group.addView(name, np);
-    TextView about = ui.text(description, 15, ui.secondary, ui.regular);
-    about.setGravity(Gravity.CENTER);
-    LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-1, -2);
-    ap.setMargins(0, ui.dp(6), 0, 0);
-    group.addView(about, ap);
     heading(name);
     group = null;
   }
@@ -228,9 +222,9 @@ final class IosPage extends FrameLayout {
     content.addView(group, lp);
   }
 
-  /** Footnote under a section. */
+  /** Footnote under a section: one short sentence, and only for what the rows cannot say. */
   TextView note(String value) {
-    TextView v = ui.text(value, 13, noteInk, ui.regular);
+    TextView v = ui.text(value, 13, ui.secondary, ui.regular);
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
     lp.setMargins(ui.dp(16), ui.dp(9), ui.dp(16), 0);
     content.addView(v, lp);

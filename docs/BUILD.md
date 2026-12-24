@@ -48,14 +48,10 @@ ANDROID_SERIAL=emulator-5554 tools/run_emulator_checks.sh \
 Without `allowImeSwitch`, the tests that type into a real text field are skipped and still count as
 passed. One test writes to the clipboard, which the emulator shares with your computer.
 
-For every push to `main`, GitHub has the maintainer's Mac run the build and these tests, on an Android 16
-phone and tablet; see [android.yml](../.github/workflows/android.yml). The checks wait while the Mac is off
-or asleep. `tools/mac_device_checks.sh pixel_7` does the same by hand, on an emulator of its own. Android 13
-to 15 and the 32-bit engine are tested on GitHub's machines, on request only, as that uses up minutes:
-
-```sh
-gh workflow run android.yml -f hosted=true
-```
+GitHub runs the build and these tests for every push to `main` and every pull request, on emulators with
+Android 13 to 16, among them a tablet and a phone with 16 KB pages; see
+[android.yml](../.github/workflows/android.yml). On a Mac with Apple silicon, `tools/mac_device_checks.sh pixel_7`
+runs them on a new Android 16 emulator, which it deletes afterwards.
 
 ## Source and generated data
 

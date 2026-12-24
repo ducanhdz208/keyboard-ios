@@ -5,6 +5,7 @@ import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.annotation.TargetApi;
 import android.app.*;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.*;
 import android.os.Build;
@@ -75,8 +76,10 @@ public final class SettingsActivity extends Activity {
     if (controller != null) controller.setSystemBarsAppearance(ui.dark ? 0 : lightBars, lightBars);
     replace(state == null ? 0 : state.getInt("scroll", 0));
     updates.listen(updated);
+    Secret.dropToken(this);
     long last = settings.prefs.getLong("update_checked", 0), now = System.currentTimeMillis();
-    if (state == null && (now - last > CHECK_MS || now < last)) checkForUpdate();
+    boolean due = now - last > CHECK_MS || now < last;
+    if (state == null && due && settings.enabled(CHECK, true)) checkForUpdate();
     if (state == null) {
       int opens = settings.number("settings_opens", 0) + 1;
       settings.prefs.edit().putInt("settings_opens", opens).apply();
@@ -153,7 +156,7 @@ public final class SettingsActivity extends Activity {
     stack.add(screen);
     offsets.add(page.scroll.getScrollY());
     screen = next;
-    changing = null;
+    changing = false;
     draft = "";
     IosPage front = make(next, 0);
     stage.addView(front);
@@ -504,7 +507,6 @@ public final class SettingsActivity extends Activity {
                 else settings.prefs.edit().putString(key, value).apply();
               }));
     }
-    if (key.startsWith("layout_")) page.note(getString(R.string.dictionary_switch));
   }
 
   // ---- Screens ----
@@ -539,7 +541,7 @@ public final class SettingsActivity extends Activity {
     copy.addView(ui.text("Keyboard iOS", 20, ui.ink, ui.semibold));
     TextView status =
         ui.text(
-            getString(selected() ? R.string.keyboard_active : R.string.keyboard_activate),
+            getString(selected() ? R.string.active : R.string.keyboard_activate),
             15,
             selected() ? ui.secondary : ui.link,
             ui.regular);
@@ -563,8 +565,8 @@ public final class SettingsActivity extends Activity {
         "", Accessory.PUSH, () -> open("dictation"));
 
     page.section(null);
-    page.row("heart", IosUi.PINK, getString(R.string.donate_title), "",
-        getString(R.string.donate_row_subtitle), Accessory.NONE, this::showDonateDialog);
+    page.row("heart", IosUi.PINK, getString(R.string.donate_title), "", "",
+        Accessory.NONE, this::showDonateDialog);
 
     page.section(null);
     page.row("update", IosUi.GREEN, getString(R.string.updates), updateSummary(), "",
@@ -573,19 +575,16 @@ public final class SettingsActivity extends Activity {
         Accessory.PUSH, () -> open("privacy"));
     page.row("sparkle", IosUi.PURPLE, getString(R.string.open_source_licenses), "", "",
         Accessory.PUSH, () -> open("licenses"));
-    page.note("Keyboard iOS " + versionName());
   }
 
   private void language() {
-    page.placard("globe", IosUi.BLUE, getString(R.string.languages_layout),
-        getString(R.string.language_intro));
+    page.placard("globe", IosUi.BLUE, getString(R.string.languages_layout));
     page.section(null);
     Choice c = choiceSpec("interface");
     page.row(c.title(), c.names()[Math.max(0, List.of(c.values()).indexOf(c.selected()))], "",
         Accessory.PUSH, () -> open("choice:interface"));
     page.section(getString(R.string.typing_languages));
     languageChecks();
-    page.note(getString(R.string.language_cycle_note));
     // A layout row for each checked language that offers more than one.
     boolean layouts = false;
     for (String code : settings.languages()) {
@@ -597,10 +596,34 @@ public final class SettingsActivity extends Activity {
       page.row(language.name(), settings.text(key, language.layouts().get(0)), "",
           Accessory.PUSH, () -> open("choice:" + key));
     }
-    if (layouts) page.note(getString(R.string.dictionary_switch));
-    if (settings.languages().contains("vi")) {
-      page.section(Languages.get("vi").name());
-      page.paragraph(getString(R.string.telex_note), 15);
+    if (settings.languages().contains("vi")) telex();
+  }
+
+  /** Telex at a glance: every letter and tone over the keys that make it. The z takes a tone away. */
+  private void telex() {
+    page.section("Telex");
+    LinearLayout block = block();
+    page.add(block);
+    String[] lines = {"â aa, ă aw, ê ee, ô oo, ơ ow, ư w, đ dd", "á s, à f, ả r, ã x, ạ j, a z"};
+    block.setContentDescription(String.join(", ", lines));
+    for (String line : lines) {
+      LinearLayout row = new LinearLayout(this);
+      row.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+      if (block.getChildCount() > 0) lp.topMargin = ui.dp(14);
+      block.addView(row, lp);
+      String[] pairs = line.split(", ");
+      for (int i = 0; i < 7; i++) {
+        LinearLayout cell = ui.column();
+        cell.setGravity(Gravity.CENTER_HORIZONTAL);
+        row.addView(cell, new LinearLayout.LayoutParams(0, -2, 1));
+        if (i >= pairs.length) continue;
+        String[] pair = pairs[i].split(" ");
+        cell.addView(ui.text(pair[0], 22, ui.ink, ui.regular), new LinearLayout.LayoutParams(-2, -2));
+        LinearLayout.LayoutParams kp = new LinearLayout.LayoutParams(-2, -2);
+        kp.topMargin = ui.dp(2);
+        cell.addView(ui.text(pair[1], 13, ui.secondary, ui.regular), kp);
+      }
     }
   }
 
@@ -631,8 +654,7 @@ public final class SettingsActivity extends Activity {
 
   private void keyboardScreen() {
     boolean vietnamese = settings.languages().contains("vi");
-    page.placard("keyboard", IosUi.GREY, getString(R.string.keyboard),
-        getString(R.string.keyboard_intro));
+    page.placard("keyboard", IosUi.GREY, getString(R.string.keyboard));
 
     page.section(getString(R.string.appearance));
     page.row(
@@ -647,21 +669,18 @@ public final class SettingsActivity extends Activity {
     page.section(getString(R.string.suggestion_strip));
     toggle(R.string.show_suggestions, "suggestions", true);
     toggle(R.string.offer_clipboard, "clipboard_suggest", true);
-    page.note(getString(R.string.suggestions_note));
+    page.note(getString(R.string.clipboard_note));
 
     page.section(getString(R.string.text));
-    toggle(R.string.conservative_correction, "autocorrect", true);
+    toggle(R.string.auto_correct, "autocorrect", true);
     if (vietnamese) toggle(R.string.vi_auto_marks, "vi_auto_marks", false);
     toggle(R.string.auto_caps, "auto_caps", true);
     toggle(R.string.double_space, "double_space", true);
     toggle(R.string.key_preview, "key_preview", true);
-    page.note(
-        getString(R.string.correction_note)
-            + (vietnamese ? " " + getString(R.string.vi_marks_note) : ""));
 
     page.section(null);
     toggle(R.string.swipe, "swipe", true);
-    page.note(getString(R.string.swipe_note));
+    if (vietnamese) page.note(getString(R.string.swipe_note));
 
     page.section(null);
     toggle(R.string.dynamic_targets, "dynamic_targets", true);
@@ -739,92 +758,74 @@ public final class SettingsActivity extends Activity {
   }
 
   private void dictation() {
-    page.placard("mic", IosUi.RED, getString(R.string.dictation), getString(R.string.dictation_intro));
+    page.placard("mic", IosUi.RED, getString(R.string.dictation));
     page.section(null);
     toggle(R.string.microphone_dictation, "dictation", true);
-    page.note(getString(R.string.dictation_note));
+    if (!microphone())
+      page.row(getString(R.string.microphone_permission), getString(R.string.grant), "", Accessory.PUSH,
+          () -> requestPermissions(new String[] {android.Manifest.permission.RECORD_AUDIO}, 31));
+    if (settings.enabled(MicPermissionActivity.CONSENT_KEY, false))
+      page.button(
+          getString(R.string.withdraw_consent),
+          () -> {
+            settings.prefs.edit().remove(MicPermissionActivity.CONSENT_KEY).apply();
+            refresh();
+          });
 
     page.section(getString(R.string.online_model));
-    secretRow(
-        Secret.GOOGLE, R.string.online_key, R.string.online_wrong, R.string.online_remove,
-        keyState == 0 ? "" : getString(keyState), this::checkKey, () -> keyState = 0);
+    if (Secret.GOOGLE.read(this).isEmpty() || changing) keyField();
+    else keyRow();
     toggle(R.string.online_smart, OnlineDictation.CORRECT, true);
     page.note(getString(R.string.online_note));
 
     page.section(getString(R.string.speech_recognition));
-    boolean approved = settings.enabled(MicPermissionActivity.CONSENT_KEY, false);
     page.row(
         getString(R.string.recognizer),
         Dictation.available(this) ? Dictation.providerName(this) : getString(R.string.not_installed),
-        getString(R.string.external_service),
+        "",
         Accessory.LEAVE,
         () -> Dictation.openSettings(this));
-    page.row(
-        getString(R.string.microphone_permission),
-        getString(microphone() ? R.string.granted : R.string.grant),
-        "",
-        microphone() ? Accessory.NONE : Accessory.PUSH,
-        microphone()
-            ? null
-            : () ->
-                requestPermissions(new String[] {android.Manifest.permission.RECORD_AUDIO}, 31));
-    page.row(
-        getString(R.string.speech_approval),
-        getString(approved ? R.string.approved : R.string.unapproved),
-        approved ? getString(R.string.revoke_approval) : "",
-        Accessory.NONE,
-        !approved
-            ? null
-            : () -> {
-              settings.prefs.edit().remove(MicPermissionActivity.CONSENT_KEY).apply();
-              refresh();
-            });
   }
 
-  /** The secret that is being replaced, and what was entered so far, for when the page is drawn anew. */
-  private Secret changing;
+  /** Whether the key is being replaced, and what was entered so far, for when the page is drawn anew. */
+  private boolean changing;
   private String draft = "";
 
-  /**
-   * A text field for a key or token. Once saved, only its last letters are shown, and a menu changes or
-   * removes it.
-   *
-   * @param state what is known about the saved one
-   */
-  private void secretRow(
-      Secret secret, int title, int wrong, int remove, String state, Runnable saved, Runnable removed) {
-    String there = secret.read(this);
-    if (!there.isEmpty() && changing != secret) {
-      View[] row = new View[1];
-      row[0] =
-          page.row(
-              getString(title),
-              "•••• " + there.substring(there.length() - 4),
-              state,
-              Accessory.MENU,
-              () ->
-                  page.showMenu(
-                      row[0],
-                      new IosPage.MenuItem(
-                          getString(R.string.secret_change),
-                          false,
-                          () -> {
-                            changing = secret;
-                            draft = "";
-                            refresh();
-                          }),
-                      new IosPage.MenuItem(
-                          getString(remove),
-                          false,
-                          () -> {
-                            secret.forget(this);
-                            removed.run();
-                            refresh();
-                          })));
-      return;
-    }
+  /** The saved key, of which only the last letters are shown, with a menu to change or remove it. */
+  private void keyRow() {
+    String there = Secret.GOOGLE.read(this);
+    View[] row = new View[1];
+    row[0] =
+        page.row(
+            getString(R.string.online_key),
+            "•••• " + there.substring(there.length() - 4),
+            keyState == 0 ? "" : getString(keyState),
+            Accessory.MENU,
+            () ->
+                page.showMenu(
+                    row[0],
+                    new IosPage.MenuItem(
+                        getString(R.string.secret_change),
+                        false,
+                        () -> {
+                          changing = true;
+                          draft = "";
+                          refresh();
+                        }),
+                    new IosPage.MenuItem(
+                        getString(R.string.online_remove),
+                        false,
+                        () -> {
+                          Secret.GOOGLE.forget(this);
+                          keyState = 0;
+                          refresh();
+                        })));
+  }
+
+  /** A text field for the key, and where to get one. */
+  private void keyField() {
     EditText field = new EditText(this);
-    field.setContentDescription(getString(title));
+    field.setContentDescription(getString(R.string.online_key));
     field.setHint(getString(R.string.secret_hint));
     field.setHintTextColor(ui.chevron);
     // Shown as it is entered, but treated like a password: nothing is learned or corrected.
@@ -850,42 +851,39 @@ public final class SettingsActivity extends Activity {
         });
     Runnable save =
         () -> {
-          String found = secret.find(field.getText().toString());
+          String found = Secret.GOOGLE.find(field.getText().toString());
           if (found.isEmpty()) {
-            Toast.makeText(this, wrong, Toast.LENGTH_LONG).show();
+            Toast.makeText(this, R.string.online_wrong, Toast.LENGTH_LONG).show();
             return;
           }
-          secret.save(this, found);
-          changing = null;
+          Secret.GOOGLE.save(this, found);
+          changing = false;
           draft = "";
           WindowInsetsController controller = field.getWindowInsetsController();
           if (controller != null) controller.hide(WindowInsets.Type.ime());
-          saved.run();
+          checkKey();
         };
     field.setOnEditorActionListener(
         (view, action, event) -> {
           save.run();
           return true;
         });
-    page.row(getString(title), "", "", Accessory.NONE, null);
     page.add(field);
     page.button(getString(R.string.secret_save), save);
+    page.row(getString(R.string.online_get), "", "", Accessory.LEAVE,
+        () -> browse("https://aistudio.google.com/apikey"));
   }
 
   // ---- Updates ----
 
-  /** At most one check a day on its own. */
+  private static final String PROJECT = "https://github.com/ducanhdz208/keyboard-ios";
+  /** The setting for a check when the settings open, at most once a day. */
+  private static final String CHECK = "update_auto";
   private static final long CHECK_MS = 20 * 60 * 60 * 1000L;
-  /** GitHub's page for a new token, filled in; the user picks the repository. */
-  private static final String NEW_TOKEN =
-      "https://github.com/settings/personal-access-tokens/new"
-          + "?name=Keyboard+iOS+updates&target_name=ducanhdz208&expires_in=366&contents=read";
 
   private void checkForUpdate() {
-    String token = Secret.GITHUB.read(this);
-    if (token.isEmpty()) return;
     settings.prefs.edit().putLong("update_checked", System.currentTimeMillis()).apply();
-    updates.check(token, versionName());
+    updates.check(versionName());
   }
 
   private void updateChanged() {
@@ -900,40 +898,28 @@ public final class SettingsActivity extends Activity {
   }
 
   private void updateScreen() {
-    page.placard("update", IosUi.GREEN, getString(R.string.updates), getString(R.string.updates_intro));
+    page.placard("update", IosUi.GREEN, getString(R.string.updates));
     page.section(null);
     page.row(getString(R.string.update_version), versionName(), "", Accessory.NONE, null);
     Updates.State state = updates.state();
     boolean install =
         state == Updates.State.AVAILABLE || state == Updates.State.DOWNLOADING || state == Updates.State.CONFIRMING;
-    if (!Secret.GITHUB.read(this).isEmpty()) {
-      Runnable update = () -> updates.install(Secret.GITHUB.read(this));
-      if (state == Updates.State.AVAILABLE)
-        page.button(getString(R.string.update_to, updates.version()), update);
-      else
-        page.row(
-            install ? getString(R.string.update_to, updates.version()) : getString(R.string.update_check),
-            switch (state) {
-              case IDLE, AVAILABLE -> "";
-              case CHECKING -> getString(R.string.online_checking);
-              case CURRENT -> getString(R.string.update_current);
-              case DOWNLOADING -> updates.percent() + " %";
-              case CONFIRMING -> getString(R.string.update_confirm);
-              case REFUSED -> getString(R.string.update_refused);
-              case OFFLINE -> getString(R.string.update_offline);
-              case FAILED -> getString(R.string.update_failed);
-            },
-            "",
-            Accessory.NONE,
-            install ? update : this::checkForUpdate);
-    }
+    String title = install ? getString(R.string.update_to, updates.version()) : getString(R.string.update_check);
+    Runnable action = install ? updates::install : this::checkForUpdate;
+    String progress =
+        switch (state) {
+          case IDLE, AVAILABLE -> "";
+          case CHECKING -> getString(R.string.online_checking);
+          case CURRENT -> getString(R.string.update_current);
+          case DOWNLOADING -> updates.percent() + " %";
+          case CONFIRMING -> getString(R.string.update_confirm);
+          case OFFLINE -> getString(R.string.update_offline);
+          case FAILED -> getString(R.string.update_failed);
+        };
+    if (progress.isEmpty()) page.button(title, action);
+    else page.row(title, progress, "", Accessory.NONE, action);
+    toggle(R.string.update_auto, CHECK, true);
     news(install);
-    page.section("GitHub");
-    secretRow(
-        Secret.GITHUB, R.string.update_token, R.string.update_wrong, R.string.update_remove, "",
-        this::tokenSaved, updates::reset);
-    page.row(getString(R.string.update_create), "", "", Accessory.LEAVE, this::newToken);
-    page.note(getString(R.string.update_note));
   }
 
   /** What is new in the version to update to, or in this one. */
@@ -950,18 +936,11 @@ public final class SettingsActivity extends Activity {
     page.add(news);
   }
 
-  private void tokenSaved() {
-    updates.reset();
-    refresh();
-    checkForUpdate();
-  }
-
-  private void newToken() {
+  private void browse(String address) {
     try {
-      startActivity(
-          new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(NEW_TOKEN)));
-    } catch (android.content.ActivityNotFoundException noBrowser) {
-      Toast.makeText(this, NEW_TOKEN, Toast.LENGTH_LONG).show();
+      startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(address)));
+    } catch (ActivityNotFoundException noBrowser) {
+      Toast.makeText(this, address, Toast.LENGTH_LONG).show();
     }
   }
 
@@ -1002,12 +981,12 @@ public final class SettingsActivity extends Activity {
   }
 
   private void setup() {
-    page.placard("mark", 0, getString(R.string.enable_keyboard), getString(R.string.setup_intro));
-    page.section(getString(R.string.setup));
+    page.placard("mark", 0, getString(R.string.enable_keyboard));
+    page.section(null);
     page.row(
         getString(R.string.setup_step_enable),
         "",
-        getString(R.string.setup_step_note),
+        "",
         Accessory.LEAVE,
         () -> startActivity(new Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS)));
     page.row(
@@ -1020,27 +999,21 @@ public final class SettingsActivity extends Activity {
                 .showInputMethodPicker());
     page.note(getString(R.string.setup_warning));
     page.section(null);
-    page.row("lock", IosUi.BLUE, getString(R.string.privacy_title), "", "",
-        Accessory.PUSH, () -> open("privacy"));
-    page.section(getString(R.string.try_it));
-    page.row(
-        getString(R.string.typing_editing),
-        "",
-        getString(R.string.typing_fields),
-        Accessory.PUSH,
-        () -> startActivity(new Intent(this, TypingActivity.class)));
-    page.note(getString(R.string.setup_note));
+    page.row(getString(R.string.try_keyboard), "", "",
+        Accessory.PUSH, () -> startActivity(new Intent(this, TypingActivity.class)));
   }
 
-  /** Offline explanation of local typing, external speech and Android's IME warning. */
+  /** The short version, which can be read offline; PRIVACY.md has all of it. */
   private void privacy() {
-    page.placard("lock", IosUi.BLUE, getString(R.string.privacy_title),
-        getString(R.string.privacy_link_note));
+    page.placard("lock", IosUi.BLUE, getString(R.string.privacy_title));
     for (String part : getString(R.string.privacy_summary).split("\n\n")) {
       String[] lines = part.split("\n", 2);
       page.section(lines[0]);
       page.paragraph(lines[lines.length - 1], 15);
     }
+    page.section(null);
+    page.row(getString(R.string.privacy_full), "", "",
+        Accessory.LEAVE, () -> browse(PROJECT + "/blob/main/PRIVACY.md"));
   }
 
   /** License texts travel with the APK and can be read without a network connection. */
@@ -1053,8 +1026,9 @@ public final class SettingsActivity extends Activity {
   };
 
   private void licenses() {
-    page.placard("sparkle", IosUi.PURPLE, getString(R.string.open_source_licenses),
-        getString(R.string.licenses_intro));
+    page.placard("sparkle", IosUi.PURPLE, getString(R.string.open_source_licenses));
+    page.section(null);
+    page.row(getString(R.string.source_code), "GitHub", "", Accessory.LEAVE, () -> browse(PROJECT));
     page.section(null);
     for (String[] license : LICENSES)
       page.row(license[1], "", "", Accessory.PUSH, () -> open("license:" + license[0]));
@@ -1120,7 +1094,9 @@ public final class SettingsActivity extends Activity {
 
   // ---- Support / VietQR ----
 
-  private static final String DONATE_BANK = "TECHCOMBANK";
+  private static final String DONATE_BANK = "Techcombank";
+  private static final int DONATE_RED = 0xffe51f28;
+  private static final float DONATE_TRACKING = -0.02f;
   private static final String DONATE_HOLDER = "TRUONG CONG DUC ANH";
   private static final String DONATE_ACCOUNT_DISPLAY = "3602 0920 08";
   private static final String DONATE_ACCOUNT_RAW = "3602092008";
@@ -1187,8 +1163,8 @@ public final class SettingsActivity extends Activity {
     LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
     cp.setMargins(0, ui.dp(18), 0, 0);
     sheet.content.addView(code, cp);
-    TextView bank = ui.text(DONATE_BANK, 15, 0xffe51f28, ui.bold);
-    bank.setLetterSpacing(0.04f);
+    TextView bank = ui.text(DONATE_BANK, 24, DONATE_RED, ui.display);
+    bank.setLetterSpacing(DONATE_TRACKING);
     code.addView(bank, new LinearLayout.LayoutParams(-2, -2));
     LinearLayout.LayoutParams qp = new LinearLayout.LayoutParams(ui.dp(208), ui.dp(208));
     qp.setMargins(0, ui.dp(8), 0, ui.dp(8));
@@ -1223,15 +1199,17 @@ public final class SettingsActivity extends Activity {
     p.setColor(Color.WHITE);
     c.drawRoundRect(72, 72, w - 72, h - 72, 56, 56, p);
 
-    p.setTypeface(ui.bold);
+    p.setTypeface(ui.display);
     p.setTextAlign(Paint.Align.CENTER);
-    p.setTextSize(46);
-    p.setColor(0xffe51f28);
-    c.drawText(DONATE_BANK, w / 2f, 190, p);
+    p.setTextSize(80);
+    p.setLetterSpacing(DONATE_TRACKING);
+    p.setColor(DONATE_RED);
+    c.drawText(DONATE_BANK, w / 2f, 208, p);
+    p.setLetterSpacing(0);
 
     c.save();
-    c.translate(160, 240);
-    drawQrMatrix(c, 760, 760, new Paint());
+    c.translate((w - 765) / 2, 240);
+    drawQrMatrix(c, 765, 765, new Paint()); // 17 pixels for each square.
     c.restore();
 
     p.setTypeface(ui.bold);
@@ -1284,21 +1262,20 @@ public final class SettingsActivity extends Activity {
     int n = VIETQR_MATRIX.length;
     int quiet = 2;
     int total = n + 2 * quiet;
-    float size = Math.min(w, h);
-    float left0 = (w - size) / 2f, top0 = (h - size) / 2f;
+    // Whole pixels for each square, so that all of them are equally large.
+    int unit = Math.max(1, Math.min(w, h) / total);
+    int left0 = (w - unit * total) / 2, top0 = (h - unit * total) / 2;
     ink.setStyle(Paint.Style.FILL);
     ink.setColor(Color.WHITE);
     c.drawRect(0, 0, w, h, ink);
     ink.setColor(Color.BLACK);
     for (int r = 0; r < n; r++) {
       String row = VIETQR_MATRIX[r];
-      float y0 = Math.round(top0 + (r + quiet) * size / total);
-      float y1 = Math.round(top0 + (r + quiet + 1) * size / total);
+      int y = top0 + (r + quiet) * unit;
       for (int col = 0; col < n; col++) {
         if (row.charAt(col) == '1') {
-          float x0 = Math.round(left0 + (col + quiet) * size / total);
-          float x1 = Math.round(left0 + (col + quiet + 1) * size / total);
-          c.drawRect(x0, y0, x1, y1, ink);
+          int x = left0 + (col + quiet) * unit;
+          c.drawRect(x, y, x + unit, y + unit, ink);
         }
       }
     }

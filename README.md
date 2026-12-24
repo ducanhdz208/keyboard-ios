@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/ducanhdz208/keyboard-ios/releases/latest"><b>Download</b></a>
-  &nbsp;·&nbsp; Android 13+ &nbsp;·&nbsp; Typing stays on the phone &nbsp;·&nbsp; GPL-3.0
+  &nbsp;·&nbsp; Android 13+ &nbsp;·&nbsp; Free, no ads, no account &nbsp;·&nbsp; GPL-3.0
 </p>
 
 <br />
@@ -32,8 +32,8 @@
     <td width="50%" valign="top">
       <img src="docs/images/swipe.png" alt="A trail follows the finger from C over H, A and F to O, and the strip offers chào" />
     </td>
-    <td width="50%" valign="top">
-      <b>New in 1.5: slide to type</b><br />
+    <td width="50%" valign="middle">
+      <b>Slide to type</b><br />
       In Vietnamese and English, with a trail that follows your finger. A model trained for this keyboard reads the path on the phone. On FUTO's own test its first word is wrong about as often as FUTO Swipe's, and over a quarter less often than Gboard's or iOS's. <a href="CHANGELOG.md">How it was trained and measured</a>
     </td>
   </tr>
@@ -105,7 +105,7 @@ usual words are not learned unless you choose them in the suggestion strip.
 - iOS-style numpad, compact landscape layout, optional number row
 - Light and dark, in Standard (the default) or Liquid Glass
 - iOS 26-style settings, in English and Vietnamese
-- Updates itself from a private repository, with your own GitHub token
+- New versions come to you: **Settings → Updates** finds them, and Android asks before it installs one
 
 ## Vietnamese
 
@@ -127,11 +127,11 @@ Tap the globe to switch between Vietnamese and English.
 
 ## Install
 
-1. Download `Keyboard-iOS-1.5.4.apk` from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and install it.
-2. Open **Keyboard iOS** and turn it on in Android's keyboard settings.
-3. Pick it in the keyboard switcher.
+1. Download `Keyboard-iOS-1.5.5.apk` from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and open it. Android asks once whether your browser may install apps.
+2. Open **Keyboard iOS**, tap the card at the top, and follow its two steps: enable the keyboard, then select it.
 
-For Liquid Glass, go to **Settings → Keyboard → Theme & Style**.
+For Liquid Glass, go to **Settings → Keyboard → Theme & Style**. Later versions come through
+**Settings → Updates** and keep your settings.
 
 Android shows a warning for every third-party keyboard. [PRIVACY.md](PRIVACY.md) explains it, and
 [docs/RELEASE.md](docs/RELEASE.md) has the certificate to check your APK against.
@@ -142,22 +142,24 @@ Everything you type stays on your phone. There is no account and no analytics.
 
 The one exception is **dictation**, which is optional and asks first:
 
-- With your own Gemini API key ([get one](https://aistudio.google.com/apikey), enter it in **Settings →
-  Dictation → API key**), it sends your voice and the dictated text to Google while the microphone is on.
+- With your own Gemini API key ([get one](https://aistudio.google.com/apikey), then enter it in **Settings →
+  Dictation**), it sends your voice and the dictated text to Google while the microphone is on.
   With a free key, Google may use them to improve its products.
 - Without a key or a connection it uses the phone's speech recognizer, usually Google's, which may upload
   audio too. If that listens but writes nothing, open **Settings → Dictation → Recognizer** and pick Google there.
 
-Besides that, the app only goes online to look for its own updates, and only once you have entered a GitHub
-token in **Settings → Updates**. Keys and tokens are encrypted on the phone.
+Besides that, the app only asks GitHub for a new version of itself, when you open the settings and once a day
+at most. **Settings → Updates → Check automatically** turns that off. Your API key is encrypted on the phone.
 
 ## Known limitations
 
-- This is a development preview. It is tested on emulators with Android 13 to 16 and used on few real phones so far.
-- Swiping was measured on real swipes in English only.
-- There is no speech engine in the app: dictation needs Google or the recognizer on your phone.
+- Typing is in Vietnamese and English.
+- Dictation needs Google or the recognizer on your phone: there is no speech engine in the app.
 - Emoji look the way your phone draws them. Apple's emoji and fonts are not included.
-- The app updates itself only with a GitHub token that can read the private repository of the APKs. Without one, install new versions by hand.
+- How well swiping reads was measured on real English swipes. Nobody has published Vietnamese ones to measure with.
+
+Something wrong, or missing? [Open an issue](https://github.com/ducanhdz208/keyboard-ios/issues/new/choose)
+with your phone, its Android version and the app you were typing in. Please use made-up text.
 
 ## Build
 
@@ -189,8 +191,9 @@ panel, parts of the dictation code and the original layouts still come from that
 It also builds on AOSP LatinIME, an OpenBoard dictionary, AndroidLiquidGlass shaders, Inter,
 FrequencyWords and the swipes that people gave to FUTO. Every source and license is in the [third-party notices](THIRD_PARTY_NOTICES.md).
 
-<sub>* Lines of app Java in 1.5.3 that Git counts as added since the original's last version before the fork (<code>cd43c10</code>).</sub>
+<sub>* Lines of app Java in 1.5.5 that Git counts as added since the original's last version before the fork (<code>cd43c10</code>).</sub>
 
 ## License
 
-[GPL-3.0-only](LICENSE). Independent project, not affiliated with Apple or Google.
+[GPL-3.0-only](LICENSE). Independent project, not affiliated with Apple or Google. iPhone and iOS are
+trademarks of their owners.
