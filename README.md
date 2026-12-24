@@ -127,7 +127,7 @@ Tap the globe to switch between Vietnamese and English.
 
 ## Install
 
-1. Download `Keyboard-iOS-1.5.1.apk` from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and install it.
+1. Download `Keyboard-iOS-1.5.3.apk` from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and install it.
 2. Open **Keyboard iOS** and turn it on in Android's keyboard settings.
 3. Pick it in the keyboard switcher.
 

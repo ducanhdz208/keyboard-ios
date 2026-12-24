@@ -425,7 +425,7 @@ public final class KeyboardProofView extends View {
 
   private static final class Popup {
     /** Over the top row this height ends right under the strip's upper edge. */
-    static final float HEIGHT = 126, PAD = 10, RADIUS = 44, HIGHLIGHT = 28;
+    static final float HEIGHT = 126, PAD = 10, RADIUS = 44;
     final RectF rect;
     final List<Key> cells = new ArrayList<>();
     final int initial;
@@ -638,31 +638,48 @@ public final class KeyboardProofView extends View {
       paint.setXfermode(null);
       return;
     }
-    // The GPU smooths a curved outline in four steps only, which looks ragged next to the keys. So
-    // the shape is drawn as a mask in software, in pixels, and laid over the keys.
-    Path outline = new Path();
-    shape.transform(boardMatrix, outline);
-    RectF at = new RectF();
-    outline.computeBounds(at, true);
-    int left = (int) Math.floor(at.left), top = (int) Math.floor(at.top);
-    Bitmap mask =
-        Bitmap.createBitmap(
-            Math.max(1, (int) Math.ceil(at.right) - left),
-            Math.max(1, (int) Math.ceil(at.bottom) - top),
-            Bitmap.Config.ALPHA_8);
-    fill(0xff000000);
-    Canvas pixels = new Canvas(mask);
-    pixels.translate(-left, -top);
-    pixels.drawPath(outline, paint);
+    Smooth smooth = new Smooth(shape);
     c.save();
     c.concat(back);
+    fill(0xff000000);
     paint.setXfermode(CUT);
-    c.drawBitmap(mask, left, top, paint);
+    smooth.draw(c);
     fill(color);
     paint.setXfermode(ADD);
-    c.drawBitmap(mask, left, top, paint);
+    smooth.draw(c);
     paint.setXfermode(null);
     c.restore();
+  }
+
+  /**
+   * A shape of the board as a mask. The GPU smooths a curved outline in four steps only, which looks
+   * ragged next to the keys, so this one is drawn in software, in pixels, and then laid over them.
+   */
+  private final class Smooth {
+    private final int left, top;
+    private final Bitmap mask;
+
+    Smooth(Path shape) {
+      Path outline = new Path();
+      shape.transform(boardMatrix, outline);
+      RectF at = new RectF();
+      outline.computeBounds(at, true);
+      left = (int) Math.floor(at.left);
+      top = (int) Math.floor(at.top);
+      mask =
+          Bitmap.createBitmap(
+              Math.max(1, (int) Math.ceil(at.right) - left),
+              Math.max(1, (int) Math.ceil(at.bottom) - top),
+              Bitmap.Config.ALPHA_8);
+      Canvas pixels = new Canvas(mask);
+      pixels.translate(-left, -top);
+      pixels.drawPath(outline, new Paint(Paint.ANTI_ALIAS_FLAG));
+    }
+
+    /** Draws it with the current paint on a canvas that counts in pixels. */
+    void draw(Canvas c) {
+      c.drawBitmap(mask, left, top, paint);
+    }
   }
 
   private static final PorterDuffXfermode CUT = new PorterDuffXfermode(PorterDuff.Mode.DST_OUT),
@@ -1746,29 +1763,60 @@ public final class KeyboardProofView extends View {
 
   /** The pane for the accent choices over the pressed key. */
   private void drawPopup(Canvas c, Popup popup) {
-    float outer = Popup.RADIUS * cornerFactor();
     boolean dark = isDark();
+    drawFloating(c, rounded(pane(popup), paneRadius()), dark ? 0xff4a4a4c : Color.WHITE, dark);
+  }
+
+  /** The pane in whole pixels, so that its edges are equally sharp and what lies in it keeps one distance. */
+  private RectF pane(Popup popup) {
+    RectF pane = new RectF();
+    boardMatrix.mapRect(pane, popup.rect);
+    pane.set(Math.round(pane.left), Math.round(pane.top), Math.round(pane.right), Math.round(pane.bottom));
+    return pane;
+  }
+
+  private float paneRadius() {
+    return Popup.RADIUS * cornerFactor() * scale;
+  }
+
+  /** A rounded rectangle given in pixels, as a shape of the board. */
+  private Path rounded(RectF pixels, float radius) {
     Path shape = new Path();
-    shape.addRoundRect(popup.rect, outer, outer / boardHeight, Path.Direction.CW);
-    drawFloating(c, shape, dark ? 0xff4a4a4c : Color.WHITE, dark);
+    shape.addRoundRect(pixels, radius, radius, Path.Direction.CW);
+    Matrix back = new Matrix();
+    if (boardMatrix.invert(back)) shape.transform(back);
+    return shape;
   }
 
   /** The accents, and the grey highlight that glides to the chosen one, as on iOS 26. */
   private void drawChoices(Canvas c, Popup popup) {
-    RectF cell = popup.cells.get(0).rect;
-    float width = cell.width(), x = cell.centerX() + pill.value * width;
+    // The same distance to the pane all around, also in the corners: both are round about one middle.
+    RectF inside = pane(popup);
+    float gap = Math.round(Popup.PAD * scale), radius = paneRadius() - gap;
+    inside.inset(gap, gap);
+    float width = inside.width() / popup.cells.size(), left = inside.left + pill.value * width, right = left + width;
+    if (pill.velocity == 0) {
+      left = Math.round(left);
+      right = Math.round(right);
+    }
     // It stretches along its path while it moves.
-    float half = width / 2 * (1 + Math.min(0.22f, Math.abs(pill.velocity) * 0.012f));
-    float radius = Popup.HIGHLIGHT * cornerFactor();
-    Path shape = new Path();
-    shape.addRoundRect(
-        Math.max(popup.rect.left + Popup.PAD, x - half), cell.top,
-        Math.min(popup.rect.right - Popup.PAD, x + half), cell.bottom,
-        radius, radius / boardHeight, Path.Direction.CW);
+    float more = width / 2 * Math.min(0.22f, Math.abs(pill.velocity) * 0.012f);
+    RectF highlight =
+        new RectF(
+            Math.max(inside.left, left - more), inside.top, Math.min(inside.right, right + more), inside.bottom);
+    Path shape = rounded(highlight, Math.max(0, radius));
+    int color = isDark() ? 0x33fffffe : 0x37767680;
+    if (c.isHardwareAccelerated()) {
+      Smooth smooth = new Smooth(shape);
+      fill(color);
+      smooth.draw(c);
+    }
     c.save();
     c.concat(boardMatrix);
-    fill(isDark() ? 0x33fffffe : 0x37767680);
-    c.drawPath(shape, paint);
+    if (!c.isHardwareAccelerated()) {
+      fill(color);
+      c.drawPath(shape, paint);
+    }
     drawAccents(c, popup);
     c.restore();
   }
@@ -1921,32 +1969,35 @@ public final class KeyboardProofView extends View {
     return key;
   }
 
-  /** Debug overlay: the border of every letter's area, in blue where it took over a neighbour. */
+  /** What "Show key areas" draws, kept until other letters fit next. */
+  private KeyAreas areas;
+  private final Path areaLines = new Path();
+
+  /** The border of every letter's area. */
   private void drawTargets(Canvas c) {
     if (!page.equals("letters") || trackpad || !settings.enabled("show_targets", false)) return;
     ensureLayout();
     NextKeys.Odds odds = imeMode ? output.nextLetters() : null;
-    float cell = 8, top = letterKeys.get(0).rect.centerY() - ROW / 2;
-    int columns = (int) (W / cell), rows = (int) (3 * ROW / cell);
-    int[] above = new int[columns];
-    Arrays.fill(above, -1);
-    for (int r = 0; r <= rows; r++) {
-      float y = top + r * cell;
-      int left = -1;
-      for (int i = 0; i < columns; i++) {
-        float x = i * cell;
-        float middleX = x + cell / 2, middleY = y + cell / 2 - PANEL_TOP;
-        int key = r == rows ? -1 : targets.at(middleX, middleY, odds);
-        if (key >= 0 && key != targets.plain(middleX, middleY)) {
-          fill(0x660a84ff);
-          c.drawRect(x, y, x + cell, y + cell, paint);
-        }
-        if (key != left || key != above[i]) fill(0xffff3b30);
-        if (key != left) c.drawRect(x - 1, y, x + 1, y + cell, paint);
-        if (key != above[i]) c.drawRect(x, y - 1, x + cell, y + 1, paint);
-        left = above[i] = key;
-      }
+    if (areas == null || !areas.show(targets, odds)) {
+      areas = new KeyAreas(targets, odds);
+      areaLines.rewind();
+      for (float[] line : areas.lines) follow(areaLines, line);
     }
+    c.save();
+    c.translate(0, PANEL_TOP);
+    fill(isDark() ? 0x99409cff : 0x800a7cff);
+    paint.setStyle(Paint.Style.STROKE);
+    paint.setStrokeJoin(Paint.Join.ROUND);
+    paint.setStrokeCap(Paint.Cap.ROUND);
+    paint.setStrokeWidth(3.2f);
+    c.drawPath(areaLines, paint);
+    c.restore();
+  }
+
+  private static void follow(Path path, float[] line) {
+    for (int i = 0; i < line.length; i += 2)
+      if (i == 0) path.moveTo(line[0], line[1]);
+      else path.lineTo(line[i], line[i + 1]);
   }
 
   private void scheduleAccent(Key key) {

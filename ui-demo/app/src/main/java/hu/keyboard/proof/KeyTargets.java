@@ -182,6 +182,29 @@ final class KeyTargets {
     return Math.abs(board[2 * ('q' - 'a')] - 0.05f) < 0.01f && Math.abs(board[2 * ('y' - 'a')] - 0.55f) < 0.01f;
   }
 
+  /** The edges of the letter keys' own areas together. */
+  float left() {
+    return edge(x, -1) - stepX / 2;
+  }
+
+  float right() {
+    return edge(x, 1) + stepX / 2;
+  }
+
+  float top() {
+    return edge(y, -1) - stepY / 2;
+  }
+
+  float bottom() {
+    return edge(y, 1) + stepY / 2;
+  }
+
+  private static float edge(float[] middles, int side) {
+    float edge = middles[0];
+    for (float middle : middles) if ((middle - edge) * side > 0) edge = middle;
+    return edge;
+  }
+
   /** The distance between two keys of a row. */
   float step() {
     return stepX;

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.3 — 2026-12-24
+
+- **Show key areas** has a new look. Thin blue lines follow the borders exactly, instead of red ones in steps with blue bits wherever a letter took over part of a neighbor. The areas themselves are the same.
+- Hold a letter for its accents: the highlight now keeps the same distance to the edge of the popup all around, also in the corners, and its own edge is as smooth as the popup's.
+
 ## 1.5.1 — 2026-12-24
 
 Fixes a crash in 1.5.0.

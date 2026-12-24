@@ -43,7 +43,7 @@
     <string name="swipe">"Vuốt để gõ"</string>
     <string name="swipe_note">"Vuốt qua từng chữ rồi nhấc tay khi hết từ. Tiếng Việt không cần gõ dấu mũ, dấu móc, chỉ cần phím dấu thanh ở cuối hoặc trước chữ cuối: khong ra không, chaof hay chafo ra chào."</string>
     <string name="show_targets">"Hiện vùng chạm"</string>
-    <string name="targets_note">"Chạm giữa hai chữ sẽ chọn chữ hợp với từ đang gõ. Chạm giữa phím luôn ra đúng phím đó. Đường đỏ là vùng chạm của từng chữ, màu xanh là phần lấn sang phím bên cạnh."</string>
+    <string name="targets_note">"Chạm giữa hai chữ sẽ chọn chữ hợp với từ đang gõ. Chạm giữa phím luôn ra đúng phím đó. Đường xanh là vùng chạm của từng chữ."</string>
     <string name="learn_typing">"Học từ cách tôi gõ"</string>
     <string name="learn_note">"Bàn phím học vị trí bạn hay chạm và những từ bạn hay dùng. Dữ liệu chỉ nằm trên máy này, không học trong ô mật khẩu hay ô riêng tư, và bị xóa khi bạn tắt mục này."</string>
     <string name="dictation_intro">"Đọc chính tả theo ngôn ngữ đang gõ khi trình nhận dạng hỗ trợ"</string>
@@ -200,7 +200,7 @@
     <string name="update_remove">"Xóa token"</string>
     <string name="update_create">"Tạo token trên GitHub"</string>
     <string name="update_note">"Tạo một token chi tiết (fine-grained) chỉ đọc được kho keyboard-ios-releases: chọn “Only select repositories”. Nhập nó vào ô ở trên.\n\nToken không nằm trong ứng dụng. Nó được mã hóa trên điện thoại này, chỉ gửi tới GitHub và không bao giờ vào danh sách bảng nhớ tạm. Nếu bị lộ, hãy xóa nó trên GitHub.\n\nỨng dụng tìm bản mới khi bạn mở cài đặt, nhiều nhất mỗi ngày một lần. Android chỉ cài khi chữ ký trùng khớp và bạn đồng ý."</string>
-    <string name="whats_new">"Sửa lỗi: đổi qua lại giữa các bàn phím có thể làm bàn phím này bị văng.\n\nCập nhật lớn 1.5.0: đã có gõ vuốt.\n\n• Vuốt qua các chữ để gõ, cả tiếng Việt lẫn tiếng Anh.\n• Tiếng Việt: bỏ dấu mũ, dấu móc; vuốt phím dấu thanh ở cuối hoặc trước chữ cuối. chaof hay chafo đều ra chào, gwri ra gửi.\n• Teencode giữ nguyên như bạn viết: vcl, bic, mò. Gõ sddt ra sđt.\n• Bảng chọn dấu màu xám như iOS 26.\n• Chỉ còn tiếng Việt và tiếng Anh."</string>
+    <string name="whats_new">"• “Hiện vùng chạm” có kiểu mới: viền xanh mảnh thay cho đường đỏ.\n• Bảng chọn dấu khi giữ phím có viền mịn và đều hơn.\n\nCập nhật lớn 1.5: đã có gõ vuốt.\n\n• Vuốt qua các chữ để gõ, cả tiếng Việt lẫn tiếng Anh.\n• Tiếng Việt: bỏ dấu mũ, dấu móc; vuốt phím dấu thanh ở cuối hoặc trước chữ cuối. chaof hay chafo đều ra chào, gwri ra gửi.\n• Teencode giữ nguyên như bạn viết: vcl, bic, mò. Gõ sddt ra sđt.\n• Bảng chọn dấu màu xám như iOS 26.\n• Chỉ còn tiếng Việt và tiếng Anh."</string>
     <string name="whats_new_in">"Có gì mới trong %1$s"</string>
     <string name="update_wrong">"Đây không phải token chi tiết. Token bắt đầu bằng github_pat_."</string>
     <string name="secret_save">"Lưu"</string>

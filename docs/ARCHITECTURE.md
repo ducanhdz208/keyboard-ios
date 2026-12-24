@@ -25,7 +25,7 @@ Android makes a new `KeyboardService` whenever the user comes back to the keyboa
 ones, so a closed one lets go of the data. The word so far
 comes from `CompositionSession.typedKeys()`, so fields that do not compose words, such as passwords,
 keep the plain areas. Android reports the center of each touch; apps cannot read the raw capacitive
-grid.
+grid. `KeyAreas` turns the areas into lines for "Show key areas".
 
 Typos: `TelexFixer` and `EnglishFixer` compare two stories about a finished word, typed as meant or
 meant as another word. Each costs as much as its word is rare after the two words before

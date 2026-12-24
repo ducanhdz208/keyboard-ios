@@ -2,6 +2,7 @@
 package hu.keyboard.proof;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -40,6 +41,10 @@ final class NextKeys {
     float log(char letter) {
       int i = LetterModel.slot(letter);
       return i < 0 ? logs[logs.length - 1] : logs[i];
+    }
+
+    boolean same(Odds other) {
+      return other != null && Arrays.equals(logs, other.logs);
     }
   }
 
