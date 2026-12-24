@@ -83,7 +83,16 @@ public final class OnlineDictationTest {
     }
 
     void guess(String text) {
-      say("{\"serverContent\":{\"interimInputTranscription\":{\"text\":\"" + text + "\"}}}");
+      say(guessed(text));
+    }
+
+    /** A guess that crosses with the end of the connection, which may come too late to be sent. */
+    void lateGuess(String text) {
+      socket.send(guessed(text));
+    }
+
+    private static String guessed(String text) {
+      return "{\"serverContent\":{\"interimInputTranscription\":{\"text\":\"" + text + "\"}}}";
     }
 
     /** Settles the text; the words end at this many seconds of the connection's sound. */
@@ -606,7 +615,7 @@ public final class OnlineDictationTest {
     google.guess("Mai mình ");
     await("guess", () -> shown.equals("Mai mình"));
     main(dictation::cancel);
-    google.guess("Mai mình đi học ");
+    google.lateGuess("Mai mình đi học ");
     SystemClock.sleep(300);
     assertEquals("Mai mình", shown);
     assertNull(end);
