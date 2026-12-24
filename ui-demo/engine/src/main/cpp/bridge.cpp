@@ -21,6 +21,7 @@ struct Engine {
     std::unique_ptr<Dictionary> dictionary;
     std::unique_ptr<DicTraverseSession> session;
     std::unique_ptr<ProximityInfo> proximity;
+    int width = 0, height = 0;
 };
 std::vector<int> ints(JNIEnv* env, jintArray a) {
     std::vector<int> v(env->GetArrayLength(a));
@@ -98,6 +99,8 @@ extern "C" JNIEXPORT void JNICALL Java_hu_keyboard_engine_LatinImeEngine_layoutN
                                                    count, jx, jy, jw, jh, codes, jcx, jcy, jr);
     for (auto a : {jgrid, jx, jy, jw, jh}) env->DeleteLocalRef(a);
     for (auto a : {jcx, jcy, jr}) env->DeleteLocalRef(a);
+    e->width = width;
+    e->height = height;
 }
 extern "C" JNIEXPORT jint JNICALL Java_hu_keyboard_engine_LatinImeEngine_probabilityNative(
     JNIEnv* env, jclass, jlong handle, jintArray word) {
@@ -113,6 +116,10 @@ extern "C" JNIEXPORT void JNICALL Java_hu_keyboard_engine_LatinImeEngine_suggest
     if (!e || !e->proximity || cp.size() >= MAX_WORD_LENGTH || xs.size() != cp.size() ||
         ys.size() != cp.size() || prev.size() >= MAX_WORD_LENGTH)
         return;
+    // The decoder looks each tap up in a grid without checking that it lies on the board. An apostrophe, for one,
+    // has no place there.
+    for (size_t i = 0; i < xs.size(); i++)
+        if (xs[i] < 0 || xs[i] >= e->width || ys[i] < 0 || ys[i] >= e->height) xs[i] = ys[i] = NOT_A_COORDINATE;
     std::vector<int> times(cp.size()), pointers(cp.size(), 0);
     for (int i = 0; i < times.size(); i++) times[i] = i * 100;
     NgramContext context(prev.data(), prev.size(), false);

@@ -201,6 +201,10 @@ public final class EmojiCatalog {
     return visible;
   }
 
+  static boolean isFont(File file) {
+    return new Typeface.Builder(file).build() != null;
+  }
+
   private static Typeface cachedFont;
   private static long fontStamp;
 

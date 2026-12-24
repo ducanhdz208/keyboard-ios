@@ -47,6 +47,8 @@ Swipes are read on the phone, by a model that never changes; their paths are not
 
 Private/sensitive editors disable correction and the clipboard list. These
 guards depend on the editor correctly declaring its input type and options.
+While the phone is locked, every field counts as a private one, as when an app shows
+one over the lock screen to answer a call.
 Compatibility with every editor has not been established.
 
 ## Stored on the device
@@ -65,7 +67,7 @@ deletes everything it learned. Two small files in private, no-backup app storage
   running averages with a count per key. The single taps are not kept.
 
 Nothing is learned in password, email, web address and number fields, in fields that ask for
-no suggestions, or in apps that ask keyboards not to learn, as private browsing does. A
+no suggestions, in apps that ask keyboards not to learn, as private browsing does, or while the phone is locked. A
 name you type in an ordinary field can be learned. Nothing of it leaves the device.
 
 **Clipboard history.** It is on by default and can be turned off in settings. While
@@ -77,7 +79,7 @@ deletes the file), clear the app's storage or uninstall. Pinned items are not pu
 out by newer ones. Clips marked sensitive by the copying app (as password managers
 do) are never read, and text copied while the keyboard is in a password or
 no-learning field is not added. The list is opened from the middle of the
-suggestion strip and is not shown in such fields. Nothing in it leaves the device.
+suggestion strip and is not shown in such fields or while the phone is locked. Nothing in it leaves the device.
 Android application
 backup is disabled in the manifest. Clearing application storage or uninstalling
 removes the application's private files and preferences.
@@ -94,7 +96,7 @@ Google alone and kept as described under "Your API key"; you can remove it in th
 
 **Without a key or a connection**, tapping the microphone invokes an installed Android speech
 recognizer: Google Speech Services if present, unless you installed and chose another one, otherwise
-the system default. Microphone permission and a separate first-use approval are required.
+the system default. An app counts as Google's only if it came with the phone or is signed like the Google app or the Play Store that did. Microphone permission and a separate first-use approval are required.
 The first-use screen explains this before requesting microphone permission; accepting
 the screen does not start a recording automatically. Tap the microphone again to
 start. **The recognizer may record and upload

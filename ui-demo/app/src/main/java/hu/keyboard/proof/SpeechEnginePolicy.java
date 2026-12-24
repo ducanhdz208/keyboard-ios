@@ -11,6 +11,8 @@ final class SpeechEnginePolicy {
 
   /** Google's recognizer that takes the keyboard's own sound, so it works on every phone. */
   static final String GOOGLE = "com.google.android.tts";
+  /** The Google app, which has a recognizer too. */
+  static final String GOOGLE_APP = "com.google.android.googlequicksearchbox";
 
   /**
    * The recognizers to try, best first; other apps are never picked on their own.
@@ -24,7 +26,7 @@ final class SpeechEnginePolicy {
     if (set && chosen) result.add(configured);
     add(GOOGLE, available, result);
     if (set && !chosen && !result.contains(configured)) result.add(configured);
-    add("com.google.android.googlequicksearchbox", available, result);
+    add(GOOGLE_APP, available, result);
     return result;
   }
 

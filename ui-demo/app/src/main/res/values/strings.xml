@@ -175,7 +175,7 @@
     <string name="update_failed">"Try again later"</string>
     <string name="update_offline">"No connection to GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new">"• Liquid Glass is the default style for new installs.\n• Yours stays as it is: Settings → Keyboard → Theme &amp; Style.\n\nNew in 1.5.5\n\n• Updates no longer need a GitHub token.\n• Settings are tidier, with far less small print.\n• The source code is public on GitHub."</string>
+    <string name="whats_new">"Major security fix. Please update.\n\n• While the phone is locked, a text field over the lock screen no longer offers what you copied or words that the keyboard learned.\n• Without an API key, your voice can no longer go to an app that only calls itself Google’s recognizer.\n• Your API key goes to Google’s server and nowhere else.\n• Other apps can open the settings and nothing else, and a possible crash is fixed."</string>
     <string name="whats_new_in">"New in %1$s"</string>
     <string name="secret_save">"Save"</string>
     <string name="secret_change">"Change"</string>

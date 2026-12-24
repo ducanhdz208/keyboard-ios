@@ -1081,7 +1081,7 @@ public final class SettingsActivity extends Activity {
         out.write(buffer, 0, count);
       }
       out.flush();
-      new Typeface.Builder(temp).build();
+      if (!EmojiCatalog.isFont(temp)) throw new java.io.IOException("Not a font");
       java.nio.file.Files.move(
           temp.toPath(),
           new java.io.File(getFilesDir(), "emoji-font.ttf").toPath(),

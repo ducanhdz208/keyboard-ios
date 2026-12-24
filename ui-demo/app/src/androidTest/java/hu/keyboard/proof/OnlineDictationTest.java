@@ -28,7 +28,9 @@ import org.junit.runner.RunWith;
 public final class OnlineDictationTest {
   private static final String KEY = "AQ.synthetic-key-for-a-synthetic-server-000";
 
-  private MockWebServer server;
+  private MockWebServer server, elsewhere;
+  /** Where the server sends everybody, if anywhere. */
+  private volatile HttpUrl away;
   private OnlineDictation dictation;
   private SharedPreferences prefs;
   private final BlockingQueue<Line> lines = new LinkedBlockingQueue<>();
@@ -160,14 +162,17 @@ public final class OnlineDictationTest {
       }
     };
     HeldCertificate certificate = new HeldCertificate.Builder().addSubjectAlternativeName("localhost").build();
+    var identity = new HandshakeCertificates.Builder().heldCertificate(certificate).build().sslSocketFactory();
     server = new MockWebServer();
-    server.useHttps(
-        new HandshakeCertificates.Builder().heldCertificate(certificate).build().sslSocketFactory(), false);
+    server.useHttps(identity, false);
+    elsewhere = new MockWebServer();
+    elsewhere.useHttps(identity, false);
     server.setDispatcher(new okhttp3.mockwebserver.Dispatcher() {
       @Override
       public MockResponse dispatch(RecordedRequest request) {
         assertEquals(KEY, request.getHeader("x-goog-api-key"));
         assertFalse("The key must not stand in an address", request.getPath().contains(KEY));
+        if (away != null) return new MockResponse().setResponseCode(307).setHeader("Location", away);
         if (request.getPath().endsWith(":generateContent")) {
           editors.add(request.getPath());
           try {
@@ -189,7 +194,7 @@ public final class OnlineDictationTest {
     HandshakeCertificates trust =
         new HandshakeCertificates.Builder().addTrustedCertificate(certificate.certificate()).build();
     OkHttpClient client =
-        new OkHttpClient.Builder().sslSocketFactory(trust.sslSocketFactory(), trust.trustManager()).build();
+        OnlineDictation.google().sslSocketFactory(trust.sslSocketFactory(), trust.trustManager()).build();
     Dictation.Listener listener = new Dictation.Listener() {
       public void status(String value) {}
       public void partial(String text) { shown = text; }
@@ -206,6 +211,7 @@ public final class OnlineDictationTest {
   public void close() throws Exception {
     main(() -> dictation.cancel());
     server.shutdown();
+    elsewhere.shutdown();
   }
 
   private static void main(Runnable action) {
@@ -419,6 +425,21 @@ public final class OnlineDictationTest {
     await("the rest of the sound", () -> second.sound.equals(List.of(2, 3, 4)));
     second.settle(" Three.", "0.100s");
     await("both", () -> shown.equals("One two three"));
+  }
+
+  @Test
+  public void theKeyFollowsNoRedirect() throws Exception {
+    away = elsewhere.url("/live").newBuilder().host("localhost").build();
+    start(true);
+    await("the end", () -> end != null);
+    assertEquals(OnlineDictation.NO_CONNECTION, (int) end);
+    away = null;
+    Line google = gemini();
+    away = elsewhere.url("/edits").newBuilder().host("localhost").build();
+    google.guess(" I mean, Linh.");
+    google.settle(" I mean, Linh.", "3.000s");
+    await("a question", () -> server.getRequestCount() >= 4);
+    assertNull("Another server got the key", elsewhere.takeRequest(1, TimeUnit.SECONDS));
   }
 
   @Test

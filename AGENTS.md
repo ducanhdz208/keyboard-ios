@@ -5,6 +5,8 @@
   also be in `ui-demo/app/src/main/assets/licenses/NOTICE.txt`, word for word.
 - The INTERNET permission is for dictation and the app's own updates. Only `OnlineDictation` and `Updates`
   may use the network (`NetworkBoundaryTest`), and what is typed must never leave the phone.
+- Other apps may open `SettingsActivity` alone (`PrivacyBoundaryTest`). While the phone is locked, every field is a
+  private one: no clipboard, no learned words (`KeyboardService.locked`).
 - The API key is the user's own, entered on the phone and kept in `Secret`. Never put a key or token in the APK or in Git.
 - Keep private text, clipboard contents, signing keys, captures of conversations and machine-specific
   paths out of Git. Test with invented text.

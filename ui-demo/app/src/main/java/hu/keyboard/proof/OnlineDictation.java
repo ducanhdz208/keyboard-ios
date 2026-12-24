@@ -134,12 +134,17 @@ final class OnlineDictation implements Speech {
         listener,
         names,
         new Microphone(context),
-        new OkHttpClient.Builder()
+        google()
             .connectTimeout(CONNECT_MS, TimeUnit.MILLISECONDS)
             .pingInterval(20, TimeUnit.SECONDS)
             .build(),
         LIVE,
         EDITS);
+  }
+
+  /** Connections that carry the key. They stay with Google: a redirect would take the key to another server. */
+  static OkHttpClient.Builder google() {
+    return new OkHttpClient.Builder().followRedirects(false);
   }
 
   OnlineDictation(
@@ -755,7 +760,7 @@ final class OnlineDictation implements Speech {
     Handler handler = new Handler(Looper.getMainLooper());
     Request request =
         new Request.Builder().url(HOST + "/v1beta/" + MODELS.get(0)).header("x-goog-api-key", key).build();
-    new OkHttpClient.Builder()
+    google()
         .callTimeout(8, TimeUnit.SECONDS)
         .build()
         .newCall(request)

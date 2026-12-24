@@ -11,7 +11,8 @@ changed keys, the strip and the callout over it; anything new that alters a rest
 `CompositionSession` makes conservative correction decisions at word boundaries,
 rejects stale results and supports immediate Backspace undo. `CorrectionManager`
 asks `EnglishFixer` on one background executor, also for the next word after a space. Failures fall
-back to literal typing. Private and sensitive editors bypass correction. For Vietnamese, `Telex` composes the letters and `VietnameseSuggestions` runs
+back to literal typing. Private and sensitive editors bypass correction. While the phone is locked every field
+is a private one (`KeyboardService.locked`), as other apps can show one over the lock screen. For Vietnamese, `Telex` composes the letters and `VietnameseSuggestions` runs
 `VietnameseModel`, a read-only syllable and syllable-pair table from
 `data/vietnamese/` (built by `tools/extract_vietnamese_counts.py`), on its own
 background thread.
@@ -81,7 +82,8 @@ window's own blur. Curved shapes that lie over the keys are drawn as masks in so
 (`KeyboardProofView.Smooth`), because the GPU smooths curves in four steps only.
 
 Without a key or a connection, dictation uses the phone's speech recognizer: Google's first, unless the
-user installed and chose another one (`SpeechEnginePolicy`). `Dictation` goes on to the next when one fails
+user installed and chose another one (`SpeechEnginePolicy`). An app with a name of Google's must have come with
+the phone or be signed like the Google app or the Play Store that did, as it is handed the sound. `Dictation` goes on to the next when one fails
 or hears nothing.
 Google's gets the sound from the keyboard's own `Microphone`, as one session with many pieces: with its
 own recording it often loses what follows a pause. Other recognizers may not take sound from an app, so
@@ -92,7 +94,7 @@ spoken marks into punctuation and drops the ones that a recognizer adds at pause
 fits each piece to the text before the cursor.
 
 With the user's own API key (`Secret`), `OnlineDictation` comes first. Besides `Updates` it is the only class
-that may use the network (`NetworkBoundaryTest`). It sends the `Tape` of the microphone to Google's live model, in the mode that
+that may use the network (`NetworkBoundaryTest`). Its connections carry the key, so they follow no redirect. It sends the `Tape` of the microphone to Google's live model, in the mode that
 writes every word as spoken: the smart mode also rewords. `LiveTranscript` keeps the text as the model
 writes it, `SpokenText` what is shown. `Correction` carries out plain corrections itself ("Jimmy, not
 Gemini"). It asks a text model about others only where the words before bear them out, because such a

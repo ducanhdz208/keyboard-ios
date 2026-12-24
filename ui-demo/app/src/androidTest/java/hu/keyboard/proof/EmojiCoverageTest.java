@@ -8,6 +8,21 @@ import static org.junit.Assert.*;
 
 /** Read-only catalog and device font coverage check. */
 public final class EmojiCoverageTest {
+  @Test public void onlyAFontIsImportedAsOne() throws Exception {
+    var context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+    var file = java.io.File.createTempFile("font", ".ttf", context.getCacheDir());
+    try {
+      java.nio.file.Files.write(file.toPath(), "This is no font.".getBytes());
+      assertFalse(EmojiCatalog.isFont(file));
+      try (var inter = context.getAssets().open("fonts/Inter.ttf")) {
+        java.nio.file.Files.write(file.toPath(), inter.readAllBytes());
+      }
+      assertTrue(EmojiCatalog.isFont(file));
+    } finally {
+      file.delete();
+    }
+  }
+
   @Test public void everyCatalogEntryIsReachableThroughItsCategoryOrVariants() {
     var context = InstrumentationRegistry.getInstrumentation().getTargetContext();
     var catalog = EmojiCatalog.get(context);

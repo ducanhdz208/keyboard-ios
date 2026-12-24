@@ -69,6 +69,20 @@ public final class LatinImeEngineTest {
     }
   }
 
+  /** The decoder does not check places itself: it read beyond its grid of the board, and the app crashed. */
+  @Test
+  public void tapsWithoutAPlaceOnTheBoardAreHarmless() throws Exception {
+    int[] places = {Integer.MIN_VALUE, -5000, -1, 906, 1179, 5000, 100_000_000, Integer.MAX_VALUE};
+    try (var e = open("en")) {
+      for (int px : places)
+        for (int py : places) {
+          int[] x = {900, 960, 790, px, 550}, y = {290, 142, 460, py, 142};
+          assertNotNull(e.suggest("don't", x, y, "i"));
+        }
+      assertFalse("The engine goes on as before", query(e, "hello").isEmpty());
+    }
+  }
+
   @Test
   public void limitsAndLifecycle() throws Exception {
     var e = open("en");

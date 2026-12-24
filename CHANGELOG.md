@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.0 — 2026-12-25
+
+**Major security fix. Please update.** The whole app, its engine and its updates were reviewed and attacked on purpose. These holes are closed; nobody is known to have used any of them.
+
+- **Clipboard history on a locked phone.** Some apps show a text field over the lock screen, for example to answer a call. There the keyboard offered the clipboard list as anywhere else, so whoever held the phone could read and paste what its owner had copied, without the PIN. While the phone is locked, the keyboard now offers no clipboard, suggestions, emoji or microphone and neither uses nor learns any words. Telex goes on, and everything is back once the phone is unlocked.
+- **Dictation without an API key** went to any app with the name of Google's recognizer. On a phone without Google's own, another app could take that name and get the sound, even without permission to use the microphone. Now the app must have come with the phone or be signed like the Google app or the Play Store that did.
+- **Your API key** goes to Google's server and nowhere else. Had that server redirected a request, the key would have gone along to the next one.
+- **Other apps** can open the settings and nothing else. The page to try the keyboard and an old preview page were open to them too; the preview is gone.
+- **A crash.** The English fallback dictionary read outside its memory at a tap without a place on the board, such as an apostrophe. It is only used if the app's own word lists cannot be read.
+- A file that is not a font is no longer taken for one when you import an emoji font.
+
 ## 1.5.6 — 2026-12-25
 
 - **Liquid Glass is the default style.** New installs start with it. If you had the app before and never chose a style, yours stays as it was; **Settings → Keyboard → Theme & Style** switches it. Where Android does not blur windows, as in battery saver, the keyboard uses opaque colors by itself, as before.

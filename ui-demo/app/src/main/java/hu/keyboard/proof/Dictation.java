@@ -97,12 +97,16 @@ final class Dictation implements Speech {
         context
             .getPackageManager()
             .queryIntentServices(new Intent(RecognitionService.SERVICE_INTERFACE), 0);
+    String configured = configured(context);
     List<String> available = new ArrayList<>();
-    for (ResolveInfo info : services)
-      if (info.serviceInfo.enabled && info.serviceInfo.exported)
-        available.add(new ComponentName(info.serviceInfo.packageName, info.serviceInfo.name).flattenToString());
+    for (ResolveInfo info : services) {
+      String name = new ComponentName(info.serviceInfo.packageName, info.serviceInfo.name).flattenToString();
+      // Dictation picks Google's by itself, so an app that only has the name must be the user's own choice.
+      boolean real = !name.startsWith("com.google.") || genuine(context, info.serviceInfo.packageName);
+      if (info.serviceInfo.enabled && info.serviceInfo.exported && (real || name.equals(configured))) available.add(name);
+    }
     List<ComponentName> result = new ArrayList<>();
-    for (String name : SpeechEnginePolicy.order(configured(context), chosen(context), available))
+    for (String name : SpeechEnginePolicy.order(configured, chosen(context), available))
       result.add(ComponentName.unflattenFromString(name));
     return result;
   }
@@ -133,8 +137,29 @@ final class Dictation implements Speech {
 
   private static boolean system(Context context, ComponentName service)
       throws android.content.pm.PackageManager.NameNotFoundException {
-    return (context.getPackageManager().getApplicationInfo(service.getPackageName(), 0).flags
+    return system(context, service.getPackageName());
+  }
+
+  private static boolean system(Context context, String name)
+      throws android.content.pm.PackageManager.NameNotFoundException {
+    return (context.getPackageManager().getApplicationInfo(name, 0).flags
         & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0;
+  }
+
+  /**
+   * Whether an app with a name of Google's is one: it came with the phone, or it has the signature of the Google
+   * app or the Play Store that did. On a phone without them anybody could use the name to get the sound.
+   */
+  private static boolean genuine(Context context, String name) {
+    for (String known : List.of(name, SpeechEnginePolicy.GOOGLE_APP, "com.android.vending"))
+      try {
+        if (system(context, known)
+            && context.getPackageManager().checkSignatures(name, known)
+                == android.content.pm.PackageManager.SIGNATURE_MATCH) return true;
+      } catch (android.content.pm.PackageManager.NameNotFoundException notOnThisPhone) {
+        // The next one, then.
+      }
+    return false;
   }
 
   static boolean needsSetup(Context context) {
@@ -143,7 +168,7 @@ final class Dictation implements Speech {
   }
 
   private static boolean needsSetup(Context context, ComponentName selected) {
-    if (takesSound(selected)) return false; // It need not reach the microphone itself.
+    if (takesSound(context, selected)) return false; // It need not reach the microphone itself.
     try {
       boolean systemChoice = selected.flattenToString().equals(configured(context));
       if (systemChoice || system(context, selected)) return false;
@@ -239,7 +264,7 @@ final class Dictation implements Speech {
     intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
     intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
     intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.getPackageName());
-    feeding = takesSound(component) && !unfed.contains(component) && feed(intent);
+    feeding = takesSound(context, component) && !unfed.contains(component) && feed(intent);
     android.util.Log.i(TAG, "Starting provider="
         + (component == null ? "system-default" : component.flattenToShortString())
         + " language=" + tag + " own microphone=" + feeding);
@@ -247,8 +272,10 @@ final class Dictation implements Speech {
     recognizer.startListening(intent);
   }
 
-  private static boolean takesSound(ComponentName component) {
-    return component != null && component.getPackageName().equals(SpeechEnginePolicy.GOOGLE);
+  private static boolean takesSound(Context context, ComponentName component) {
+    return component != null
+        && component.getPackageName().equals(SpeechEnginePolicy.GOOGLE)
+        && genuine(context, SpeechEnginePolicy.GOOGLE);
   }
 
   /** Lets the recognizer take the sound from the keyboard, as one session with many pieces. */

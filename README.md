@@ -127,7 +127,7 @@ Tap the globe to switch between Vietnamese and English.
 
 ## Install
 
-1. Download `Keyboard-iOS-1.5.6.apk` from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and open it. Android asks once whether your browser may install apps.
+1. Download `Keyboard-iOS-1.6.0.apk` from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and open it. Android asks once whether your browser may install apps.
 2. Open **Keyboard iOS**, tap the card at the top, and follow its two steps: enable the keyboard, then select it.
 
 It starts in Liquid Glass. If you prefer solid keys, choose Standard in **Settings → Keyboard → Theme &
@@ -150,6 +150,7 @@ The one exception is **dictation**, which is optional and asks first:
 
 Besides that, the app only asks GitHub for a new version of itself, when you open the settings and once a day
 at most. **Settings → Updates → Check automatically** turns that off. Your API key is encrypted on the phone.
+While the phone is locked, the keyboard shows nothing that you copied or that it learned.
 
 ## Known limitations
 
@@ -159,7 +160,8 @@ at most. **Settings → Updates → Check automatically** turns that off. Your A
 - How well swiping reads was measured on real English swipes. Nobody has published Vietnamese ones to measure with.
 
 Something wrong, or missing? [Open an issue](https://github.com/ducanhdz208/keyboard-ios/issues/new/choose)
-with your phone, its Android version and the app you were typing in. Please use made-up text.
+with your phone, its Android version and the app you were typing in. Please use made-up text. For a security hole,
+see [SECURITY.md](SECURITY.md).
 
 ## Build
 
@@ -191,7 +193,7 @@ panel, parts of the dictation code and the original layouts still come from that
 It also builds on AOSP LatinIME, an OpenBoard dictionary, AndroidLiquidGlass shaders, Inter,
 FrequencyWords and the swipes that people gave to FUTO. Every source and license is in the [third-party notices](THIRD_PARTY_NOTICES.md).
 
-<sub>* Lines of app Java in 1.5.6 that Git counts as added since the original's last version before the fork (<code>cd43c10</code>).</sub>
+<sub>* Lines of app Java in 1.6.0 that Git counts as added since the original's last version before the fork (<code>cd43c10</code>).</sub>
 
 ## License
 

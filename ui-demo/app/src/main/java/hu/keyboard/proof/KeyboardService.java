@@ -2,6 +2,7 @@
 package hu.keyboard.proof;
 
 import android.Manifest;
+import android.app.KeyguardManager;
 import android.content.*;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -39,6 +40,11 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   private List<String> expectedWords = List.of();
   private CompositionSession composition;
   private boolean sensitive, searching, popupVisible;
+  /**
+   * Whether the phone is locked. Calls, alarms and other apps show text fields over the lock screen, and whoever
+   * types there may not be the owner. Such a field gets nothing that was copied or learned.
+   */
+  private boolean locked;
   private String query = "";
   private TextView queryLabel;
   private LinearLayout emojiResults;
@@ -343,6 +349,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     query = "";
     searching = false;
     popupVisible = false;
+    locked = isLocked();
     sensitive = isSensitive(info);
     composition.reset(correctionAllowed(info));
   }
@@ -352,12 +359,14 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     super.onStartInputView(info, restarting);
     inputViewActive = true;
     searching = false;
+    locked = isLocked();
     sensitive = isSensitive(info);
     syncComposition(info);
     applyWindowTheme();
     hideSystemImeBar();
     if (root != null) showLetters(true);
     clipChanged();
+    watchLock();
     // Back from the question about the microphone: go on with what the user wanted.
     if (MicPermissionActivity.justAllowed())
       mainHandler.postDelayed(
@@ -402,8 +411,31 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     return suggestionsEnabled() || clipboardAllowed();
   }
 
+  private boolean isLocked() {
+    KeyguardManager keyguard = getSystemService(KeyguardManager.class);
+    return keyguard != null && keyguard.isDeviceLocked();
+  }
+
+  /**
+   * Looks again every second while a field is open over the lock screen: once the owner unlocks the phone it is an
+   * ordinary one, and Android does not always tell.
+   */
+  private void watchLock() {
+    mainHandler.removeCallbacks(lockWatch);
+    if (!locked || !inputViewActive) return;
+    if (isLocked()) {
+      mainHandler.postDelayed(lockWatch, 1000);
+      return;
+    }
+    locked = false;
+    syncComposition(getCurrentInputEditorInfo());
+    showLetters(true);
+  }
+
+  private final Runnable lockWatch = this::watchLock;
+
   private boolean privateEditor(EditorInfo info) {
-    return info == null || isSensitive(info)
+    return info == null || locked || isSensitive(info)
         || (info.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0;
   }
 
@@ -599,7 +631,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
   /** Whether words are composed for the strip; autocorrection is a separate opt-in on top. */
   private boolean correctionAllowed(EditorInfo info) {
-    boolean telex = settings.language().equals("vi"), prose = info != null && !searching && prose(info);
+    boolean telex = settings.language().equals("vi");
+    boolean prose = info != null && !searching && !locked && prose(info);
     // Telex composes in more fields than words can be corrected in, such as a terminal.
     composition.setAutocorrect(settings.enabled("autocorrect", true) && (!telex || prose));
     composition.setLearner(prose && settings.enabled("learn_typing", true) ? memory : null);
@@ -611,10 +644,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     boolean allowed =
         telex
             ? telexAllowed(info.inputType, searching)
-            : !searching
-                && !isSensitive(info)
-                && (settings.enabled("autocorrect", true) || suggestionsEnabled())
-                && prose(info);
+            : prose && (settings.enabled("autocorrect", true) || suggestionsEnabled());
     // Loading takes a moment, so it starts before the first letter.
     if (allowed) models.next(settings.language());
     if (allowed) prepareSwipes();
@@ -687,6 +717,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   @Override
   public boolean swipes() {
     return !searching
+        && !locked // Swipes are read with the learned words too.
         && settings.enabled("swipe", true)
         && swipeAllowed(getCurrentInputEditorInfo())
         && swiping.available();
@@ -752,10 +783,10 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     return android.text.TextUtils.getCapsMode(swipedAfter, swipedAfter.length(), info.inputType) != 0;
   }
 
-  /** Letters that fit next, for the dynamic key areas; null in passwords and outside a word. */
+  /** Letters that fit next, for the dynamic key areas; null in passwords, on a locked phone and outside a word. */
   @Override
   public NextKeys.Odds nextLetters() {
-    if (sensitive || searching || !settings.enabled("dynamic_targets", true)) return null;
+    if (sensitive || locked || searching || !settings.enabled("dynamic_targets", true)) return null;
     NextKeys next = models.next(settings.language());
     String typed = composition.typedKeys(), before = composition.before();
     if (next == null || typed == null) return null;
@@ -1144,6 +1175,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       if (!composition.pick(value)) composition.pickPrediction(value);
       return;
     }
+    locked = isLocked();
     if (clipboardAllowed()) showClipboard();
   }
 

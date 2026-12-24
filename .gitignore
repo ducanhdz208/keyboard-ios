@@ -8,7 +8,8 @@ local.properties
 .env.*
 __pycache__/
 *.pyc
-release/*.apk
+# What the maintainer builds here.
+/release/
 benchmark/audio/
 benchmark/private/
 

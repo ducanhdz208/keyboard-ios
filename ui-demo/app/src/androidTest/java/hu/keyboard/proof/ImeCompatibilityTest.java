@@ -472,6 +472,52 @@ public final class ImeCompatibilityTest {
     }
   }
 
+  /** Calls, alarms and other apps show text fields over the lock screen, where the phone may be in other hands. */
+  @Test
+  public void aLockedPhoneOffersNothingThatWasCopiedOrLearned() throws Exception {
+    var keyguard = context.getSystemService(android.app.KeyguardManager.class);
+    prefs.edit().putBoolean("suggestions", true).putBoolean("clipboard_suggest", true).commit();
+    instrumentation.runOnMainSync(() -> activity.setShowWhenLocked(true));
+    focus(R.id.test_password);
+    int bare = keyboardBounds().height();
+    EditText message = focus(R.id.test_message);
+    assertTrue("Positive control: an unlocked phone shows the strip", keyboardBounds().height() > bare);
+    try {
+      shell("locksettings set-pin 1357");
+      shell("input keyevent KEYCODE_SLEEP");
+      await("the lock", keyguard::isDeviceLocked);
+      shell("input keyevent KEYCODE_WAKEUP");
+      focus(R.id.test_message);
+      assertTrue(keyguard.isDeviceLocked());
+      screenshot("locked-phone");
+      assertEquals("A locked phone hides suggestions and the clipboard", bare, keyboardBounds().height());
+      key("A", false);
+      expect(message, "a");
+      // The owner enters the PIN, and everything is there again.
+      for (int i = 0; i < 4 && keyguard.isDeviceLocked(); i++) {
+        shell("wm dismiss-keyguard");
+        SystemClock.sleep(1200);
+        shell("input text 1357");
+        shell("input keyevent KEYCODE_ENTER");
+        SystemClock.sleep(1200);
+      }
+      assertFalse("The PIN did not unlock the phone", keyguard.isDeviceLocked());
+      focus(R.id.test_message);
+      await("the strip", () -> keyboardBounds().height() > bare);
+    } finally {
+      shell("locksettings clear --old 1357");
+      shell("wm dismiss-keyguard");
+    }
+  }
+
+  private static void await(String what, java.util.function.BooleanSupplier done) {
+    long deadline = SystemClock.uptimeMillis() + 10000;
+    while (!done.getAsBoolean()) {
+      assertTrue("Timed out: " + what, SystemClock.uptimeMillis() < deadline);
+      SystemClock.sleep(50);
+    }
+  }
+
   @Test
   public void decliningSpeechApprovalKeepsTypingLocal() throws Exception {
     EditText field = focus(R.id.test_message);
@@ -860,6 +906,13 @@ public final class ImeCompatibilityTest {
     try {
       Secret.GOOGLE.forget(context);
       shell("settings put secure voice_recognition_service " + quote(engine));
+      // After the fixture was stopped Android may go back to a recognizer of its own a moment later.
+      long deadline = SystemClock.uptimeMillis() + 5000;
+      for (int kept = 0; kept < 8 && SystemClock.uptimeMillis() < deadline; kept++, SystemClock.sleep(100))
+        if (!engine.equals(shell("settings get secure voice_recognition_service").trim())) {
+          shell("settings put secure voice_recognition_service " + quote(engine));
+          kept = 0;
+        }
       instrumentation.getUiAutomation().grantRuntimePermission(context.getPackageName(),
           android.Manifest.permission.RECORD_AUDIO);
       instrumentation.getUiAutomation().grantRuntimePermission(testPackage,
