@@ -141,7 +141,10 @@ public final class UpdatesTest {
     github.takeRequest();
     assertEquals("/x/releases/download/v9.0.0/Keyboard-iOS-9.0.0.apk", github.takeRequest().getPath());
     assertEquals("/apk", files.takeRequest().getPath());
+    // Android takes a dropped session off its list a moment later.
     PackageInstaller installer = context.getPackageManager().getPackageInstaller();
+    long deadline = SystemClock.uptimeMillis() + 5000;
+    while (!installer.getMySessions().isEmpty() && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(50);
     assertTrue("Nothing is left behind", installer.getMySessions().isEmpty());
   }
 
