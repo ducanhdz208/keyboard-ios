@@ -171,7 +171,7 @@
     <string name="update_confirm">"Xác nhận trong hộp thoại Android"</string>
     <string name="update_failed">"Hãy thử lại sau"</string>
     <string name="update_offline">"Không kết nối được GitHub"</string>
-    <string name="whats_new">"• Cập nhật không cần token GitHub nữa.\n• Cài đặt gọn hơn, bớt hẳn chữ nhỏ.\n• Mã nguồn đã công khai trên GitHub."</string>
+    <string name="whats_new">"• Người mới cài dùng ngay kiểu Liquid Glass.\n• Máy bạn giữ nguyên kiểu đang dùng; muốn đổi thì vào Bàn phím → Giao diện &amp; Kiểu dáng.\n\nCó từ 1.5.5\n\n• Cập nhật không cần token GitHub nữa.\n• Cài đặt gọn hơn, bớt hẳn chữ nhỏ.\n• Mã nguồn đã công khai trên GitHub."</string>
     <string name="whats_new_in">"Có gì mới trong %1$s"</string>
     <string name="secret_save">"Lưu"</string>
     <string name="secret_change">"Đổi"</string>

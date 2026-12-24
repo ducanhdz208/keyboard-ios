@@ -19,7 +19,16 @@ public final class KeyboardSettings {
   public KeyboardSettings(Context context) {
     this.context = context;
     prefs = context.getSharedPreferences("keyboard_settings_v1", Context.MODE_PRIVATE);
+    keepStyle();
     migrateHeight();
+  }
+
+  /** New installs begin in Liquid Glass since 1.5.6. Whoever had the app before keeps the look it had. */
+  private void keepStyle() {
+    if (prefs.getBoolean("style_v2", false)) return;
+    SharedPreferences.Editor edit = prefs.edit().putBoolean("style_v2", true);
+    if (!prefs.getAll().isEmpty() && !prefs.contains("style")) edit.putString("style", "standard");
+    edit.apply();
   }
 
   /** Converts a saved pre-recalibration height percent once so existing users keep their height. */
@@ -57,13 +66,15 @@ public final class KeyboardSettings {
     return prefs.getString(key, fallback);
   }
 
+  static final String DEFAULT_STYLE = "glass";
+
   /**
    * The "Liquid Glass" style: translucent keys over a much clearer board, so the blurred app shows
    * through. It needs the system's cross-window blur; without it the keyboard keeps the standard,
    * opaque tints.
    */
   public boolean liquidGlass() {
-    return text("style", "standard").equals("glass");
+    return text("style", DEFAULT_STYLE).equals("glass");
   }
 
   /** Whether Android currently blurs behind windows (off in battery saver). */

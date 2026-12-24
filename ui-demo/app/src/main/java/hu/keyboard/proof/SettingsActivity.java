@@ -421,11 +421,12 @@ public final class SettingsActivity extends Activity {
     reset.setPadding(ui.dp(12), ui.dp(8), ui.dp(4), ui.dp(8));
   }
 
-  /** A titled segmented control for one setting, whose first value is the default. */
+  /** A titled segmented control for one setting. */
   private void tabs(
       LinearLayout block,
       int title,
       String key,
+      String fallback,
       String[] names,
       String[] spoken,
       String[] values,
@@ -434,7 +435,7 @@ public final class SettingsActivity extends Activity {
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
     lp.setMargins(0, block.getChildCount() == 0 ? 0 : ui.dp(18), 0, ui.dp(10));
     block.addView(label, lp);
-    int selected = Math.max(0, List.of(values).indexOf(settings.text(key, values[0])));
+    int selected = Math.max(0, List.of(values).indexOf(settings.text(key, fallback)));
     LiquidTabs tabs =
         new LiquidTabs(
             ui,
@@ -699,7 +700,7 @@ public final class SettingsActivity extends Activity {
       getString(R.string.skin_default), getString(R.string.light), getString(R.string.medium_light),
       getString(R.string.medium), getString(R.string.medium_dark), getString(R.string.dark)
     };
-    tabs(skin, R.string.skin_tone, "skin", hands, spoken, tones, () -> {});
+    tabs(skin, R.string.skin_tone, "skin", "", hands, spoken, tones, () -> {});
     page.add(skin);
     boolean custom = new java.io.File(getFilesDir(), "emoji-font.ttf").exists();
     View[] row = new View[1];
@@ -737,6 +738,7 @@ public final class SettingsActivity extends Activity {
         block,
         R.string.theme,
         "theme",
+        "system",
         new String[] {getString(R.string.system), getString(R.string.light), getString(R.string.dark)},
         null,
         new String[] {"system", "light", "dark"},
@@ -745,6 +747,7 @@ public final class SettingsActivity extends Activity {
         block,
         R.string.style,
         "style",
+        KeyboardSettings.DEFAULT_STYLE,
         new String[] {getString(R.string.style_standard), getString(R.string.liquid_glass)},
         null,
         new String[] {"standard", "glass"},

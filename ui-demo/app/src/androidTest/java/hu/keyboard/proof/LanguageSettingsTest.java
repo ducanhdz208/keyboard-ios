@@ -147,6 +147,26 @@ public final class LanguageSettingsTest {
   }
 
   @Test
+  public void newInstallsBeginInLiquidGlassAndOthersKeepTheirLook() {
+    String name = "style-test-" + System.nanoTime();
+    var prefs = target.getSharedPreferences(name, 0);
+    Context isolated = new ContextWrapper(target) {
+      @Override public android.content.SharedPreferences getSharedPreferences(String key, int mode) {
+        return prefs;
+      }
+    };
+    try {
+      assertTrue("A new install", new KeyboardSettings(isolated).liquidGlass());
+      assertTrue("The next start", new KeyboardSettings(isolated).liquidGlass());
+      prefs.edit().clear().putBoolean("height_v2", true).commit();
+      assertFalse("An update from a version whose default was Standard", new KeyboardSettings(isolated).liquidGlass());
+      assertFalse("The start after it", new KeyboardSettings(isolated).liquidGlass());
+      prefs.edit().clear().putBoolean("height_v2", true).putString("style", "glass").commit();
+      assertTrue("Whoever chose it keeps it", new KeyboardSettings(isolated).liquidGlass());
+    } finally { target.deleteSharedPreferences(name); }
+  }
+
+  @Test
   public void everyLanguageHasItsLayoutAndEmojiKeywords() {
     String name = "language-assets-test-" + System.nanoTime();
     var prefs = target.getSharedPreferences(name, 0);

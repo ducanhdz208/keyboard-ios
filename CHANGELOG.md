@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.6 — 2026-12-25
+
+- **Liquid Glass is the default style.** New installs start with it. If you had the app before and never chose a style, yours stays as it was; **Settings → Keyboard → Theme & Style** switches it. Where Android does not blur windows, as in battery saver, the keyboard uses opaque colors by itself, as before.
+- Two notes in the keyboard settings are down to one line.
+
 ## 1.5.5 — 2026-12-25
 
 - **Updates need no GitHub token any more.** The project is public now, and **Settings → Updates** finds new versions among its releases. As before, the app looks once a day at most, when you open the settings; **Check automatically** turns that off. A token that you entered in an earlier version is deleted from the phone. Delete it on GitHub too.

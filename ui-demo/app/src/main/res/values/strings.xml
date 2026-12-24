@@ -39,9 +39,9 @@
     <string name="swipe">"Slide to Type"</string>
     <string name="swipe_note">"Vietnamese: khong → không, chaof → chào"</string>
     <string name="show_targets">"Show key areas"</string>
-    <string name="targets_note">"A tap between two letters goes to the one that fits the word."</string>
+    <string name="targets_note">"Taps between two letters pick the one that fits."</string>
     <string name="learn_typing">"Learn from my typing"</string>
-    <string name="learn_note">"Stays on this phone. Turning it off deletes what it learned."</string>
+    <string name="learn_note">"Stays on this phone. Turning it off deletes it."</string>
     <string name="speech_recognition">"Without a key or Internet"</string>
     <string name="microphone_dictation">"Enable dictation"</string>
     <string name="microphone_permission">"Microphone permission"</string>
@@ -175,7 +175,7 @@
     <string name="update_failed">"Try again later"</string>
     <string name="update_offline">"No connection to GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new">"• Updates no longer need a GitHub token.\n• Settings are tidier, with far less small print.\n• The source code is public on GitHub."</string>
+    <string name="whats_new">"• Liquid Glass is the default style for new installs.\n• Yours stays as it is: Settings → Keyboard → Theme &amp; Style.\n\nNew in 1.5.5\n\n• Updates no longer need a GitHub token.\n• Settings are tidier, with far less small print.\n• The source code is public on GitHub."</string>
     <string name="whats_new_in">"New in %1$s"</string>
     <string name="secret_save">"Save"</string>
     <string name="secret_change">"Change"</string>

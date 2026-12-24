@@ -103,7 +103,7 @@ usual words are not learned unless you choose them in the suggestion strip.
 - Next-word predictions after every space
 - Clipboard history with pinning
 - iOS-style numpad, compact landscape layout, optional number row
-- Light and dark, in Standard (the default) or Liquid Glass
+- Light and dark, in Liquid Glass (the default) or Standard
 - iOS 26-style settings, in English and Vietnamese
 - New versions come to you: **Settings → Updates** finds them, and Android asks before it installs one
 
@@ -127,11 +127,11 @@ Tap the globe to switch between Vietnamese and English.
 
 ## Install
 
-1. Download `Keyboard-iOS-1.5.5.apk` from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and open it. Android asks once whether your browser may install apps.
+1. Download `Keyboard-iOS-1.5.6.apk` from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and open it. Android asks once whether your browser may install apps.
 2. Open **Keyboard iOS**, tap the card at the top, and follow its two steps: enable the keyboard, then select it.
 
-For Liquid Glass, go to **Settings → Keyboard → Theme & Style**. Later versions come through
-**Settings → Updates** and keep your settings.
+It starts in Liquid Glass. If you prefer solid keys, choose Standard in **Settings → Keyboard → Theme &
+Style**. Later versions come through **Settings → Updates** and keep your settings.
 
 Android shows a warning for every third-party keyboard. [PRIVACY.md](PRIVACY.md) explains it, and
 [docs/RELEASE.md](docs/RELEASE.md) has the certificate to check your APK against.
@@ -191,7 +191,7 @@ panel, parts of the dictation code and the original layouts still come from that
 It also builds on AOSP LatinIME, an OpenBoard dictionary, AndroidLiquidGlass shaders, Inter,
 FrequencyWords and the swipes that people gave to FUTO. Every source and license is in the [third-party notices](THIRD_PARTY_NOTICES.md).
 
-<sub>* Lines of app Java in 1.5.5 that Git counts as added since the original's last version before the fork (<code>cd43c10</code>).</sub>
+<sub>* Lines of app Java in 1.5.6 that Git counts as added since the original's last version before the fork (<code>cd43c10</code>).</sub>
 
 ## License
 

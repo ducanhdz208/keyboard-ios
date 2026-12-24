@@ -197,7 +197,7 @@ public final class KeyboardRenderingTest {
       for (int[] screen : new int[][] {{1080, 2400, 411}, {1200, 800, 400}}) {
         Context context = fixture();
         SharedPreferences prefs = new KeyboardSettings(context).prefs;
-        Runnable plain = () -> prefs.edit().clear().putString("theme", "light")
+        Runnable plain = () -> prefs.edit().clear().putString("theme", "light").putString("style", "standard")
             .putString("language", "en").commit();
         plain.run();
         int width = screen[0];
