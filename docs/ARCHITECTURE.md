@@ -70,7 +70,8 @@ Unicode and CLDR sources. The device or a user-imported font supplies emoji glyp
 whose visible emoji are virtual accessibility nodes.
 
 English and Vietnamese each remember their own layout. The globe goes through the languages
-chosen in settings, in the order shown there. The interface has English and Vietnamese texts; Android's `LocaleManager` stores that choice, separately from the typing language.
+chosen in settings, in the order shown there. Android keeps a language of its own for the keyboard and
+repeats it now and then; `KeyboardSettings.followAndroid` takes it over only when it has changed. The interface has English and Vietnamese texts; Android's `LocaleManager` stores that choice, separately from the typing language.
 
 The app's own screens share `IosUi` (colors, type and icons) and `IosPage` (one scrolling page).
 `LiquidGlass` draws the floating controls and the held thumbs of `LiquidSwitch`, `LiquidSlider` and

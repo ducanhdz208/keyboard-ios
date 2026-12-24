@@ -107,6 +107,46 @@ public final class LanguageSettingsTest {
   }
 
   @Test
+  public void androidChangesTheLanguageOnlyWhenItNamesAnotherOneThanBefore() {
+    String name = "android-language-test-" + System.nanoTime();
+    var prefs = target.getSharedPreferences(name, 0);
+    Context isolated = new ContextWrapper(target) {
+      @Override public android.content.SharedPreferences getSharedPreferences(String key, int mode) {
+        return prefs;
+      }
+    };
+    try {
+      KeyboardSettings settings = new KeyboardSettings(isolated);
+      settings.followAndroid("vi-VN");
+      assertEquals("Nothing was chosen here before", "vi", settings.language());
+
+      // An update: the language was chosen in an older version, which did not keep what Android has on file.
+      prefs.edit().clear().putString("language", "vi").commit();
+      assertFalse(settings.followAndroid("en-US"));
+      assertEquals("vi", settings.language());
+
+      settings.setLanguage("en"); // The globe key.
+      assertTrue("Picked in Android's list", settings.followAndroid("vi-VN"));
+      assertEquals("vi", settings.language());
+      settings.setLanguage("en");
+      assertFalse("Android repeats itself", settings.followAndroid("vi-VN"));
+      assertEquals("en", settings.language());
+
+      settings.setLanguage("vi");
+      assertTrue(settings.noteAndroidLanguage("en-US"));
+      assertEquals("The keyboard has only started again", "vi", settings.language());
+      assertFalse(settings.followAndroid("en-US"));
+      assertEquals("vi", settings.language());
+      assertFalse("Vietnamese is on already", settings.followAndroid("vi-VN"));
+      assertTrue("Picked in Android's list again", settings.followAndroid("en-US"));
+      assertEquals("en", settings.language());
+
+      for (String unknown : new String[] {null, "", "hu-HU"}) assertFalse(settings.followAndroid(unknown));
+      assertFalse("Still English", settings.followAndroid("en-GB"));
+    } finally { target.deleteSharedPreferences(name); }
+  }
+
+  @Test
   public void everyLanguageHasItsLayoutAndEmojiKeywords() {
     String name = "language-assets-test-" + System.nanoTime();
     var prefs = target.getSharedPreferences(name, 0);

@@ -119,6 +119,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   public void onCreate() {
     super.onCreate();
     settings = new KeyboardSettings(this);
+    noteAndroidLanguage();
     models = new TypingModels(this);
     memory = new TypingMemory(this);
     if (settings.enabled("learn_typing", true)) memory.load();
@@ -887,15 +888,24 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     }
   }
 
+  /**
+   * Learns which language Android has on file, to tell a later choice in its list from a repetition. The typing
+   * language stays: on the way back from another keyboard Android may well file its default again.
+   */
+  private void noteAndroidLanguage() {
+    InputMethodSubtype subtype = getSystemService(InputMethodManager.class).getCurrentInputMethodSubtype();
+    String selected = android.provider.Settings.Secure.getString(
+        getContentResolver(), android.provider.Settings.Secure.DEFAULT_INPUT_METHOD);
+    // After a quick switch the answer may be about the next keyboard already.
+    if (subtype != null && new ComponentName(this, KeyboardService.class).flattenToShortString().equals(selected))
+      settings.noteAndroidLanguage(subtype.getLanguageTag());
+  }
+
   @Override
   public void onCurrentInputMethodSubtypeChanged(InputMethodSubtype subtype) {
     super.onCurrentInputMethodSubtypeChanged(subtype);
-    Languages.Language language =
-        subtype == null ? null : Languages.forLocale(subtype.getLanguageTag());
-    if (language != null) {
-      settings.setLanguage(language.code());
+    if (subtype != null && settings.followAndroid(subtype.getLanguageTag()))
       syncComposition(getCurrentInputEditorInfo());
-    }
   }
 
   private String action() {

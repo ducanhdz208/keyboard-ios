@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.5.4 — 2026-12-25
 
+- Vietnamese no longer jumps back to English by itself after you switch to another keyboard and return. Android then sometimes repeated the language it has on file for this keyboard, which the globe key does not change, and the keyboard took it for your choice. Now only another language than before counts as one, so picking a language in Android's own keyboard list still works while this keyboard is open.
 - **Settings → Privacy and Android warnings** no longer says that the app has no signing identity: every release is signed with the same certificate.
 
 ## 1.5.3 — 2026-12-24

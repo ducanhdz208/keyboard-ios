@@ -706,6 +706,22 @@ public final class ImeCompatibilityTest {
   }
 
   @Test
+  public void aVisitToAnotherKeyboardKeepsTheLanguage() throws Exception {
+    String other = java.util.Arrays.stream(shell("ime list -s").split("\\s+"))
+        .filter(ime -> ime.contains("LatinIME")).findFirst().orElse(null);
+    org.junit.Assume.assumeNotNull(other);
+    focusInVietnamese();
+    // Android files its own language on the way back, but tells the keyboard only some of the time.
+    for (int i = 0; i < 6; i++) {
+      shell("ime set " + quote(other));
+      SystemClock.sleep(300);
+      shell("ime set " + quote(component));
+      SystemClock.sleep(600);
+      assertEquals("After visit " + (i + 1), "vi", prefs.getString("language", null));
+    }
+  }
+
+  @Test
   public void swipedVietnameseNeedsOnlyTheToneKeys() throws Exception {
     EditText field = focusInVietnamese();
     swipe("chaof");

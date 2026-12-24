@@ -104,6 +104,9 @@ public final class KeyboardSettings {
     return Languages.get(language());
   }
 
+  /** The language that Android has on file for this keyboard, as far as it is known. */
+  private static final String ANDROID_LANGUAGE = "android_language";
+
   /** Typing languages before the user changes the list: English and Vietnamese. */
   static final String DEFAULT_LANGUAGES = "en,vi";
 
@@ -123,6 +126,35 @@ public final class KeyboardSettings {
     List<String> enabled = languages();
     if (!enabled.contains(code)) enabled.add(code);
     prefs.edit().putString("languages", String.join(",", enabled)).putString("language", code).apply();
+  }
+
+  /**
+   * Keeps the language that Android has on file for this keyboard, without typing in it.
+   *
+   * @return whether it is another one than before
+   */
+  boolean noteAndroidLanguage(String tag) {
+    Languages.Language named = Languages.forLocale(tag);
+    if (named == null || named.code().equals(text(ANDROID_LANGUAGE, null))) return false;
+    prefs.edit().putString(ANDROID_LANGUAGE, named.code()).apply();
+    return true;
+  }
+
+  /**
+   * Takes over a language picked in Android's own keyboard list. Android names one at other times too: after a
+   * visit to another keyboard it repeats the one it has on file, which the globe key does not change. So only
+   * another one than before is a choice.
+   *
+   * @return whether the typing language is a new one now
+   */
+  boolean followAndroid(String tag) {
+    boolean compared = prefs.contains(ANDROID_LANGUAGE);
+    if (!noteAndroidLanguage(tag)) return false;
+    String code = Languages.forLocale(tag).code();
+    // With nothing to compare it to, a language chosen in this keyboard stays.
+    if (!compared && prefs.contains("language") || code.equals(language())) return false;
+    setLanguage(code);
+    return true;
   }
 
   /** Persist a nonempty, deduplicated language cycle and keep its active language valid. */
