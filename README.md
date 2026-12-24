@@ -52,8 +52,8 @@
   <tr>
     <td width="50%" valign="top">
       <img src="docs/images/accents.png" alt="Glass accent popup above the E key" /><br />
-      <b>Liquid Glass that bends light</b><br />
-      Popups refract and frost the keys behind them, and the keyboard takes on the color of the app you are in.
+      <b>Liquid Glass, popups included</b><br />
+      Keys and popups let the app behind them through, so the keyboard takes on its color. In the settings, buttons, switches and sliders bend the light.
     </td>
     <td width="50%" valign="top">
       <img src="docs/images/emoji.png" alt="The emoji panel with search and categories" /><br />
@@ -84,7 +84,7 @@ Forgot the tone? Tap its key right after the swipe.
 | :-- | :-- | :-- |
 | `khpng` | **không** | P is next to O |
 | `khoongbieets` | **không biết** | missed space |
-| `tét` | **test** | English word that Telex changed |
+| `test` | **test** | Telex alone would make it tét |
 | `atlk` | **talk** | swapped keys |
 | `falculty` | **faculty** | common misspelling |
 | `alot` | **a lot** | two words |
@@ -98,7 +98,7 @@ usual words are not learned unless you choose them in the suggestion strip.
 
 **Also in there**
 
-- Dictation that keeps listening through pauses and writes only the punctuation you say: "phẩy", "chấm hỏi", "new line". With your own Gemini API key it is live, and "Jimmy, not Gemini" corrects what you said before
+- Dictation that keeps listening through pauses and writes the punctuation you say: "phẩy", "chấm hỏi", "new line". Only a question mark may come by itself. With your own Gemini API key it is live, and "Jimmy, not Gemini" corrects what you said before
 - Learns where your taps land and the words only you use, on the phone only
 - Next-word predictions after every space
 - Clipboard history with pinning
@@ -155,10 +155,9 @@ token in **Settings → Updates**. Keys and tokens are encrypted on the phone.
 
 - This is a development preview. It is tested on emulators with Android 13 to 16 and used on few real phones so far.
 - Swiping was measured on real swipes in English only.
-- Dictation knows the spoken names of punctuation marks in Vietnamese and English only.
-- No built-in speech engine.
+- There is no speech engine in the app: dictation needs Google or the recognizer on your phone.
 - Emoji look the way your phone draws them. Apple's emoji and fonts are not included.
-- Updates are manual, through GitHub Releases.
+- The app updates itself only with a GitHub token that can read the private repository of the APKs. Without one, install new versions by hand.
 
 ## Build
 
@@ -183,14 +182,14 @@ were all built here.
 
 Keyboard iOS started in December 2026 as a modified version of
 [iOS Keyboard for Android](https://github.com/Yxonyx/ios-keyboard-for-android) by
-[Yxonyx](https://github.com/Yxonyx). The app code has since grown from about 5,500 to 14,300 lines,
-and 73% of it is new or rewritten<sup>*</sup>. The autocorrect engine integration, the
-dictation code and the original layouts still come from that project.
+[Yxonyx](https://github.com/Yxonyx). The app code has since grown from about 5,500 to 21,500 lines,
+and 83% of it is new or rewritten<sup>*</sup>. The LatinIME integration, the emoji catalog and most of its
+panel, parts of the dictation code and the original layouts still come from that project.
 
 It also builds on AOSP LatinIME, an OpenBoard dictionary, AndroidLiquidGlass shaders, Inter,
 FrequencyWords and the swipes that people gave to FUTO. Every source and license is in the [third-party notices](THIRD_PARTY_NOTICES.md).
 
-<sub>* Lines of app Java in 1.2.1 that are not in the original's last version before the fork (<code>cd43c10</code>).</sub>
+<sub>* Lines of app Java in 1.5.3 that Git counts as added since the original's last version before the fork (<code>cd43c10</code>).</sub>
 
 ## License
 

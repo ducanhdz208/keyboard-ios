@@ -50,7 +50,7 @@ public final class SwipeWordsTest {
     return ENGLISH.find(read(keys), before, List.of(), 5).get(0).text();
   }
 
-  private static String vietnamese(String keys, String before) {
+  static String vietnamese(String keys, String before) {
     return VIETNAMESE.find(read(keys), before, List.of(), 5).get(0).text();
   }
 

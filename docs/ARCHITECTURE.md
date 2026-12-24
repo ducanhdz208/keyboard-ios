@@ -43,7 +43,7 @@ net in `swipe_net.h`, says for each of 32 moments which key is meant. It knows p
 net serves both languages. Then `SwipeSearch` goes through a tree of all words at once and adds up every way
 to spread a word's keys over the moments, and `SwipeWords` weighs that against how likely the word is after
 the two before it. `VietnameseSwipes` knows the keys of each syllable, without shape marks and with the tone
-key at the end, chat words (`Teencode`) and English words. The keys as read are the last resort, for names.
+key last or before the last letter, chat words (`Teencode`) and English words. The keys as read are the last resort, for names.
 `CompositionSession` keeps a swiped word open: Backspace takes it back whole, the strip exchanges it, and the
 next word brings the space. The model is trained by `tools/swipe/`; see `data/swipe/`.
 
@@ -75,7 +75,9 @@ chosen in settings, in the order shown there. The interface has English and Viet
 The app's own screens share `IosUi` (colors, type and icons) and `IosPage` (one scrolling page).
 `LiquidGlass` draws the floating controls and the held thumbs of `LiquidSwitch`, `LiquidSlider` and
 `LiquidTabs`, with the AGSL shaders in `GlassShaders`. Glass belongs to floating controls, never to
-cards or rows. On the keyboard itself, `KeyboardProofView` uses the same shaders for popups.
+cards or rows. The keyboard itself uses no shaders: its keys and popups are see-through fills over the
+window's own blur. Curved shapes that lie over the keys are drawn as masks in software
+(`KeyboardProofView.Smooth`), because the GPU smooths curves in four steps only.
 
 Without a key or a connection, dictation uses the phone's speech recognizer: Google's first, unless the
 user installed and chose another one (`SpeechEnginePolicy`). `Dictation` goes on to the next when one fails

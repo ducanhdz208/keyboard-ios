@@ -23,13 +23,16 @@ one in the release notes.
    lines in `whats_new` in both `strings.xml`, put the new APK name in `README.md` and commit. The app
    shows those lines under **Settings → Updates**, also before it updates.
 2. Run the emulator tests from [BUILD.md](BUILD.md#emulator-tests).
-3. From the branch to release, run:
+3. Take the pictures of the README again with `ANDROID_SERIAL=emulator-5554 tools/readme_pictures.sh`, look
+   at them and commit them. Then read `README.md`, `PRIVACY.md` and `docs/` for anything that this version
+   has made untrue. `ReadmeTest` checks the tables of examples.
+4. From the branch to release, run:
 
    ```sh
    tools/release.sh /absolute/private/release.properties
    ```
 
-   It runs the source checks, unit tests and lint, builds the signed APK and compares its certificate
+   It stops if the pictures show another version. It runs the source checks, unit tests and lint, builds the signed APK and compares its certificate
    with the one above. Then it stops, so you can try the APK on a phone. Only after a "y" does it move
    `main` to this commit, push it with the tag and create the GitHub release. It publishes the APK in
    `keyboard-ios-releases` too, where installed apps look for updates.

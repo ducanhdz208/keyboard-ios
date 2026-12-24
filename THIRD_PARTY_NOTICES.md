@@ -40,6 +40,6 @@ speech APIs. Its implementation and models are not part of this source release.
 The same license texts and an attribution notice are bundled in the APK under
 `assets/licenses/`, accessible from Settings → Open-source licenses.
 
-The README screenshots in `docs/images/` show Keyboard iOS 1.2.1 in its own screens on an
+The README screenshots in `docs/images/` show Keyboard iOS in its own screens on an
 Android emulator; emoji are drawn by the emulator's Noto Color Emoji font (SIL OFL 1.1).
 They are documentation images, not app assets.

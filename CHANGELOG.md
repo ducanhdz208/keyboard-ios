@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Settings → Privacy and Android warnings** no longer says that the app has no signing identity: every release is signed with the same certificate.
+
 ## 1.5.3 — 2026-12-24
 
 - **Show key areas** has a new look. Thin blue lines follow the borders exactly, instead of red ones in steps with blue bits wherever a letter took over part of a neighbor. The areas themselves are the same.

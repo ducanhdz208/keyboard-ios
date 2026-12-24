@@ -8,7 +8,7 @@ import java.util.function.Consumer;
 import org.junit.Test;
 
 public final class CompositionSessionTest {
-  private static class Editor implements CompositionSession.Editor {
+  static class Editor implements CompositionSession.Editor {
     String text = "";
     int start = -1;
 
@@ -113,7 +113,7 @@ public final class CompositionSessionTest {
   }
 
   /** Answers like the app does, at once. */
-  private static final class Fixing implements CompositionSession.Engine {
+  static final class Fixing implements CompositionSession.Engine {
     final WordMemory memory = new WordMemory();
     CompositionSession session;
 
@@ -178,7 +178,7 @@ public final class CompositionSessionTest {
     }
   }
 
-  private static void tap(CompositionSession s, String keys) {
+  static void tap(CompositionSession s, String keys) {
     for (char key : keys.toCharArray()) {
       int i = TypingData.LETTERS.indexOf(Character.toLowerCase(key));
       if (i < 0) s.type(String.valueOf(key), 600, 630);
@@ -751,7 +751,7 @@ public final class CompositionSessionTest {
   }
 
   /** What the English keyboard makes of these keys, where {@code <} is Backspace and {@code |} Return. */
-  private static String english(String keys) {
+  static String english(String keys) {
     Editor e = new Editor();
     var s = english(e, new English());
     for (String part : keys.split("(?=[<|])|(?<=[<|])"))

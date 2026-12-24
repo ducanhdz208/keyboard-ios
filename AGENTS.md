@@ -17,3 +17,5 @@
 - Generated assets must reproduce from the checked-in data, except those in `data/auto_correct/` and
   `data/swipe/`, whose sources are too large to check in.
 - Describe changes in CHANGELOG.md. Keep no test logs or dated reports in the repository.
+- What changes in the app also changes in README.md, PRIVACY.md, docs/ and the pictures there, which
+  `tools/readme_pictures.sh` takes again. Look through all of them, not only at the part you worked on.

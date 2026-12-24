@@ -6,7 +6,7 @@ about the source in this repository, not about every APK that uses the project's
 | Feature | Processing and destination |
 | --- | --- |
 | Typing, swiping, accent choices, correction, next-word predictions and emoji search | On the device; text is committed to the app in which you are typing |
-| Settings, recent emoji, copied dictionaries, optional imported font | Private application storage |
+| Settings, recent emoji, optional imported font | Private application storage |
 | Learning from your typing | Words that no dictionary has and tap positions, in private app storage on the device; on by default, turning it off deletes them |
 | Clipboard history | Keeps copied text in private app storage on the device until you delete it; on by default, turning it off deletes it |
 | Optional dictation with your own API key | Google's Gemini API: your voice while the microphone is on, and the dictated text to correct it, after separate approval |
@@ -53,9 +53,9 @@ Compatibility with every editor has not been established.
 
 ## Stored on the device
 
-Preferences store settings and recent emoji. Dictionary assets are copied into
-private app storage for native access. An optional imported emoji font is also
-stored there.
+Preferences store settings and recent emoji. An optional imported emoji font is stored
+in private app storage too, and so is a copy of the English fallback dictionary, should the
+app's own word lists ever be unreadable.
 
 **Learning.** It is on by default and can be turned off under Settings → Keyboard, which
 deletes everything it learned. Two small files in private, no-backup app storage hold it:
