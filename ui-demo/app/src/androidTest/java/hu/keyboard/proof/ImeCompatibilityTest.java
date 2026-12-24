@@ -694,10 +694,20 @@ public final class ImeCompatibilityTest {
     expect(field, "hello keyboard a");
   }
 
+  /**
+   * Opens the message field and only then chooses Vietnamese: Android may still tell a keyboard that was
+   * just selected to be in English, which undoes a choice made before the keyboard is up.
+   */
+  private EditText focusInVietnamese() {
+    EditText field = focus(R.id.test_message);
+    prefs.edit().putString("languages", "en,vi").putString("language", "vi").commit();
+    instrumentation.waitForIdleSync();
+    return field;
+  }
+
   @Test
   public void swipedVietnameseNeedsOnlyTheToneKeys() throws Exception {
-    prefs.edit().putString("languages", "en,vi").putString("language", "vi").commit();
-    EditText field = focus(R.id.test_message);
+    EditText field = focusInVietnamese();
     swipe("chaof");
     // The first word waits for the word lists, which a slow emulator loads for some seconds.
     for (int i = 0; i < 100 && field.length() == 0; i++) SystemClock.sleep(100);
@@ -714,8 +724,7 @@ public final class ImeCompatibilityTest {
 
   @Test
   public void aSwipeMayBeginAtTheEdgeOfTheKeysBelow() throws Exception {
-    prefs.edit().putString("languages", "en,vi").putString("language", "vi").commit();
-    EditText field = focus(R.id.test_message);
+    EditText field = focusInVietnamese();
     swipe("mof", 100); // On the return key.
     for (int i = 0; i < 100 && field.length() == 0; i++) SystemClock.sleep(100);
     expect(field, "mò");
