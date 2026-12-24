@@ -35,7 +35,9 @@ one in the release notes.
    It stops if the pictures show another version. It runs the source checks, unit tests and lint, builds the
    signed APK and compares its certificate with the one above. Then it stops, so you can try the APK on a
    phone. Only after a "y" does it move `main` to this commit, push it with the tag and create the GitHub
-   release. That is where installed apps look for updates, so they are offered it from then on.
+   release. That is where installed apps look for updates, so they are offered it from then on. Last, it
+   turns the earlier releases into drafts: only the newest APK can be downloaded, while tags and source
+   stay public. `gh release edit v1.2.3 --draft=false` brings one back.
 
 ## Signing key
 

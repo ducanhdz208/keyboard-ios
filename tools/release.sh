@@ -95,14 +95,22 @@ Try it on a phone before publishing; it installs over the version you have:
   "$adb" install -r "$PWD/$apk"
 
 Publishing moves main to $commit, which also starts the GitHub checks, pushes the tag $tag and
-creates the GitHub release, which installed apps then offer as an update.
+creates the GitHub release, which installed apps then offer as an update. The earlier releases
+become drafts, so that only this version can be downloaded.
 DONE
 read -r -p "Publish $tag now? [y/N] " answer
 [[ "$answer" == [yY] ]] || { echo "Nothing was published. Run this again when you are ready."; exit 0; }
 [[ "$(git rev-parse --short=7 HEAD)" == "$commit" ]] || stop "the branch changed in the meantime; run this again"
 [[ "$(git branch --show-current)" == main ]] || git fetch --quiet . HEAD:main
 git tag -f "$tag" >/dev/null
-git push origin HEAD:main "$tag"
+git push origin HEAD:refs/heads/main "refs/tags/$tag" # In full, as a branch may be called like the tag.
 gh release create "$tag" "$apk" --repo "$repository" --title "$tag" --notes-file "$notes" --verify-tag ||
   stop "main and $tag are pushed, but there is no release yet; add one with $apk at $page/releases/new?tag=$tag"
+# Drafts are seen by the owner alone. Their files and tags stay: gh release edit v1.2.3 --draft=false
+public="$(gh release list --repo "$repository" --limit 100 --json tagName,isDraft --jq '.[] | select(.isDraft | not) | .tagName')" ||
+  stop "$tag is out, but the earlier releases can still be downloaded; hide each one: gh release edit v1.2.3 --draft"
+for old in $public; do
+  [[ "$old" == "$tag" ]] || gh release edit "$old" --repo "$repository" --draft >/dev/null ||
+    echo "$old can still be downloaded. Hide it: gh release edit $old --repo $repository --draft" >&2
+done
 echo "Published: $page/releases/tag/$tag"
