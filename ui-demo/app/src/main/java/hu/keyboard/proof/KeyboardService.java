@@ -293,6 +293,9 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     if (swiping != null) swiping.close();
     if (vietnamese != null) vietnamese.close();
     if (models != null) models.close();
+    // Android may hold on to this object, which must not keep the words in memory.
+    expected = NextKeys.Expected.NOTHING;
+    expectedBy = null;
     if (memory != null) {
       memory.save();
       memory.close();

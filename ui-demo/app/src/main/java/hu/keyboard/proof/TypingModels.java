@@ -2,10 +2,12 @@
 package hu.keyboard.proof;
 
 import android.content.Context;
+import android.content.res.AssetManager;
 import android.os.Handler;
 import android.os.Looper;
 import hu.keyboard.engine.SwipeEncoder;
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
@@ -16,157 +18,72 @@ import java.util.concurrent.Executors;
 import java.util.function.Predicate;
 
 /**
- * Loads what the key areas and the Vietnamese suggestions know about each language, once, from the
- * app's assets on a background thread. Until it is there, taps go to the plain key areas.
+ * Loads what the key areas, the suggestions and the swipes know about each language from the app's
+ * assets, on background threads. Until it is there, taps go to the plain key areas.
+ *
+ * <p>Android makes a new keyboard whenever the user comes back to this one, and may hold on to the old
+ * ones for a while. So they all share one copy of the data, and a closed one lets go of it.
  */
 final class TypingModels implements AutoCloseable {
   /** Everything for typing Vietnamese. */
   record Vietnamese(VietnameseModel syllables, NextKeys next, TelexFixer fixer, EnglishFixer english) {}
 
-  /** Everything for reading swipes in one language. */
+  /** Everything for reading swipes in one language; whoever uses it locks the encoder. */
   record Swipes(SwipeEncoder encoder, SwipeWords words) {}
 
-  private final Context context;
   private final Handler main = new Handler(Looper.getMainLooper());
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
   /** Main thread only. */
   private final Map<String, NextKeys> ready = new HashMap<>();
   private final Set<String> asked = new HashSet<>();
-  private boolean closed;
-  /** Guarded by this. */
-  private EnglishWords english;
-  private Phrases englishPhrases;
-  private EnglishFixer englishFixer;
-  private LetterModel englishLetters, novelLetters;
-  private Vietnamese vietnamese;
-  private boolean failed;
-  private Phrases syllablePhrases;
-  private LoanWords loanWords;
-  private LetterModel syllableLetters;
-  private SwipeEncoder encoder;
-  private EnglishSwipes englishSwipes;
-  private VietnameseSwipes vietnameseSwipes;
-  /** Tells names as far as the word data is loaded. */
-  private volatile Predicate<String> names = word -> false;
+  /** Null once this is closed. */
+  private volatile Data data;
 
   TypingModels(Context context) {
-    this.context = context.getApplicationContext();
+    data = Data.shared(context.getApplicationContext().getAssets());
   }
 
   /** What tends to come next in a typing language, or null while it loads. Main thread only. */
   NextKeys next(String language) {
     NextKeys next = ready.get(language);
-    if (next != null || closed || !asked.add(language)) return next;
+    if (next != null || data == null || !asked.add(language)) return next;
     worker.execute(
         () -> {
-          NextKeys loaded = load(language);
+          Data open = data;
+          NextKeys loaded = open == null ? null : open.next(language);
           if (loaded != null)
             main.post(
                 () -> {
-                  if (!closed) ready.put(language, loaded);
+                  if (data != null) ready.put(language, loaded);
                 });
         });
     return null;
   }
 
-  private synchronized NextKeys load(String language) {
-    if (language.equals("vi")) {
-      Vietnamese loaded = vietnamese();
-      return loaded == null ? null : loaded.next();
-    }
-    try {
-      if (!language.equals("en")) return new NextKeys(letters(language), null);
-      loadEnglish();
-      return new NextKeys(englishLetters, english.words.tree);
-    } catch (IOException failure) {
-      report(failure);
-      return null;
-    }
-  }
-
   /** Tells names such as Jimmy and Messenger; for any thread, and never waits for the data. */
   Predicate<String> names() {
-    return word -> names.test(word);
+    return word -> {
+      Data open = data;
+      return open != null && open.names.test(word);
+    };
   }
 
   /** Loads on first use, so for background threads only. Null when the data cannot be read. */
-  synchronized Vietnamese vietnamese() {
-    if (vietnamese != null || failed) return vietnamese;
-    try (var syllables = context.getAssets().open("vietnamese/syllables.tsv");
-        var pairs = context.getAssets().open("vietnamese/pairs.tsv");
-        var loans = context.getAssets().open("vietnamese/loans.tsv");
-        var phrases = context.getAssets().open("phrases/vi.bin")) {
-      VietnameseModel model = VietnameseModel.load(syllables, pairs);
-      TelexKeys telex = new TelexKeys(model);
-      loadEnglish();
-      LoanWords foreign = new LoanWords(english, englishPhrases, KeyTree.load(loans));
-      LetterModel letters = letters("vi");
-      NextKeys next = new NextKeys(letters, foreign, model, telex);
-      syllablePhrases = Phrases.load(phrases);
-      TelexFixer fixer = new TelexFixer(model, telex, foreign, next, letters, englishLetters, syllablePhrases);
-      loanWords = foreign;
-      syllableLetters = letters;
-      vietnamese = new Vietnamese(model, next, fixer, englishFixer);
-      names = names(english, model);
-    } catch (IOException failure) {
-      // Telex keeps working without suggestions.
-      failed = true;
-      report(failure);
-    }
-    return vietnamese;
+  Vietnamese vietnamese() {
+    Data open = data;
+    return open == null ? null : open.vietnamese();
   }
 
   /** Like {@link #vietnamese}, for English typos. */
-  synchronized EnglishFixer englishFixer() {
-    try {
-      loadEnglish();
-    } catch (IOException failure) {
-      report(failure);
-    }
-    return englishFixer;
+  EnglishFixer englishFixer() {
+    Data open = data;
+    return open == null ? null : open.englishFixer();
   }
 
-  /**
-   * Loads what swipes in a language need, for one background thread only. Null when it cannot be read.
-   */
-  synchronized Swipes swipes(String language) {
-    try {
-      if (encoder == null)
-        try (var in = context.getAssets().open("swipe/model.bin")) {
-          encoder = new SwipeEncoder(in.readAllBytes());
-        }
-      loadEnglish();
-      if (englishSwipes == null) englishSwipes = new EnglishSwipes(english, englishPhrases, novelLetters);
-      if (!language.equals("vi")) return new Swipes(encoder, englishSwipes);
-      Vietnamese loaded = vietnamese();
-      if (loaded == null) return null;
-      if (vietnameseSwipes == null)
-        vietnameseSwipes =
-            new VietnameseSwipes(
-                englishSwipes, loanWords, loaded.syllables(), syllablePhrases, loaded.next(), syllableLetters);
-      return new Swipes(encoder, vietnameseSwipes);
-    } catch (IOException | RuntimeException | LinkageError failure) {
-      // Tapping works without it.
-      android.util.Log.w("TypingModels", "No swipes: " + failure.getClass().getSimpleName());
-      return null;
-    }
-  }
-
-
-  private void loadEnglish() throws IOException {
-    if (english != null) return;
-    englishLetters = letters("en");
-    try (var pairs = context.getAssets().open("phrases/en.bin");
-        var words = context.getAssets().open("letters/en_words.tsv");
-        var spelling = context.getAssets().open("letters/en_mistakes.tsv")) {
-      Phrases phrases = Phrases.load(pairs);
-      EnglishWords loaded = new EnglishWords(words, phrases);
-      novelLetters = letters("new_words");
-      englishFixer = new EnglishFixer(loaded, phrases, novelLetters, Mistakes.load(spelling));
-      englishPhrases = phrases;
-      english = loaded;
-      names = loaded::name;
-    }
+  /** Like {@link #vietnamese}, for what swipes in a language need. */
+  Swipes swipes(String language) {
+    Data open = data;
+    return open == null ? null : open.swipes(language);
   }
 
   /** A Vietnamese word is no English name: "Mai", "An", "Long". */
@@ -177,20 +94,146 @@ final class TypingModels implements AutoCloseable {
     };
   }
 
-  private LetterModel letters(String language) throws IOException {
-    try (var in = context.getAssets().open("letters/" + language + ".txt")) {
-      return LetterModel.load(in);
-    }
-  }
-
-  private static void report(Exception failure) {
-    android.util.Log.w("TypingModels", "Unavailable: " + failure.getClass().getSimpleName());
-  }
-
   @Override
   public void close() {
-    closed = true;
+    data = null;
     ready.clear();
     worker.shutdown();
+  }
+
+  /** What was loaded so far: about 45 MB for both languages. */
+  private static final class Data {
+    /** Gone once no keyboard uses it. Guarded by the class. */
+    private static WeakReference<Data> shared = new WeakReference<>(null);
+
+    private final AssetManager assets;
+    /** Guarded by this. */
+    private EnglishWords english;
+    private Phrases englishPhrases;
+    private EnglishFixer englishFixer;
+    private LetterModel englishLetters, novelLetters;
+    private Vietnamese vietnamese;
+    private boolean failed;
+    private Phrases syllablePhrases;
+    private LoanWords loanWords;
+    private LetterModel syllableLetters;
+    private SwipeEncoder encoder;
+    private EnglishSwipes englishSwipes;
+    private VietnameseSwipes vietnameseSwipes;
+    /** Tells names as far as the word data is loaded. */
+    volatile Predicate<String> names = word -> false;
+
+    private Data(AssetManager assets) {
+      this.assets = assets;
+    }
+
+    static synchronized Data shared(AssetManager assets) {
+      Data data = shared.get();
+      if (data == null) shared = new WeakReference<>(data = new Data(assets));
+      return data;
+    }
+
+    synchronized NextKeys next(String language) {
+      if (language.equals("vi")) {
+        Vietnamese loaded = vietnamese();
+        return loaded == null ? null : loaded.next();
+      }
+      try {
+        if (!language.equals("en")) return new NextKeys(letters(language), null);
+        loadEnglish();
+        return new NextKeys(englishLetters, english.words.tree);
+      } catch (IOException | OutOfMemoryError failure) {
+        report(failure);
+        return null;
+      }
+    }
+
+    synchronized Vietnamese vietnamese() {
+      if (vietnamese != null || failed) return vietnamese;
+      try (var syllables = assets.open("vietnamese/syllables.tsv");
+          var pairs = assets.open("vietnamese/pairs.tsv");
+          var loans = assets.open("vietnamese/loans.tsv");
+          var phrases = assets.open("phrases/vi.bin")) {
+        VietnameseModel model = VietnameseModel.load(syllables, pairs);
+        TelexKeys telex = new TelexKeys(model);
+        loadEnglish();
+        LoanWords foreign = new LoanWords(english, englishPhrases, KeyTree.load(loans));
+        LetterModel letters = letters("vi");
+        NextKeys next = new NextKeys(letters, foreign, model, telex);
+        syllablePhrases = Phrases.load(phrases);
+        TelexFixer fixer = new TelexFixer(model, telex, foreign, next, letters, englishLetters, syllablePhrases);
+        loanWords = foreign;
+        syllableLetters = letters;
+        vietnamese = new Vietnamese(model, next, fixer, englishFixer);
+        names = names(english, model);
+      } catch (IOException | OutOfMemoryError failure) {
+        // Telex keeps working without suggestions.
+        failed = true;
+        report(failure);
+      }
+      return vietnamese;
+    }
+
+    synchronized EnglishFixer englishFixer() {
+      try {
+        loadEnglish();
+      } catch (IOException | OutOfMemoryError failure) {
+        report(failure);
+      }
+      return englishFixer;
+    }
+
+    synchronized Swipes swipes(String language) {
+      try {
+        if (encoder == null)
+          try (var in = assets.open("swipe/model.bin")) {
+            encoder = new SwipeEncoder(in.readAllBytes());
+          }
+        loadEnglish();
+        if (englishSwipes == null) englishSwipes = new EnglishSwipes(english, englishPhrases, novelLetters);
+        if (!language.equals("vi")) return new Swipes(encoder, englishSwipes);
+        Vietnamese loaded = vietnamese();
+        if (loaded == null) return null;
+        if (vietnameseSwipes == null)
+          vietnameseSwipes =
+              new VietnameseSwipes(
+                  englishSwipes, loanWords, loaded.syllables(), syllablePhrases, loaded.next(), syllableLetters);
+        return new Swipes(encoder, vietnameseSwipes);
+      } catch (IOException | RuntimeException | LinkageError | OutOfMemoryError failure) {
+        // Tapping works without it.
+        report(failure);
+        return null;
+      }
+    }
+
+    private void loadEnglish() throws IOException {
+      if (english != null) return;
+      englishLetters = letters("en");
+      try (var pairs = assets.open("phrases/en.bin");
+          var words = assets.open("letters/en_words.tsv");
+          var spelling = assets.open("letters/en_mistakes.tsv")) {
+        Phrases phrases = Phrases.load(pairs);
+        EnglishWords loaded = new EnglishWords(words, phrases);
+        novelLetters = letters("new_words");
+        englishFixer = new EnglishFixer(loaded, phrases, novelLetters, Mistakes.load(spelling));
+        englishPhrases = phrases;
+        english = loaded;
+        names = loaded::name;
+      }
+    }
+
+    private LetterModel letters(String language) throws IOException {
+      try (var in = assets.open("letters/" + language + ".txt")) {
+        return LetterModel.load(in);
+      }
+    }
+
+    /** The next keyboard tries again. */
+    private void report(Throwable failure) {
+      android.util.Log.w("TypingModels", "Unavailable: " + failure.getClass().getSimpleName());
+      synchronized (Data.class) {
+        if (shared.get() == this) shared.clear();
+      }
+    }
   }
 }

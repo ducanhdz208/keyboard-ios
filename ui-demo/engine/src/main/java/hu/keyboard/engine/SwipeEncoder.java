@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package hu.keyboard.engine;
 
+import java.lang.ref.Cleaner;
+import java.lang.ref.Reference;
+
 /**
  * Reads the path of a finger over the letter keys: for each of {@link #STEPS} moments, how likely each
  * key is meant, or none. Knows no words and no language. For one thread at a time.
@@ -14,12 +17,18 @@ public final class SwipeEncoder implements AutoCloseable {
     System.loadLibrary("keyboard_latinime");
   }
 
+  private static final Cleaner CLEANER = Cleaner.create();
+
   private long handle;
+  /** Frees the native memory, at the latest when nobody holds this any more. */
+  private final Cleaner.Cleanable memory;
 
   /** @param model the weights from the app's assets */
   public SwipeEncoder(byte[] model) {
-    handle = openNative(model);
-    if (handle == 0) throw new IllegalArgumentException("Not a swipe model");
+    long opened = openNative(model);
+    if (opened == 0) throw new IllegalArgumentException("Not a swipe model");
+    handle = opened;
+    memory = CLEANER.register(this, () -> closeNative(opened));
   }
 
   /**
@@ -31,14 +40,18 @@ public final class SwipeEncoder implements AutoCloseable {
   public float[] run(float[] points, float[] keys, float plain) {
     if (handle == 0) throw new IllegalStateException("Closed");
     float[] out = new float[STEPS * (keys.length / 2 + 1)];
-    runNative(handle, points, keys, plain, out);
+    try {
+      runNative(handle, points, keys, plain, out);
+    } finally {
+      Reference.reachabilityFence(this);
+    }
     return out;
   }
 
   @Override
   public void close() {
-    if (handle != 0) closeNative(handle);
     handle = 0;
+    memory.clean();
   }
 
   private static native long openNative(byte[] model);

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.1 — 2026-12-24
+
+Fixes a crash in 1.5.0.
+
+- Going back and forth between this keyboard and another one several times could crash it. Since 1.5.0 the keyboard loads its words as soon as it starts, and each start loaded a new copy, about 45 MB, while old ones were still in memory. Where Android gives an app 192 MB, that was full after about four. All starts now share one copy, and a keyboard that is closed lets go of it.
+- The memory of the swipe model, about 4 MB for each start, was never given back. Now it is.
+- Should there still be no room for the words, the keyboard goes on without swiping and suggestions instead of crashing.
+
 ## 1.5.0 — 2026-12-24
 
 **Big update: now with swipe.** Slide across the letters to type, in Vietnamese and English. The keyboard reads swipes with a model of its own, trained for this app, that runs on the phone.

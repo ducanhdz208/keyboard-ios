@@ -200,7 +200,7 @@
     <string name="update_remove">"Xóa token"</string>
     <string name="update_create">"Tạo token trên GitHub"</string>
     <string name="update_note">"Tạo một token chi tiết (fine-grained) chỉ đọc được kho keyboard-ios-releases: chọn “Only select repositories”. Nhập nó vào ô ở trên.\n\nToken không nằm trong ứng dụng. Nó được mã hóa trên điện thoại này, chỉ gửi tới GitHub và không bao giờ vào danh sách bảng nhớ tạm. Nếu bị lộ, hãy xóa nó trên GitHub.\n\nỨng dụng tìm bản mới khi bạn mở cài đặt, nhiều nhất mỗi ngày một lần. Android chỉ cài khi chữ ký trùng khớp và bạn đồng ý."</string>
-    <string name="whats_new">"Cập nhật lớn: đã có gõ vuốt.\n\n• Vuốt qua các chữ để gõ, cả tiếng Việt lẫn tiếng Anh.\n• Tiếng Việt: bỏ dấu mũ, dấu móc; vuốt phím dấu thanh ở cuối hoặc trước chữ cuối. chaof hay chafo đều ra chào, gwri ra gửi.\n• Teencode giữ nguyên như bạn viết: vcl, bic, mò. Gõ sddt ra sđt.\n• Bảng chọn dấu màu xám như iOS 26.\n• Chỉ còn tiếng Việt và tiếng Anh."</string>
+    <string name="whats_new">"Sửa lỗi: đổi qua lại giữa các bàn phím có thể làm bàn phím này bị văng.\n\nCập nhật lớn 1.5.0: đã có gõ vuốt.\n\n• Vuốt qua các chữ để gõ, cả tiếng Việt lẫn tiếng Anh.\n• Tiếng Việt: bỏ dấu mũ, dấu móc; vuốt phím dấu thanh ở cuối hoặc trước chữ cuối. chaof hay chafo đều ra chào, gwri ra gửi.\n• Teencode giữ nguyên như bạn viết: vcl, bic, mò. Gõ sddt ra sđt.\n• Bảng chọn dấu màu xám như iOS 26.\n• Chỉ còn tiếng Việt và tiếng Anh."</string>
     <string name="whats_new_in">"Có gì mới trong %1$s"</string>
     <string name="update_wrong">"Đây không phải token chi tiết. Token bắt đầu bằng github_pat_."</string>
     <string name="secret_save">"Lưu"</string>

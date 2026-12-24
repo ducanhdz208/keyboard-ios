@@ -727,13 +727,14 @@ public final class ImeCompatibilityTest {
 
   @Test
   public void passwordsAndTheSwitchKeepSwipesOut() throws Exception {
+    // None of these keys has accents, which a busy emulator would take a slow finger to ask for.
     EditText password = focus(R.id.test_password);
-    swipe("hello");
-    expect(password, "o");
+    swipe("dfgh");
+    expect(password, "h");
     prefs.edit().putBoolean("swipe", false).commit();
     EditText field = focus(R.id.test_message);
-    swipe("hello");
-    expect(field, "o");
+    swipe("dfgh");
+    expect(field, "h");
   }
 
   private void imeNodeGone(String text) {

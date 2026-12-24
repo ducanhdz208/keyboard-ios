@@ -126,7 +126,7 @@ final class TelexFixer {
    * @param taps the letter keys behind it and where they were tapped
    * @param before the text before the word
    */
-  Fix fix(String typed, Taps taps, String before, WordMemory memory) {
+  synchronized Fix fix(String typed, Taps taps, String before, WordMemory memory) {
     String keys = taps.keys, text = typed.toLowerCase(Locale.ROOT);
     if (keys.length() < 2 || !TelexKeys.letters(keys)) return Fix.NONE;
     int[] context = model.context(before);

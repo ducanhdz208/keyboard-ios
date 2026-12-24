@@ -20,7 +20,9 @@ Dynamic key areas: on touch down, `KeyTargets` scores the letters around the tap
 how likely each is to come next, and the middle of a key always wins. `NextKeys` works out those
 odds from every dictionary word that goes on from the keys typed so far (`KeyTree`), the word before
 and the user's own words; `LetterModel`, the odds of a letter after the last few, covers new
-words. `TypingModels` loads all of it in the background. The word so far
+words. `TypingModels` loads all of it in the background, one copy of about 45 MB for the whole process:
+Android makes a new `KeyboardService` whenever the user comes back to the keyboard and may hold on to old
+ones, so a closed one lets go of the data. The word so far
 comes from `CompositionSession.typedKeys()`, so fields that do not compose words, such as passwords,
 keep the plain areas. Android reports the center of each touch; apps cannot read the raw capacitive
 grid.

@@ -47,7 +47,8 @@ final class SwipeTyping implements AutoCloseable {
   private final AtomicBoolean guessing = new AtomicBoolean();
   private long lastGuess, swipe;
   private final Set<String> asked = new HashSet<>(), ready = new HashSet<>();
-  private boolean closed, failed;
+  private boolean failed;
+  private volatile boolean closed;
 
   private static final class Answer {
     Future<List<SwipeWords.Word>> words;
@@ -172,10 +173,13 @@ final class SwipeTyping implements AutoCloseable {
     TypingModels.Swipes loaded = points == null ? null : models.swipes(board.language());
     if (loaded == null) return List.of();
     float plain = board.keys().qwerty() ? loaded.words().plain() : 0;
-    SwipeSearch read = new SwipeSearch(loaded.encoder().run(points, board.keys().board(), plain));
     // Words with marks were learned in Vietnamese, and English must never turn into it.
     List<WordMemory.Own> own = board.language().equals("vi") ? memory.own() : memory.plain();
-    return loaded.words().find(read, board.before(), own, CHOICES);
+    // The keyboard before this one may still be at its last swipe.
+    synchronized (loaded.encoder()) {
+      SwipeSearch read = new SwipeSearch(loaded.encoder().run(points, board.keys().board(), plain));
+      return loaded.words().find(read, board.before(), own, CHOICES);
+    }
   }
 
   @Override
