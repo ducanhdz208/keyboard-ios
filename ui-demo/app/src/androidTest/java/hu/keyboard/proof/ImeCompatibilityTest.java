@@ -1230,4 +1230,105 @@ public final class ImeCompatibilityTest {
     expect(field, "hogz ");
     keyboardBounds();
   }
+
+  private void write(EditText field, String text) {
+    instrumentation.runOnMainSync(
+        () -> {
+          field.setText(text);
+          field.setSelection(field.length());
+        });
+    SystemClock.sleep(300);
+  }
+
+  @Test
+  public void marksThatStandThereAlreadyStay() throws Exception {
+    EditText field = focusInVietnamese();
+    write(field, "HàNội");
+    type("b");
+    expect(field, "HàNộib");
+    write(field, "hòa");
+    type("n");
+    expect(field, "hoàn");
+  }
+
+  /** An address and a field without suggestions keep what was typed; Telex goes on there. */
+  @Test
+  public void addressesGetNoMarksOfTheirOwn() throws Exception {
+    prefs.edit().putBoolean("vi_auto_marks", true).putBoolean("suggestions", true).putBoolean("learn_typing", false).commit();
+    int text = android.text.InputType.TYPE_CLASS_TEXT;
+    int[] types = {text, text | android.text.InputType.TYPE_TEXT_VARIATION_URI, text | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, text};
+    for (int i = 0; i < types.length; i++) {
+      int type = types[i];
+      // The last one is private, as in a browser that keeps no history. Marks are wanted there too.
+      int options = i == 3 ? android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING : 0;
+      instrumentation.runOnMainSync(
+          () -> {
+            EditText field = activity.findViewById(R.id.test_message);
+            field.setImeOptions(options);
+            field.setInputType(type);
+          });
+      EditText field = focusInVietnamese();
+      boolean plain = i == 1 || i == 2;
+      String expected = plain ? "toi di hoc " : "tôi đi học ";
+      // The words load with the first field; until then nothing gets marks anywhere.
+      for (int again = 0; again < (plain ? 1 : 40) && !expected.contentEquals(field.getText()); again++) {
+        if (again > 0) SystemClock.sleep(500);
+        write(field, "");
+        for (String word : "toi di hoc".split(" ")) {
+          type(word);
+          SystemClock.sleep(200);
+          type(" ");
+        }
+        SystemClock.sleep(200);
+      }
+      expect(field, expected);
+      type("chaof");
+      expect(field, expected + "chào");
+    }
+  }
+
+  /** "the cat teh": only the last word was changed, so touching the first offers nothing. */
+  @Test
+  public void theSameWordElsewhereOffersNothing() throws Exception {
+    prefs.edit().putBoolean("autocorrect", true).putBoolean("suggestions", true).putBoolean("learn_typing", false).commit();
+    EditText field = focus(R.id.test_message);
+    for (int i = 0; i < 40 && !"the cat the ".contentEquals(field.getText()); i++) {
+      if (i > 0) SystemClock.sleep(500);
+      write(field, "");
+      type("the cat teh");
+      SystemClock.sleep(300);
+      type(" ");
+      SystemClock.sleep(200);
+    }
+    expect(field, "the cat the ");
+    float strip = KeyboardProofView.boardBottom(false)
+        - KeyboardProofView.boardUnits(new KeyboardSettings(context), false)
+        - KeyboardProofView.STRIP / 2;
+    instrumentation.runOnMainSync(() -> field.setSelection(2));
+    SystemClock.sleep(500);
+    tap(196, strip);
+    SystemClock.sleep(300);
+    expect(field, "the cat the ");
+    instrumentation.runOnMainSync(() -> field.setSelection(10));
+    SystemClock.sleep(500);
+    tap(196, strip);
+    expect(field, "the cat teh ");
+  }
+
+  /** Telex makes "heát" of "hearts", so the keys have to come back one by one as well. */
+  @Test
+  public void emojiSearchTakesALetterBack() throws Exception {
+    EditText message = focusInVietnamese();
+    key("emoji", false);
+    assertTrue(imeNode(context.getString(R.string.search_emoji)).performAction(AccessibilityNodeInfo.ACTION_CLICK));
+    instrumentation.waitForIdleSync();
+    imeNode(context.getString(R.string.keyboard_description));
+    waitForSteadyKeyboard();
+    type("hearts");
+    imeNode("hearts");
+    key("delete", false);
+    imeNode("heart");
+    assertTrue(imeNode("❤️").performAction(AccessibilityNodeInfo.ACTION_CLICK));
+    expect(message, "❤️");
+  }
 }

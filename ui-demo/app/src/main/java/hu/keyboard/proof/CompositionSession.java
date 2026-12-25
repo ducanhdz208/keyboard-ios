@@ -177,8 +177,13 @@ final class CompositionSession {
    */
   record Back(String text, String next, boolean joined, boolean marks) {}
 
-  /** A word that the keyboard changed, as it stands and as it was typed, and where it ended then or -1. */
-  private record Fixed(String text, String typed, int end) {
+  /**
+   * A word that the keyboard changed, as it stands and as it was typed.
+   *
+   * @param end where it ended then, or -1
+   * @param before the hash of the word before it, which tells it from the same word elsewhere
+   */
+  private record Fixed(String text, String typed, int end, int before) {
     /** Whether only marks were added to it. */
     boolean marks() {
       return VietnameseModel.fold(text).equalsIgnoreCase(typed);
@@ -345,6 +350,7 @@ final class CompositionSession {
     predicting = false;
     predictCursor = -1;
     unswipe();
+    refused = "";
     clearUndo();
     listener.suggestions(Suggestions.NONE);
   }
@@ -468,6 +474,7 @@ final class CompositionSession {
   void type(String value, int x, int y) {
     if (value.isEmpty()) return;
     predicting = false;
+    refused = "";
     leave();
     boolean apostrophe = apostrophes && composing() && !swiped && isApostrophe(value);
     boolean letters =
@@ -601,7 +608,7 @@ final class CompositionSession {
         lesson = null;
         if (stands >= 0) stands += text.length() - earlier.text().length();
         if (known != null) known = earlier.before() + text;
-        remember(text, earlier.typed(), stands);
+        remember(text, earlier.typed(), stands, earlier.before());
       }
     }
     clearPredictions();
@@ -765,7 +772,7 @@ final class CompositionSession {
       keepLast();
       if (!tail.isEmpty()) {
         boolean whole = start > 0 || tail.length() < 128;
-        if (!whole || tail.length() > 24) {
+        if (!whole || tail.length() > 24 || !Telex.continues(tail)) {
           editor.commit(value);
           return;
         }
@@ -967,6 +974,10 @@ final class CompositionSession {
   /** Inserts a predicted next word with a space, then predicts the one after it. */
   boolean pickPrediction(String value) {
     if (composing() || !predicting || value.isEmpty()) return false;
+    if (gone(editor.cursor(), predictCursor)) {
+      clearPredictions();
+      return false;
+    }
     predicting = false;
     last = null;
     if (learner != null) learner.count(Tally.Event.WORD);
@@ -997,6 +1008,9 @@ final class CompositionSession {
         new int[0],
         result -> {
           if (token != generation || !enabled || composing()) return;
+          // By now the space may be deleted, or the cursor be elsewhere.
+          int cursor = editor.cursor();
+          if (gone(cursor, followsCursor)) return;
           if (!telex)
             expected =
                 result.candidates().stream()
@@ -1014,7 +1028,7 @@ final class CompositionSession {
           }
           if (words.isEmpty()) return;
           predicting = true;
-          predictCursor = editor.cursor();
+          predictCursor = cursor;
           listener.suggestions(new Suggestions("", null, List.copyOf(words)));
         });
   }
@@ -1268,29 +1282,57 @@ final class CompositionSession {
     return all;
   }
 
-  /** Keeps what a changed word was typed as. */
-  private void remember(String text, String typed, int end) {
+  /** Keeps what a changed word was typed as, and after which word it stands. */
+  private void remember(String text, String typed, int end, String before) {
     fixes.removeIf(old -> end >= 0 && old.end() == end);
-    fixes.add(new Fixed(text, typed, end));
+    fixes.add(new Fixed(text, typed, end, wordBefore(before)));
     if (fixes.size() > FIXES) fixes.remove(0);
+  }
+
+  /** The hash of the last word of a text: enough to compare, and nothing more of the text is kept. */
+  private static int wordBefore(String text) {
+    return contextWord(text).toLowerCase(Locale.ROOT).hashCode();
   }
 
   private static final int FIXES = 40;
   /** How far a changed word may have moved since, and how much of the text around the cursor is read. */
   private static final int MOVED = 400, AROUND = 60;
 
+  private static boolean wholeWord(String text, int start, int end) {
+    return (start == 0 || !Character.isLetterOrDigit(text.codePointBefore(start)))
+        && (end == text.length() || !Character.isLetterOrDigit(text.codePointAt(end)));
+  }
+
   /** Where a changed word stands around the cursor, as the letters before and after it; null if it does not. */
   private static int[] around(Fixed fixed, String before, String after) {
     String text = before + after, word = fixed.text();
     for (int i = text.indexOf(word); i >= 0 && i <= before.length(); i = text.indexOf(word, i + 1)) {
       int end = i + word.length();
-      if (end < before.length()) continue;
-      boolean whole =
-          (i == 0 || !Character.isLetterOrDigit(text.codePointBefore(i)))
-              && (end == text.length() || !Character.isLetterOrDigit(text.codePointAt(end)));
-      if (whole) return new int[] {before.length() - i, end - before.length()};
+      if (end >= before.length() && wholeWord(text, i, end))
+        return new int[] {before.length() - i, end - before.length()};
     }
     return null;
+  }
+
+  /**
+   * Whether the word at the cursor is the changed one although it stands elsewhere now, or nobody knows where that
+   * stood: text may have come before it since. Not if the same word is there a second time and may be meant as
+   * well. In "the cat teh" only the last word was changed, and touching the first must not offer "teh".
+   *
+   * @param place where the word stands around the cursor
+   */
+  private boolean moved(Fixed fixed, int[] place, int cursor) {
+    int reach = MOVED + AROUND;
+    String before = editor.before(reach), text = before + editor.after(reach), word = fixed.text();
+    int here = before.length() - place[0];
+    if (here < 0 || !text.startsWith(word, here)) return false; // The app no longer answers, or something else.
+    int then = cursor < 0 || fixed.end() < 0 ? -1 : before.length() - cursor + fixed.end() - word.length();
+    boolean fits = wordBefore(text.substring(0, here)) == fixed.before();
+    for (int i = text.indexOf(word); i >= 0; i = text.indexOf(word, i + 1)) {
+      if (i == here || !wholeWord(text, i, i + word.length())) continue;
+      if (!fits || i == then || wordBefore(text.substring(0, i)) == fixed.before()) return false;
+    }
+    return true;
   }
 
   /** The cursor was put somewhere. In a word that the keyboard changed, the strip offers what was typed. */
@@ -1302,8 +1344,9 @@ final class CompositionSession {
       for (Fixed fixed : fixes) {
         int[] place = around(fixed, before, after);
         if (place == null) continue;
-        int away = fixed.end() < 0 ? 0 : Math.abs(cursor + place[1] - fixed.end());
-        if (away > least) continue;
+        boolean known = fixed.end() >= 0 && cursor >= 0;
+        int away = known ? Math.abs(cursor + place[1] - fixed.end()) : 0;
+        if (away > least || (away > 0 || !known) && !moved(fixed, place, cursor)) continue;
         least = away;
         found = fixed;
       }
@@ -1361,15 +1404,16 @@ final class CompositionSession {
         undoWords.add(typed);
       undoCursor = editor.cursor();
       int end = undoCursor < 0 ? -1 : undoCursor - separator.length();
+      String now = before;
       if (back != null) {
         String typedBefore = earlier.typed();
         int first = back.joined() || end < 0 ? end : end - written.length() - 1;
-        String now = back.joined() ? text : text.substring(0, text.length() - written.length() - 1);
-        if (back.joined()) remember(now, typedBefore + " " + typed, first);
-        else if (!now.equals(typedBefore)) remember(now, typedBefore, first);
+        now = back.joined() ? text : text.substring(0, text.length() - written.length() - 1);
+        if (back.joined()) remember(now, typedBefore + " " + typed, first, earlier.before());
+        else if (!now.equals(typedBefore)) remember(now, typedBefore, first, earlier.before());
         else fixes.removeIf(old -> old.typed().equals(typedBefore) && Math.abs(old.end() - first) < 5);
       }
-      if (corrected && (back == null || !back.joined())) remember(written, typed, end);
+      if (corrected && (back == null || !back.joined())) remember(written, typed, end, now);
     }
     if (back != null) {
       if (learner != null && !back.marks()) {
@@ -1431,8 +1475,11 @@ final class CompositionSession {
     try {
       changed =
           back == null
-              ? exchange(typed + separator, written + separator)
-              : exchange(earlier.text() + " " + typed + separator, both(earlier, back, written) + separator);
+              ? exchange(typed + separator, written + separator, lined(typed, written, 0))
+              : exchange(
+                  earlier.text() + " " + typed + separator,
+                  both(earlier, back, written) + separator,
+                  lined(earlier, back, typed, written));
     } finally {
       editor.endBatch();
     }
@@ -1482,8 +1529,7 @@ final class CompositionSession {
     }
     if (composing() && telex) {
       String typed = word.toString();
-      Telex.Word rest = Telex.parse(typed.substring(0, typed.offsetByCodePoints(typed.length(), -1)));
-      String next = Telex.render(rest.base(), rest.tone());
+      String next = Telex.shortened(typed.substring(0, typed.offsetByCodePoints(typed.length(), -1)));
       word.setLength(0);
       word.append(next);
       raw.setLength(0);
@@ -1551,7 +1597,10 @@ final class CompositionSession {
       follows = null;
       last = null;
     }
-    if (predicting && !composing() && (start != end || gone(end, predictCursor))) clearPredictions();
+    // A report that the cursor is elsewhere may be late, from before the last space: the editor itself knows.
+    if (predicting
+        && !composing()
+        && (start != end || gone(end, predictCursor) && gone(editor.cursor(), predictCursor))) clearPredictions();
     if (!composing()) {
       if (start != end) leave();
       else if (follows == null) touch(end);

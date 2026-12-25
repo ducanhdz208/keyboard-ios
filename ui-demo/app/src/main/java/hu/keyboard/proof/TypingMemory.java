@@ -18,7 +18,7 @@ import java.util.concurrent.Executors;
  * wrong. It stays in private files that Android does not back up, and turning learning off deletes it.
  */
 final class TypingMemory implements CompositionSession.Learner, AutoCloseable {
-  private static final String TALLY = "typing_score.txt";
+  private static final String TALLY = "typing_score.txt", WORDS = "learned_words.txt", TAPS = "learned_taps.txt";
 
   private final File wordsFile, tapsFile, tallyFile;
   private final Handler main = new Handler(Looper.getMainLooper());
@@ -33,8 +33,8 @@ final class TypingMemory implements CompositionSession.Learner, AutoCloseable {
   TypingMemory(Context context) {
     tally = new Tally(Updates.installed(context));
     tallyFile = new File(context.getNoBackupFilesDir(), TALLY);
-    wordsFile = new File(context.getNoBackupFilesDir(), "learned_words.txt");
-    tapsFile = new File(context.getNoBackupFilesDir(), "learned_taps.txt");
+    wordsFile = new File(context.getNoBackupFilesDir(), WORDS);
+    tapsFile = new File(context.getNoBackupFilesDir(), TAPS);
   }
 
   /** The score so far, for the settings. Reads a small file. */
@@ -144,6 +144,12 @@ final class TypingMemory implements CompositionSession.Learner, AutoCloseable {
           if (changedWords != null) write(wordsFile, changedWords);
           if (changedTaps != null) write(tapsFile, changedTaps);
         });
+  }
+
+  /** Deletes the files, also while no keyboard is running that would do so with {@link #clear}. */
+  static void delete(Context context) {
+    for (String name : new String[] {WORDS, TAPS, TALLY})
+      new AtomicFile(new File(context.getNoBackupFilesDir(), name)).delete();
   }
 
   /** Forgets everything, also on disk. */

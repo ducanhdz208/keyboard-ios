@@ -203,4 +203,21 @@ public final class UpdatesTest {
     Secret.dropToken(context);
     assertFalse(store.contains("github"));
   }
+
+  @Test
+  public void interruptedMetadataAllowsRetry() throws Exception {
+    String json = release("9.0.0", new byte[10]);
+    github.enqueue(
+        new MockResponse()
+            .setBody(json)
+            .setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY));
+    main(() -> updates.check("1.7.0"));
+    assertNotNull(github.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS));
+    await("first request completed", () -> client.dispatcher().runningCallsCount() == 0);
+    await("state leaves CHECKING", () -> updates.state() == Updates.State.OFFLINE);
+    github.enqueue(new MockResponse().setBody(json));
+    main(() -> updates.check("1.7.0"));
+    await(Updates.State.AVAILABLE);
+    assertEquals(2, github.getRequestCount());
+  }
 }

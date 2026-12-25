@@ -656,4 +656,64 @@ public final class OnlineDictationTest {
     assertEquals(0, OnlineDictation.place(""));
     assertNotEquals(0, SpeechRecognizer.ERROR_SPEECH_TIMEOUT);
   }
+
+  /** Then the microphone has to stay off, but what was said until then is not lost. */
+  @Test
+  public void anErrorAfterStoppingSaysThatTheUserHasStopped() throws Exception {
+    for (String reason : new String[] {"API key not valid. Please pass a valid API key.", "You exceeded your current quota", ""}) {
+      end = null;
+      start(true);
+      Line google = line();
+      setup(google);
+      google.say("{\"setupComplete\":{}}");
+      microphone.record(5);
+      main(dictation::stop);
+      await("the end of the sound", () -> google.ended);
+      google.socket.close(1008, reason);
+      if (reason.isEmpty()) {
+        // A connection that is only lost gets another chance first.
+        Line again = line();
+        setup(again);
+        again.socket.close(1008, reason);
+      }
+      await("the end", () -> end != null);
+      assertTrue("Error " + end, end < 0);
+      assertTrue(dictation.stopped());
+      assertEquals("The phone's recognizer can still read it", 5, dictation.unheard().size());
+      assertTrue(written.isEmpty());
+    }
+    end = null;
+    start(true);
+    Line google = line();
+    setup(google);
+    google.socket.close(1008, "API key not valid. Please pass a valid API key.");
+    await("the end", () -> end != null);
+    assertFalse("Here the phone's recognizer may listen on", dictation.stopped());
+  }
+
+  @Test
+  public void aRecordingThatIsOverSaysNothingMore() throws Exception {
+    start(true);
+    Line first = line();
+    setup(first);
+    first.say("{\"setupComplete\":{}}");
+    Microphone.Sink over = microphone.sink;
+    main(dictation::cancel);
+    start(true);
+    Line second = line();
+    setup(second);
+    second.say("{\"setupComplete\":{}}");
+    microphone.record(4);
+    await("the sound", () -> second.sound.equals(List.of(0, 1, 2, 3)));
+    // Its thread takes a moment to end, and by then the next one has begun.
+    byte[] stray = new byte[Microphone.CHUNK];
+    stray[0] = 99;
+    stray[101] = 0x30;
+    over.sound(stray);
+    over.end();
+    microphone.record(1);
+    await("more of it", () -> second.sound.size() == 5);
+    assertEquals(List.of(0, 1, 2, 3, 4), second.sound);
+    assertFalse("It ended the new one", second.ended);
+  }
 }

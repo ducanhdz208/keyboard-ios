@@ -12,6 +12,7 @@ import android.media.MediaRecorder;
 import android.os.Process;
 import android.os.SystemClock;
 import java.io.IOException;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Records speech while dictation listens and hands it on at once. It keeps nothing. */
 class Microphone {
@@ -94,26 +95,28 @@ class Microphone {
 
   /** Whether this recording, or the last one, has heard anything like a voice. */
   boolean heard() {
-    return loudest > LOUD;
+    return loudest.get() > LOUD;
   }
 
   /** Whether there was nothing at all, not even noise: Android has muted the microphone. */
   boolean mute() {
-    return loudest == 0;
+    return loudest.get() == 0;
   }
 
-  private volatile int loudest;
+  /** The loudest moment. Every recording has one of its own, as the last may still be ending when the next begins. */
+  private volatile AtomicInteger loudest = new AtomicInteger();
 
   private final class Recording extends Thread {
     private final AudioRecord record;
     private final Sink sink;
+    private final AtomicInteger peak = new AtomicInteger();
     volatile long until = Long.MAX_VALUE;
 
     Recording(AudioRecord record, Sink sink) {
       super("dictation");
       this.record = record;
       this.sink = sink;
-      loudest = 0;
+      loudest = peak;
     }
 
     @Override
@@ -123,9 +126,9 @@ class Microphone {
         while (SystemClock.uptimeMillis() < until) {
           byte[] pcm = new byte[CHUNK];
           int size = record.read(pcm, 0, CHUNK);
-          if (size <= 0) break;
+          if (size <= 0 || until == 0) break; // Nobody wants what came just before the end was called.
           if (size < CHUNK) pcm = java.util.Arrays.copyOf(pcm, size);
-          loudest = Math.max(loudest, peak(pcm));
+          peak.accumulateAndGet(peak(pcm), Math::max);
           sink.sound(pcm);
         }
       } catch (IOException closed) {

@@ -165,7 +165,7 @@ final class Updates {
               }
 
               @Override
-              public void onResponse(Call call, Response response) throws IOException {
+              public void onResponse(Call call, Response response) {
                 try (response) {
                   int code = response.code();
                   Release found = code == 200 ? parse(response.body().string(), from) : null;
@@ -178,6 +178,11 @@ final class Updates {
                           show(newer(found.version(), installed) ? State.AVAILABLE : State.CURRENT);
                         } else show(State.FAILED);
                       });
+                } catch (IOException error) {
+                  handler.post(() -> show(State.OFFLINE));
+                } catch (RuntimeException broken) {
+                  Log.w(TAG, "Update check failed: " + broken.getClass().getSimpleName());
+                  handler.post(() -> show(State.FAILED));
                 }
               }
             });

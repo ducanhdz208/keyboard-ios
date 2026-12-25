@@ -166,10 +166,11 @@
     <string name="online_note">"Đọc “phẩy”, “xuống dòng”, hoặc “Hùng chứ không phải Nam” để sửa. Key miễn phí thì Google có thể dùng lời bạn nói."</string>
     <string name="online_wrong">"Đây không phải API key. Key bắt đầu bằng AIza hoặc AQ."</string>
     <string name="online_no_key">"Nhập Google API key vào đây để dùng mô hình tốt hơn."</string>
-    <string name="online_no_connection">"Không kết nối được Google. Đang dùng trình nhận dạng của điện thoại."</string>
-    <string name="online_key_refused">"Google từ chối API key. Đang dùng trình nhận dạng của điện thoại."</string>
-    <string name="online_limit">"Tạm hết giới hạn của Google. Đang dùng trình nhận dạng của điện thoại."</string>
-    <string name="online_busy">"Google đang quá tải. Đang dùng trình nhận dạng của điện thoại."</string>
+    <string name="online_no_connection">"Không kết nối được Google."</string>
+    <string name="online_key_refused">"Google từ chối API key."</string>
+    <string name="online_limit">"Tạm hết giới hạn của Google."</string>
+    <string name="online_busy">"Google đang quá tải."</string>
+    <string name="online_by_phone">"Đang dùng trình nhận dạng của điện thoại."</string>
     <string name="updates">"Cập nhật"</string>
     <string name="update_version">"Phiên bản"</string>
     <string name="update_check">"Kiểm tra bản mới"</string>
@@ -179,7 +180,7 @@
     <string name="update_confirm">"Xác nhận trong hộp thoại Android"</string>
     <string name="update_failed">"Hãy thử lại sau"</string>
     <string name="update_offline">"Không kết nối được GitHub"</string>
-    <string name="whats_new">"Tự sửa thông minh hơn, và icon mới.\n\n• Mỗi từ được nhìn lại khi có từ tiếp theo: “triều nay” thành “chiều nay”, “their is” thành “there is”.\n• Lỡ chạm phím cách không còn làm đứt từ: “wh at” thành “what”.\n• Từ bị sửa có gạch chân. Chạm vào nó để lấy lại từ bạn đã gõ.\n• “Tự thêm dấu” giờ đúng khoảng 9 trên 10 từ.\n• Bảng nhớ tạm giữ cả mật khẩu, mã OTP và token, được mã hóa trên máy này.\n• Tìm emoji bằng tiếng Việt: “chó”, “cười”, hay cờ “Mỹ”, “usa”."</string>
+    <string name="whats_new">"Sửa lỗi.\n\n• Telex không còn đổi chỗ dấu trong chữ viết liền như “HàNội”, “café”.\n• Dừng đọc chính tả là micro tắt hẳn, câu vừa nói vẫn được viết ra.\n• Tắt lịch sử bảng nhớ tạm là xóa ngay.\n• “Tự thêm dấu” không còn đụng vào địa chỉ web.\n• Tìm emoji: xóa bớt một chữ không còn mất kết quả."</string>
     <string name="whats_new_in">"Có gì mới trong %1$s"</string>
     <string name="secret_save">"Lưu"</string>
     <string name="secret_change">"Đổi"</string>

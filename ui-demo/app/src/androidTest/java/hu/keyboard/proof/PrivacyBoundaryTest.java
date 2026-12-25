@@ -89,4 +89,45 @@ public final class PrivacyBoundaryTest {
       }
     });
   }
+
+  @Test
+  public void turningClipboardHistoryOffDeletesFileWithoutActiveService() throws Exception {
+    Context target = InstrumentationRegistry.getInstrumentation().getTargetContext();
+    SharedPreferences prefs = target.getSharedPreferences("clip-pref-test-" + System.nanoTime(), 0);
+    java.io.File tempDir = new java.io.File(target.getCacheDir(), "clip-dir-" + System.nanoTime());
+    assertTrue(tempDir.mkdirs());
+    Context context =
+        new ContextWrapper(target) {
+          @Override
+          public SharedPreferences getSharedPreferences(String name, int mode) {
+            return prefs;
+          }
+
+          @Override
+          public java.io.File getNoBackupFilesDir() {
+            return tempDir;
+          }
+        };
+    try {
+      KeyboardSettings settings = new KeyboardSettings(context);
+      ClipboardHistory history = new ClipboardHistory();
+      history.add("SYNTHETIC_PINNED", 1, false);
+      history.togglePin("SYNTHETIC_PINNED");
+      history.add("SYNTHETIC_REGULAR", 2, false);
+      java.io.File file = KeyboardService.clipboardFile(context);
+      java.nio.file.Files.write(
+          file.toPath(),
+          history.encode(Secret::seal).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      assertTrue(file.exists());
+      settings.setClipboardHistory(false);
+      assertFalse(settings.enabled("clipboard_suggest", true));
+      assertFalse("History file must be deleted immediately", file.exists());
+      settings.setClipboardHistory(true);
+      assertFalse("Re-enabling must not resurrect deleted items", file.exists());
+    } finally {
+      java.io.File[] children = tempDir.listFiles();
+      if (children != null) for (java.io.File child : children) child.delete();
+      tempDir.delete();
+    }
+  }
 }

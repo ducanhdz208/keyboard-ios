@@ -45,11 +45,29 @@ final class Telex {
   /** A word without its tone mark, and that tone (0 for none). */
   record Word(String base, int tone) {}
 
+  /** The same for a word of any kind, which is {@code text} in full and may have more than one tone mark. */
+  private record Parsed(String text, String base, int tone, int tones) {}
+
   // The previous key turned a lone w into ư, so another w gives back a plain w.
   private boolean loneW;
 
   void reset() {
     loneW = false;
+  }
+
+  /**
+   * Whether Telex may go on with a word that stands there already. Not with "HàNội" or "café": they are more than
+   * one syllable, and their marks have to stay. A word without a tone mark has none to lose.
+   */
+  static boolean continues(String word) {
+    Parsed w = parseAll(word);
+    return w.tones() == 0 || w.tones() == 1 && !Syllable.of(w.base()).more();
+  }
+
+  /** A word that has lost its last letter, with its tone where it belongs now: "hoà" is "hòa". */
+  static String shortened(String word) {
+    Parsed w = parseAll(word);
+    return w.tones() == 1 && Syllable.of(w.base()).plausible() ? render(w.base(), w.tone()) : w.text();
   }
 
   /** The composed word after one more key. Keys other than single characters are appended. */
@@ -58,17 +76,19 @@ final class Telex {
     loneW = false;
     if (key.length() != 1) return word + key;
     char k = key.charAt(0), lower = Character.toLowerCase(k);
-    Word w = parse(word);
+    Parsed w = parseAll(word);
     String base = w.base();
     int tone = w.tone();
     Syllable s = Syllable.of(base);
+    // In a word of more than one syllable, such as "HàNội" and "café", every mark stays where it is.
+    boolean single = w.tones() <= 1 && !s.more();
 
     int toneKey = TONE_KEYS.indexOf(lower);
     if (toneKey >= 0 && s.hasNucleus() && s.plausible()) {
       if (tone == toneKey + 1) return base + key;
       return render(base, toneKey + 1);
     }
-    if (lower == 'z' && tone > 0) return base;
+    if (lower == 'z' && single && tone > 0) return base;
 
     if ((lower == 'a' || lower == 'e' || lower == 'o') && s.hasNucleus() && s.plausible()) {
       for (int i = s.end - 1; i >= s.start; i--) {
@@ -113,10 +133,18 @@ final class Telex {
       int last = base.length() - 1;
       // Typing the bracket again gives the bracket itself.
       if (last >= 0 && Character.toLowerCase(base.charAt(last)) == Character.toLowerCase(letter))
-        return render(base.substring(0, last), tone) + key;
-      return render(base + letter, tone);
+        return single && s.plausible()
+            ? render(base.substring(0, last), tone) + key
+            : w.text().substring(0, w.text().length() - 1) + key;
+      return grown(w, single, base + letter, String.valueOf(letter));
     }
-    return render(promoteUo(base + key), tone);
+    return grown(w, single, promoteUo(base + key), key);
+  }
+
+  /** A word with one more letter. Its tone moves only within a syllable: "hòa" + n is "hoàn", but + b "hòab". */
+  private static String grown(Parsed word, boolean single, String base, String letter) {
+    boolean moves = single && (word.tone() == 0 || Syllable.of(base).plausible());
+    return moves ? render(base, word.tone()) : word.text() + letter;
   }
 
   /**
@@ -178,21 +206,28 @@ final class Telex {
 
   /** Splits a word into its letters without the tone mark and the tone. */
   static Word parse(String word) {
+    Parsed p = parseAll(word);
+    return new Word(p.base(), p.tone());
+  }
+
+  private static Parsed parseAll(String word) {
     String nfc = Normalizer.normalize(word, Normalizer.Form.NFC);
     StringBuilder base = new StringBuilder();
-    int tone = 0;
+    int tone = 0, tones = 0;
     for (int i = 0; i < nfc.length(); i++) {
       String decomposed = Normalizer.normalize(String.valueOf(nfc.charAt(i)), Normalizer.Form.NFD);
       StringBuilder kept = new StringBuilder();
       for (int j = 0; j < decomposed.length(); j++) {
         char m = decomposed.charAt(j);
         int t = toneOf(m);
-        if (t > 0) tone = t;
-        else kept.append(m);
+        if (t > 0) {
+          tone = t;
+          tones++;
+        } else kept.append(m);
       }
       base.append(Normalizer.normalize(kept, Normalizer.Form.NFC));
     }
-    return new Word(base.toString(), tone);
+    return new Parsed(nfc, base.toString(), tone, tones);
   }
 
   /** What these keys make when typed one after the other. */
@@ -297,6 +332,11 @@ final class Telex {
 
     boolean plausible() {
       return end - start <= 3 && INITIALS.contains(initial) && FINALS.contains(coda);
+    }
+
+    /** Whether another vowel follows after the consonants, so that this is more than one syllable. */
+    boolean more() {
+      return coda.chars().anyMatch(c -> vowel((char) c));
     }
   }
 

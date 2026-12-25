@@ -142,6 +142,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     Channel.start(this);
     if (settings.enabled("learn_typing", true)) memory.load();
     else memory.clear(); // It may have been turned off while the keyboard was not running.
+    if (!settings.enabled("clipboard_suggest", true)) clearClipboardHistory(); // The same.
     correction = new CorrectionManager(this, memory.words, models);
     swiping = new SwipeTyping(models, memory.words);
     // Android starts the keyboard before it is needed, so the words are there for the first swipe.
@@ -321,15 +322,11 @@ public final class KeyboardService extends InputMethodService implements Keyboar
                 InputConnection ic = getCurrentInputConnection();
                 if (ic != null) ic.finishComposingText();
                 dictated = "";
-                if (speech == online && error < 0) {
-                  // The better model cannot be reached: the phone's recognizer goes on at once.
-                  onlineError(error);
-                  dictateByPhone(online.unheard());
-                  return;
-                }
+                boolean unreached = speech == online && error < 0;
+                if (unreached && goOnByPhone(error)) return;
                 showDictation(null);
                 updateShift();
-                if (error != 0) dictationError(error);
+                if (error != 0 && !unreached) dictationError(error);
               }
             };
     dictation = new Dictation(this, dictationListener, models.names());
@@ -536,8 +533,16 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     }
   }
 
+  static java.io.File clipboardFile(Context context) {
+    return new java.io.File(context.getNoBackupFilesDir(), "clipboard_history.txt");
+  }
+
+  static void deleteClipboardFile(Context context) {
+    new android.util.AtomicFile(clipboardFile(context)).delete();
+  }
+
   private java.io.File clipboardFile() {
-    return new java.io.File(getNoBackupFilesDir(), "clipboard_history.txt");
+    return clipboardFile(this);
   }
 
   private ClipboardHistory clipboardHistory() {
@@ -572,7 +577,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   private void clearClipboardHistory() {
     if (clipboardHistory != null) clipboardHistory.clear();
     clipboardHistory = null;
-    new android.util.AtomicFile(clipboardFile()).delete();
+    deleteClipboardFile(this);
   }
 
   /**
@@ -696,13 +701,14 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   private boolean correctionAllowed(EditorInfo info) {
     boolean telex = settings.language().equals("vi");
     boolean prose = info != null && !searching && !locked && prose(info);
+    boolean helped = info == null || helped(info.inputType);
     // Telex composes in more fields than words can be corrected in, such as a terminal.
     composition.setAutocorrect(settings.enabled("autocorrect", true) && (!telex || prose));
     composition.setLearner(prose && settings.enabled("learn_typing", true) ? memory : null);
     composition.setTelex(telex);
     composition.setApostrophes(settings.language().equals("en"));
-    composition.setAutoTone(settings.enabled("vi_auto_marks", false));
-    composition.setPredictions(suggestionsEnabled());
+    composition.setAutoTone(helped && settings.enabled("vi_auto_marks", false));
+    composition.setPredictions(helped && suggestionsEnabled());
     if (info == null) return false;
     boolean allowed =
         telex
@@ -718,12 +724,20 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   static boolean prose(EditorInfo info) {
     if (isSensitiveInputType(info.inputType)) return false;
     if ((info.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0) return false;
-    if ((info.inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT
-        || (info.inputType & InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0) return false;
+    if ((info.inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT || !helped(info.inputType)) return false;
     int variation = info.inputType & InputType.TYPE_MASK_VARIATION;
     return variation != InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-        && variation != InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
-        && variation != InputType.TYPE_TEXT_VARIATION_URI;
+        && variation != InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS;
+  }
+
+  /**
+   * Whether a field takes words and marks that the keyboard comes up with by itself. A web address stays as typed, and
+   * so does a field that wants no suggestions; Telex keys still make their letters there.
+   */
+  static boolean helped(int inputType) {
+    if ((inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) return true;
+    return (inputType & InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) == 0
+        && (inputType & InputType.TYPE_MASK_VARIATION) != InputType.TYPE_TEXT_VARIATION_URI;
   }
 
   @Override
@@ -1186,7 +1200,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     endDictation();
     swiping.settle();
     if (searching) {
-      query.delete();
+      query.delete(foundByKeys);
       updateEmojiResults();
       return;
     }
@@ -1507,6 +1521,21 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     return true;
   }
 
+  /**
+   * The better model cannot be reached, so the phone's recognizer goes on at once. If the user has stopped already, it
+   * only gets what was said until then: the microphone must not come back on by itself.
+   *
+   * @return whether dictation goes on
+   */
+  private boolean goOnByPhone(int error) {
+    List<byte[]> unheard = online.unheard();
+    boolean stopped = online.stopped(), goesOn = !stopped || dictation.read(settings.current().speech(), unheard);
+    onlineError(error, goesOn);
+    if (!stopped) dictateByPhone(unheard);
+    else if (goesOn) speech = dictation;
+    return goesOn;
+  }
+
   private void dictateByPhone(List<byte[]> before) {
     speech = dictation;
     if (Dictation.needsSetup(this)) {
@@ -1529,7 +1558,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     return result;
   }
 
-  private void onlineError(int error) {
+  /** @param byPhone whether the phone's recognizer takes over */
+  private void onlineError(int error, boolean byPhone) {
     int message =
         switch (error) {
           case OnlineDictation.KEY_REFUSED -> R.string.online_key_refused;
@@ -1538,7 +1568,10 @@ public final class KeyboardService extends InputMethodService implements Keyboar
           case OnlineDictation.BUSY -> R.string.online_busy;
           default -> 0;
         };
-    if (message != 0) Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+    if (message == 0) return;
+    String text = getString(message);
+    if (byPhone) text += " " + getString(R.string.online_by_phone);
+    Toast.makeText(this, text, Toast.LENGTH_SHORT).show();
   }
 
   /** Looks at the text before the cursor, where the next piece of dictation goes. */

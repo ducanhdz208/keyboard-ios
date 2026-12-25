@@ -169,10 +169,11 @@
     <string name="online_note">"Say “comma” or “new line”, or “Jimmy, not Gemini” to fix a word. If the key is free, Google may use what you say."</string>
     <string name="online_wrong">"This is not an API key. It begins with AIza or AQ."</string>
     <string name="online_no_key">"Enter your Google API key here for the better model."</string>
-    <string name="online_no_connection">"No connection to Google. Using the phone’s recognizer."</string>
-    <string name="online_key_refused">"Google refused the API key. Using the phone’s recognizer."</string>
-    <string name="online_limit">"Google’s limit is reached for now. Using the phone’s recognizer."</string>
-    <string name="online_busy">"Google is overloaded right now. Using the phone’s recognizer."</string>
+    <string name="online_no_connection">"No connection to Google."</string>
+    <string name="online_key_refused">"Google refused the API key."</string>
+    <string name="online_limit">"Google’s limit is reached for now."</string>
+    <string name="online_busy">"Google is overloaded right now."</string>
+    <string name="online_by_phone">"Using the phone’s recognizer."</string>
     <string name="updates">"Updates"</string>
     <string name="update_version">"Version"</string>
     <string name="update_check">"Check for updates"</string>
@@ -183,7 +184,7 @@
     <string name="update_failed">"Try again later"</string>
     <string name="update_offline">"No connection to GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new">"Smarter auto-correct, and a new icon.\n\n• Each word is looked at again when the next one is there: “their is” becomes “there is”, “triều nay” “chiều nay”.\n• A stray space no longer cuts a word: “wh at” becomes “what”.\n• A changed word is underlined. Tap it to get back what you typed.\n• Add marks gets about 9 in 10 words right.\n• The clipboard list keeps passwords, one-time codes and tokens too, encrypted on this phone.\n• Emoji search knows Vietnamese, “chó” or “cười”, and flags by country: “usa”."</string>
+    <string name="whats_new">"Bug fixes.\n\n• Telex no longer moves the marks in words written together, such as “HàNội” or “café”.\n• Once you stop dictation the microphone stays off, and what you said is still written.\n• Turning the clipboard history off deletes it at once.\n• Add marks leaves web addresses alone.\n• Emoji search: deleting a letter no longer loses what it found."</string>
     <string name="whats_new_in">"New in %1$s"</string>
     <string name="secret_save">"Save"</string>
     <string name="secret_change">"Change"</string>

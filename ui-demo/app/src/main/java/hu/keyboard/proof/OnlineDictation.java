@@ -114,6 +114,8 @@ final class OnlineDictation implements Speech {
   // The tape, and what guards it: it is shared with the recording thread.
   private final Tape tape = new Tape();
   private Session live;
+  /** The recording that counts. The last one may still have something to say after this one has begun. */
+  private Sound sound;
   /** Whether the session has got any sound; it waits for a voice. */
   private boolean begun;
   private boolean ended;
@@ -194,12 +196,14 @@ final class OnlineDictation implements Speech {
     started = lastVoice = SystemClock.elapsedRealtime();
     // After an overload, the model that stepped in begins for a while.
     if (started - overloaded > OVERLOAD_MS) model = 0;
+    Sound recording = new Sound();
     synchronized (tape) {
+      sound = recording;
       tape.clear();
       ended = false;
       voices = 0;
     }
-    if (!microphone.start(new Sound())) {
+    if (!microphone.start(recording)) {
       finish(NO_MICROPHONE);
       return;
     }
@@ -237,9 +241,17 @@ final class OnlineDictation implements Speech {
     return previous != null;
   }
 
+  /** Whether the user has stopped the last dictation, so that nobody may listen on. */
+  boolean stopped() {
+    return stopping;
+  }
+
   @Override
   public void cancel() {
     active = false;
+    synchronized (tape) {
+      sound = null;
+    }
     handler.removeCallbacksAndMessages(null);
     microphone.cancel();
     hangUp();
@@ -368,11 +380,13 @@ final class OnlineDictation implements Speech {
             }
 
             @Override
-            public void onResponse(Call call, Response response) throws IOException {
+            public void onResponse(Call call, Response response) {
               try (response) {
                 String answer = response.isSuccessful() ? answer(response.body().string()) : null;
                 int error = response.isSuccessful() ? 0 : reason(response.code(), "");
                 handler.post(() -> answered(turn, error, answer));
+              } catch (IOException error) {
+                handler.post(() -> answered(turn, NO_CONNECTION, null));
               }
             }
           });
@@ -499,6 +513,7 @@ final class OnlineDictation implements Speech {
     @Override
     public void sound(byte[] pcm) {
       synchronized (tape) {
+        if (sound != this) return;
         tape.add(pcm);
         if (tape.standsOut(pcm) && ++voices == VOICES) unanswered = SystemClock.elapsedRealtime();
         if (live != null && begun) live.send(pcm);
@@ -509,6 +524,7 @@ final class OnlineDictation implements Speech {
     @Override
     public void end() {
       synchronized (tape) {
+        if (sound != this) return;
         ended = true;
         if (live != null) live.sendTape();
       }

@@ -40,9 +40,9 @@ updates: two classes use the network, and a test keeps it that way. Offline corr
 runs locally using bundled read-only dictionaries. The application has no
 analytics or account system. It does not intentionally persist a typing history,
 passwords that you type, audio or recognized speech. To give a word back that it changed, it remembers the
-last 40 changed words of a text field in memory until another field opens. Text necessarily passes through memory and
-the Android editor connection; the host application receives committed text and
-has its own privacy practices.
+last 40 changed words of a text field in memory until another field opens, each with a checksum of the word
+before it. Text necessarily passes through memory and the Android editor connection; the host application
+receives committed text and has its own privacy practices.
 
 Swipes are read on the phone, by a model that never changes; their paths are not stored.
 

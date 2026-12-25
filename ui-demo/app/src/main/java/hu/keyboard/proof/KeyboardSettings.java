@@ -62,6 +62,12 @@ public final class KeyboardSettings {
     return prefs.getBoolean(key, fallback);
   }
 
+  /** Turning the clipboard history off deletes it, also while no keyboard is running that would do so. */
+  void setClipboardHistory(boolean enabled) {
+    prefs.edit().putBoolean("clipboard_suggest", enabled).apply();
+    if (!enabled) KeyboardService.deleteClipboardFile(context);
+  }
+
   public String text(String key, String fallback) {
     return prefs.getString(key, fallback);
   }

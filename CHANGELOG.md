@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.7.1 — in progress
+
+- **Telex leaves the marks in longer words alone.** Typing on after `HàNội` or `café` moved them: B made "HạNôib". `hòa` and N still make "hoàn".
+- **The microphone stays off once you have stopped.** If Google's model failed right after that, the phone's recognizer began to listen again. Now it only writes what you had said until then.
+- **Turning the clipboard history off deletes it at once,** also while the keyboard is not running. The file used to stay then, and the old list could come back. The same goes for what the keyboard has learned.
+- **Addresses stay as typed.** **Add marks** no longer changes words in web addresses, where `ban` became "bạn", or in fields that ask for no suggestions, and no next words are offered there. Telex itself goes on.
+- **Only a word that was changed offers what you had typed.** In `the cat teh`, tapping the first "the" offered "teh" as well.
+- **Next words** no longer turn up after you delete the space, where "you" made "thankyou", and no longer vanish in apps that are slow to tell where the cursor is.
+- **Backspace in the emoji search** goes back to what you had typed: `hearts` without its S finds hearts again, also on the Vietnamese keyboard. A search for `heart red` looks for both words as typed.
+- **Updates** can be looked for again when the connection broke off in the middle of the answer. The page used to stay at "Checking…".
+- A word that is fixed a moment after the space gets its line like any other. A swiped word that you take back no longer counts against the same swipe in the next text field. The end of one dictation can no longer end the next.
+
 ## 1.7.0 — 2026-12-26
 
 - **The keyboard looks at each word once more when the next one is there.** `their is` becomes "there is", `triều nay` "chiều nay", `better then me` "better than me", and `wh at` "what", whether the space came by itself or a thumb hit the space bar instead of a letter. Backspace right after it takes the change back, and the word then stays for good. Typed with the slips that real people make, 3.2% of the Vietnamese and 1.5% of the English test words still come out wrong, down from 4.2% and 1.9%.

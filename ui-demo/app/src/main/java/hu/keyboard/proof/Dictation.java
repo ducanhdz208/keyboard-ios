@@ -64,6 +64,7 @@ final class Dictation implements Speech {
   private final Listener listener;
   private final Predicate<String> names;
   private final Microphone microphone;
+  private final Predicate<ComponentName> takesSound;
   private final Handler handler = new Handler(Looper.getMainLooper());
   private final Runnable late = () -> trouble(SpeechRecognizer.ERROR_SERVER_DISCONNECTED);
   private SpeechRecognizer recognizer;
@@ -80,10 +81,20 @@ final class Dictation implements Speech {
 
   /** @param names tells names, which keep their capital; see {@link SpokenText} */
   Dictation(Context context, Listener listener, Predicate<String> names) {
+    this(context, listener, names, new Microphone(context), service -> takesSound(context, service));
+  }
+
+  Dictation(
+      Context context,
+      Listener listener,
+      Predicate<String> names,
+      Microphone microphone,
+      Predicate<ComponentName> takesSound) {
     this.context = context;
     this.listener = listener;
     this.names = names;
-    microphone = new Microphone(context);
+    this.microphone = microphone;
+    this.takesSound = takesSound;
   }
 
   @Override
@@ -224,9 +235,7 @@ final class Dictation implements Speech {
 
   /** @param before sound from just now that this recognizer should hear first, if it can */
   boolean start(String language, List<byte[]> before) {
-    if (!new KeyboardSettings(context).enabled(MicPermissionActivity.CONSENT_KEY, false))
-      throw new IllegalStateException("External speech recognition has not been approved");
-    cancel();
+    begin();
     List<ComponentName> usable = new ArrayList<>();
     for (ComponentName one : services(context)) if (!needsSetup(context, one)) usable.add(one);
     if (usable.isEmpty()) {
@@ -235,15 +244,40 @@ final class Dictation implements Speech {
     }
     if (silent.containsAll(usable)) silent.clear();
     usable.sort(Comparator.comparing(silent::contains));
+    go(language, before, usable, false);
+    return true;
+  }
+
+  /**
+   * Writes what was said before the user stopped, with the microphone off.
+   *
+   * @return false when no recognizer here can do that
+   */
+  boolean read(String language, List<byte[]> said) {
+    begin();
+    List<ComponentName> able = new ArrayList<>();
+    for (ComponentName one : services(context)) if (takesSound.test(one) && !unfed.contains(one)) able.add(one);
+    if (said.isEmpty() || able.isEmpty()) return false;
+    go(language, said, able, true);
+    return active;
+  }
+
+  private void begin() {
+    if (!new KeyboardSettings(context).enabled(MicPermissionActivity.CONSENT_KEY, false))
+      throw new IllegalStateException("External speech recognition has not been approved");
+    cancel();
+  }
+
+  private void go(String language, List<byte[]> before, List<ComponentName> engines, boolean stopped) {
     this.before = List.copyOf(before);
-    engines = usable;
+    this.engines = engines;
     engine = unclear = 0;
     tag = language;
-    stopping = wrote = retried = notified = false;
+    wrote = retried = false;
+    stopping = notified = stopped;
     active = true;
-    listener.status(context.getString(R.string.connecting));
+    listener.status(context.getString(stopped ? R.string.processing : R.string.connecting));
     listen(true);
-    return true;
   }
 
   private void listen(boolean anew) {
@@ -264,11 +298,16 @@ final class Dictation implements Speech {
     intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
     intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
     intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.getPackageName());
-    feeding = takesSound(context, component) && !unfed.contains(component) && feed(intent);
+    int ready = READY_MS + (stopping ? before.size() * 100 : 0); // Each piece of sound is that long.
+    feeding = takesSound.test(component) && !unfed.contains(component) && feed(intent);
+    if (stopping && !feeding) {
+      finish(0); // With a microphone of its own it would listen again.
+      return;
+    }
     android.util.Log.i(TAG, "Starting provider="
         + (component == null ? "system-default" : component.flattenToShortString())
         + " language=" + tag + " own microphone=" + feeding);
-    handler.postDelayed(late, READY_MS);
+    handler.postDelayed(late, ready);
     recognizer.startListening(intent);
   }
 
@@ -287,24 +326,24 @@ final class Dictation implements Speech {
       return false;
     }
     OutputStream out = new ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]);
-    boolean recording =
-        microphone.start(
-            new Microphone.Sink() {
-              private List<byte[]> first = before;
+    Microphone.Sink sink =
+        new Microphone.Sink() {
+          private List<byte[]> first = before;
 
-              @Override
-              public void sound(byte[] pcm) throws IOException {
-                for (byte[] piece : first) out.write(piece);
-                first = List.of();
-                out.write(pcm);
-              }
+          @Override
+          public void sound(byte[] pcm) throws IOException {
+            for (byte[] piece : first) out.write(piece);
+            first = List.of();
+            out.write(pcm);
+          }
 
-              @Override
-              public void end() {
-                close(out);
-              }
-            });
-    if (!recording) {
+          @Override
+          public void end() {
+            close(out);
+          }
+        };
+    if (stopping) play(sink);
+    else if (!microphone.start(sink)) {
       close(out);
       close(pipe[0]);
       return false;
@@ -322,6 +361,22 @@ final class Dictation implements Speech {
     // An int: the recognizer reads a long as 0, which ends dictation at the first short pause.
     intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, SILENCE_MS);
     return true;
+  }
+
+  /** Hands over the sound from before and a moment of silence, and nothing from the microphone. */
+  private static void play(Microphone.Sink sink) {
+    new Thread(
+            () -> {
+              try {
+                sink.sound(new byte[Microphone.CHUNK]);
+              } catch (IOException closed) {
+                // The recognizer has stopped listening.
+              } finally {
+                sink.end();
+              }
+            },
+            "dictation")
+        .start();
   }
 
   /** The recognizer's end of the pipe; it holds a copy of its own once it listens. */

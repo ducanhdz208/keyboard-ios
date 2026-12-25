@@ -462,4 +462,99 @@ public final class TelexTest {
     assertFalse(KeyboardService.telexAllowed(android.text.InputType.TYPE_CLASS_NUMBER, false));
     assertFalse(KeyboardService.telexAllowed(android.text.InputType.TYPE_CLASS_PHONE, false));
   }
+
+  @Test
+  public void addressesAndFieldsWithoutSuggestionsGetNoMarksOfTheirOwn() {
+    int text = android.text.InputType.TYPE_CLASS_TEXT;
+    assertTrue(KeyboardService.helped(text));
+    assertTrue(KeyboardService.helped(text | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE));
+    assertTrue(KeyboardService.helped(android.text.InputType.TYPE_NULL));
+    assertFalse(KeyboardService.helped(text | android.text.InputType.TYPE_TEXT_VARIATION_URI));
+    assertFalse(KeyboardService.helped(text | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS));
+    assertFalse(
+        KeyboardService.helped(
+            text
+                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE));
+  }
+
+  /** What stands there and one more key. */
+  private static String after(String word, String key) {
+    return new Telex().type(word, key);
+  }
+
+  @Test
+  public void marksInWordsOfMoreThanOneSyllableStayWhereTheyAre() {
+    assertEquals("HàNộib", after("HàNội", "b"));
+    for (String key : "sfrxjzwaeod".split("")) {
+      assertEquals("HàNội" + key, after("HàNội", key));
+      assertEquals("café" + key, after("café", key));
+    }
+    assertEquals("caféơ", after("café", "["));
+    assertEquals("caféb", after("café", "b"));
+    assertEquals("piña", after("piñ", "a"));
+    // Within one syllable the tone moves, but not for a letter that ends no word.
+    assertEquals("hoàn", after("hòa", "n"));
+    assertEquals("hòab", after("hòa", "b"));
+    assertEquals("tôi", after("toi", "o"));
+    // Taking a tone off works in every word of one syllable, however odd.
+    assertEquals("sev", keys("servz"));
+    assertEquals("hoab", keys("hoafbz"));
+    assertEquals("hòa", Telex.shortened("hoà"));
+    assertEquals("HàNộ", Telex.shortened("HàNộ"));
+  }
+
+  @Test
+  public void textWithMarksOfItsOwnIsNotTakenUp() {
+    for (String text : List.of("HàNội", "café"))
+      for (var form : List.of(java.text.Normalizer.Form.NFC, java.text.Normalizer.Form.NFD)) {
+        Editor e = new Editor();
+        e.text = java.text.Normalizer.normalize(text, form);
+        CompositionSession s = session(e, new ArrayList<>());
+        type(s, "be");
+        assertEquals(java.text.Normalizer.normalize(text, form) + "be", e.text);
+        assertFalse(s.composing());
+        type(s, " chaof");
+        assertEquals(java.text.Normalizer.normalize(text, form) + "be chào", e.text);
+      }
+    Editor e = new Editor();
+    e.text = "hòa";
+    type(session(e, new ArrayList<>()), "n");
+    assertEquals("hoàn", e.text);
+    e = new Editor();
+    e.text = "toi";
+    type(session(e, new ArrayList<>()), "os");
+    assertEquals("tối", e.text);
+  }
+
+  @Test
+  public void aWordWithoutMarksIsTakenUpAgainHoweverLong() {
+    Editor e = new Editor();
+    e.text = "chocolat";
+    List<String> asked = new ArrayList<>();
+    CompositionSession s = new CompositionSession(e, (word, previous, x, y, callback) -> asked.add(word));
+    s.setTelex(true);
+    s.reset(true);
+    type(s, "e");
+    assertEquals("chocolate", e.text);
+    assertEquals("The strip helps with the whole word", List.of("chocolate"), asked);
+
+    // Someone who takes a fix back and goes on gets the longer word fixed.
+    Typist user = new Typist(true, 1);
+    user.tap("i will recieve ");
+    assertEquals("i will receive ", user.editor.text);
+    assertTrue(user.session.delete());
+    user.tap("d ");
+    assertEquals("i will received ", user.editor.text);
+  }
+
+  @Test
+  public void anotherVowelInTheSameWordLeavesTheMarksAloneAsWell() {
+    Editor e = new Editor();
+    CompositionSession s = session(e, new ArrayList<>());
+    type(s, "HafNooijb");
+    assertEquals("HàNooijb", e.text);
+    assertTrue(s.delete());
+    assertEquals("HàNooij", e.text);
+  }
 }

@@ -1078,4 +1078,26 @@ public final class CompositionSessionTest {
     s.type("c", 0, 0);
     assertEquals("one three,ab four c", e.text);
   }
+
+  @Test
+  public void rejectingASwipeOnlyAffectsTheCurrentField() {
+    Editor e = new Editor();
+    var s = session(e, false);
+    var choices =
+        List.of(new SwipeWords.Word("good", true, 0), new SwipeWords.Word("food", true, -1));
+    s.open(true);
+    s.swipe(choices, false, false, null);
+    assertEquals("good", e.text);
+    assertTrue(s.delete());
+    assertEquals("", e.text);
+    // Same field at same cursor still tries the second candidate.
+    s.swipe(choices, false, false, null);
+    assertEquals("food", e.text);
+    assertTrue(s.delete());
+    s.done();
+    // Opening a new field clears the rejection.
+    s.open(true);
+    s.swipe(choices, false, false, null);
+    assertEquals("good", e.text);
+  }
 }

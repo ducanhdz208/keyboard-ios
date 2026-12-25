@@ -671,7 +671,10 @@ public final class SettingsActivity extends Activity {
 
     page.section(getString(R.string.suggestion_strip));
     toggle(R.string.show_suggestions, "suggestions", true);
-    toggle(R.string.offer_clipboard, "clipboard_suggest", true);
+    page.toggle(
+        getString(R.string.offer_clipboard),
+        settings.enabled("clipboard_suggest", true),
+        (button, value) -> settings.setClipboardHistory(value));
     page.note(getString(R.string.clipboard_note));
 
     page.section(getString(R.string.text));
@@ -697,6 +700,7 @@ public final class SettingsActivity extends Activity {
         settings.enabled("learn_typing", true),
         (button, value) -> {
           settings.prefs.edit().putBoolean("learn_typing", value).apply();
+          if (!value) TypingMemory.delete(this);
           IosPage.show(score[0], value);
         });
     score[0] = page.row(getString(R.string.score), "", "", Accessory.PUSH, () -> open("score"));

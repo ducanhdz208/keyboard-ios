@@ -16,6 +16,9 @@ public final class GiveBackTest {
     int cursor, composed = -1;
     /** Some editors do not tell where the cursor stands. */
     boolean secret;
+    /** What is answered to a question about more letters than these. */
+    int enough = Integer.MAX_VALUE;
+    String beyond = "";
     /** The underlined parts of the last text that was written. */
     List<String> lined = List.of();
 
@@ -49,11 +52,11 @@ public final class GiveBackTest {
     }
 
     public String before(int length) {
-      return text.substring(Math.max(0, cursor - length), cursor);
+      return length > enough ? beyond : text.substring(Math.max(0, cursor - length), cursor);
     }
 
     public String after(int length) {
-      return text.substring(cursor, Math.min(text.length(), cursor + length));
+      return length > enough ? "" : text.substring(cursor, Math.min(text.length(), cursor + length));
     }
 
     public int cursor() {
@@ -242,5 +245,192 @@ public final class GiveBackTest {
     type("n");
     assertNotEquals("teh", strip.typed());
     assertEquals("then cat ", field.text.toString());
+  }
+
+  /** Another text in another field. */
+  private void again(String keys) {
+    session.open(true);
+    field.text.setLength(0);
+    field.cursor = 0;
+    type(keys);
+  }
+
+  @Test
+  public void theSameWordElsewhereOffersNothing() {
+    for (boolean secret : new boolean[] {false, true}) {
+      field.secret = secret;
+      again("the cat teh ");
+      assertEquals("the cat the ", field.text.toString());
+      put(2);
+      assertEquals("This one was typed so", CompositionSession.Suggestions.NONE, strip);
+      put(10);
+      assertEquals("teh", strip.typed());
+      session.pick("teh");
+      assertEquals("the cat teh ", field.text.toString());
+
+      again("teh cat the ");
+      put(10);
+      assertEquals(CompositionSession.Suggestions.NONE, strip);
+      put(2);
+      assertEquals("teh", strip.typed());
+    }
+  }
+
+  @Test
+  public void theSameWordFarAwayOffersNothingEither() {
+    String much = "cat dog bird fish ".repeat(14);
+    type("the ");
+    field.text.append(much);
+    put(field.text.length());
+    type("teh ");
+    put(2);
+    assertEquals(CompositionSession.Suggestions.NONE, strip);
+    put(field.text.length() - 2);
+    assertEquals("teh", strip.typed());
+  }
+
+  @Test
+  public void movedWordsAreToldApartByTheWordBefore() {
+    String much = "sat on a very big red chair in one of my old rooms with that ";
+    for (String between : List.of("cat ", much)) {
+      again("the " + between + "teh dog ");
+      String text = field.text.toString();
+      assertEquals("the " + between + "the dog ", text);
+      field.text.insert(0, "so ");
+      put(5);
+      assertEquals(CompositionSession.Suggestions.NONE, strip);
+      put(field.text.lastIndexOf("the ") + 1);
+      assertEquals("teh", strip.typed());
+    }
+    // The word before it is gone, so either could be the one.
+    again("see the cat and teh dog ");
+    field.text.delete(0, 4);
+    int and = field.text.indexOf("and ");
+    field.text.delete(and, and + 4);
+    assertEquals("the cat the dog ", field.text.toString());
+    for (int place : new int[] {1, 9}) {
+      put(place);
+      assertEquals(CompositionSession.Suggestions.NONE, strip);
+    }
+  }
+
+  @Test
+  public void anAppThatNoLongerAnswersIsNoHarm() {
+    for (String answer : List.of("", "so")) {
+      type("teh cat ");
+      field.text.insert(0, "so ");
+      // Slow apps may answer the first question about their text and not the next one.
+      field.enough = 60;
+      field.beyond = answer;
+      put(5);
+      assertEquals(CompositionSession.Suggestions.NONE, strip);
+      field.enough = Integer.MAX_VALUE;
+      put(5);
+      assertEquals("teh", strip.typed());
+      again("");
+    }
+  }
+
+  /** A session whose predictions wait for the test. */
+  private static final class Waiting {
+    final Field field = new Field();
+    final List<Runnable> answers = new ArrayList<>();
+    CompositionSession.Suggestions strip = CompositionSession.Suggestions.NONE;
+    final CompositionSession session =
+        new CompositionSession(
+            field,
+            (word, previous, x, y, callback) -> {
+              if (word.isEmpty())
+                answers.add(
+                    () ->
+                        callback.accept(
+                            new CompositionSession.Result(
+                                false, List.of(new CompositionSession.Candidate("you", 0.5f, true)))));
+            });
+
+    Waiting(boolean secret) {
+      field.secret = secret;
+      session.setListener(value -> strip = value);
+      session.open(true);
+    }
+
+    void answer() {
+      answers.forEach(Runnable::run);
+      answers.clear();
+    }
+  }
+
+  @Test
+  public void anAnswerForAnotherPlaceComesToNothing() {
+    for (boolean secret : new boolean[] {false, true}) {
+      Waiting user = new Waiting(secret);
+      CompositionSessionTest.tap(user.session, "thank ");
+      if (!user.session.delete()) user.field.deleteBefore(1);
+      user.answer();
+      assertEquals("The space is gone", List.of(), user.strip.others());
+      assertFalse(user.session.pickPrediction("you"));
+      user.session.selectionChanged(5, 5, -1);
+      assertEquals("thank", user.field.text.toString());
+
+      user = new Waiting(secret);
+      CompositionSessionTest.tap(user.session, "we thank ");
+      user.field.cursor = 2;
+      user.answer();
+      assertEquals("The cursor is elsewhere", List.of(), user.strip.others());
+
+      user = new Waiting(secret);
+      CompositionSessionTest.tap(user.session, "we thank ");
+      user.answer();
+      assertEquals(List.of("you"), user.strip.others());
+      // The cursor moves, and the word is chosen before anybody has told the keyboard.
+      user.field.cursor = 2;
+      assertFalse(user.session.pickPrediction("you"));
+      assertEquals("we thank ", user.field.text.toString());
+      assertEquals(List.of(), user.strip.others());
+    }
+  }
+
+  @Test
+  public void aLateReportOfTheCursorTakesNoPredictionAway() {
+    Waiting user = new Waiting(false);
+    CompositionSessionTest.tap(user.session, "thank ");
+    // Slow apps tell where the k was written once the space is there already.
+    user.session.selectionChanged(5, 5, 5);
+    user.answer();
+    assertEquals(List.of("you"), user.strip.others());
+    assertEquals("The key areas expect it too", List.of("you"), user.session.expected());
+    user.session.selectionChanged(5, 5, 5);
+    user.session.selectionChanged(6, 6, -1);
+    assertEquals(List.of("you"), user.strip.others());
+    assertTrue(user.session.pickPrediction("you"));
+    assertEquals("thank you ", user.field.text.toString());
+  }
+
+  @Test
+  public void lateFixesHaveTheSameLines() {
+    engine.late = true;
+    type("teh ");
+    assertEquals("teh ", field.text.toString());
+    answer();
+    assertEquals("the ", field.text.toString());
+    assertEquals(List.of("the"), field.lined);
+
+    engine.late = false;
+    again("their ");
+    engine.late = true;
+    type("is ");
+    answer();
+    assertEquals("there is ", field.text.toString());
+    assertEquals(List.of("there"), field.lined);
+
+    again("dont ");
+    answer();
+    assertEquals("don't ", field.text.toString());
+    assertEquals("An apostrophe needs none", List.of(), field.lined);
+  }
+
+  private void answer() {
+    engine.waiting.forEach(Runnable::run);
+    engine.waiting.clear();
   }
 }

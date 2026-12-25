@@ -3,14 +3,16 @@ package hu.keyboard.proof;
 
 import android.content.*;
 import android.os.Bundle;
+import android.os.ParcelFileDescriptor;
 import android.speech.*;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Disposable emulator fixture: delivers controlled partial/final text without opening the mic.
  * Every time it is asked to listen it plays the next of its sessions: a network error, a sentence
- * whose end waits for {@link #FINISH}, and silence.
+ * whose end waits for {@link #FINISH}, and silence. If it is handed sound it tells how much that was.
  */
 public final class SyntheticRecognitionService extends RecognitionService {
   static final String FINISH = "hu.keyboard.proof.test.FINISH_SPEECH";
@@ -36,7 +38,22 @@ public final class SyntheticRecognitionService extends RecognitionService {
     registerReceiver(finish, new IntentFilter(FINISH), Context.RECEIVER_EXPORTED);
   }
 
+  /** Counts the pieces of a tenth of a second until the sound ends. */
+  private static void hear(ParcelFileDescriptor sound, Callback listener) {
+    try (var in = new ParcelFileDescriptor.AutoCloseInputStream(sound)) {
+      listener.readyForSpeech(new Bundle());
+      listener.segmentResults(result("Heard " + in.readAllBytes().length / Microphone.CHUNK));
+      listener.endOfSegmentedSession();
+    } catch (IOException | android.os.RemoteException disconnected) { /* Nobody waits any more. */ }
+  }
+
   @Override protected void onStartListening(Intent intent, Callback listener) {
+    ParcelFileDescriptor sound =
+        intent.getParcelableExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, ParcelFileDescriptor.class);
+    if (sound != null) {
+      new Thread(() -> hear(sound, listener)).start();
+      return;
+    }
     callback = listener;
     try {
       if (!intent.getBooleanExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)) {
