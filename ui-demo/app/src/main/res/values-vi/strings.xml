@@ -171,7 +171,7 @@
     <string name="update_confirm">"Xác nhận trong hộp thoại Android"</string>
     <string name="update_failed">"Hãy thử lại sau"</string>
     <string name="update_offline">"Không kết nối được GitHub"</string>
-    <string name="whats_new">"Bản vá bảo mật lớn, bạn nên cập nhật ngay.\n\n• Khi máy đang khóa, ô nhập hiện trên màn hình khóa không còn cho xem những gì bạn đã sao chép hay những từ bàn phím đã học.\n• Khi không dùng API key, giọng nói không còn lọt tới ứng dụng chỉ mượn tên trình nhận dạng của Google.\n• API key chỉ gửi tới máy chủ của Google, không đi nơi nào khác.\n• Ứng dụng khác chỉ mở được trang cài đặt, và đã sửa một lỗi có thể làm sập bàn phím."</string>
+    <string name="whats_new">"Gõ tiếng Việt, từ viết tắt khi chat không còn bị viết hoa.\n\n• “nyc” và “dc” giữ nguyên như bạn gõ, không còn thành NYC và DC, kể cả sau những từ như “ok” hay “hello”. “uk”, “ms” và các từ viết tắt khác cũng vậy."</string>
     <string name="whats_new_in">"Có gì mới trong %1$s"</string>
     <string name="secret_save">"Lưu"</string>
     <string name="secret_change">"Đổi"</string>

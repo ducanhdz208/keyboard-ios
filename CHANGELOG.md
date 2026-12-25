@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.1 — 2026-12-25
+
+- **Chat words get no capitals on the Vietnamese keyboard.** `nyc` and `dc` stay as typed instead of turning into NYC and DC, and so do `uk`, `ms`, `hong` and the others. It happened after a word that also starts an English sentence, such as "ok", "hello" or "facebook". Names such as London still get their capital in an English sentence, and the English keyboard still writes NYC.
+
 ## 1.6.0 — 2026-12-25
 
 **Major security fix. Please update.** The whole app, its engine and its updates were reviewed and attacked on purpose. These holes are closed; nobody is known to have used any of them.

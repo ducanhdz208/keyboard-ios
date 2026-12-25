@@ -34,7 +34,8 @@ meant as another word. Each costs as much as its word is rare after the two word
 people misspell English cheaper. `KeyDecoder` finds the other words, allowing neighboring, missed,
 extra and swapped keys, and `Splitter` a missed space bar. `TelexKeys` lists the ways to type each
 syllable, and `LoanWords` the English words inside Vietnamese text. A common syllable only gives
-way to English keys in an English sentence, and a mark key typed twice counts as meant.
+way to English keys in an English sentence, and a mark key typed twice counts as meant. A chat word
+(`Teencode`) never becomes a name there: `nyc` stays `nyc`.
 
 Swipes: `KeyboardProofView` records the finger's way from a letter key as a `SwipePath`, and `SwipeTrail`
 draws the trail over the kept picture of the board, one mesh for each frame. From 0.85 key widths on it is

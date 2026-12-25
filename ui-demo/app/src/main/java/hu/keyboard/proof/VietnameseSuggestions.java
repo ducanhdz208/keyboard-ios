@@ -135,8 +135,11 @@ final class VietnameseSuggestions implements AutoCloseable {
     List<CompositionSession.Candidate> candidates = new ArrayList<>();
     for (String own : memory.complete(typed, 1)) candidates.add(new CompositionSession.Candidate(own, 0, true));
     for (String other : fix.others) candidates.add(new CompositionSession.Candidate(other, 0, true));
+    // A chat word is no name: "nyc" is "người yêu cũ" and "dc" is "được", also after "ok" or "hello".
+    boolean capitalsOnly = fix.word != null && fix.word.equalsIgnoreCase(typed) && Teencode.has(taps.keys);
+    String meant = capitalsOnly ? null : fix.word;
     // What Telex made of an English word goes back to its keys.
-    String result = fix.word == null && !word.equals(typed) ? typed : fix.word;
+    String result = meant == null && !word.equals(typed) ? typed : meant;
     return new CompositionSession.Result(fix.known, List.copyOf(candidates), result, null);
   }
 

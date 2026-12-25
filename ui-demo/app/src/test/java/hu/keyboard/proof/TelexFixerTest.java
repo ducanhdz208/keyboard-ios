@@ -203,6 +203,17 @@ public final class TelexFixerTest {
     assertEquals("chào", space("", "chafo"));
   }
 
+  /** English writes some of them as names: "NYC", "DC", "UK", "Hong". */
+  @Test
+  public void chatWordsGetNoCapitals() {
+    for (String before : new String[] {"", "ok ", "hello ", "facebook ", "check story ", "dc ", "I live in ", "gặp lại "})
+      for (String word : new String[] {"nyc", "dc", "uk", "hong", "ms", "dr", "bibi"})
+        assertEquals(before + word, word, typed(before, word));
+    // Other names still get theirs in an English sentence, and so do the typos in it.
+    assertEquals("London", typed("I live in ", "london"));
+    assertEquals("the", typed("I live in ", "teh"));
+  }
+
   @Test
   public void rareWordsStay() {
     for (String keys :
