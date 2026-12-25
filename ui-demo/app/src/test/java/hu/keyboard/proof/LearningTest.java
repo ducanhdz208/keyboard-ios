@@ -163,4 +163,65 @@ public final class LearningTest {
       assertSame(TapHabit.Shift.NONE, again.shift());
     }
   }
+
+  @Test
+  public void theScoreIsKeptForEachVersion() {
+    Tally tally = new Tally("1.6.3");
+    tally.load("1.6.3 100 8 1 20\n1.6.2 400 40 10 100\n1.6.1 10 0 0 0\n1.6.0 5 0 0 0\nbroken\n1.5.0 x 0 0 0\n");
+    assertNull("Nothing new", tally.save());
+    for (int i = 0; i < 100; i++) tally.count(Tally.Event.WORD);
+    tally.count(Tally.Event.BACKSPACE);
+    List<Tally.Counts> versions = tally.versions();
+    assertEquals(List.of("1.6.3", "1.6.2", "1.6.1"), versions.stream().map(Tally.Counts::version).collect(java.util.stream.Collectors.toList()));
+    assertEquals(200, versions.get(0).words());
+    assertEquals(10.5, versions.get(0).backspacesPerHundred(), 1e-9);
+    assertEquals(25, versions.get(1).undonePercent(), 1e-9);
+    Tally next = new Tally("1.7.0");
+    next.load(tally.save());
+    assertEquals("Nothing typed yet with the new one", "1.6.3", next.versions().get(0).version());
+    next.clear();
+    assertEquals("", next.save());
+  }
+
+  @Test
+  public void theSessionCountsWordsAndWhatBecameOfThem() {
+    java.util.Map<Tally.Event, Integer> counts = new java.util.EnumMap<>(Tally.Event.class);
+    CompositionSessionTest.Editor editor = new CompositionSessionTest.Editor();
+    CompositionSessionTest.Fixing engine = new CompositionSessionTest.Fixing();
+    CompositionSession session = new CompositionSession(editor, engine);
+    engine.session = session;
+    session.setTelex(true);
+    session.setLearner(
+        new CompositionSession.Learner() {
+          public boolean knows(String word) {
+            return false;
+          }
+
+          public void typed(String word, boolean inDictionary) {}
+
+          public void kept(String word) {}
+
+          public void chosen(String word) {}
+
+          public void mistaken(String word) {}
+
+          public void taps(String keys, int[] x, int[] y) {}
+
+          public void count(Tally.Event event) {
+            counts.merge(event, 1, Integer::sum);
+          }
+        });
+    session.reset(true);
+    CompositionSessionTest.tap(session, "tooi khpng bieets ");
+    assertEquals("tôi không biết ", editor.text);
+    session.backspace();
+    session.delete();
+    CompositionSessionTest.tap(session, "khpng ");
+    session.backspace();
+    assertTrue("Takes the correction back", session.delete());
+    session.setLearner(null);
+    CompositionSessionTest.tap(session, "tooi ");
+    session.backspace();
+    assertEquals(java.util.Map.of(Tally.Event.WORD, 4, Tally.Event.CORRECTED, 2, Tally.Event.BACKSPACE, 2, Tally.Event.UNDONE, 1), counts);
+  }
 }

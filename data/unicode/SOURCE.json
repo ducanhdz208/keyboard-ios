@@ -3,7 +3,7 @@
  "version": "18.0",
  "sha256": "8f3735cda1f92a779d78af67cf86066bb1f07143dc22f2ac29394d9bc57ab21a",
  "entries": 3972,
- "annotations": "unicode-org/cldr common/annotations/en.xml and annotationsDerived/en.xml",
+ "annotations": "unicode-org/cldr common/annotations and common/annotationsDerived, en.xml and vi.xml",
  "generated": "2026-11-11",
  "cldr_commit": "ba1b0a5a42af337b2ae879abe8971333b06c1f91",
  "cldr_sources": {
@@ -14,6 +14,14 @@
   "en-derived.xml": {
    "url": "https://raw.githubusercontent.com/unicode-org/cldr/ba1b0a5a42af337b2ae879abe8971333b06c1f91/common/annotationsDerived/en.xml",
    "sha256": "a4a6c1a4c341d94179cb116623c5f44c47400a5bc55da483423ef7430ecf622e"
+  },
+  "vi.xml": {
+   "url": "https://raw.githubusercontent.com/unicode-org/cldr/ba1b0a5a42af337b2ae879abe8971333b06c1f91/common/annotations/vi.xml",
+   "sha256": "3fffc2f2e662330cb965e5be13b8224e417822ad0b20ae0b8f205f098a212cb0"
+  },
+  "vi-derived.xml": {
+   "url": "https://raw.githubusercontent.com/unicode-org/cldr/ba1b0a5a42af337b2ae879abe8971333b06c1f91/common/annotationsDerived/vi.xml",
+   "sha256": "bc0dd605678bee7f8b0af81f30f41c27a51de02b894b39d9f7379233c3ede274"
   }
  }
 }

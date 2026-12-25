@@ -2,7 +2,7 @@
   "generator": "tools/extract_vietnamese_counts.py",
   "license": "CC-BY-SA-4.0",
   "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
-  "license_note": "Counts adapted from the two CC BY-SA 4.0 sources below: only valid Vietnamese syllables kept, tone marks normalized to classic placement, Wikipedia counted once per article, pairs pruned; loans.tsv keeps the subtitles' foreign words that the English dictionary has. The adapted counts are shared under CC BY-SA 4.0; CC lists GPLv3 as a compatible license for adaptations, so the app stays GPL-3.0-only.",
+  "license_note": "Counts adapted from the two CC BY-SA 4.0 sources below: only valid Vietnamese syllables kept, tone marks normalized to classic placement, Wikipedia counted once per article; loans.tsv keeps the subtitles' foreign words that the English dictionary has. The adapted counts are shared under CC BY-SA 4.0; CC lists GPLv3 as a compatible license for adaptations, so the app stays GPL-3.0-only.",
   "inputs": {
     "subtitles": {
       "title": "FrequencyWords, 2018 Vietnamese full list (from OpenSubtitles 2018)",
@@ -26,12 +26,9 @@
     "syllables.tsv": {
       "sha256": "b306c94ffc3105114523459e3bce6932ea8d41bbde73d4c5bebe75ed35b390e6"
     },
-    "pairs.tsv.gz": {
-      "sha256": "fa41208bf626dc155052c086c571f685f1e980709abea39f6309d6b65573f303"
-    },
     "loans.tsv": {
       "sha256": "ba091e6843ac61ec8580c57cde2ca4adb16927799b599f76c38ee6c4e87568de"
     }
   },
-  "app_assets": "ui-demo/app/src/main/assets/vietnamese/ holds syllables.tsv and loans.tsv as they are and pairs.tsv decompressed (Android's asset packager unpacks .gz files)."
+  "app_assets": "ui-demo/app/src/main/assets/vietnamese/ holds both files as they are."
 }

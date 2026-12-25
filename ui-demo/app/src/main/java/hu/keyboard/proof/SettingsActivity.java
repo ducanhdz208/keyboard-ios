@@ -326,6 +326,7 @@ public final class SettingsActivity extends Activity {
         case "dictation" -> dictation();
         case "privacy" -> privacy();
         case "licenses" -> licenses();
+        case "score" -> score();
         case "update" -> updateScreen();
         default -> home();
       }
@@ -350,6 +351,7 @@ public final class SettingsActivity extends Activity {
           case "dictation" -> R.string.dictation;
           case "privacy" -> R.string.privacy_title;
           case "licenses" -> R.string.open_source_licenses;
+          case "score" -> R.string.score;
           case "update" -> R.string.updates;
           default -> R.string.settings;
         });
@@ -689,7 +691,16 @@ public final class SettingsActivity extends Activity {
     page.note(getString(R.string.targets_note));
 
     page.section(null);
-    toggle(R.string.learn_typing, "learn_typing", true);
+    View[] score = new View[1];
+    page.toggle(
+        getString(R.string.learn_typing),
+        settings.enabled("learn_typing", true),
+        (button, value) -> {
+          settings.prefs.edit().putBoolean("learn_typing", value).apply();
+          IosPage.show(score[0], value);
+        });
+    score[0] = page.row(getString(R.string.score), "", "", Accessory.PUSH, () -> open("score"));
+    IosPage.show(score[0], settings.enabled("learn_typing", true));
     page.note(getString(R.string.learn_note));
 
     page.section("Emoji");
@@ -719,6 +730,28 @@ public final class SettingsActivity extends Activity {
     page.section(getString(R.string.feedback));
     toggle(R.string.vibration, "haptic", false);
     toggle(R.string.key_sound, "sound", false);
+  }
+
+  /** How the typing went with this version and the ones before it. */
+  private void score() {
+    page.placard("keyboard", IosUi.GREY, getString(R.string.score));
+    List<Tally.Counts> versions = TypingMemory.score(this).versions();
+    if (versions.isEmpty()) {
+      page.section(null);
+      page.paragraph(getString(R.string.score_empty), 15);
+    }
+    for (Tally.Counts counts : versions) {
+      page.section(getString(R.string.score_version, counts.version()));
+      number(R.string.score_backspaces, String.format(getResources().getConfiguration().getLocales().get(0), "%.1f", counts.backspacesPerHundred()));
+      number(R.string.score_corrected, Math.round(counts.correctedPercent()) + "%");
+      number(R.string.score_undone, Math.round(counts.undonePercent()) + "%");
+      number(R.string.score_words, String.format(getResources().getConfiguration().getLocales().get(0), "%,d", counts.words()));
+    }
+    if (!versions.isEmpty()) page.note(getString(R.string.score_note));
+  }
+
+  private void number(int title, String value) {
+    page.row(getString(title), value, "", Accessory.NONE, null);
   }
 
   /** Theme and style under a live picture of the keyboard, so the two can be compared. */

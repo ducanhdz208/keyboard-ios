@@ -30,7 +30,7 @@ public final class UpdatesTest {
   private final Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
   private MockWebServer github, files;
   private Updates updates;
-  private String api, downloads;
+  private String downloads;
 
   @Before
   public void serve() throws Exception {
@@ -44,7 +44,6 @@ public final class UpdatesTest {
     for (MockWebServer one : new MockWebServer[] {github, files}) one.useHttps(server.sslSocketFactory(), false);
     github.start();
     files.start();
-    api = github.url("/repos/x/").toString();
     downloads = github.url("/x/releases/download/").toString();
     updates =
         new Updates(
@@ -53,8 +52,7 @@ public final class UpdatesTest {
                 .sslSocketFactory(trust.sslSocketFactory(), trust.trustManager())
                 .followSslRedirects(false)
                 .build(),
-            api,
-            downloads);
+            github.url("/x/releases/").toString());
   }
 
   @After
@@ -99,7 +97,7 @@ public final class UpdatesTest {
     assertEquals("New", updates.news("English"));
     assertEquals("", updates.news("Deutsch"));
     RecordedRequest asked = github.takeRequest();
-    assertEquals("/repos/x/releases/latest", asked.getPath());
+    assertEquals("/x/releases/latest/download/update.json", asked.getPath());
     assertNull("Nobody has to sign in", asked.getHeader("Authorization"));
     github.enqueue(new MockResponse().setBody(json));
     main(() -> updates.check("9.0.0"));
@@ -108,7 +106,7 @@ public final class UpdatesTest {
 
   @Test
   public void aBusyGitHubAndNoConnectionAreTold() throws Exception {
-    github.enqueue(new MockResponse().setResponseCode(403)); // Too many questions from this address.
+    github.enqueue(new MockResponse().setResponseCode(503));
     main(() -> updates.check("1.5.4"));
     await(Updates.State.FAILED);
     github.shutdown();

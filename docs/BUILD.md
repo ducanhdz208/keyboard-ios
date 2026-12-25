@@ -26,6 +26,9 @@ cd ui-demo
 | Debug | `debug/app-debug.apk` | `io.github.ducanhdz208.keyboardios.debug` |
 | Release | `release/app-release-unsigned.apk` | `io.github.ducanhdz208.keyboardios` |
 
+`TypingScoreTest` types the sentences of `bench/text` with the slips of real people and prints how many words come
+out wrong, in `ui-demo/app/build/test-results/`. Look at these numbers before and after a change to auto-correction.
+
 The two install side by side and have separate settings. Add `-Ptrial=name` to a debug build that is
 only to be tried on a phone: it cannot be debugged or tested then, but runs as fast as a release and shows the name
 after its version. For a signed release build, see

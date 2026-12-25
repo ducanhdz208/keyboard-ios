@@ -41,7 +41,7 @@
     <td width="50%" valign="top">
       <img src="docs/images/key-areas.png" alt="Live key areas after typing ther: the E key has grown over its neighbors" /><br />
       <b>Keys that grow while you type</b><br />
-      After <code>ther</code>, the gap next to E types an E. The drawn keys never move, and the middle of a key always types that key.
+      After <code>ther</code>, the gap next to E types an E. The drawn keys never move, and the middle of a key always types that key. A letter that slips onto the edge of the space bar counts too.
     </td>
     <td width="50%" valign="top">
       <img src="docs/images/trackpad.png" alt="The keys go blank while the space bar is held" /><br />
@@ -58,7 +58,7 @@
     <td width="50%" valign="top">
       <img src="docs/images/emoji.png" alt="The emoji panel with search and categories" /><br />
       <b>One continuous emoji strip</b><br />
-      Recents, skin tones and keyword search, with no pages to flip.
+      Recents, skin tones and a search that knows Vietnamese and English, with no pages to flip.
     </td>
   </tr>
 </table>
@@ -100,7 +100,8 @@ usual words are not learned unless you choose them in the suggestion strip.
 
 - Dictation that keeps listening through pauses and writes the punctuation you say: "phẩy", "chấm hỏi", "new line". Only a question mark may come by itself. With your own Gemini API key it is live, and "Jimmy, not Gemini" corrects what you said before
 - Learns where your taps land and the words only you use, on the phone only
-- Next-word predictions after every space
+- Next-word predictions after every space, from the two words before
+- A typing score that shows whether you press Backspace less with a new version
 - Clipboard history with pinning
 - iOS-style numpad, compact landscape layout, optional number row
 - Light and dark, in Liquid Glass (the default) or Standard
@@ -127,7 +128,7 @@ Tap the globe to switch between Vietnamese and English.
 
 ## Install
 
-1. Download `Keyboard-iOS-1.6.2.apk` from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and open it. Android asks once whether your browser may install apps.
+1. Download `Keyboard-iOS-1.6.3.apk` from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and open it. Android asks once whether your browser may install apps.
 2. Open **Keyboard iOS**, tap the card at the top, and follow its two steps: enable the keyboard, then select it.
 
 It starts in Liquid Glass. If you prefer solid keys, choose Standard in **Settings → Keyboard → Theme &

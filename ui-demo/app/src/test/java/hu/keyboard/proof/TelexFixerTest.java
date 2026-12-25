@@ -23,9 +23,6 @@ public final class TelexFixerTest {
 
   /** What a space makes of these keys on the Vietnamese keyboard, English sentences included. */
   private String typed(String before, String keys) {
-    TypingModels.Vietnamese loaded =
-        new TypingModels.Vietnamese(
-            TypingData.SYLLABLES, TypingData.VIETNAMESE, TypingData.FIXER, TypingData.ENGLISH_FIXER);
     int[] x = new int[keys.length()], y = new int[keys.length()];
     for (int i = 0; i < x.length; i++) {
       float[] tap = TypingData.middle(keys.charAt(i));
@@ -34,7 +31,7 @@ public final class TelexFixerTest {
     }
     String word = compose(keys);
     CompositionSession.Result result =
-        VietnameseSuggestions.suggest(loaded, word, keys, before, x, y, TypingData.TARGETS, memory);
+        VietnameseSuggestions.suggest(TypingData.vietnamese(), word, keys, before, x, y, TypingData.TARGETS, memory);
     return result.fix() == null ? word : result.fix();
   }
 

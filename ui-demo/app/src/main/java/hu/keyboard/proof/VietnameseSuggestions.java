@@ -62,7 +62,7 @@ final class VietnameseSuggestions implements AutoCloseable {
               loaded == null
                   ? new CompositionSession.Result(true, List.of())
                   : word.isEmpty()
-                      ? predict(loaded.syllables(), before)
+                      ? predict(loaded.following(), before)
                       : suggest(loaded, word, keys, before, x, y, targets, memory);
           main.post(
               () -> {
@@ -71,9 +71,9 @@ final class VietnameseSuggestions implements AutoCloseable {
         });
   }
 
-  private static CompositionSession.Result predict(VietnameseModel model, String before) {
+  static CompositionSession.Result predict(NextSyllables following, String before) {
     List<CompositionSession.Candidate> candidates = new ArrayList<>();
-    for (String next : model.predict(CompositionSession.contextWord(before), 3))
+    for (String next : following.words(before, 3))
       candidates.add(new CompositionSession.Candidate(next, 1, true));
     return new CompositionSession.Result(false, List.copyOf(candidates));
   }
@@ -112,7 +112,7 @@ final class VietnameseSuggestions implements AutoCloseable {
       candidates.add(new CompositionSession.Candidate(own, 0, true));
     // Words that go on from the typed one come first, unless it is a typo.
     if (fix.word != null) near(candidates, fix);
-    for (VietnameseModel.Suggestion s : loaded.syllables().suggest(word, CompositionSession.contextWord(before), 6))
+    for (VietnameseModel.Suggestion s : loaded.syllables().suggest(word, loaded.following().after(before), 6))
       candidates.add(new CompositionSession.Candidate(s.text(), (float) s.probability(), true));
     if (fix.word == null) near(candidates, fix);
     return new CompositionSession.Result(fix.known, List.copyOf(candidates), fix.word, fix.keys);

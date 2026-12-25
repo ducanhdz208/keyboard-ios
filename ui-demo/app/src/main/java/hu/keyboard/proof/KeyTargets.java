@@ -20,6 +20,8 @@ final class KeyTargets {
   private static final float SLIP = 8;
   /** The cost of a tap for a key that is not next to it. */
   static final float ASTRAY = 10;
+  /** How far into the keys below the letters a tap may still mean a letter, in key steps. */
+  private static final float BELOW = 0.3f;
 
   private final char[] letters;
   private final float[] x, y;
@@ -63,10 +65,10 @@ final class KeyTargets {
     return new KeyTargets(letters, x, y, stepX, stepY, spaceLeft, spaceRight, shift);
   }
 
-  /** The letter key at a point of the letter rows for the debug overlay, or -1 outside them. */
+  /** The letter key at a point for the debug overlay, or -1 where there is none. */
   int at(float pointX, float pointY, NextKeys.Odds odds) {
     int plain = plain(pointX, pointY);
-    return plain < 0 ? -1 : resolve(pointX, pointY, plain, odds);
+    return plain < 0 ? above(pointX, pointY, odds) : resolve(pointX, pointY, plain, odds);
   }
 
   /** The letter key whose own area holds the point, or -1 when that is not a letter. */
@@ -92,6 +94,27 @@ final class KeyTargets {
       // Only the keys around the tap: further ones are never what the finger aimed at.
       if (Math.abs(tapX - x[i]) >= stepX || Math.abs(tapY - y[i]) >= stepY) continue;
       float score = score(tapX, tapY, i, odds);
+      if (score > bestScore) {
+        bestScore = score;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * The letter key that a tap at the top edge of the keys below means, or -1 to leave it to them. A thumb
+   * that aims at B or N often comes down on the space bar, which would cut the word in two. The letter only
+   * gets such a tap where the word goes on with it rather than ends, and there the odds count in full.
+   */
+  int above(float tapX, float tapY, NextKeys.Odds odds) {
+    float edge = spaceY - stepY / 2;
+    if (odds == null || tapY < edge || tapY > edge + BELOW * stepY) return -1;
+    float dy = (tapY - spaceY) / stepY / shift.spreadY, bestScore = odds.over - dy * dy / 2;
+    int best = -1;
+    for (int i = 0; i < letters.length; i++) {
+      if (Math.abs(tapX - x[i]) >= stepX || Math.abs(tapY - y[i]) >= stepY) continue;
+      float score = odds.open + odds.log(letters[i]) - distance(tapX, tapY, i);
       if (score > bestScore) {
         bestScore = score;
         best = i;
@@ -195,8 +218,9 @@ final class KeyTargets {
     return edge(y, -1) - stepY / 2;
   }
 
+  /** With the edge of the keys below that a letter may take over. */
   float bottom() {
-    return edge(y, 1) + stepY / 2;
+    return edge(y, 1) + stepY / 2 + BELOW * stepY;
   }
 
   private static float edge(float[] middles, int side) {

@@ -42,6 +42,14 @@
     <string name="targets_note">"Taps between two letters pick the one that fits."</string>
     <string name="learn_typing">"Learn from my typing"</string>
     <string name="learn_note">"Stays on this phone. Turning it off deletes it."</string>
+    <string name="score">"Typing score"</string>
+    <string name="score_empty">"Type for a while, then look here again."</string>
+    <string name="score_version">"Version %1$s"</string>
+    <string name="score_backspaces">"Backspaces per 100 words"</string>
+    <string name="score_corrected">"Words the keyboard fixed"</string>
+    <string name="score_undone">"Fixes you took back"</string>
+    <string name="score_words">"Words"</string>
+    <string name="score_note">"Fewer Backspaces mean fewer mistakes. Only numbers are kept."</string>
     <string name="speech_recognition">"Without a key or Internet"</string>
     <string name="microphone_dictation">"Enable dictation"</string>
     <string name="microphone_permission">"Microphone permission"</string>
@@ -138,7 +146,7 @@
     <string name="speech_consent_message">"With your API key, dictation sends your voice and the dictated text to Google, which may use them to improve its products if the key is free. Without a key or Internet it uses your phone’s speech recognizer, which may upload your voice too. Nothing you type is sent."</string>
     <string name="speech_consent_allow">"Allow"</string>
     <string name="speech_consent_decline">"Not now"</string>
-    <string name="privacy_summary">"Typing\nEverything you type stays on this phone. No account, no ads, no analytics.\n\nKept on this phone\nWords it learned and your clipboard history. Turning either off deletes it.\n\nInternet\nFor two things only: dictation, which sends your voice to Google or your phone’s speech recognizer once you agree, and new versions from GitHub.\n\nAndroid’s warning\nAndroid warns about every keyboard, because a keyboard can see what you type. It is not a sign of malware."</string>
+    <string name="privacy_summary">"Typing\nEverything you type stays on this phone. No account, no ads, no analytics.\n\nKept on this phone\nWhat it learned from your typing, and your clipboard history. Turning either off deletes it.\n\nInternet\nFor two things only: dictation, which sends your voice to Google or your phone’s speech recognizer once you agree, and new versions from GitHub.\n\nAndroid’s warning\nAndroid warns about every keyboard, because a keyboard can see what you type. It is not a sign of malware."</string>
     <string name="recognizer_setup">"Select a default speech recognizer in Android voice input settings, then tap the microphone again."</string>
     <string name="number_row">"Number row"</string>
     <string name="donate_title">"Support the developer"</string>
@@ -175,7 +183,7 @@
     <string name="update_failed">"Try again later"</string>
     <string name="update_offline">"No connection to GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new">"Chat words stay as you typed them, also after “ok” and other English words.\n\n• On the Vietnamese keyboard, “ok ko” no longer becomes “ok ok”, “ok bt” no longer “ok but” and “dc ib” no longer “dc in”.\n• “nyc” and “dc” get no capitals."</string>
+    <string name="whats_new">"Better guesses in Vietnamese, and a space bar that forgives.\n\n• Suggestions look at the last two words: after “cảm ơn” come “anh”, “bạn” and “các”.\n• A letter tapped on the edge of the space bar goes on with the word.\n• Emoji search understands Vietnamese: “cười”, “sinh nhật”, “chó”.\n• New: Settings → Keyboard → Typing score."</string>
     <string name="whats_new_in">"New in %1$s"</string>
     <string name="secret_save">"Save"</string>
     <string name="secret_change">"Change"</string>

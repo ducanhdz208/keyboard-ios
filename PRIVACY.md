@@ -8,7 +8,7 @@ releases built from it, not about every APK that uses the project's name.
 | --- | --- |
 | Typing, swiping, accent choices, correction, next-word predictions and emoji search | On the device; text is committed to the app in which you are typing |
 | Settings, recent emoji, optional imported font | Private application storage |
-| Learning from your typing | Words that no dictionary has and tap positions, in private app storage on the device; on by default, turning it off deletes them |
+| Learning from your typing | Words that no dictionary has, tap positions and a typing score in numbers, in private app storage on the device; on by default, turning it off deletes them |
 | Clipboard history | Keeps copied text in private app storage on the device until you delete it; on by default, turning it off deletes it |
 | Optional dictation with your own API key | Google's Gemini API: your voice while the microphone is on, and the dictated text to correct it, after separate approval |
 | Optional dictation without a key | Installed speech-recognition provider, usually Google; audio may be uploaded after separate approval |
@@ -58,13 +58,16 @@ in private app storage too, and so is a copy of the English fallback dictionary,
 app's own word lists ever be unreadable.
 
 **Learning.** It is on by default and can be turned off under Settings → Keyboard, which
-deletes everything it learned. Two small files in private, no-backup app storage hold it:
+deletes everything it learned. Three small files in private, no-backup app storage hold it:
 
 - Words that you typed and no dictionary has, such as names and slang, and words you kept by
   undoing a correction, each with how often you typed it: at most 1,500 single words. There
   are no sentences, times, apps or neighboring words.
 - How far your taps land from the middle of each letter key and how much they scatter, as
   running averages with a count per key. The single taps are not kept.
+- The typing score: for each of the last three versions of the app how many words you typed, how many
+  of them the keyboard fixed, how many fixes you took back and how often you pressed Backspace. Those
+  are four numbers for each version, without any words.
 
 Nothing is learned in password, email, web address and number fields, in fields that ask for
 no suggestions, in apps that ask keyboards not to learn, as private browsing does, or while the phone is locked. A
@@ -110,11 +113,11 @@ which explicitly describes remote audio processing as a possible implementation.
 
 ## Updates
 
-When you open the settings, once a day at most, and when you tap **Check for updates**, the app asks GitHub
-for the newest [release](https://github.com/ducanhdz208/keyboard-ios/releases) of this project. **Settings →
+When you open the settings, once a day at most, and when you tap **Check for updates**, the app reads a
+small file of the newest [release](https://github.com/ducanhdz208/keyboard-ios/releases) of this project from GitHub. **Settings →
 Updates → Check automatically** turns the first of the two off. GitHub sees your IP address, as with any
 visit, and nothing else about you. The app never installs anything on its own: you tap the update, it
-compares the file with the SHA-256 checksum that GitHub lists, and Android checks the signature and asks you.
+compares the APK with the SHA-256 checksum in that file, and Android checks the signature and asks you.
 
 ## Your API key
 

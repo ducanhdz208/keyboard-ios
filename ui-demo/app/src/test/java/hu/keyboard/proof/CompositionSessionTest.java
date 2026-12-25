@@ -133,8 +133,7 @@ public final class CompositionSessionTest {
       assertEquals(keys, keys.length(), x.length);
       callback.accept(
           VietnameseSuggestions.suggest(
-              new TypingModels.Vietnamese(
-                  TypingData.SYLLABLES, TypingData.VIETNAMESE, TypingData.FIXER, TypingData.ENGLISH_FIXER),
+              TypingData.vietnamese(),
               word, keys, session == null ? previous : session.before(), x, y, TypingData.TARGETS, memory));
     }
   }

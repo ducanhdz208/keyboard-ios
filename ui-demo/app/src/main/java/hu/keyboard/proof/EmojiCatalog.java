@@ -9,15 +9,16 @@ import java.util.*;
 import org.json.*;
 
 /**
- * Complete versioned Unicode data with CLDR keywords per language (hu, en, de, fr, es, it, pt, pl,
- * nl), including variants. Search matches the active language, English and the Unicode name.
+ * Complete versioned Unicode data with keywords in English and Vietnamese, including variants. Search goes by
+ * whole words first: of the typing language with their marks, then without them, then of English.
  */
 public final class EmojiCatalog {
   public static final class Entry {
     public final String emoji, name, keywords, key;
     public final int group;
     private final Map<String, String> kw;
-    private String searchLanguage, searchText;
+    /** The keywords as "|one|two words|", in the language they were last searched in: as written, and plain. */
+    private String searchLanguage, own, ownPlain, english;
 
     Entry(JSONObject value) {
       this(
@@ -50,13 +51,42 @@ public final class EmojiCatalog {
           + name;
     }
 
-    /** {@code query} must already be {@link #normalize normalized}. */
-    public boolean matches(String query, String language) {
+    /** How well the keywords fit a search, 0 best, or {@link #NO}. */
+    int rank(Search search, String language) {
       if (!language.equals(searchLanguage)) {
-        searchText = normalize(emoji + " " + keywords(language));
+        String code = language.split("[-_]")[0].toLowerCase(Locale.ROOT);
+        english = normalize("|" + name + "|" + kw.getOrDefault("en", "").replace(" | ", "|") + "|");
+        own = code.equals("en") ? english : "|" + kw.getOrDefault(code, "").replace(" | ", "|") + "|";
+        ownPlain = normalize(own);
         searchLanguage = language;
       }
-      return searchText.contains(query);
+      if (search.text.isEmpty() || emoji.equals(search.text) || name.equalsIgnoreCase(search.text)) return 0;
+      int rank = fit(own, search.text);
+      if (rank < NO || search.marked) return rank;
+      rank = Math.min(rank, FITS + fit(ownPlain, search.plain));
+      rank = Math.min(rank, 2 * FITS + fit(english, search.plain));
+      return Math.min(rank, NO);
+    }
+
+    /** Whether the letters stand anywhere in the keywords, also inside a word. */
+    boolean holds(Search search) {
+      return ownPlain.contains(search.plain) || english.contains(search.plain);
+    }
+
+    /**
+     * 0 to 3 for a whole keyword, as the more fitting ones come first, 4 for whole words of one, 5 and 6 where
+     * its first or another word starts so.
+     */
+    private static int fit(String keywords, String text) {
+      int best = NO, place = -1, from = 0;
+      for (int at = keywords.indexOf(text); at >= 0; at = keywords.indexOf(text, at + 1)) {
+        for (; from < at; from++) if (keywords.charAt(from) == '|') place++;
+        char before = at == 0 ? 0 : keywords.charAt(at - 1), after = keywords.charAt(at + text.length());
+        boolean first = before == '|', whole = after == '|' || after == ' ';
+        if (!first && before != ' ') continue;
+        best = Math.min(best, first && after == '|' ? Math.min(place, 3) : whole ? 4 : first ? 5 : 6);
+      }
+      return best;
     }
 
     private static Map<String, String> languages(JSONObject value) {
@@ -67,6 +97,24 @@ public final class EmojiCatalog {
           result.put(lang, value.optString(lang));
         }
       return result;
+    }
+  }
+
+  /** The number of ways to fit the keywords of one kind, and the rank of no fit at all. */
+  private static final int FITS = 7, NO = 100;
+
+  /** A search as typed and without marks. Marks say which word is meant, so then only those count. */
+  static final class Search {
+    final String text, plain;
+    final boolean marked;
+
+    Search(String typed) {
+      StringBuilder words = new StringBuilder();
+      for (String word : typed.trim().toLowerCase(Locale.ROOT).split("\\s+"))
+        words.append(words.length() == 0 ? "" : " ").append(VietnameseModel.normalize(word));
+      text = words.toString();
+      plain = normalize(text);
+      marked = !plain.equals(text);
     }
   }
 
@@ -135,9 +183,9 @@ public final class EmojiCatalog {
   }
 
   public List<Entry> filter(KeyboardSettings settings, int group, String query, String language) {
-    String q = normalize(query);
+    if (!query.isBlank()) return search(display(settings), query, language);
     List<Entry> result = new ArrayList<>();
-    if (group == 0 && q.isEmpty()) {
+    if (group == 0) {
       for (String recent : settings.text("emoji_recent", "").split("\\|"))
         if (!recent.isEmpty()) {
           for (Entry item : all)
@@ -148,12 +196,24 @@ public final class EmojiCatalog {
         }
       return result;
     }
-    for (Entry item : display(settings)) {
-      if (q.isEmpty()
-          ? item.group == group
-          : item.matches(q, language)) result.add(item);
-    }
+    for (Entry item : display(settings)) if (item.group == group) result.add(item);
     return result;
+  }
+
+  /** The emoji that a search is for, the best first and otherwise in their usual order. */
+  static List<Entry> search(List<Entry> among, String query, String language) {
+    Search search = new Search(query);
+    List<List<Entry>> ranks = new ArrayList<>();
+    for (int i = 0; i < 3 * FITS; i++) ranks.add(new ArrayList<>());
+    for (Entry item : among) {
+      int rank = item.rank(search, language);
+      if (rank < NO) ranks.get(rank).add(item);
+    }
+    List<Entry> found = new ArrayList<>();
+    for (List<Entry> rank : ranks) found.addAll(rank);
+    if (found.isEmpty() && !search.marked && search.plain.length() > 2)
+      for (Entry item : among) if (item.holds(search)) found.add(item);
+    return found;
   }
 
   public void remember(KeyboardSettings settings, String emoji) {
@@ -179,10 +239,12 @@ public final class EmojiCatalog {
     return values;
   }
 
+  /** Small letters without marks, and đ as d. */
   public static String normalize(String text) {
     return java.text.Normalizer.normalize(
             text.toLowerCase(Locale.ROOT), java.text.Normalizer.Form.NFD)
-        .replaceAll("\\p{M}", "");
+        .replaceAll("\\p{M}", "")
+        .replace('đ', 'd');
   }
 
   // Keep the full catalog for other devices and imported fonts. Avoid empty boxes in the IME.

@@ -40,6 +40,7 @@ python3 tools/verify_engine_sources.py
 python3 tools/verify_public_release.py
 python3 tools/verify_translations.py
 news="$(python3 tools/whats_new.py)"
+command -v curl >/dev/null || stop "curl is missing"
 
 echo "== Testing and building (a few minutes)"
 output=ui-demo/app/build/outputs/apk/release
@@ -59,6 +60,7 @@ known="$(grep -oE '([0-9A-F]{2}:){31}[0-9A-F]{2}' docs/RELEASE.md)"
 mkdir -p release
 cp "$output/app-release.apk" "$apk"
 sum="$(shasum -a 256 "$apk" | cut -d ' ' -f 1)"
+python3 tools/update_file.py "$version" "$apk" > release/update.json
 commit="$(git rev-parse --short=7 HEAD)"
 
 notes="$(mktemp)"
@@ -104,8 +106,8 @@ read -r -p "Publish $tag now? [y/N] " answer
 [[ "$(git branch --show-current)" == main ]] || git fetch --quiet . HEAD:main
 git tag -f "$tag" >/dev/null
 git push origin HEAD:refs/heads/main "refs/tags/$tag" # In full, as a branch may be called like the tag.
-gh release create "$tag" "$apk" --repo "$repository" --title "$tag" --notes-file "$notes" --verify-tag ||
-  stop "main and $tag are pushed, but there is no release yet; add one with $apk at $page/releases/new?tag=$tag"
+gh release create "$tag" "$apk" release/update.json --repo "$repository" --title "$tag" --notes-file "$notes" --verify-tag ||
+  stop "main and $tag are pushed, but there is no release yet; add one with $apk and release/update.json at $page/releases/new?tag=$tag"
 # Drafts are seen by the owner alone. Their files and tags stay: gh release edit v1.2.3 --draft=false
 public="$(gh release list --repo "$repository" --limit 100 --json tagName,isDraft --jq '.[] | select(.isDraft | not) | .tagName')" ||
   stop "$tag is out, but the earlier releases can still be downloaded; hide each one: gh release edit v1.2.3 --draft"
@@ -113,4 +115,12 @@ for old in $public; do
   [[ "$old" == "$tag" ]] || gh release edit "$old" --repo "$repository" --draft >/dev/null ||
     echo "$old can still be downloaded. Hide it: gh release edit $old --repo $repository --draft" >&2
 done
+# From 1.6.3 on, installed apps read this file.
+for wait in 0 3 10 20; do
+  sleep "$wait"
+  offered="$(curl -sSfL "$page/releases/latest/download/update.json" || true)"
+  [[ "$offered" != "$(cat release/update.json)" ]] || break
+done
+[[ "$offered" == "$(cat release/update.json)" ]] ||
+  stop "$tag is out, but $page/releases/latest/download/update.json is not its update.json, so apps do not see it"
 echo "Published: $page/releases/tag/$tag"

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.3 — 2026-12-26
+
+- **Better next words in Vietnamese.** Suggestions look at the last two words instead of one: after `cảm ơn` they offer "anh", "bạn" and "các". In the test sentences the right word is now among the three 27% of the time, up from 12%. Words that you have begun and the key areas profit too. The app had these phrases already, but used them for auto-correction only.
+- **A space bar that forgives.** A letter tapped a little too low, on the edge of the space bar, goes on with the word if it is not over yet: `khô` and N make "khôn" instead of "khô " and a new word. In simulated typing this catches about half of such slips, and none of 31,000 real spaces was lost. The keys next to the space bar do the same.
+- **Emoji search in Vietnamese.** Every emoji has Vietnamese words now, Telex works in the search field, and whole words come first: `chó` finds dogs, no longer chopsticks and a haircut.
+- **Typing score.** **Settings → Keyboard → Typing score** shows for each version how often you pressed Backspace, how many words the keyboard fixed and how many fixes you took back. It keeps numbers only, on the phone, and goes when you turn off **Learn from my typing**.
+- **Updates** no longer fail with "Try again later" because other people on the same mobile network or VPN asked GitHub too often.
+- Switching to another keyboard in the middle of a word that this one does not know could crash it. Fixed.
+
 ## 1.6.2 — 2026-12-25
 
 - **Chat words stay after "ok" and other English words.** On the Vietnamese keyboard, one such word was enough to take the next one for English, so `ok ko` became "ok ok", `ok bt` "ok but" and `dc ib` "dc in". Chat words and common Vietnamese words without marks, as in `sorry tao`, now only give way when the whole sentence is clearly English. Typos in English sentences are fixed as before; right after a lone "ok" or "hello", a few more are left as typed.

@@ -8,7 +8,7 @@ import java.util.Locale;
 
 /**
  * How likely each letter key is to come next. Looks at every word of the dictionary that starts
- * with the keys typed so far, weighted by how often people use it, at the word before, and at the
+ * with the keys typed so far, weighted by how often people use it, at the words before, and at the
  * user's own words. What no word explains falls back to the {@link LetterModel}.
  */
 final class NextKeys {
@@ -27,19 +27,31 @@ final class NextKeys {
   /** The last words that tell the language, and the share of a word that a language does not list. */
   private static final int TELLING = 8;
   private static final double UNLISTED = 1e-7;
-  /** Weight of the words expected after the previous one, against all words. */
+  /** Weight of the words expected after the previous ones, against all words, and the most of them. */
   private static final double EXPECTED = 0.4;
+  private static final int MOST = 40;
 
-  /** The chance of each letter key; does not change once made. */
+  /** The chance that the word is over before it has begun, as with a second space in a row. */
+  private static final double NOTHING_TYPED = 0.02;
+  /** The chance that a word no list has ends after any of its letters. */
+  private static final double NOVEL_ENDS = 0.25;
+
+  /** The chance of each letter key, and that the word ends here; does not change once made. */
   static final class Odds {
     private final float[] logs;
+    /** Natural logs of the probability that the word is over, and that it goes on. */
+    final float over, open;
 
-    private Odds(double[] shares) {
+    /** @param ends the share of the words that are over, in the same measure as {@code shares} */
+    private Odds(double[] shares, double ends) {
       double total = 0;
       for (double share : shares) total += share;
       logs = new float[shares.length];
       for (int i = 0; i < logs.length; i++)
         logs[i] = (float) Math.log(0.99 * (total > 0 ? shares[i] / total : 0) + 0.01 / KeyTree.LETTERS);
+      double end = Math.max(0.01, Math.min(0.99, total + ends > 0 ? ends / (total + ends) : 0.5));
+      over = (float) Math.log(end);
+      open = (float) Math.log(1 - end);
     }
 
     /** Natural log of the probability of a lowercase letter key. */
@@ -49,11 +61,11 @@ final class NextKeys {
     }
 
     boolean same(Odds other) {
-      return other != null && Arrays.equals(logs, other.logs);
+      return other != null && over == other.over && Arrays.equals(logs, other.logs);
     }
   }
 
-  /** What to expect after one word: the keys of likely next words. */
+  /** What to expect after a text: the keys of likely next words. */
   static final class Expected {
     static final Expected NOTHING = new Expected(List.of(), PHRASE_STARTS);
 
@@ -70,6 +82,7 @@ final class NextKeys {
   private final LetterModel letters;
   private final KeyTree english, loans;
   private final VietnameseModel vietnamese;
+  private final NextSyllables following;
   private final TelexKeys telex;
   /** The keys of the user's own words, kept while the list stays the same. Main thread only. */
   private List<WordMemory.Own> ownWords = List.of();
@@ -79,20 +92,27 @@ final class NextKeys {
    * @param english every English word, or null for a language that has no such list
    */
   NextKeys(LetterModel letters, KeyTree english) {
-    this(letters, english, null, null, null);
+    this(letters, english, null, null, null, null);
   }
 
   /** For typing Vietnamese: the syllables, {@code telex} for their keys, and foreign words. */
-  NextKeys(LetterModel letters, LoanWords foreign, VietnameseModel vietnamese, TelexKeys telex) {
-    this(letters, foreign.english, foreign.counted, vietnamese, telex);
+  NextKeys(
+      LetterModel letters, LoanWords foreign, VietnameseModel vietnamese, NextSyllables following, TelexKeys telex) {
+    this(letters, foreign.english, foreign.counted, vietnamese, following, telex);
   }
 
   private NextKeys(
-      LetterModel letters, KeyTree english, KeyTree loans, VietnameseModel vietnamese, TelexKeys telex) {
+      LetterModel letters,
+      KeyTree english,
+      KeyTree loans,
+      VietnameseModel vietnamese,
+      NextSyllables following,
+      TelexKeys telex) {
     this.letters = letters;
     this.english = english;
     this.loans = loans;
     this.vietnamese = vietnamese;
+    this.following = following;
     this.telex = telex;
   }
 
@@ -109,12 +129,14 @@ final class NextKeys {
       return new Expected(ways, 0);
     }
     if (before.isEmpty()) return Expected.NOTHING;
-    VietnameseModel.Following following = vietnamese.following(CompositionSession.contextWord(before));
+    List<NextSyllables.Next> likely = following.likely(before, MOST);
+    double total = 0;
+    for (NextSyllables.Next next : likely) total += Math.exp(-next.cost());
     List<TelexKeys.Way> ways = new ArrayList<>();
-    for (int i = 0; i < following.ids.length; i++) {
-      int id = following.ids[i];
-      for (TelexKeys.Way way : TelexKeys.ways(vietnamese.base(id), vietnamese.tone(id)))
-        ways.add(new TelexKeys.Way(way.keys(), way.share() * following.share(i)));
+    for (NextSyllables.Next next : likely) {
+      double share = Math.exp(-next.cost()) / total;
+      for (TelexKeys.Way way : TelexKeys.ways(vietnamese.base(next.syllable()), vietnamese.tone(next.syllable())))
+        ways.add(new TelexKeys.Way(way.keys(), way.share() * share));
     }
     return new Expected(ways, phrase(before));
   }
@@ -145,8 +167,8 @@ final class NextKeys {
   }
 
   /**
-   * The chance of each letter key after {@code keys}, which is empty at the start of a word. For
-   * one thread at a time.
+   * The chance of each letter key after {@code keys}, which is empty at the start of a word, and that the
+   * word ends there. For one thread at a time.
    */
   Odds after(String keys, Expected expected, List<WordMemory.Own> own) {
     double[] next = new double[LetterModel.KEYS];
@@ -156,24 +178,26 @@ final class NextKeys {
       ownWords = own;
       ownKeys = ways;
     }
-    double mine = 0;
+    double mine = 0, ends = 0;
     for (TelexKeys.Way word : ownKeys) {
       mine += word.share();
-      if (word.keys().startsWith(keys)) follow(next, word.keys(), keys.length(), word.share());
+      if (word.keys().startsWith(keys)) ends += follow(next, word.keys(), keys.length(), word.share());
     }
     double lists = Math.max(0.5, 1 - mine) * (1 - NOVEL);
     double foreign = vietnamese == null ? 1 : LoanWords.BORROWED + expected.phrase;
     double usual = expected.ways.isEmpty() ? 1 : 1 - EXPECTED;
-    if (telex != null) add(next, telex.tree, keys, lists * (1 - foreign) * usual);
-    if (loans != null) add(next, loans, keys, lists * foreign / 2);
-    if (english != null) add(next, english, keys, lists * foreign * (vietnamese == null ? usual : 0.5));
+    if (telex != null) ends += add(next, telex.tree, keys, lists * (1 - foreign) * usual);
+    if (loans != null) ends += add(next, loans, keys, lists * foreign / 2);
+    if (english != null) ends += add(next, english, keys, lists * foreign * (vietnamese == null ? usual : 0.5));
     double likely = lists * (vietnamese == null ? 1 : 1 - foreign) * EXPECTED;
     for (TelexKeys.Way way : expected.ways)
-      if (way.keys().startsWith(keys)) follow(next, way.keys(), keys.length(), likely * way.share());
+      if (way.keys().startsWith(keys)) ends += follow(next, way.keys(), keys.length(), likely * way.share());
     double novel = (telex == null && english == null ? 1 : NOVEL) * letters.start(keys);
     double[] usually = letters.after(keys);
     for (int i = 0; i < next.length; i++) next[i] += novel * usually[i];
-    return new Odds(next);
+    ends += novel * NOVEL_ENDS;
+    if (keys.isEmpty()) ends = NOTHING_TYPED * Arrays.stream(next).sum();
+    return new Odds(next, ends);
   }
 
   /** The keys of one of the user's own words; a word with marks is typed in Telex. */
@@ -183,15 +207,20 @@ final class NextKeys {
     return TelexKeys.ways(parts.base(), parts.tone()).get(0).keys();
   }
 
-  private static void follow(double[] next, String keys, int typed, double share) {
-    int letter = typed < keys.length() ? LetterModel.slot(keys.charAt(typed)) : -1;
+  /** Adds a word to the letters that may come next; returns its share if it is over instead. */
+  private static double follow(double[] next, String keys, int typed, double share) {
+    if (typed == keys.length()) return share;
+    int letter = LetterModel.slot(keys.charAt(typed));
     if (letter >= 0) next[letter] += share;
+    return 0;
   }
 
-  private static void add(double[] next, KeyTree tree, String keys, double share) {
+  /** The same for all words of a tree. */
+  private static double add(double[] next, KeyTree tree, String keys, double share) {
     int node = tree.find(keys);
-    if (node < 0) return;
+    if (node < 0) return 0;
     for (int c = node + 1; c < tree.after(node); c = tree.after(c))
       next[tree.letter(c)] += share * tree.mass(c);
+    return share * tree.word(node);
   }
 }

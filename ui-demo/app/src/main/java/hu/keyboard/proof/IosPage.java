@@ -242,6 +242,14 @@ final class IosPage extends FrameLayout {
     group.addView(line, lp);
   }
 
+  /** Shows or hides a row with the line above it. */
+  static void show(View row, boolean shown) {
+    ViewGroup card = (ViewGroup) row.getParent();
+    int at = card.indexOfChild(row), visibility = shown ? View.VISIBLE : View.GONE;
+    row.setVisibility(visibility);
+    if (at > 0) card.getChildAt(at - 1).setVisibility(visibility);
+  }
+
   /** Adds a custom block to the current section. */
   void add(View block) {
     divider(false);

@@ -39,6 +39,14 @@
     <string name="targets_note">"Chạm giữa hai chữ sẽ ra chữ hợp với từ đang gõ."</string>
     <string name="learn_typing">"Học từ cách tôi gõ"</string>
     <string name="learn_note">"Chỉ nằm trên máy này. Tắt đi là xóa hết."</string>
+    <string name="score">"Điểm gõ phím"</string>
+    <string name="score_empty">"Gõ một thời gian rồi quay lại xem nhé."</string>
+    <string name="score_version">"Bản %1$s"</string>
+    <string name="score_backspaces">"Số lần xóa trên 100 từ"</string>
+    <string name="score_corrected">"Từ được bàn phím sửa"</string>
+    <string name="score_undone">"Lần sửa bạn hoàn tác"</string>
+    <string name="score_words">"Số từ"</string>
+    <string name="score_note">"Xóa càng ít là càng ít sai. Chỉ lưu các con số."</string>
     <string name="speech_recognition">"Khi không có key hoặc mạng"</string>
     <string name="microphone_dictation">"Bật đọc chính tả"</string>
     <string name="microphone_permission">"Quyền micrô"</string>
@@ -135,7 +143,7 @@
     <string name="speech_consent_message">"Với API key của bạn, đọc chính tả gửi giọng nói và phần chữ vừa đọc tới Google. Nếu key miễn phí, Google có thể dùng chúng để cải thiện sản phẩm. Khi không có key hoặc mạng, bàn phím dùng trình nhận dạng của điện thoại, cũng có thể tải giọng nói lên. Chữ bạn gõ không bao giờ được gửi."</string>
     <string name="speech_consent_allow">"Cho phép"</string>
     <string name="speech_consent_decline">"Để sau"</string>
-    <string name="privacy_summary">"Khi gõ\nMọi thứ bạn gõ chỉ nằm trên máy này. Không tài khoản, không quảng cáo, không theo dõi.\n\nLưu trên máy\nNhững từ đã học và lịch sử bảng nhớ tạm. Tắt mục nào là xóa sạch mục đó.\n\nInternet\nChỉ dùng cho hai việc: đọc chính tả, gửi giọng nói tới Google hoặc trình nhận dạng của điện thoại sau khi bạn đồng ý, và tải bản mới từ GitHub.\n\nCảnh báo của Android\nBàn phím nào Android cũng cảnh báo, vì bàn phím thấy được chữ bạn gõ. Đó không phải dấu hiệu của mã độc."</string>
+    <string name="privacy_summary">"Khi gõ\nMọi thứ bạn gõ chỉ nằm trên máy này. Không tài khoản, không quảng cáo, không theo dõi.\n\nLưu trên máy\nNhững gì học được từ cách bạn gõ và lịch sử bảng nhớ tạm. Tắt mục nào là xóa sạch mục đó.\n\nInternet\nChỉ dùng cho hai việc: đọc chính tả, gửi giọng nói tới Google hoặc trình nhận dạng của điện thoại sau khi bạn đồng ý, và tải bản mới từ GitHub.\n\nCảnh báo của Android\nBàn phím nào Android cũng cảnh báo, vì bàn phím thấy được chữ bạn gõ. Đó không phải dấu hiệu của mã độc."</string>
     <string name="recognizer_setup">"Chọn trình nhận dạng giọng nói mặc định trong cài đặt nhập bằng giọng nói của Android, rồi chạm micrô lần nữa."</string>
     <string name="number_row">"Hàng phím số"</string>
     <string name="donate_title">"Ủng hộ tác giả"</string>
@@ -171,7 +179,7 @@
     <string name="update_confirm">"Xác nhận trong hộp thoại Android"</string>
     <string name="update_failed">"Hãy thử lại sau"</string>
     <string name="update_offline">"Không kết nối được GitHub"</string>
-    <string name="whats_new">"Từ viết tắt khi chat giữ nguyên như bạn gõ, kể cả sau “ok” hay một từ tiếng Anh.\n\n• “ok ko” không còn thành “ok ok”, “ok bt” không còn thành “ok but”, “dc ib” không còn thành “dc in”.\n• “nyc” và “dc” không bị viết hoa."</string>
+    <string name="whats_new">"Gợi ý tiếng Việt sát hơn, phím cách dễ tính hơn.\n\n• Gợi ý nhìn hai từ trước: sau “cảm ơn” là “anh”, “bạn”, “các”.\n• Gõ chữ trượt xuống mép phím cách không còn làm đứt từ.\n• Tìm emoji bằng tiếng Việt: “cười”, “sinh nhật”, “chó”.\n• Mới: Cài đặt → Bàn phím → Điểm gõ phím."</string>
     <string name="whats_new_in">"Có gì mới trong %1$s"</string>
     <string name="secret_save">"Lưu"</string>
     <string name="secret_change">"Đổi"</string>

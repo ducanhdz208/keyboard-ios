@@ -28,8 +28,8 @@ import org.json.JSONObject;
 
 /**
  * Updates from the project's public releases on GitHub. It asks only while the settings are open. An APK
- * is installed if its checksum is the one GitHub tells, and Android takes it only with the same signature
- * as this app and after the user has agreed.
+ * is installed if its checksum is the one that the release tells, and Android takes it only with the same
+ * signature as this app and after the user has agreed.
  *
  * <p>Besides {@link OnlineDictation} this is the only class that uses the network. It fetches public files
  * and says nothing about the user or the phone.
@@ -41,9 +41,7 @@ final class Updates {
   record Release(String version, String text, String apk, String sum, long size) {}
 
   private static final String TAG = "Updates";
-  private static final String API = "https://api.github.com/repos/ducanhdz208/keyboard-ios/";
-  /** Where the files of its releases are. */
-  private static final String FILES = "https://github.com/ducanhdz208/keyboard-ios/releases/download/";
+  private static final String RELEASES = "https://github.com/ducanhdz208/keyboard-ios/releases/";
   private static final String INSTALLED = "hu.keyboard.proof.INSTALLED";
   private static final long LARGEST = 200L << 20;
 
@@ -59,14 +57,14 @@ final class Updates {
                   .connectTimeout(10, TimeUnit.SECONDS)
                   .followSslRedirects(false) // Never from https to http.
                   .build(),
-              API,
-              FILES);
+              RELEASES);
     return shared;
   }
 
   private final Context context;
   private final OkHttpClient client;
-  private final String api, files;
+  /** What tools/update_file.py says about the newest release, and where the files of all of them are. */
+  private final String latest, files;
   private final Handler handler = new Handler(Looper.getMainLooper());
   private State state = State.IDLE;
   private Release release;
@@ -74,11 +72,11 @@ final class Updates {
   private Runnable listener = () -> {};
   private boolean registered;
 
-  Updates(Context context, OkHttpClient client, String api, String files) {
+  Updates(Context context, OkHttpClient client, String releases) {
     this.context = context;
     this.client = client;
-    this.api = api;
-    this.files = files;
+    latest = releases + "latest/download/update.json";
+    files = releases + "download/";
   }
 
   /** Everything here is for the main thread. */
@@ -125,12 +123,7 @@ final class Updates {
     if (busy()) return;
     show(State.CHECKING);
     client
-        .newCall(
-            new Request.Builder()
-                .url(api + "releases/latest")
-                .header("Accept", "application/vnd.github+json")
-                .header("X-GitHub-Api-Version", "2022-11-28")
-                .build())
+        .newCall(new Request.Builder().url(latest).build())
         .enqueue(
             new Callback() {
               @Override

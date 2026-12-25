@@ -14,6 +14,7 @@ final class TypingData {
   static final float[] X = new float[26], Y = new float[26];
 
   static final VietnameseModel SYLLABLES;
+  static final NextSyllables FOLLOWING;
   static final NextKeys ENGLISH, VIETNAMESE;
   static final TelexFixer FIXER;
   static final EnglishFixer ENGLISH_FIXER;
@@ -29,7 +30,9 @@ final class TypingData {
       }
     TARGETS = new KeyTargets(LETTERS.toCharArray(), X, Y, STEP, ROW, 300, 879, TapHabit.Shift.NONE);
     try {
-      SYLLABLES = VietnameseModel.load(open("vietnamese/syllables.tsv"), open("vietnamese/pairs.tsv"));
+      SYLLABLES = VietnameseModel.load(open("vietnamese/syllables.tsv"));
+      Phrases syllables = Phrases.load(open("phrases/vi.bin"));
+      FOLLOWING = new NextSyllables(SYLLABLES, syllables);
       Phrases phrases = Phrases.load(open("phrases/en.bin"));
       EnglishWords words = new EnglishWords(open("letters/en_words.tsv"), phrases);
       ENGLISH_WORDS = words;
@@ -39,8 +42,7 @@ final class TypingData {
       Mistakes mistakes = Mistakes.load(open("letters/en_mistakes.tsv"));
       ENGLISH_FIXER = new EnglishFixer(words, phrases, letters("new_words"), mistakes);
       ENGLISH = new NextKeys(english, words.words.tree);
-      VIETNAMESE = new NextKeys(vietnamese, foreign, SYLLABLES, telex);
-      Phrases syllables = Phrases.load(open("phrases/vi.bin"));
+      VIETNAMESE = new NextKeys(vietnamese, foreign, SYLLABLES, FOLLOWING, telex);
       FIXER = new TelexFixer(SYLLABLES, telex, foreign, VIETNAMESE, vietnamese, english, syllables);
     } catch (IOException missing) {
       throw new UncheckedIOException(missing);
@@ -48,6 +50,11 @@ final class TypingData {
   }
 
   private TypingData() {}
+
+  /** What the Vietnamese keyboard works with. */
+  static TypingModels.Vietnamese vietnamese() {
+    return new TypingModels.Vietnamese(SYLLABLES, FOLLOWING, VIETNAMESE, FIXER, ENGLISH_FIXER);
+  }
 
   static LetterModel letters(String language) throws IOException {
     return LetterModel.load(open("letters/" + language + ".txt"));

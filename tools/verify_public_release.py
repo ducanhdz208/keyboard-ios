@@ -62,14 +62,12 @@ require(counts["license"] == "CC-BY-SA-4.0" and counts["generator"] == "tools/ex
 require(all("CC-BY-SA-4.0" in entry["license"] and len(entry["sha256"]) == 64
             for entry in counts["inputs"].values()), "Vietnamese count inputs need pinned CC BY-SA sources")
 bundled_counts = ROOT / "ui-demo/app/src/main/assets/vietnamese"
-require({p.name for p in bundled_counts.iterdir()} == {"syllables.tsv", "pairs.tsv", "loans.tsv"},
+require({p.name for p in bundled_counts.iterdir()} == {"syllables.tsv", "loans.tsv"},
         "Vietnamese asset inventory is incomplete")
 for name, entry in counts["files"].items():
     require(digest(vietnamese / name) == entry["sha256"], f"Vietnamese count hash mismatch: {name}")
-    data = (vietnamese / name).read_bytes()
-    if name.endswith(".gz"):
-        data, name = gzip.decompress(data), name[:-3]
-    require((bundled_counts / name).read_bytes() == data, f"Vietnamese asset differs from data/vietnamese: {name}")
+    require((bundled_counts / name).read_bytes() == (vietnamese / name).read_bytes(),
+            f"Vietnamese asset differs from data/vietnamese: {name}")
 english = json.loads((ROOT / "data/english/SOURCE.json").read_text())
 require(english["license"] == "CC-BY-SA-4.0", "English counts lost their license")
 for name, entry in english["files"].items():

@@ -76,6 +76,9 @@ final class CompositionSession {
      * @param listed whether the word is in a list, rather than only what the swipe went over
      */
     default void preferred(String word, boolean listed) {}
+
+    /** Something to count, without what was typed. */
+    default void count(Tally.Event event) {}
   }
 
   /** What a finished word teaches once the user has typed on. */
@@ -297,6 +300,8 @@ final class CompositionSession {
   private void teach(String original, String correction) {
     lesson = null;
     if (learner == null || original.isEmpty()) return;
+    learner.count(Tally.Event.WORD);
+    if (correction != null) learner.count(Tally.Event.CORRECTED);
     if (swiped) {
       SwipeWords.Word written = choices.get(0);
       boolean same = original.equals(cased(written.text()));
@@ -784,6 +789,7 @@ final class CompositionSession {
         learner.typed(value, !typed || ready == null || ready.originalKnown());
       }
     }
+    if (learner != null) learner.count(Tally.Event.WORD);
     editor.beginBatch();
     try {
       editor.commit(value + " ");
@@ -804,6 +810,7 @@ final class CompositionSession {
   boolean pickPrediction(String value) {
     if (composing() || !predicting || value.isEmpty()) return false;
     predicting = false;
+    if (learner != null) learner.count(Tally.Event.WORD);
     editor.commit(value + " ");
     passed(value + " ");
     blocked = false;
@@ -1070,7 +1077,10 @@ final class CompositionSession {
     } finally {
       editor.endBatch();
     }
-    if (learner != null) lesson = new Lesson(correction, true, null, new int[0], new int[0]);
+    if (learner != null) {
+      lesson = new Lesson(correction, true, null, new int[0], new int[0]);
+      learner.count(Tally.Event.CORRECTED);
+    }
     undoOriginal = finished.typed();
     undoSuffix = correction + finished.separator();
     undoCursor = editor.cursor();
@@ -1079,6 +1089,11 @@ final class CompositionSession {
     boolean space = finished.separator().equals(" ");
     follow(space ? lastWord(correction) : "");
     if (space) predict(lastWord(correction));
+  }
+
+  /** Backspace was pressed; {@link #delete} may follow more than once while it is held. */
+  void backspace() {
+    if (learner != null) learner.count(Tally.Event.BACKSPACE);
   }
 
   boolean delete() {
@@ -1144,7 +1159,10 @@ final class CompositionSession {
         editor.commit(original);
         blocked = true;
         // Who goes on deleting takes back the word too, not only its correction.
-        if (learner != null) lesson = new Lesson(original, false, null, new int[0], new int[0], true);
+        if (learner != null) {
+          lesson = new Lesson(original, false, null, new int[0], new int[0], true);
+          learner.count(Tally.Event.UNDONE);
+        }
         return true;
       }
     }

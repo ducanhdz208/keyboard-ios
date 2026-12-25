@@ -3,46 +3,109 @@ package hu.keyboard.proof;
 
 import static org.junit.Assert.*;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.junit.Test;
 
 public final class EmojiCatalogTest {
-  private static final EmojiCatalog.Entry CAT =
-      new EmojiCatalog.Entry(
-          "🐱",
-          "cat face",
-          Map.of("vi", "mặt mèo | miu", "en", "kitten | pet"),
-          2);
+  /** An entry as tools/build_emoji_catalog.py writes it: Android's own JSON reader is missing in unit tests. */
+  private static final Pattern ENTRY =
+      Pattern.compile(
+          "\\{\"emoji\":\"([^\"]+)\",\"name\":\"([^\"]+)\",\"kw\":\\{(?:\"en\":\"([^\"]*)\",?)?(?:\"vi\":\"([^\"]*)\")?\\},"
+              + "\"group\":(\\d+),\"subgroup\":\"([^\"]+)\"");
 
-  private static boolean matches(String query, String language) {
-    return CAT.matches(EmojiCatalog.normalize(query), language);
+  /** The emoji that ship with the app, without the skin tones that the panel leaves out too. */
+  private static final List<EmojiCatalog.Entry> ALL = all();
+
+  private static List<EmojiCatalog.Entry> all() {
+    try {
+      byte[] file = Files.readAllBytes(Path.of("src/main/assets/emoji/catalog.json"));
+      Matcher entries = ENTRY.matcher(new String(file, StandardCharsets.UTF_8));
+      List<EmojiCatalog.Entry> all = new ArrayList<>();
+      int count = 0;
+      for (; entries.find(); count++) {
+        Map<String, String> words = new HashMap<>();
+        if (entries.group(3) != null) words.put("en", entries.group(3));
+        if (entries.group(4) != null) words.put("vi", entries.group(4));
+        EmojiCatalog.Entry entry =
+            new EmojiCatalog.Entry(
+                entries.group(1), entries.group(2), words, Integer.parseInt(entries.group(5)), entries.group(6));
+        if (entry.key.equals(entry.emoji) && entry.group != 9) all.add(entry);
+      }
+      assertTrue("Only " + count + " entries read", count > 3900);
+      return all;
+    } catch (java.io.IOException unreadable) {
+      throw new AssertionError(unreadable);
+    }
+  }
+
+  private static List<String> search(String query, String language) {
+    return EmojiCatalog.search(ALL, query, language).stream().map(entry -> entry.emoji).collect(Collectors.toList());
+  }
+
+  private static List<String> first(int count, String query) {
+    List<String> found = search(query, "vi");
+    return found.subList(0, Math.min(count, found.size()));
   }
 
   @Test
-  public void matchesActiveLanguageEnglishAndName() {
-    assertTrue(matches("miu", "vi"));
-    assertTrue(matches("kitten", "vi"));
-    assertTrue(matches("cat face", "vi"));
-    assertFalse(matches("miu", "en"));
+  public void everydayVietnameseWordsFindTheirEmoji() {
+    assertTrue(first(8, "cười").contains("😂"));
+    assertEquals(List.of("🐶", "🐕"), first(2, "chó"));
+    assertTrue(first(3, "mèo").contains("🐱"));
+    assertEquals("🎂", first(1, "sinh nhật").get(0));
+    assertEquals("❤️", first(1, "tim").get(0));
+    assertEquals("🍜", first(1, "phở").get(0));
+    assertEquals("🐷", first(1, "heo").get(0));
+    assertEquals("🧧", first(1, "tết").get(0));
+    assertTrue(first(6, "yêu").contains("❤️"));
+    assertTrue(first(2, "khóc").contains("😭"));
   }
 
   @Test
-  public void ignoresAccentsAndRegion() {
-    assertTrue(matches("MẶT MÈO", "vi"));
-    assertTrue(matches("mat meo", "vi-VN"));
-    assertTrue(matches("mat meo", "vi_VN"));
+  public void marksSayWhichWordIsMeant() {
+    assertFalse("Not the chopsticks", search("chó", "vi").contains("🥢"));
+    assertFalse("Nor a haircut", search("chó", "vi").contains("💇"));
+    assertTrue(Collections.disjoint(first(5, "tím"), first(5, "tim")));
   }
 
   @Test
-  public void missingLanguageFallsBackToEnglish() {
-    assertTrue(matches("pet", "xx"));
-    assertFalse(matches("miu", "xx"));
-    assertEquals("kitten | pet | cat face", CAT.keywords("en"));
+  public void withoutMarksEveryReadingCounts() {
+    assertTrue(search("cuoi", "vi").contains("😂"));
+    assertTrue("cưới", search("cuoi", "vi").contains("👰"));
+    assertTrue(search("do", "vi").contains("❤️")); // đỏ
+    assertEquals(search("hoà bình", "vi"), search("hòa bình", "vi"));
   }
 
   @Test
-  public void keywordsWithoutALanguageAreEnglish() {
-    assertEquals("kitten | pet | cat face", CAT.keywords);
-    assertEquals(2, CAT.group);
+  public void aWordOnItsWayAlreadyFinds() {
+    assertTrue(search("sinh nh", "vi").contains("🎂"));
+    assertTrue(search("cư", "vi").contains("😂"));
+  }
+
+  @Test
+  public void englishWorksInBothLanguages() {
+    for (String language : List.of("en", "vi", "vi-VN", "xx")) {
+      assertTrue(language, search("birthday", language).contains("🎂"));
+      assertEquals(language, "🍕", search("pizza", language).get(0));
+    }
+    assertEquals("🐕", search("dog", "en").get(0));
+    assertTrue("Inside a word only where nothing else fits", search("ancake", "en").contains("🥞"));
+    assertTrue("Vietnamese is for Vietnamese", search("cười", "en").isEmpty());
+  }
+
+  @Test
+  public void keywordsListTheLanguageFirst() {
+    EmojiCatalog.Entry cat =
+        new EmojiCatalog.Entry("🐱", "cat face", Map.of("vi", "mặt mèo | miu", "en", "kitten | pet"), 2);
+    assertEquals("mặt mèo | miu | kitten | pet | cat face", cat.keywords("vi-VN"));
+    assertEquals("kitten | pet | cat face", cat.keywords("en"));
+    assertEquals("kitten | pet | cat face", cat.keywords);
+    assertEquals(2, cat.group);
   }
 }

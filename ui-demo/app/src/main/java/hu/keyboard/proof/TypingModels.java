@@ -26,7 +26,8 @@ import java.util.function.Predicate;
  */
 final class TypingModels implements AutoCloseable {
   /** Everything for typing Vietnamese. */
-  record Vietnamese(VietnameseModel syllables, NextKeys next, TelexFixer fixer, EnglishFixer english) {}
+  record Vietnamese(
+      VietnameseModel syllables, NextSyllables following, NextKeys next, TelexFixer fixer, EnglishFixer english) {}
 
   /** Everything for reading swipes in one language; whoever uses it locks the encoder. */
   record Swipes(SwipeEncoder encoder, SwipeWords words) {}
@@ -151,20 +152,20 @@ final class TypingModels implements AutoCloseable {
     synchronized Vietnamese vietnamese() {
       if (vietnamese != null || failed) return vietnamese;
       try (var syllables = assets.open("vietnamese/syllables.tsv");
-          var pairs = assets.open("vietnamese/pairs.tsv");
           var loans = assets.open("vietnamese/loans.tsv");
           var phrases = assets.open("phrases/vi.bin")) {
-        VietnameseModel model = VietnameseModel.load(syllables, pairs);
+        VietnameseModel model = VietnameseModel.load(syllables);
         TelexKeys telex = new TelexKeys(model);
         loadEnglish();
         LoanWords foreign = new LoanWords(english, englishPhrases, KeyTree.load(loans));
         LetterModel letters = letters("vi");
-        NextKeys next = new NextKeys(letters, foreign, model, telex);
         syllablePhrases = Phrases.load(phrases);
+        NextSyllables following = new NextSyllables(model, syllablePhrases);
+        NextKeys next = new NextKeys(letters, foreign, model, following, telex);
         TelexFixer fixer = new TelexFixer(model, telex, foreign, next, letters, englishLetters, syllablePhrases);
         loanWords = foreign;
         syllableLetters = letters;
-        vietnamese = new Vietnamese(model, next, fixer, englishFixer);
+        vietnamese = new Vietnamese(model, following, next, fixer, englishFixer);
         names = names(english, model);
       } catch (IOException | OutOfMemoryError failure) {
         // Telex keeps working without suggestions.

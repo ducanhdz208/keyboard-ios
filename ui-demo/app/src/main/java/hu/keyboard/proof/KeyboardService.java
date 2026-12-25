@@ -45,7 +45,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
    * types there may not be the owner. Such a field gets nothing that was copied or learned.
    */
   private boolean locked;
-  private String query = "";
+  private final EmojiQuery query = new EmojiQuery();
   private TextView queryLabel;
   private LinearLayout emojiResults;
   private int emojiResultOffset;
@@ -306,11 +306,11 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     // Android may hold on to this object, which must not keep the words in memory.
     expected = NextKeys.Expected.NOTHING;
     expectedBy = null;
+    super.onDestroy(); // Finishes the open word, which may still teach something.
     if (memory != null) {
       memory.save();
       memory.close();
     }
-    super.onDestroy();
   }
 
   @Override
@@ -346,7 +346,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     super.onStartInput(info, restarting);
     swiping.forget();
     endDictation();
-    query = "";
+    query.clear();
     searching = false;
     popupVisible = false;
     locked = isLocked();
@@ -605,7 +605,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     if (composition != null) composition.done();
     if (memory != null) memory.save();
     searching = false;
-    query = "";
+    query.clear();
     if (keyboard != null) {
       keyboard.setFieldLayout(false, false);
       keyboard.startEditor(false, false, true, "", false);
@@ -1038,7 +1038,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       cancel.setTextColor(dark ? 0xff68b3ff : 0xff0063cd);
       cancel.setGravity(Gravity.CENTER);
       cancel.setPadding(dp(10), 0, dp(4), 0);
-      cancel.setOnClickListener(v -> { query = ""; showEmoji(); });
+      cancel.setOnClickListener(v -> { query.clear(); showEmoji(); });
       row.addView(cancel, new LinearLayout.LayoutParams(-2, -1));
       panel.addView(row, new LinearLayout.LayoutParams(-1, dp(40)));
       resultScroll = new HorizontalScrollView(this);
@@ -1090,7 +1090,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   public void text(String value) {
     endDictation();
     if (searching) {
-      query += value;
+      query.type(value, settings.language().equals("vi"));
       emojiResultOffset = 0;
       updateEmojiResults();
       return;
@@ -1101,11 +1101,16 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   }
 
   @Override
+  public void backspace() {
+    if (!searching) composition.backspace();
+  }
+
+  @Override
   public void delete() {
     endDictation();
     swiping.settle();
     if (searching) {
-      query = removeLast(query);
+      query.delete();
       emojiResultOffset = 0;
       updateEmojiResults();
       return;
@@ -1259,7 +1264,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     swiping.settle();
     if (!sensitive) {
       composition.finish();
-      query = "";
+      query.clear();
       showEmoji();
     }
   }
@@ -1275,17 +1280,28 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     return shape;
   }
 
+  /** What to search for: the text, or its keys where only they find something, as Telex makes "heảt" of "heart". */
+  private String sought(EmojiCatalog catalog) {
+    String text = query.text(), typed = query.typed();
+    boolean english =
+        !typed.equals(text)
+            && catalog.filter(settings, 1, text, settings.language()).isEmpty()
+            && !catalog.filter(settings, 1, typed, settings.language()).isEmpty();
+    return english ? typed : text;
+  }
+
   private void updateEmojiResults() {
     if (emojiResults == null) return;
     emojiResults.removeAllViews();
-    queryLabel.setText(query);
     resultScroll.scrollTo(0, 0);
     EmojiCatalog catalog = EmojiCatalog.get(this);
     int shown = 0;
     int seen = 0;
     boolean more = false;
-    List<EmojiCatalog.Entry> matches = catalog.filter(settings, 1, query.trim(), settings.language());
-    if (query.trim().isEmpty()) {
+    String text = sought(catalog);
+    queryLabel.setText(text);
+    List<EmojiCatalog.Entry> matches = catalog.filter(settings, 1, text, settings.language());
+    if (text.isBlank()) {
       var recent = catalog.filter(settings, 0, "");
       if (!recent.isEmpty()) matches = recent;
     }
@@ -1304,7 +1320,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
         InputConnection ic = getCurrentInputConnection();
         if (ic != null) ic.commitText(item.emoji, 1);
         catalog.remember(settings, item.emoji);
-        query = "";
+        query.clear();
         searching = false;
         composition.reset(correctionAllowed(getCurrentInputEditorInfo()));
         showLetters(true);
@@ -1345,12 +1361,12 @@ public final class KeyboardService extends InputMethodService implements Keyboar
         new EmbeddedEmojiView(
             this,
             settings,
-            query,
+            sought(EmojiCatalog.get(this)),
             value -> {
               InputConnection ic = getCurrentInputConnection();
               if (ic != null) ic.commitText(value, 1);
               if (settings.enabled("emoji_return", false)) {
-                query = "";
+                query.clear();
                 searching = false;
                 syncComposition(getCurrentInputEditorInfo());
                 showLetters(true);
@@ -1358,7 +1374,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
             },
             this::delete,
             () -> {
-              query = "";
+              query.clear();
               searching = false;
               composition.reset(correctionAllowed(getCurrentInputEditorInfo()));
               showLetters(true);
@@ -1370,13 +1386,13 @@ public final class KeyboardService extends InputMethodService implements Keyboar
               showLetters(true);
             },
             () -> {
-              query = "";
+              query.clear();
               composition.reset(correctionAllowed(getCurrentInputEditorInfo()));
               showLetters(true);
               dictate();
             },
             () -> {
-              query = "";
+              query.clear();
               searching = false;
               next();
             },

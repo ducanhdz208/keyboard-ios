@@ -796,6 +796,83 @@ public final class ImeCompatibilityTest {
     expect(field, "mò vậy\n");
   }
 
+  /** The last word is finished while the keyboard already shuts down, and what it teaches still has to be kept. */
+  @Test
+  public void leavingForAnotherKeyboardInTheMiddleOfANewWordIsFine() throws Exception {
+    String other = java.util.Arrays.stream(shell("ime list -s").split("\\s+"))
+        .filter(ime -> ime.contains("LatinIME")).findFirst().orElse(null);
+    org.junit.Assume.assumeNotNull(other);
+    for (int i = 0; i < 3; i++) {
+      EditText field = focusInVietnamese();
+      instrumentation.runOnMainSync(() -> field.setText(""));
+      type("zorblax");
+      shell("ime set " + quote(other));
+      SystemClock.sleep(700);
+      shell("ime set " + quote(component));
+      SystemClock.sleep(700);
+    }
+    EditText field = focus(R.id.test_message);
+    instrumentation.runOnMainSync(() -> field.setText(""));
+    type("a");
+    expect(field, "a");
+  }
+
+  /** The top edge of the space bar, straight below N. */
+  private static final float N = 821, EDGE = 2206;
+
+  private void type(String keys) throws Exception {
+    for (char key : keys.toCharArray()) key(key == ' ' ? "space" : String.valueOf(Character.toUpperCase(key)), false);
+  }
+
+  @Test
+  public void theEdgeOfTheSpaceBarGoesOnWithAWordThatIsNotOver() throws Exception {
+    EditText field = focusInVietnamese();
+    // Until the word lists are there, which takes a slow emulator some seconds, only the place of a tap counts.
+    for (int i = 0; i < 40 && !"khôn".contentEquals(field.getText()); i++) {
+      if (i > 0) SystemClock.sleep(500);
+      instrumentation.runOnMainSync(() -> field.setText(""));
+      type("khoo");
+      tap(N, EDGE);
+    }
+    expect(field, "khôn");
+    type("g ddi");
+    tap(N, EDGE); // After a word that may well be over it is a space.
+    expect(field, "không đi ");
+    type("khoo");
+    hold(N, EDGE); // Who holds the space bar moves the cursor, also there.
+    expect(field, "không đi khô");
+  }
+
+  private void hold(float designX, float designY) {
+    Rect rect = keyboardBounds();
+    float x = rect.left + designX * rect.width() / 1179f, y = designToScreenY(rect, designY);
+    long down = SystemClock.uptimeMillis();
+    for (int action : new int[] {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
+      MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0);
+      event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+      assertTrue("Touch injection rejected", instrumentation.getUiAutomation().injectInputEvent(event, true));
+      event.recycle();
+      SystemClock.sleep(action == MotionEvent.ACTION_DOWN ? 800 : 50);
+    }
+    instrumentation.waitForIdleSync();
+  }
+
+  @Test
+  public void emojiSearchKnowsVietnamese() throws Exception {
+    EditText message = focusInVietnamese();
+    key("emoji", false);
+    assertTrue(imeNode(context.getString(R.string.search_emoji)).performAction(AccessibilityNodeInfo.ACTION_CLICK));
+    instrumentation.waitForIdleSync();
+    imeNode(context.getString(R.string.keyboard_description));
+    waitForSteadyKeyboard();
+    type("cuwowif");
+    imeNode("cười");
+    AccessibilityNodeInfo laughing = imeNode("😂");
+    screenshot("emoji-search-vietnamese");
+    assertTrue(laughing.performAction(AccessibilityNodeInfo.ACTION_CLICK));
+    expect(message, "😂");
+  }
+
   @Test
   public void passwordsAndTheSwitchKeepSwipesOut() throws Exception {
     // None of these keys has accents, which a busy emulator would take a slow finger to ask for.

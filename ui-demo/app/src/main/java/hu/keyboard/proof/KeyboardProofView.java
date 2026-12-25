@@ -59,6 +59,9 @@ public final class KeyboardProofView extends View {
 
     void delete();
 
+    /** Backspace was pressed, before the first {@link #delete} of it. */
+    default void backspace() {}
+
     void enter();
 
     void emoji();
@@ -1963,8 +1966,11 @@ public final class KeyboardProofView extends View {
     targeted = false;
     if (!imeMode || plain == null || !page.equals("letters")) return plain;
     int index = letterKeys.indexOf(plain);
+    if (index < 0 && !BELOW.contains(plain.label)) return plain;
+    NextKeys.Odds odds = output.nextLetters();
+    index = index < 0 ? targets.above(x, y - PANEL_TOP, odds) : targets.resolve(x, y - PANEL_TOP, index, odds);
     if (index < 0) return plain;
-    Key key = letterKeys.get(targets.resolve(x, y - PANEL_TOP, index, output.nextLetters()));
+    Key key = letterKeys.get(index);
     targeted = key != plain;
     return key;
   }
@@ -2098,7 +2104,10 @@ public final class KeyboardProofView extends View {
 
   // ---- Swipes ----
 
-  /** The keys below the letters; so far into them a finger that slides away meant a letter right above. */
+  /**
+   * The keys below the letters. So far into them a finger that slides away meant a letter right above; what a
+   * tap there means is up to {@link KeyTargets#above}.
+   */
   private static final Set<String> BELOW = Set.of("123", "emoji", "space", "return");
   private static final float EDGE = 20;
 
@@ -2293,6 +2302,7 @@ public final class KeyboardProofView extends View {
               .playSoundEffect(android.media.AudioManager.FX_KEY_CLICK, 0.3f);
         if (pressed.label.equals("delete")) {
           deleteRepeats = 0;
+          if (imeMode) output.backspace();
           erase();
           handler.postDelayed(repeatDelete, settings.number("delete_delay", 380));
         } else if (pressed.label.equals("globe")) {
@@ -2303,10 +2313,11 @@ public final class KeyboardProofView extends View {
                   if (globeDown) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                 },
                 emojiHoldMs());
-        } else if (opensTrackpad(pressed))
+        } else if (opensTrackpad(hit(x, y)))
+          // Also where a tap would mean the letter above: who holds the space bar moves the cursor.
           handler.postDelayed(
               () -> {
-                if (opensTrackpad(pressed)) startTrackpad(false);
+                if (pressed != null && !swiping) startTrackpad(false);
               },
               emojiHoldMs());
         else scheduleAccent(pressed);
@@ -2411,7 +2422,7 @@ public final class KeyboardProofView extends View {
       } else if (pressed != null) {
         // As with the globe, judge space taps by the touch's own timestamps: a busy main thread
         // can deliver the release after the hold timer has fired, or before it gets to run.
-        if (opensTrackpad(pressed)) {
+        if (opensTrackpad(pressed) || trackpad) {
           if (!trackpadDragged && e.getEventTime() - pressTime < emojiHoldMs()) commit(pressed);
         } else if (!longPressed) {
           commit(pressed);

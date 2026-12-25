@@ -13,20 +13,21 @@ rejects stale results and supports immediate Backspace undo. `CorrectionManager`
 asks `EnglishFixer` on one background executor, also for the next word after a space. Failures fall
 back to literal typing. Private and sensitive editors bypass correction. While the phone is locked every field
 is a private one (`KeyboardService.locked`), as other apps can show one over the lock screen. For Vietnamese, `Telex` composes the letters and `VietnameseSuggestions` runs
-`VietnameseModel`, a read-only syllable and syllable-pair table from
+`VietnameseModel`, the read-only syllable counts from
 `data/vietnamese/` (built by `tools/extract_vietnamese_counts.py`), on its own
-background thread.
+background thread. `NextSyllables` tells what tends to come after the last two words.
 
 Dynamic key areas: on touch down, `KeyTargets` scores the letters around the tap by distance and by
 how likely each is to come next, and the middle of a key always wins. `NextKeys` works out those
-odds from every dictionary word that goes on from the keys typed so far (`KeyTree`), the word before
+odds from every dictionary word that goes on from the keys typed so far (`KeyTree`), the words before
 and the user's own words; `LetterModel`, the odds of a letter after the last few, covers new
 words. `TypingModels` loads all of it in the background, one copy of about 45 MB for the whole process:
 Android makes a new `KeyboardService` whenever the user comes back to the keyboard and may hold on to old
 ones, so a closed one lets go of the data. The word so far
 comes from `CompositionSession.typedKeys()`, so fields that do not compose words, such as passwords,
 keep the plain areas. Android reports the center of each touch; apps cannot read the raw capacitive
-grid. `KeyAreas` turns the areas into lines for "Show key areas".
+grid. A tap on the top edge of the keys below the letters goes to the letter above where the word is not over yet
+(`KeyTargets.above`). `KeyAreas` turns the areas into lines for "Show key areas".
 
 Typos: `TelexFixer` and `EnglishFixer` compare two stories about a finished word, typed as meant or
 meant as another word. Each costs as much as its word is rare after the two words before
@@ -53,7 +54,8 @@ next word brings the space. The model is trained by `tools/swipe/`; see `data/sw
 Learning: `CompositionSession` reports a word once the user has typed on after it. `WordMemory`
 keeps those that no dictionary has, except what `EnglishFixer.misspelled` finds to be a misspelling and
 the user did not choose by hand, `TapHabit` the average offset of the taps on each key, and
-`TypingMemory` stores both in no-backup files. See [privacy](../PRIVACY.md#stored-on-the-device).
+`Tally` how many words, fixes, undone fixes and Backspaces there were with each version of the app.
+`TypingMemory` stores all three in no-backup files. See [privacy](../PRIVACY.md#stored-on-the-device).
 
 The letter tables in `assets/letters/` are built by `tools/build_letter_model.py` from the checked-in
 wordlists, `data/english/` and `data/vietnamese/`. The English words and misspellings there and the
@@ -68,7 +70,8 @@ changes belong outside that tree.
 `tools/build_layout.py` generates row rectangles without reference images. All
 labels use Inter and all UI icons are drawn in application code or original vector
 resources. `tools/build_emoji_catalog.py` generates emoji metadata from the included
-Unicode and CLDR sources. The device or a user-imported font supplies emoji glyphs.
+Unicode and CLDR sources, with everyday Vietnamese words of our own in `data/unicode/vi-more.tsv`. `EmojiCatalog.search`
+ranks whole words first, and `EmojiQuery` is the search field with Telex. The device or a user-imported font supplies emoji glyphs.
 `EmbeddedEmojiView` shows them in `EmojiStrip`, one horizontally scrolling Canvas strip
 whose visible emoji are virtual accessibility nodes.
 
@@ -102,7 +105,7 @@ writes it, `SpokenText` what is shown. `Correction` carries out plain correction
 Gemini"). It asks a text model about others only where the words before bear them out, because such a
 model also turns "It's a cat, not a dog" into "It's a dog".
 
-`Updates` asks GitHub's API for the newest release of this repository and streams the APK into a
+`Updates` reads `update.json` of the newest release, which `tools/update_file.py` writes, and streams the APK into a
 `PackageInstaller` session, which is only committed if size and checksum match. What it shows about a new
 version is the part of the release's text under `## English` or `## Tiếng Việt`, which `tools/release.sh`
 takes from `whats_new`. `Secret` holds the API key, encrypted through Android's keystore.

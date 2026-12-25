@@ -3,25 +3,15 @@ package hu.keyboard.proof;
 
 import static org.junit.Assert.*;
 
-import java.io.FileInputStream;
 import java.util.List;
 import java.util.stream.Collectors;
-import org.junit.BeforeClass;
 import org.junit.Test;
 
 public final class VietnameseModelTest {
-  private static VietnameseModel model;
+  private static final VietnameseModel model = TypingData.SYLLABLES;
 
-  @BeforeClass
-  public static void load() throws Exception {
-    try (var syllables = new FileInputStream("src/main/assets/vietnamese/syllables.tsv");
-        var pairs = new FileInputStream("src/main/assets/vietnamese/pairs.tsv")) {
-      model = VietnameseModel.load(syllables, pairs);
-    }
-  }
-
-  private static List<String> words(String typed, String previous) {
-    return model.suggest(typed, previous, 5).stream()
+  private static List<String> words(String typed, String before) {
+    return model.suggest(typed, TypingData.FOLLOWING.after(before), 5).stream()
         .map(VietnameseModel.Suggestion::text)
         .collect(Collectors.toList());
   }
@@ -61,12 +51,26 @@ public final class VietnameseModelTest {
     assertEquals("việt", words("viet", "tiếng").get(0));
   }
 
+  private static List<String> next(String before) {
+    return TypingData.FOLLOWING.words(before, 3);
+  }
+
   @Test
   public void predictsTheNextSyllable() {
-    assertTrue(model.predict("xin", 3).contains("lỗi"));
-    assertTrue(model.predict("cảm", 3).contains("ơn"));
-    assertTrue(model.predict("Không", 3).contains("phải"));
-    assertTrue(model.predict("qwerty", 3).isEmpty());
+    assertTrue(next("xin ").contains("lỗi"));
+    assertTrue(next("cảm ").contains("ơn"));
+    assertTrue(next("Hà ").contains("nội"));
+    assertEquals(3, next("qwerty ").size());
+  }
+
+  @Test
+  public void theLastTwoWordsTellWhatFollows() {
+    assertEquals(List.of("anh", "bạn", "các"), next("cảm ơn "));
+    assertTrue(next("dạ em ").contains("chào"));
+    assertEquals("khí", next("rừng giúp điều hòa không ").get(0));
+    assertEquals("Only the last sentence counts", next("anh "), next("cảm ơn. anh "));
+    // The same goes for a word that is on its way.
+    assertEquals("nội", words("n", "Hà ").get(0));
   }
 
   @Test

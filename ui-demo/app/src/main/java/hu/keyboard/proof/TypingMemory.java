@@ -14,11 +14,13 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * What the keyboard learned from the user: their own words and where their taps land. It stays in
- * private files that Android does not back up, and turning learning off deletes it.
+ * What the keyboard learned from the user: their own words and where their taps land, and how often it was
+ * wrong. It stays in private files that Android does not back up, and turning learning off deletes it.
  */
 final class TypingMemory implements CompositionSession.Learner, AutoCloseable {
-  private final File wordsFile, tapsFile;
+  private static final String TALLY = "typing_score.txt";
+
+  private final File wordsFile, tapsFile, tallyFile;
   private final Handler main = new Handler(Looper.getMainLooper());
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
   final WordMemory words = new WordMemory();
@@ -26,17 +28,37 @@ final class TypingMemory implements CompositionSession.Learner, AutoCloseable {
   private final TapHabit upright = new TapHabit(), sideways = new TapHabit();
   private KeyboardProofView keyboard;
   private boolean onSide, tapsChanged;
+  private final Tally tally;
 
   TypingMemory(Context context) {
+    tally = new Tally(version(context));
+    tallyFile = new File(context.getNoBackupFilesDir(), TALLY);
     wordsFile = new File(context.getNoBackupFilesDir(), "learned_words.txt");
     tapsFile = new File(context.getNoBackupFilesDir(), "learned_taps.txt");
+  }
+
+  private static String version(Context context) {
+    try {
+      return context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
+    } catch (android.content.pm.PackageManager.NameNotFoundException impossible) {
+      throw new IllegalStateException(impossible);
+    }
+  }
+
+  /** The score so far, for the settings. Reads a small file. */
+  static Tally score(Context context) {
+    Tally tally = new Tally(version(context));
+    String saved = read(new File(context.getNoBackupFilesDir(), TALLY));
+    if (saved != null) tally.load(saved);
+    return tally;
   }
 
   /** Reads what earlier sessions learned. */
   void load() {
     worker.execute(
         () -> {
-          String savedWords = read(wordsFile), savedTaps = read(tapsFile);
+          String savedWords = read(wordsFile), savedTaps = read(tapsFile), savedTally = read(tallyFile);
+          if (savedTally != null) main.post(() -> tally.load(savedTally));
           try {
             if (savedWords != null) words.load(new StringReader(savedWords));
           } catch (IOException damaged) {
@@ -100,6 +122,11 @@ final class TypingMemory implements CompositionSession.Learner, AutoCloseable {
   }
 
   @Override
+  public void count(Tally.Event event) {
+    tally.count(event);
+  }
+
+  @Override
   public void taps(String keys, int[] x, int[] y) {
     if (keyboard == null) return;
     KeyTargets targets = keyboard.targets();
@@ -116,10 +143,12 @@ final class TypingMemory implements CompositionSession.Learner, AutoCloseable {
   void save() {
     String changedWords = words.save();
     String changedTaps = tapsChanged ? upright.save() + "\n" + sideways.save() : null;
+    String changedTally = tally.save();
     tapsChanged = false;
-    if (changedWords == null && changedTaps == null) return;
+    if (changedWords == null && changedTaps == null && changedTally == null) return;
     worker.execute(
         () -> {
+          if (changedTally != null) write(tallyFile, changedTally);
           if (changedWords != null) write(wordsFile, changedWords);
           if (changedTaps != null) write(tapsFile, changedTaps);
         });
@@ -132,9 +161,12 @@ final class TypingMemory implements CompositionSession.Learner, AutoCloseable {
     upright.clear();
     sideways.clear();
     tapsChanged = false;
+    tally.clear();
+    tally.save();
     move();
     worker.execute(
         () -> {
+          new AtomicFile(tallyFile).delete();
           new AtomicFile(wordsFile).delete();
           new AtomicFile(tapsFile).delete();
         });

@@ -50,6 +50,44 @@ public final class KeyTargetsTest {
                   i, TARGETS.at(X[i] + dx * STEP, Y[i] + dy * ROW, after(next, typed, "")));
   }
 
+  /** A tap this far below the lower edge of the letters, in key steps, straight under a letter. */
+  private static int below(char letter, float depth, NextKeys.Odds odds) {
+    return TARGETS.above(X[LETTERS.indexOf(letter)], 144 + (2.5f + depth) * ROW, odds);
+  }
+
+  @Test
+  public void aWordGoesOnWhereItsLetterSlippedOntoTheSpaceBar() {
+    int b = LETTERS.indexOf('b'), n = LETTERS.indexOf('n');
+    assertEquals("pro-b-lem", b, below('b', 0.04f, after(ENGLISH, "pro", "no")));
+    assertEquals("khô-n-g", n, below('n', 0.04f, after(VIETNAMESE, "khoo", "")));
+    assertEquals("cảm ơn b-ạn", b, below('b', 0.04f, after(VIETNAMESE, "", "cảm ơn ")));
+    // Where the word may just as well be over, the space bar keeps its tap, and so it does a bit further down.
+    assertEquals(-1, below('n', 0.04f, after(ENGLISH, "the", "")));
+    assertEquals(-1, below('n', 0.04f, after(VIETNAMESE, "ddi", "")));
+    assertEquals(-1, below('b', 0.12f, after(VIETNAMESE, "", "cảm ơn ")));
+    assertEquals("Without a word only the place counts", -1, below('b', 0.01f, null));
+  }
+
+  @Test
+  public void theSpaceBarKeepsItsMiddle() {
+    for (String typed : new String[] {"", "pro", "khoo", "nguye", "xqz", "equ"})
+      for (NextKeys next : new NextKeys[] {ENGLISH, VIETNAMESE})
+        for (char letter : "zxcvbnm".toCharArray())
+          for (float depth = 0.23f; depth < 1; depth += 0.05f) assertEquals(-1, below(letter, depth, after(next, typed, "")));
+  }
+
+  @Test
+  public void theOddsKnowWhereWordsEnd() {
+    assertTrue(after(ENGLISH, "the", "").over > Math.log(0.4));
+    assertTrue(after(ENGLISH, "becaus", "").over < Math.log(0.05));
+    assertTrue(after(VIETNAMESE, "khoong", "").over > Math.log(0.8));
+    assertTrue(after(VIETNAMESE, "khoo", "").over < Math.log(0.2));
+    WordMemory memory = new WordMemory();
+    memory.keep("Khoi");
+    NextKeys.Expected nothing = NextKeys.Expected.NOTHING;
+    assertTrue(ENGLISH.after("khoi", nothing, memory.own()).over > ENGLISH.after("khoi", nothing, List.of()).over);
+  }
+
   @Test
   public void withoutAWordOrAHabitTheAreasStayPlain() {
     for (float x = 0; x < 1179; x += 7)
