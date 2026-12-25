@@ -31,7 +31,8 @@ public final class TelexFixerTest {
     }
     String word = compose(keys);
     CompositionSession.Result result =
-        VietnameseSuggestions.suggest(TypingData.vietnamese(), word, keys, before, x, y, TypingData.TARGETS, memory);
+        VietnameseSuggestions.suggest(
+        TypingData.vietnamese(), word, keys, word, before, x, y, TypingData.TARGETS, memory);
     return result.fix() == null ? word : result.fix();
   }
 
@@ -294,5 +295,20 @@ public final class TelexFixerTest {
     assertEquals("tieesng", Telex.keys("tiếng"));
     assertEquals("dduwowjc", Telex.keys("Được"));
     assertEquals("ow", Telex.keys("["));
+  }
+
+  @Test
+  public void capitalsSpellAbbreviationsOut() {
+    for (String word : new String[] {"iOS", "GIF", "SOS", "US", "AR", "UX", "OCR", "WLAN", "APFS", "MAX"})
+      assertEquals("dùng " + word + " ", new Typist(true, 1).tap("dungf " + word + " ").editor.text);
+    // But a word may be stressed, and a whole text in capitals.
+    assertEquals("tao KHÔNG đi ", new Typist(true, 1).tap("tao KHOONG ddi ").editor.text);
+    assertEquals("CÁI GÌ VẬY ", new Typist(true, 1).tap("CAIS GIF VAAYJ ").editor.text);
+  }
+
+  @Test
+  public void wordsOfTodayStay() {
+    for (String word : new String[] {"ios", "esim", "reset", "lofi", "checkin", "taxi"})
+      assertEquals("máy " + word + " ", new Typist(true, 1).tap("mays " + word + " ").editor.text);
   }
 }

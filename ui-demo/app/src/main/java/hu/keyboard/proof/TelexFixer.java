@@ -102,6 +102,8 @@ final class TelexFixer {
   private final LetterModel letters, englishLetters;
   /** What the syllables before make likely, and what the first of two does. */
   private final Likely usual, following;
+  /** Looks at a finished word again once the next one is known. */
+  final LookBack again;
 
   TelexFixer(
       VietnameseModel model,
@@ -119,6 +121,7 @@ final class TelexFixer {
     this.englishLetters = englishLetters;
     usual = new Likely(phrases, telex.words);
     following = new Likely(phrases, telex.words);
+    again = new LookBack.Vietnamese(model, telex, phrases);
   }
 
   /**
@@ -217,7 +220,7 @@ final class TelexFixer {
     boolean common = !own && syllable >= 0 && model.probability(syllable) >= COMMON_SYLLABLE;
     if (changed) {
       // A real syllable only gives way to a word known to be foreign.
-      float raw = syllable < 0 ? Math.min(foreignCost, foreignNovel) : cost(single * SINGLE + sentence);
+      float raw = syllable < 0 ? Math.min(foreignCost, foreignNovel) : cost(single * (foreign.today(keys) ? 1 : SINGLE) + sentence);
       if (own) raw = Math.min(raw, cost(OWN));
       boolean meant = undone || (doubled && !own && !foreign.replaces(keys, text));
       if (raw < Float.POSITIVE_INFINITY && !meant) add(guesses, new Guess(keys, keys, raw + tapped, tapped));

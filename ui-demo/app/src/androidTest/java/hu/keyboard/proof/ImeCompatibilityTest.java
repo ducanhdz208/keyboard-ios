@@ -895,6 +895,37 @@ public final class ImeCompatibilityTest {
     instrumentation.waitForIdleSync();
   }
 
+  /** Only the next word tells which one was meant; Backspace takes that back. */
+  @Test
+  public void theNextWordCorrectsTheOneBefore() throws Exception {
+    prefs.edit().putBoolean("autocorrect", true).putBoolean("suggestions", true).commit();
+    EditText field = focus(R.id.test_message);
+    // The words of the language load with the first field; until then nothing is corrected.
+    long deadline = SystemClock.uptimeMillis() + 20000;
+    String typed;
+    do {
+      instrumentation.runOnMainSync(() -> field.setText(""));
+      SystemClock.sleep(500);
+      for (char ch : "THEIR".toCharArray()) key(String.valueOf(ch), false);
+      key("space", false);
+      SystemClock.sleep(100);
+      for (char ch : "IS".toCharArray()) key(String.valueOf(ch), false);
+      SystemClock.sleep(300);
+      key("space", false);
+      SystemClock.sleep(200);
+      AtomicReference<String> now = new AtomicReference<>();
+      instrumentation.runOnMainSync(() -> now.set(field.getText().toString()));
+      typed = now.get();
+    } while (typed.equals("their is ") && SystemClock.uptimeMillis() < deadline);
+    assertEquals("there is ", typed);
+    key("delete", false);
+    expect(field, "their is");
+    key("space", false);
+    expect(field, "their is ");
+    key("A", false);
+    expect(field, "their is a");
+  }
+
   @Test
   public void emojiSearchKnowsVietnamese() throws Exception {
     EditText message = focusInVietnamese();

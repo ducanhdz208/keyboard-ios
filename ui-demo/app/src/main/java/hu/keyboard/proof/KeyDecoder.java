@@ -14,7 +14,7 @@ final class KeyDecoder {
   /** A finger hit a key too many: the same one twice, a neighbouring one, or any other. */
   private static final float EXTRA_SAME = 6, EXTRA_NEAR = 8, EXTRA = 9.5f;
   /** Two fingers came down in the wrong order. */
-  private static final float SWAPPED = 4.5f;
+  private static final float SWAPPED = 6;
   private static final int DEEPEST = 32;
   /**
    * How much worse than the typed keys a word may fit the taps: about two slips, and more for each

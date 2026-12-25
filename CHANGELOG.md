@@ -2,6 +2,10 @@
 
 ## 1.7.0 — in progress
 
+- **The keyboard looks at each word once more when the next one is there.** `their is` becomes "there is", `triều nay` "chiều nay", `better then me` "better than me", and `wh at` "what", whether the space came by itself or a thumb hit the space bar instead of a letter. Backspace right after it takes the change back, and the word then stays for good. Typed with the slips that real people make, 3.2% of the Vietnamese and 1.5% of the English test words still come out wrong, down from 4.2% and 1.9%.
+- **What you write on purpose stays.** `iOS`, `GIF`, `SOS`, `US` and `WLAN` on the Vietnamese keyboard are no longer taken for "nó", "gì", "số", "ú" and "LAN", and neither are `ios`, `reset`, `lofi`, `esim` and `checkin` in small letters. In English, `child's` no longer becomes "children", `battery's` "batteries", `ID` "I'D" and `otp` "top". In 100,000 words of well-written English the keyboard now changes one in 3,500 that was right; it was one in 420.
+- **A new icon** in graphite, with gray keys.
+- **Typing score** shows the installed version first, also before anything was typed with it.
 - **The clipboard list keeps passwords, one-time codes, API keys and tokens** like everything else you copy. They used to be left out. In its file they are encrypted with a key that this phone's keystore holds; whoever uses your unlocked phone can read them in the list. **Settings → Keyboard → Clipboard history** turns the list off and deletes it.
 
 ## 1.6.3 — 2026-12-26

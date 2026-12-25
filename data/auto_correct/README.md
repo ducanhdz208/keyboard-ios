@@ -32,3 +32,4 @@ export every week, so a later one gives slightly different English phrases.
 
 `seen_words.tsv` lists words that the English text uses more often than a misspelling or a missed
 space would explain. They were picked with the app's own fixer, and the keyboard leaves them alone.
+Two are newer than that text and were added by hand with a guess at their number: `otp` and `canva`.

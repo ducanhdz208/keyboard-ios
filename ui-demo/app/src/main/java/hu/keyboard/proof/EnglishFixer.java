@@ -108,6 +108,8 @@ final class EnglishFixer {
   private float small;
   /** What the words before the typed one make likely, and what the first of two words does. */
   private final Likely here, next;
+  /** Looks at a finished word again once the next one is known. */
+  final LookBack again;
 
   /** @param letters how words look that no list has */
   EnglishFixer(EnglishWords english, Phrases phrases, LetterModel letters, Mistakes mistakes) {
@@ -117,6 +119,7 @@ final class EnglishFixer {
     this.mistakes = mistakes;
     here = new Likely(phrases, english.words);
     next = new Likely(phrases, english.words);
+    again = new LookBack.English(english, phrases, mistakes, this);
   }
 
   /**
@@ -138,13 +141,14 @@ final class EnglishFixer {
     int[] context = english.context(before);
     here.after(context[0], context[1]);
     float tapped = taps.asTyped();
-    String plain = typed.toLowerCase(Locale.ROOT), meant = mistakes.meant(keys);
+    String plain = typed.toLowerCase(Locale.ROOT).replace('\u2019', '\''), meant = mistakes.meant(keys);
+    // "ID" and "iOS" are written so on purpose.
+    boolean capitals = !typed.substring(1).equals(typed.substring(1).toLowerCase(Locale.ROOT));
     small = named ? CAPITAL : 0;
 
     // Typed as meant: the same letters in a list, or a new word.
-    float asTyped = novel(keys, named);
-    asTyped = meant == null ? Math.min(asTyped, made(keys)) : asTyped + NOT_NEW;
-    boolean known = false, usual = false;
+    float asTyped = unlisted(keys, meant, named);
+    boolean known = false, usual = false, exactly = false;
     float listed = Float.POSITIVE_INFINITY;
     float literal = Float.POSITIVE_INFINITY;
     Guess same = null;
@@ -156,11 +160,15 @@ final class EnglishFixer {
         known = true;
         usual |= english.usual(e);
         listed = Math.min(listed, cost);
-        if (text.equals(plain)) literal = Math.min(literal, cost);
+        exactly |= capitals && text.equals(typed);
+        if (text.equals(plain) || text.equals(typed)) literal = Math.min(literal, cost);
         if (same == null || cost < same.cost()) same = new Guess(text, keys, cost);
       }
     if (known) asTyped = Math.min(listed, asTyped + LISTED);
     else same = possessive(keys);
+    // Whoever went to the other page of the keyboard for an apostrophe meant it: "child's" is no "children".
+    if (plain.endsWith("'s") && literal == Float.POSITIVE_INFINITY && owner(keys.substring(0, keys.length() - 1)))
+      return new Fix(null, List.of(), true, 0);
     asTyped += tapped;
 
     List<Guess> guesses = new ArrayList<>();
@@ -191,19 +199,21 @@ final class EnglishFixer {
         break;
       }
     float written = known ? literal : asTyped - tapped, doubt = known || best == null ? 0 : asTyped - best.cost();
-    if (same != null && !same.text().equals(plain) && written - same.cost() >= SPELLED) {
+    if (same != null
+        && !same.text().equals(plain)
+        && written - same.cost() >= SPELLED + (exactly ? CAPITALS : 0)) {
       fix = same.text();
       asTyped = Math.min(asTyped, tapped + same.cost());
     }
     float margin = !known ? TYPO : best != null && slips(best.keys(), taps) ? TYPO_KNOWN : EDIT_KNOWN;
     if (known && best != null && forms(keys, best.keys())) margin += FORM;
-    if (!typed.substring(1).equals(plain.substring(1))) margin += CAPITALS;
+    if (capitals) margin += CAPITALS;
     if (keys.length() == 1 && best != null && best.keys().length() > 1) margin = SINGLE;
     if (best != null && asTyped - best.cost() >= margin) {
       fix = best.text();
       asTyped = best.cost() + SPLIT;
     }
-    if (!known && keys.length() > 2) {
+    if (!known && !capitals && keys.length() > 2) {
       Splitter.Word two = Splitter.split(taps, asTyped - SPLIT, pieces(context[1]));
       if (two != null) {
         fix = two.text();
@@ -252,7 +262,7 @@ final class EnglishFixer {
   }
 
   /** Whether a sentence starts after this text, where the keyboard sets a capital by itself. */
-  private static boolean starts(String before) {
+  static boolean starts(String before) {
     int end = before.length();
     while (end > 0 && before.charAt(end - 1) == ' ') end--;
     return end == 0 || ".!?\n".indexOf(before.charAt(end - 1)) >= 0;
@@ -281,7 +291,17 @@ final class EnglishFixer {
         });
   }
 
-  /** The cost of a word that no list has. */
+  /** The cost of a word that no list has, which may be made of a listed one or be a misspelling. */
+  float unlisted(String keys) {
+    return unlisted(keys, mistakes.meant(keys), false);
+  }
+
+  private float unlisted(String keys, String meant, boolean name) {
+    float cost = novel(keys, name);
+    return meant == null ? Math.min(cost, made(keys)) : cost + NOT_NEW;
+  }
+
+  /** The cost of a word without a like. */
   private float novel(String keys, boolean name) {
     float strange = STRANGE + STRANGE_KEY * keys.length();
     return cost(NOVEL * (name ? NAME : 1)) + Math.min(cost(letters.start(keys)), strange);
@@ -302,6 +322,14 @@ final class EnglishFixer {
     for (int i = 0; i < keys.length(); i++)
       if (taps.costs[i][keys.charAt(i) - 'a'] >= KeyTargets.ASTRAY) return false;
     return true;
+  }
+
+  /** Whether these are the keys of a word in use, which may own something. */
+  private boolean owner(String keys) {
+    int node = keys.isEmpty() ? 0 : english.words.tree.find(keys);
+    if (node > 0)
+      for (int e = english.words.first(node); e < english.words.first(node + 1); e++) if (english.usual(e)) return true;
+    return false;
   }
 
   /** "brians" and "todays": a word that no list has, but whose owner is often named so. */

@@ -83,6 +83,14 @@ public final class EnglishFixerTest {
   }
 
   @Test
+  public void whatWasTypedOnPurposeStays() {
+    for (String word : new String[] {"child's", "battery's", "China's", "ID", "USA", "WLAN", "APFS", "iOS", "otp"})
+      assertEquals("my " + word + " ", new Typist(false, 1).tap("my " + word + " ").editor.text);
+    assertEquals("I didn't ", new Typist(false, 1).tap("i did'nt ").editor.text);
+    assertEquals("I DON'T KNOW ", new Typist(false, 1).tap("I DONT KNOW ").editor.text);
+  }
+
+  @Test
   public void newNamesStay() {
     for (String word : new String[] {"numpy", "pytorch", "vinuni", "momo", "shopee", "xqcvb", "gtx"})
       assertEquals(word, space(word).toLowerCase());

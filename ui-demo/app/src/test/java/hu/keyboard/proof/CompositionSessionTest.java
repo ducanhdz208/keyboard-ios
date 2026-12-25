@@ -131,10 +131,13 @@ public final class CompositionSessionTest {
         Consumer<CompositionSession.Result> callback) {
       if (word.isEmpty()) return;
       assertEquals(keys, keys.length(), x.length);
+      String before = session == null ? previous : session.before();
       callback.accept(
-          VietnameseSuggestions.suggest(
-              TypingData.vietnamese(),
-              word, keys, session == null ? previous : session.before(), x, y, TypingData.TARGETS, memory));
+          VietnameseSuggestions.again(
+              TypingData.vietnamese(), session == null ? null : session.last(), word, keys, before, x, y, TypingData.TARGETS,
+              VietnameseSuggestions.suggest(
+                  TypingData.vietnamese(), word, keys, session == null ? word : session.raw(), before, x, y,
+                  TypingData.TARGETS, memory)));
     }
   }
 
@@ -732,11 +735,14 @@ public final class CompositionSessionTest {
         String word, String previous, int[] x, int[] y, Consumer<CompositionSession.Result> callback) {
       if (word.isEmpty()) return;
       String before = session.before();
+      CompositionSession.Finished last = session.last();
       Runnable answer =
           () ->
               callback.accept(
-                  CorrectionManager.english(
-                      TypingData.ENGLISH_FIXER, word, before, x, y, TypingData.TARGETS, memory));
+                  CorrectionManager.again(
+                      TypingData.ENGLISH_FIXER, last, word, x, y, TypingData.TARGETS,
+                      CorrectionManager.english(
+                          TypingData.ENGLISH_FIXER, word, before, x, y, TypingData.TARGETS, memory)));
       if (late) waiting.add(answer);
       else answer.run();
     }

@@ -88,10 +88,14 @@ Forgot the tone? Tap its key right after the swipe.
 | `atlk` | **talk** | swapped keys |
 | `falculty` | **faculty** | common misspelling |
 | `alot` | **a lot** | two words |
+| `their is` | **there is** | the next word tells |
+| `trieeuf nay` | **chiều nay** | sounds the same to many |
+| `wh at` | **what** | a stray space |
 | `ko`, `ntn`, `hiur` | **ko**, **ntn**, **hỉu** | that's how people text |
 | `sddt` | **sđt** | and so is this |
 
-It looks at the two words before to choose the right one, in English and Vietnamese.
+It looks at the two words before to choose the right one, and at each word once more when the next one is
+there, in English and Vietnamese.
 
 Wrong guess? Press Backspace and your own word comes back. Names and slang then stay; misspellings of
 usual words are not learned unless you choose them in the suggestion strip.

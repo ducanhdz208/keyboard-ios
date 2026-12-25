@@ -81,10 +81,18 @@ final class CompositionSession {
     default void count(Tally.Event event) {}
   }
 
-  /** What a finished word teaches once the user has typed on. */
-  private record Lesson(String word, boolean inDictionary, String keys, int[] x, int[] y, boolean kept) {
+  /**
+   * What a finished word teaches once the user has typed on.
+   *
+   * @param kept the words that stayed because the user took back what was made of them; nothing else counts then
+   */
+  private record Lesson(String word, boolean inDictionary, String keys, int[] x, int[] y, List<String> kept) {
     Lesson(String word, boolean inDictionary, String keys, int[] x, int[] y) {
-      this(word, inDictionary, keys, x, y, false);
+      this(word, inDictionary, keys, x, y, List.of());
+    }
+
+    Lesson(List<String> kept) {
+      this("", false, null, new int[0], new int[0], kept);
     }
   }
 
@@ -93,15 +101,43 @@ final class CompositionSession {
   /**
    * @param fix the word that replaces a typo at the next boundary; null leaves it to the candidates
    * @param fixKeys the keys that were meant, when each tap stands for one of them; else null
+   * @param back what the word before becomes at that boundary, or null
    */
-  record Result(boolean originalKnown, List<Candidate> candidates, String fix, String fixKeys) {
+  record Result(boolean originalKnown, List<Candidate> candidates, String fix, String fixKeys, Back back) {
+    Result(boolean originalKnown, List<Candidate> candidates, String fix, String fixKeys) {
+      this(originalKnown, candidates, fix, fixKeys, null);
+    }
+
     Result(boolean originalKnown, List<Candidate> candidates) {
       this(originalKnown, candidates, null, null);
     }
+
+    Result with(Back back) {
+      return new Result(originalKnown, candidates, fix, fixKeys, back);
+    }
   }
 
-  /** A word that was finished before its answer came. */
-  private record Late(long token, String typed, String raw, String separator, int cursor) {}
+  /**
+   * A word that was finished with a space and may still change once the next one is known.
+   *
+   * @param text the word as it stands, and {@code typed} as it was typed
+   * @param keys its letter keys, one for each tap
+   * @param before the text before it
+   * @param spaceX where the space after it was tapped
+   */
+  record Finished(
+      String text, String typed, String keys, int[] x, int[] y, String before, int spaceX, int spaceY) {}
+
+  /**
+   * What the finished word should have been, seen from the next one.
+   *
+   * @param next the next word that says so
+   * @param joined whether {@code text} stands for both words, which were cut apart by mistake
+   */
+  record Back(String text, String next, boolean joined) {}
+
+  /** A word that was finished before its answer came, and the one before it. */
+  private record Late(long token, String typed, String raw, String separator, int cursor, Finished last) {}
 
   /** What the suggestion strip shows; {@code correction} is applied at the next word boundary. */
   record Suggestions(String typed, String correction, List<String> others) {
@@ -145,8 +181,14 @@ final class CompositionSession {
   private int followsCursor = -1;
   private Learner learner;
   private Lesson lesson;
+  /** The word before the open one, or before the cursor, where it may still change; else null. */
+  private Finished last;
+  /** Whether letters of the open word were deleted: whoever does that has looked at the word. */
+  private boolean edited;
   private Result ready;
   private Late late;
+  /** The words that stay if the user takes the last change back. */
+  private List<String> undoWords = List.of();
   private int undoCursor = -1, composeStart = -1;
   private boolean enabled, blocked, autocorrect = true;
   // Vietnamese: add tone marks at the boundary to a word typed without any (tieng → tiếng).
@@ -235,6 +277,8 @@ final class CompositionSession {
     follows = null;
     expected = List.of();
     ready = null;
+    last = null;
+    edited = false;
     late = null;
     blocked = false;
     composeStart = -1;
@@ -276,6 +320,16 @@ final class CompositionSession {
     return swiped ? before + word + " " : before;
   }
 
+  /** The keys of the open word as typed, before Telex and with their capitals. */
+  String raw() {
+    return telex ? raw.toString() : word.toString();
+  }
+
+  /** The word before the one being typed, where what follows may still change it; else null. */
+  Finished last() {
+    return composing() && !swiped ? last : null;
+  }
+
   /** Stops composing, for example because the cursor moved. The open word teaches nothing. */
   void finish() {
     if (composing()) editor.finish();
@@ -292,7 +346,7 @@ final class CompositionSession {
 
   /** Return or Send: the open word is corrected as a space would, then the text is done. */
   void enter() {
-    if (composing() && correction() != null) boundary("");
+    if (composing() && (correction() != null || back(word.toString()) != null)) boundary("");
     done();
   }
 
@@ -327,8 +381,8 @@ final class CompositionSession {
     Lesson finished = lesson;
     lesson = null;
     if (finished == null || learner == null) return;
-    if (finished.kept()) {
-      learner.kept(finished.word());
+    if (!finished.kept().isEmpty()) {
+      finished.kept().forEach(learner::kept);
       return;
     }
     learner.typed(finished.word(), finished.inDictionary());
@@ -337,7 +391,7 @@ final class CompositionSession {
 
   /** Another letter: the word before is finished, unless a correction was taken back to go on with it. */
   private void learnBeforeLetter() {
-    if (blocked && lesson != null && lesson.kept()) lesson = null;
+    if (blocked && lesson != null && !lesson.kept().isEmpty()) lesson = null;
     learn();
   }
 
@@ -371,7 +425,7 @@ final class CompositionSession {
       return;
     }
     if (!letters) {
-      boundary(value);
+      boundary(value, x, y);
       return;
     }
     if (telex) {
@@ -387,6 +441,7 @@ final class CompositionSession {
         blocked = true;
       attached = attached(before);
       previous = lastWord(before);
+      keepLast();
     }
     if (blocked
         || word.codePointCount(0, word.length()) + value.codePointCount(0, value.length()) >= 48) {
@@ -457,6 +512,7 @@ final class CompositionSession {
     clearPredictions();
     clearUndo();
     late = null;
+    last = null;
     blocked = attached = false;
     capital = first;
     capitals = all;
@@ -611,6 +667,7 @@ final class CompositionSession {
       }
       attached = attached(before);
       previous = contextWord(before);
+      keepLast();
       if (!tail.isEmpty()) {
         boolean whole = start > 0 || tail.length() < 128;
         if (!whole || tail.length() > 24) {
@@ -620,6 +677,7 @@ final class CompositionSession {
         word.append(tail);
         raw.append(tail);
         addKeys(tail, NO_TAP, NO_TAP);
+        edited = true;
       }
     }
     String prevWord = word.toString();
@@ -798,6 +856,7 @@ final class CompositionSession {
       editor.endBatch();
     }
     clearWord();
+    last = null; // A word chosen by hand stays.
     passed(value + " ");
     blocked = false;
     clearUndo();
@@ -810,6 +869,7 @@ final class CompositionSession {
   boolean pickPrediction(String value) {
     if (composing() || !predicting || value.isEmpty()) return false;
     predicting = false;
+    last = null;
     if (learner != null) learner.count(Tally.Event.WORD);
     editor.commit(value + " ");
     passed(value + " ");
@@ -1012,9 +1072,20 @@ final class CompositionSession {
   }
 
   private void boundary(String separator) {
-    boolean ends = ends(separator);
+    boundary(separator, NO_TAP, NO_TAP);
+  }
+
+  /**
+   * Finishes the open word, and the one before it where this one tells what was meant.
+   *
+   * @param x where the separator was tapped
+   */
+  private void boundary(String separator, int x, int y) {
+    boolean ends = ends(separator), space = separator.equals(" ");
     String original = word.toString(), typedKeys = raw.toString(), correction = ends ? correction() : null;
     String replacement = correction == null ? original : correction;
+    Finished earlier = last, finished = space ? finished(replacement, x, y) : null;
+    Back back = ends ? back(replacement) : null;
     boolean unanswered = composing() && !swiped && ready == null && ends && !attached && !separator.isEmpty();
     long token = generation;
     learn();
@@ -1024,32 +1095,111 @@ final class CompositionSession {
     try {
       editor.commit(replacement + separator);
       editor.finish();
+      if (back != null
+          && !exchange(earlier.text() + " " + replacement + separator, both(earlier, back, replacement) + separator))
+        back = null;
     } finally {
       editor.endBatch();
     }
     clearWord();
     blocked = false;
     clearUndo();
-    if (!original.equals(replacement) && !separator.isEmpty()) {
-      undoOriginal = original;
-      undoSuffix = replacement + separator;
-      undoCursor = editor.cursor();
-    }
-    late = unanswered ? new Late(token, original, typedKeys, separator, editor.cursor()) : null;
-    passed(replacement + separator);
-    boolean space = separator.equals(" ");
+    settle(original, replacement, separator, finished, earlier, back);
+    late = unanswered ? new Late(token, original, typedKeys, separator, editor.cursor(), earlier) : null;
     // A digit or an apostrophe may be the middle of a word; after a space or a comma a new one starts.
-    if (!replacement.isEmpty()) follow(space ? lastWord(replacement) : "");
+    if (!replacement.isEmpty()) follow(space ? lastWord(before) : "");
     else if (!space || followed != null) follow(space ? followed : "");
     if (!separator.isEmpty() && (Character.isDigit(separator.codePointBefore(separator.length()))
         || separator.endsWith("'") || separator.endsWith("\u2019"))) follows = null;
-    if (space && !replacement.isEmpty()) predict(lastWord(replacement));
+    if (space && !replacement.isEmpty()) predict(lastWord(before));
+  }
+
+  /**
+   * The open word as it may still change once the next one is known, or null for one that has to stay: the
+   * user's own words, a name, and whatever they corrected by hand.
+   */
+  private Finished finished(String written, int x, int y) {
+    if (!composing() || swiped || attached || edited || !autocorrect) return null;
+    if (learner != null && learner.knows(bare(written))) return null;
+    String typed = word.toString(), letters = telex ? keys.toString() : typed.replaceAll("['\u2019]", "");
+    long capitals = typed.codePoints().filter(Character::isUpperCase).count();
+    boolean starts = Character.isUpperCase(typed.codePointAt(0)) && EnglishFixer.starts(before);
+    if (capitals > (starts ? 1 : 0) || !TelexKeys.letters(letters.toLowerCase(Locale.ROOT))) return null;
+    int[] tapX = new int[letters.length()], tapY = new int[letters.length()];
+    // An apostrophe has no key among the letters.
+    for (int i = 0, n = 0; i < xs.size(); i++) {
+      if (!telex && isApostrophe(typed.substring(i, i + 1))) continue;
+      if (n == tapX.length) return null;
+      tapX[n] = xs.get(i);
+      tapY[n++] = ys.get(i);
+    }
+    return new Finished(written, typed, letters.toLowerCase(Locale.ROOT), tapX, tapY, before, x, y);
+  }
+
+  /** What the word before becomes when this one is written after it, or null to leave it. */
+  private Back back(String written) {
+    Back back = ready == null || last == null || swiped || attached || !autocorrect ? null : ready.back();
+    return back == null || !back.next().equalsIgnoreCase(written) ? null : back;
+  }
+
+  /** The word before as it should have been, with the next one, which may be a part of it. */
+  private static String both(Finished earlier, Back back, String next) {
+    String text = matchCase(earlier.typed(), back.text());
+    return back.joined() ? text : text + " " + next;
+  }
+
+  /** Puts another text in place of the one before the cursor, if that is still what it should be. */
+  private boolean exchange(String from, String to) {
+    if (!editor.before(from.length()).equals(from) || !editor.deleteBefore(from.length())) return false;
+    editor.commit(to);
+    return true;
+  }
+
+  /** Notes what became of a finished word and of the one before it, for Backspace and for the next word. */
+  private void settle(
+      String typed, String written, String separator, Finished finished, Finished earlier, Back back) {
+    String text = back == null ? written : both(earlier, back, written);
+    boolean corrected = !typed.equals(written);
+    if ((corrected || back != null) && !separator.isEmpty()) {
+      undoOriginal = back == null ? typed : earlier.text() + " " + typed;
+      undoSuffix = text + separator;
+      undoWords = new ArrayList<>();
+      if (back != null) undoWords.add(earlier.text());
+      if (corrected || (back != null && back.joined())) undoWords.add(typed);
+      undoCursor = editor.cursor();
+    }
+    if (back != null) {
+      if (learner != null) {
+        learner.mistaken(bare(earlier.text()));
+        learner.count(Tally.Event.CORRECTED);
+      }
+      cut(earlier.text() + " ");
+    }
+    int own = back == null ? 0 : back.joined() ? -1 : text.length() - written.length();
+    if (own > 0) passed(text.substring(0, own));
+    last =
+        finished == null || own < 0
+            ? null
+            : new Finished(
+                written, finished.typed(), finished.keys(), finished.x(), finished.y(), before,
+                finished.spaceX(), finished.spaceY());
+    passed(own < 0 ? text + separator : written + separator);
   }
 
   /** Moves the text before the next word on. */
   private void passed(String text) {
     before += text;
     if (before.length() > 128) before = before.substring(before.length() - 128);
+  }
+
+  /** Takes the end off the text before the next word. */
+  private void cut(String end) {
+    before = before.endsWith(end) ? before.substring(0, before.length() - end.length()) : "";
+  }
+
+  /** Forgets the word before the open one if something else stands there now. */
+  private void keepLast() {
+    if (last != null && !before.endsWith(last.text() + " ")) last = null;
   }
 
   /**
@@ -1059,36 +1209,40 @@ final class CompositionSession {
   private void correctLate(Result result) {
     Late finished = late;
     late = null;
-    String text = finished.typed() + finished.separator();
-    if (!enabled || composing() || editor.cursor() != finished.cursor() || !editor.before(text.length()).equals(text))
-      return;
-    word.append(finished.typed());
+    if (!enabled || composing() || editor.cursor() != finished.cursor()) return;
+    Finished own = last, earlier = finished.last();
+    String typed = finished.typed(), separator = finished.separator();
+    word.append(typed);
     raw.append(finished.raw());
     ready = result;
-    String correction = correction();
+    last = earlier;
+    String correction = correction(), written = correction == null ? typed : correction;
+    Back back = back(written);
     word.setLength(0);
     raw.setLength(0);
     ready = null;
-    if (correction == null) return;
+    last = own;
+    if (correction == null && back == null) return;
+    boolean changed;
     editor.beginBatch();
     try {
-      if (!editor.deleteBefore(text.length())) return;
-      editor.commit(correction + finished.separator());
+      changed =
+          back == null
+              ? exchange(typed + separator, written + separator)
+              : exchange(earlier.text() + " " + typed + separator, both(earlier, back, written) + separator);
     } finally {
       editor.endBatch();
     }
-    if (learner != null) {
+    if (!changed) return;
+    if (learner != null && correction != null) {
       lesson = new Lesson(correction, true, null, new int[0], new int[0]);
       learner.count(Tally.Event.CORRECTED);
     }
-    undoOriginal = finished.typed();
-    undoSuffix = correction + finished.separator();
-    undoCursor = editor.cursor();
-    before = before.endsWith(text) ? before.substring(0, before.length() - text.length()) : "";
-    passed(undoSuffix);
-    boolean space = finished.separator().equals(" ");
-    follow(space ? lastWord(correction) : "");
-    if (space) predict(lastWord(correction));
+    cut(typed + separator);
+    settle(typed, written, separator, own, earlier, back);
+    boolean space = separator.equals(" ");
+    follow(space ? lastWord(before) : "");
+    if (space) predict(lastWord(before));
   }
 
   /** Backspace was pressed; {@link #delete} may follow more than once while it is held. */
@@ -1100,7 +1254,11 @@ final class CompositionSession {
     clearPredictions();
     lesson = null;
     late = null;
-    if (!composing()) follows = null;
+    edited = composing();
+    if (!composing()) {
+      follows = null;
+      last = null;
+    }
     if (swiped) {
       String taken = untoned == null ? word.toString() : untoned;
       editor.beginBatch();
@@ -1151,16 +1309,14 @@ final class CompositionSession {
     }
     if (!undoSuffix.isEmpty()) {
       String suffix = undoSuffix, original = undoOriginal;
+      List<String> words = undoWords;
       int expectedCursor = undoCursor;
       clearUndo();
-      if ((expectedCursor < 0 || editor.cursor() == expectedCursor)
-          && editor.before(suffix.length()).equals(suffix)
-          && editor.deleteBefore(suffix.length())) {
-        editor.commit(original);
+      if ((expectedCursor < 0 || editor.cursor() == expectedCursor) && exchange(suffix, original)) {
         blocked = true;
         // Who goes on deleting takes back the word too, not only its correction.
         if (learner != null) {
-          lesson = new Lesson(original, false, null, new int[0], new int[0], true);
+          lesson = new Lesson(words);
           learner.count(Tally.Event.UNDONE);
         }
         return true;
@@ -1171,8 +1327,10 @@ final class CompositionSession {
 
   void selectionChanged(int start, int end, int candidatesEnd) {
     // One step back may be a late report from before the last space.
-    if (!composing() && (start != end || (followsCursor >= 0 && end != followsCursor && end != followsCursor - 1)))
+    if (!composing() && (start != end || (followsCursor >= 0 && end != followsCursor && end != followsCursor - 1))) {
       follows = null;
+      last = null;
+    }
     if (predicting && !composing() && (start != end || (predictCursor >= 0 && end != predictCursor)))
       clearPredictions();
     if (composing()) {
@@ -1206,6 +1364,7 @@ final class CompositionSession {
     ys.clear();
     previous = "";
     ready = null;
+    edited = false;
     composeStart = -1;
     predicting = false;
     unswipe();
@@ -1215,6 +1374,7 @@ final class CompositionSession {
   private void clearUndo() {
     undoOriginal = "";
     undoSuffix = "";
+    undoWords = List.of();
     undoCursor = -1;
   }
 

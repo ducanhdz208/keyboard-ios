@@ -136,6 +136,13 @@ final class KeyTargets {
     return (dx * dx + dy * dy) / 2;
   }
 
+  /** The letter from a to z whose taps land closest to a point. */
+  char nearest(float tapX, float tapY) {
+    int best = -1;
+    for (int i : index) if (i >= 0 && (best < 0 || distance(tapX, tapY, i) < distance(tapX, tapY, best))) best = i;
+    return best < 0 ? 'a' : letters[best];
+  }
+
   /**
    * Weighs the taps of a word. A tap without a position is certain: it costs nothing as the typed
    * key and too much as anything else.

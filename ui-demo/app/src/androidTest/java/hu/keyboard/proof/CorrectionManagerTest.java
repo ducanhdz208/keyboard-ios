@@ -73,6 +73,7 @@ public final class CorrectionManagerTest {
                     word,
                     "",
                     "",
+                    null,
                     x,
                     y,
                     targets,

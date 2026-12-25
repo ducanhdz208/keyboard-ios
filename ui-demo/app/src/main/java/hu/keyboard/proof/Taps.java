@@ -27,6 +27,15 @@ final class Taps {
         keys.substring(from, to), Arrays.copyOfRange(costs, from, to), Arrays.copyOfRange(space, from, to));
   }
 
+  /** These taps and then the others. */
+  Taps and(Taps others) {
+    float[][] all = Arrays.copyOf(costs, costs.length + others.costs.length);
+    System.arraycopy(others.costs, 0, all, costs.length, others.costs.length);
+    float[] bar = Arrays.copyOf(space, all.length);
+    System.arraycopy(others.space, 0, bar, space.length, others.space.length);
+    return new Taps(keys + others.keys, all, bar);
+  }
+
   /** The cost of the taps when every key was meant as typed. */
   float asTyped() {
     float cost = 0;

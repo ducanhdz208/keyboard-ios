@@ -53,8 +53,10 @@ final class Typist {
                       String word, String keys, String previous, int[] x, int[] y,
                       Consumer<CompositionSession.Result> answer) {
                     String before = me[0].before();
+                    CompositionSession.Finished last = me[0].last();
+                    String raw = me[0].raw();
                     // Only the last question before a space matters, so the others are never answered.
-                    question = () -> answer.accept(answer(word, keys, before, x, y));
+                    question = () -> answer.accept(answer(word, keys, raw, before, last, x, y));
                   }
                 });
     session.setTelex(vietnamese);
@@ -62,11 +64,16 @@ final class Typist {
     session.reset(true);
   }
 
-  private CompositionSession.Result answer(String word, String keys, String before, int[] x, int[] y) {
-    if (!vietnamese) return CorrectionManager.english(TypingData.ENGLISH_FIXER, word, before, x, y, TARGETS, memory);
-    return word.isEmpty()
-        ? VietnameseSuggestions.predict(TypingData.FOLLOWING, before)
-        : VietnameseSuggestions.suggest(TypingData.vietnamese(), word, keys, before, x, y, TARGETS, memory);
+  private CompositionSession.Result answer(
+      String word, String keys, String raw, String before, CompositionSession.Finished last, int[] x, int[] y) {
+    if (word.isEmpty() && vietnamese) return VietnameseSuggestions.predict(TypingData.FOLLOWING, before);
+    if (!vietnamese)
+      return CorrectionManager.again(
+          TypingData.ENGLISH_FIXER, last, word, x, y, TARGETS,
+          CorrectionManager.english(TypingData.ENGLISH_FIXER, word, before, x, y, TARGETS, memory));
+    return VietnameseSuggestions.again(
+        TypingData.vietnamese(), last, word, keys, before, x, y, TARGETS,
+        VietnameseSuggestions.suggest(TypingData.vietnamese(), word, keys, raw, before, x, y, TARGETS, memory));
   }
 
   /** Lets the engine answer what it was asked last. */
@@ -74,6 +81,18 @@ final class Typist {
     Runnable asked = question;
     question = null;
     if (asked != null) asked.run();
+  }
+
+  /** Taps the middle of these keys, where a space waits for the answers. */
+  Typist tap(String keys) {
+    for (char key : keys.toCharArray()) {
+      if (key == ' ') think();
+      boolean board = key == ' ' || Character.isLetter(key);
+      float[] middle = board ? TypingData.middle(Character.toLowerCase(key)) : new float[2];
+      session.type(String.valueOf(key), Math.round(middle[0]), Math.round(middle[1]));
+      if (key == ' ') think();
+    }
+    return this;
   }
 
   void clear() {

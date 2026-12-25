@@ -36,6 +36,7 @@ final class CorrectionManager implements AutoCloseable {
    * An empty {@code word} asks for the words likely to come next.
    *
    * @param before the text before the word, as far as it is known
+   * @param last the word before it, where that may still change; else null
    */
   synchronized void request(
       String language,
@@ -44,6 +45,7 @@ final class CorrectionManager implements AutoCloseable {
       String word,
       String before,
       String previous,
+      CompositionSession.Finished last,
       int[] x,
       int[] y,
       KeyTargets targets,
@@ -60,7 +62,7 @@ final class CorrectionManager implements AutoCloseable {
             EnglishFixer fixer = language.equals("en") ? models.englishFixer() : null;
             result =
                 fixer != null
-                    ? english(fixer, word, before, x, y, targets, memory)
+                    ? again(fixer, last, word, x, y, targets, english(fixer, word, before, x, y, targets, memory))
                     : suggest(language, layoutName, layout, word, previous, x, y, targets);
           } catch (Exception | LinkageError failure) {
             android.util.Log.w(
@@ -93,6 +95,19 @@ final class CorrectionManager implements AutoCloseable {
       for (String next : fixer.next(before, 3)) candidates.add(new CompositionSession.Candidate(next, 1, true));
       return new CompositionSession.Result(false, List.copyOf(candidates));
     }
+    Taps taps = taps(word, x, y, targets);
+    // Someone who held a key for an accent meant it.
+    if (taps == null) return new CompositionSession.Result(true, List.of());
+    memory.sift(word, own -> fixer.misspelled(own, targets));
+    EnglishFixer.Fix fix = fixer.fix(word, taps, before, memory.plain());
+    for (String own : WordMemory.complete(memory.plain(), word, 1))
+      candidates.add(new CompositionSession.Candidate(own, 0, true));
+    for (String other : fix.others) candidates.add(new CompositionSession.Candidate(other, 0, true));
+    return new CompositionSession.Result(fix.known, List.copyOf(candidates), fix.word, null);
+  }
+
+  /** The taps of an English word, or null when it has other letters than a to z. */
+  private static Taps taps(String word, int[] x, int[] y, KeyTargets targets) {
     // An apostrophe has no key of its own among the letters.
     StringBuilder letters = new StringBuilder();
     int[] tapX = new int[x.length], tapY = new int[y.length];
@@ -103,15 +118,22 @@ final class CorrectionManager implements AutoCloseable {
         letters.append(word.charAt(i));
       }
     String keys = LetterModel.keys(letters.toString());
-    // Someone who held a key for an accent meant it.
-    if (word.length() != x.length || !letters.toString().toLowerCase(Locale.ROOT).equals(keys))
-      return new CompositionSession.Result(true, List.of());
-    memory.sift(word, own -> fixer.misspelled(own, targets));
-    EnglishFixer.Fix fix = fixer.fix(word, targets.read(keys, tapX, tapY), before, memory.plain());
-    for (String own : WordMemory.complete(memory.plain(), word, 1))
-      candidates.add(new CompositionSession.Candidate(own, 0, true));
-    for (String other : fix.others) candidates.add(new CompositionSession.Candidate(other, 0, true));
-    return new CompositionSession.Result(fix.known, List.copyOf(candidates), fix.word, null);
+    boolean plain = word.length() == x.length && letters.toString().toLowerCase(Locale.ROOT).equals(keys);
+    return plain ? targets.read(keys, tapX, tapY) : null;
+  }
+
+  /** The answer for a word, with what it says about the one before. */
+  static CompositionSession.Result again(
+      EnglishFixer fixer,
+      CompositionSession.Finished last,
+      String word,
+      int[] x,
+      int[] y,
+      KeyTargets targets,
+      CompositionSession.Result result) {
+    Taps taps = last == null || word.isEmpty() ? null : taps(word, x, y, targets);
+    if (taps == null || taps.size() == 0) return result;
+    return result.with(fixer.again.look(last, result.fix() == null ? word : result.fix(), taps, targets));
   }
 
   /** The other languages have the dictionaries of the Android keyboard. */

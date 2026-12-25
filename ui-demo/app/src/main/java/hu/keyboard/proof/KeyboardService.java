@@ -213,7 +213,9 @@ public final class KeyboardService extends InputMethodService implements Keyboar
                 if (keyboard == null) return;
                 if (settings.language().equals("vi")) {
                   if (vietnamese == null) vietnamese = new VietnameseSuggestions(models, memory.words);
-                  vietnamese.request(word, keys, composition.before(), x, y, keyboard.targets(), callback);
+                  vietnamese.request(
+                      word, keys, composition.raw(), composition.before(), composition.last(), x, y,
+                      keyboard.targets(), callback);
                   return;
                 }
                 correction.request(
@@ -223,6 +225,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
                     word,
                     composition.before(),
                     previous,
+                    composition.last(),
                     x,
                     y,
                     keyboard.targets(),

@@ -36,7 +36,8 @@ public final class ReadmeTest {
 
   private static String telex(String keys) {
     var editor = new CompositionSessionTest.Editor();
-    var session = new CompositionSession(editor, new CompositionSessionTest.Fixing());
+    var engine = new CompositionSessionTest.Fixing();
+    var session = engine.session = new CompositionSession(editor, engine);
     session.setTelex(true);
     session.reset(true);
     CompositionSessionTest.tap(session, keys);

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package hu.keyboard.proof;
 
+import java.util.Set;
+
 /** English and other foreign words in the middle of Vietnamese text. */
 final class LoanWords {
   /** Share of single foreign words in Vietnamese sentences. */
@@ -9,6 +11,11 @@ final class LoanWords {
   private static final double COUNTED = 0.4;
   /** Vietnamese sentences borrow "meeting" and "deadline", but hardly "this" or "as". */
   private static final double MOST_BORROWED = 5e-4;
+
+  /** Words that the subtitles hardly know, which are older, and the share of each among Vietnamese words. */
+  private static final Set<String> TODAY =
+      Set.of("ios", "esim", "reset", "lofi", "nerf", "checkin", "mooc", "sis", "air", "taxi");
+  private static final double SHARE_TODAY = 2e-5;
 
   final KeyTree english, counted;
   private final EnglishWords words;
@@ -39,7 +46,13 @@ final class LoanWords {
 
   /** How likely the next word is this foreign one, between Vietnamese words. */
   double alone(String keys) {
-    return counted(keys) + borrowed(english.word(english.find(keys)));
+    double share = counted(keys) + borrowed(english.word(english.find(keys)));
+    return today(keys) ? Math.max(share, SHARE_TODAY) : share;
+  }
+
+  /** Whether it is one of the words of today, whose keys make only rare syllables: "reset" is hardly "rết". */
+  boolean today(String keys) {
+    return TODAY.contains(keys);
   }
 
   /** The same as far as it was counted in Vietnamese subtitles. */

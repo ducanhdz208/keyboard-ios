@@ -6,6 +6,7 @@ import android.os.Looper;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
@@ -39,13 +40,17 @@ final class VietnameseSuggestions implements AutoCloseable {
    * An empty {@code word} asks for the syllables likely to come next.
    *
    * @param keys the letter keys behind the word, one for each tap in {@code x} and {@code y}
+   * @param raw the same as typed, with capitals
    * @param before the text before the word
+   * @param last the word before it, where that may still change; else null
    * @param targets where the taps for each key land
    */
   void request(
       String word,
       String keys,
+      String raw,
       String before,
+      CompositionSession.Finished last,
       int[] x,
       int[] y,
       KeyTargets targets,
@@ -63,7 +68,8 @@ final class VietnameseSuggestions implements AutoCloseable {
                   ? new CompositionSession.Result(true, List.of())
                   : word.isEmpty()
                       ? predict(loaded.following(), before)
-                      : suggest(loaded, word, keys, before, x, y, targets, memory);
+                      : again(loaded, last, word, keys, before, x, y, targets,
+                          suggest(loaded, word, keys, raw, before, x, y, targets, memory));
           main.post(
               () -> {
                 if (!closed) callback.accept(result);
@@ -82,11 +88,19 @@ final class VietnameseSuggestions implements AutoCloseable {
       TypingModels.Vietnamese loaded,
       String word,
       String keys,
+      String raw,
       String before,
       int[] x,
       int[] y,
       KeyTargets targets,
       WordMemory memory) {
+    // The list offers what Telex made of the keys.
+    if (abbreviation(word, keys, raw, before, loaded.syllables()))
+      return new CompositionSession.Result(
+          true,
+          List.of(new CompositionSession.Candidate(word, 0, true)),
+          word.equalsIgnoreCase(keys) ? null : keys,
+          null);
     memory.sift(keys, own -> loaded.english().misspelled(own, targets));
     Taps taps = targets.read(keys, x, y);
     TelexFixer.Fix fix = loaded.fixer().fix(word, taps, before, memory);
@@ -116,6 +130,48 @@ final class VietnameseSuggestions implements AutoCloseable {
       candidates.add(new CompositionSession.Candidate(s.text(), (float) s.probability(), true));
     if (fix.word == null) near(candidates, fix);
     return new CompositionSession.Result(fix.known, List.copyOf(candidates), fix.word, fix.keys);
+  }
+
+  /** Written in capitals, these are hardly "gì" and "mã". */
+  private static final Set<String> FILES = Set.of("gif", "max");
+
+  /**
+   * Whether capitals say that a word is one letter by letter and no syllable: "iOS", or "WLAN" and "US" after
+   * a word in small letters. A common syllable may still be stressed: "tao KHÔNG đi".
+   */
+  private static boolean abbreviation(
+      String word, String keys, String raw, String before, VietnameseModel model) {
+    if (raw.length() < 2 || raw.substring(1).equals(raw.substring(1).toLowerCase(Locale.ROOT))) return false;
+    if (Character.isLowerCase(raw.charAt(0))) return true;
+    String[] words = before.split("[^\\p{L}\\p{M}]+");
+    String last = words.length == 0 ? "" : words[words.length - 1];
+    if (!shouted(raw) || last.isEmpty() || (last.length() > 1 && shouted(last))) return false;
+    int syllable = model.find(word);
+    if (syllable < 0 || !model.real(syllable) || model.probability(syllable) < TelexFixer.COMMON_SYLLABLE) return true;
+    // "APFS" is an odd way to type "ÁP".
+    boolean usual =
+        TelexKeys.ways(model.base(syllable), model.tone(syllable)).stream().anyMatch(way -> way.keys().equals(keys));
+    return !usual || FILES.contains(keys);
+  }
+
+  private static boolean shouted(String word) {
+    return word.equals(word.toUpperCase(Locale.ROOT));
+  }
+
+  /** The answer for a word, with what it says about the one before. */
+  static CompositionSession.Result again(
+      TypingModels.Vietnamese loaded,
+      CompositionSession.Finished last,
+      String word,
+      String keys,
+      String before,
+      int[] x,
+      int[] y,
+      KeyTargets targets,
+      CompositionSession.Result result) {
+    if (last == null || !TelexKeys.letters(keys)) return result;
+    LookBack back = loaded.next().phrase(before) > CLEARLY ? loaded.english().again : loaded.fixer().again;
+    return result.with(back.look(last, result.fix() == null ? word : result.fix(), targets.read(keys, x, y), targets));
   }
 
   /** Whether a word is a chat word or a common syllable, as "ib" and "tao" are. */

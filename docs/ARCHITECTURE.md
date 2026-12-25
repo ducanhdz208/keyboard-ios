@@ -37,7 +37,15 @@ extra and swapped keys, and `Splitter` a missed space bar. `TelexKeys` lists the
 syllable, and `LoanWords` the English words inside Vietnamese text. A common syllable only gives
 way to English keys in an English sentence, and a mark key typed twice counts as meant. A chat word
 (`Teencode`) never becomes a name there: `nyc` stays `nyc`. One English word does not make an English
-sentence for chat words and common syllables: `ok ko` and `sorry tao` stay.
+sentence for chat words and common syllables: `ok ko` and `sorry tao` stay. Capitals inside a word, as in `iOS`
+and `WLAN`, and an apostrophe typed by hand say that the word is meant as it is.
+
+Looking back: each finished word goes to `LookBack` once more with every letter of the next one, as a
+`CompositionSession.Finished` with its taps. The same sum as above, now with the next word in it, may change it
+(`their is`, `triều nay`) or join both where the space was a slip (`wh at`). Sound-alikes and mix-ups cost
+as much as they are rare, names in small letters have a price of their own, and the other word has to be about
+20 times likelier. The answer comes back in `Result.back` and is applied with the next space, if the word still
+stands there; Backspace takes it back. Words that the user chose, corrected by hand or taught are never looked at.
 
 Swipes: `KeyboardProofView` records the finger's way from a letter key as a `SwipePath`, and `SwipeTrail`
 draws the trail over the kept picture of the board, one mesh for each frame. From 0.85 key widths on it is

@@ -728,8 +728,10 @@ public final class SettingsActivity extends Activity {
   private void score() {
     page.placard("keyboard", IosUi.GREY, getString(R.string.score));
     List<Tally.Counts> versions = TypingMemory.score(this).versions();
-    if (versions.isEmpty()) {
-      page.section(null);
+    String installed = Updates.installed(this);
+    // Right after an update only the versions before have numbers.
+    if (versions.isEmpty() || !versions.get(0).version().equals(installed)) {
+      page.section(getString(R.string.score_version, installed));
       page.paragraph(getString(R.string.score_empty), 15);
     }
     for (Tally.Counts counts : versions) {
