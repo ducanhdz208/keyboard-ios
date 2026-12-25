@@ -54,6 +54,16 @@ public final class EmojiCatalogTest {
   }
 
   @Test
+  public void theOtherLanguageHelpsOut() {
+    List<String> both = List.of("en", "vi");
+    assertEquals(List.of(), EmojiCatalog.search(ALL, "vui", "en"));
+    assertEquals(EmojiCatalog.search(ALL, "vui", "vi"), EmojiCatalog.search(ALL, "vui", "en", both));
+    assertEquals("Only if the user types in it", List.of(), EmojiCatalog.search(ALL, "vui", "en", List.of("en")));
+    assertEquals("Only if nothing else fits",
+        EmojiCatalog.search(ALL, "can", "en"), EmojiCatalog.search(ALL, "can", "en", both));
+  }
+
+  @Test
   public void everydayVietnameseWordsFindTheirEmoji() {
     assertTrue(first(8, "cười").contains("😂"));
     assertEquals(List.of("🐶", "🐕"), first(2, "chó"));
@@ -107,5 +117,18 @@ public final class EmojiCatalogTest {
     assertEquals("kitten | pet | cat face", cat.keywords("en"));
     assertEquals("kitten | pet | cat face", cat.keywords);
     assertEquals(2, cat.group);
+  }
+
+  @Test
+  public void theOppositeIsNotFound() {
+    assertFalse(first(20, "vui").contains("😒"));
+    assertFalse(first(20, "hài lòng").contains("😒"));
+    assertTrue(first(20, "không vui").contains("😒"));
+  }
+
+  @Test
+  public void anyKeyMayBeTypedIntoTheSearch() {
+    for (String text : "| || dog| |dog \\ * ( [ ? + . , ” ’ € • 1 🐶".split(" ")) search(text, "vi");
+    assertEquals("🐶", first(1, "chó|").get(0));
   }
 }

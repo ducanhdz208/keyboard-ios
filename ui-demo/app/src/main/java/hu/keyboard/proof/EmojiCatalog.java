@@ -83,7 +83,9 @@ public final class EmojiCatalog {
         for (; from < at; from++) if (keywords.charAt(from) == '|') place++;
         char before = at == 0 ? 0 : keywords.charAt(at - 1), after = keywords.charAt(at + text.length());
         boolean first = before == '|', whole = after == '|' || after == ' ';
-        if (!first && before != ' ') continue;
+        // "không vui" is not what someone looks for who types "vui".
+        boolean not = keywords.startsWith("không ", at - 6) || keywords.startsWith("khong ", at - 6);
+        if (not || (!first && before != ' ')) continue;
         best = Math.min(best, first && after == '|' ? Math.min(place, 3) : whole ? 4 : first ? 5 : 6);
       }
       return best;
@@ -110,7 +112,8 @@ public final class EmojiCatalog {
 
     Search(String typed) {
       StringBuilder words = new StringBuilder();
-      for (String word : typed.trim().toLowerCase(Locale.ROOT).split("\\s+"))
+      // The bar parts the keywords from each other.
+      for (String word : typed.replace('|', ' ').trim().toLowerCase(Locale.ROOT).split("\\s+"))
         words.append(words.length() == 0 ? "" : " ").append(VietnameseModel.normalize(word));
       text = words.toString();
       plain = normalize(text);
@@ -183,7 +186,7 @@ public final class EmojiCatalog {
   }
 
   public List<Entry> filter(KeyboardSettings settings, int group, String query, String language) {
-    if (!query.isBlank()) return search(display(settings), query, language);
+    if (!query.isBlank()) return search(display(settings), query, language, settings.languages());
     List<Entry> result = new ArrayList<>();
     if (group == 0) {
       for (String recent : settings.text("emoji_recent", "").split("\\|"))
@@ -198,6 +201,14 @@ public final class EmojiCatalog {
     }
     for (Entry item : display(settings)) if (item.group == group) result.add(item);
     return result;
+  }
+
+  /** What a search finds in the typing language, or else in another one that the user types in. */
+  static List<Entry> search(List<Entry> among, String query, String language, List<String> languages) {
+    List<Entry> found = search(among, query, language);
+    for (String other : languages)
+      if (found.isEmpty() && !other.equals(language)) found = search(among, query, other);
+    return found;
   }
 
   /** The emoji that a search is for, the best first and otherwise in their usual order. */

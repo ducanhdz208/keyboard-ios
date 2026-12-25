@@ -62,7 +62,10 @@ public final class BetaUpdates extends JobService {
   @Override
   public boolean onStartJob(JobParameters parameters) {
     KeyboardSettings settings = new KeyboardSettings(this);
-    if (waiting != null || !settings.enabled("update_auto", true) || Secret.GITHUB.read(this).isEmpty()) return false;
+    boolean wanted = settings.enabled("update_auto", true) && !Secret.GITHUB.read(this).isEmpty();
+    // Without this Android would ask each time, and with the screen off nobody is there to answer.
+    boolean allowed = getPackageManager().canRequestPackageInstalls();
+    if (waiting != null || !wanted || !allowed) return false;
     Updates updates = Updates.create(this);
     updates.listen(
         () -> {

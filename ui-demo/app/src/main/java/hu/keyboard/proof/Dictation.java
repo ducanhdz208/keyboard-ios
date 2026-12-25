@@ -235,7 +235,7 @@ final class Dictation implements Speech {
     }
     if (silent.containsAll(usable)) silent.clear();
     usable.sort(Comparator.comparing(silent::contains));
-    this.before = before;
+    this.before = List.copyOf(before);
     engines = usable;
     engine = unclear = 0;
     tag = language;
@@ -311,6 +311,7 @@ final class Dictation implements Speech {
     }
     before = List.of();
     source = pipe[0];
+    sound = out;
     intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, source);
     intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1);
     intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT);
@@ -325,6 +326,8 @@ final class Dictation implements Speech {
 
   /** The recognizer's end of the pipe; it holds a copy of its own once it listens. */
   private ParcelFileDescriptor source;
+  /** Ours: closing it frees the microphone even if the recognizer no longer takes anything. */
+  private OutputStream sound;
 
   private static void close(Closeable stream) {
     try {
@@ -354,6 +357,7 @@ final class Dictation implements Speech {
   @Override
   public void cancel() {
     active = false;
+    before = List.of();
     handler.removeCallbacksAndMessages(null);
     release();
   }
@@ -362,7 +366,9 @@ final class Dictation implements Speech {
     handler.removeCallbacks(late);
     microphone.cancel();
     close(source);
+    close(sound);
     source = null;
+    sound = null;
     if (recognizer != null) {
       recognizer.destroy();
       recognizer = null;

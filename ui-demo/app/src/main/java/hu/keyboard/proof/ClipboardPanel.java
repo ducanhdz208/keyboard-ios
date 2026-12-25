@@ -7,6 +7,7 @@ import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.*;
 import android.graphics.drawable.*;
+import android.os.Build;
 import android.text.TextUtils;
 import android.text.format.DateUtils;
 import android.view.*;
@@ -347,6 +348,9 @@ final class ClipboardPanel extends LinearLayout {
         content.addView(badge, pin);
       }
       content.setContentDescription(item.text());
+      // Android then hides the list from those who watch a shared screen.
+      if (item.secret() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM)
+        setContentSensitivity(CONTENT_SENSITIVITY_SENSITIVE);
       content.setOnClickListener(
           v -> {
             if (removing) return;

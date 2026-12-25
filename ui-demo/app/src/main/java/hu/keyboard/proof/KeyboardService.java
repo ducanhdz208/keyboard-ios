@@ -49,8 +49,11 @@ public final class KeyboardService extends InputMethodService implements Keyboar
    * types there may not be the owner. Such a field gets nothing that was copied or learned.
    */
   private boolean locked;
+
+  /** The field does not hand over its text, so it cannot be asked where the cursor stands. */
+  private boolean mute;
   private final EmojiQuery query = new EmojiQuery();
-  private TextView queryLabel;
+  private SearchField queryLabel;
   private LinearLayout emojiResults;
   private int emojiResultOffset;
   private HorizontalScrollView resultScroll;
@@ -164,6 +167,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
                 InputConnection ic = getCurrentInputConnection();
                 if (ic == null) return;
                 SpannableString text = new SpannableString(value);
+                if (web(getCurrentInputEditorInfo())) lined = new int[0];
                 // As a part of the composition the line goes when the next word is written.
                 for (int i = 0; i < lined.length; i += 2)
                   text.setSpan(
@@ -201,9 +205,15 @@ public final class KeyboardService extends InputMethodService implements Keyboar
                 InputConnection ic = getCurrentInputConnection();
                 if (ic == null) return -1;
                 SurroundingText text = ic.getSurroundingText(0, 0, 0);
-                return text == null || text.getOffset() < 0
+                if (text != null && text.getOffset() >= 0) return text.getOffset() + text.getSelectionEnd();
+                if (mute) return -1;
+                // Web pages and some apps only tell it together with the whole text.
+                ExtractedText all = ic.getExtractedText(new ExtractedTextRequest(), 0);
+                // Android waits two seconds for a text that is too long to be handed over: not twice.
+                mute = all == null;
+                return all == null || all.startOffset < 0 || all.selectionEnd < 0
                     ? -1
-                    : text.getOffset() + text.getSelectionEnd();
+                    : all.startOffset + all.selectionEnd;
               }
 
               public boolean deleteBefore(int length) {
@@ -375,6 +385,14 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     return root;
   }
 
+  /** Whether letters go into the emoji search. The app then hides its cursor, as the search has one. */
+  private void search(boolean value) {
+    if (searching == value) return;
+    searching = value;
+    InputConnection ic = getCurrentInputConnection();
+    if (ic != null) ic.setImeConsumesInput(value);
+  }
+
   @Override
   public void onStartInput(EditorInfo info, boolean restarting) {
     KeyboardSettings.refreshPhoneLanguage();
@@ -385,6 +403,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     searching = false;
     popupVisible = false;
     locked = isLocked();
+    mute = false;
     sensitive = isSensitive(info);
     composition.open(correctionAllowed(info));
   }
@@ -641,7 +660,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     endDictation();
     if (composition != null) composition.done();
     if (memory != null) memory.save();
-    searching = false;
+    search(false);
     query.clear();
     if (keyboard != null) {
       keyboard.setFieldLayout(false, false);
@@ -838,12 +857,29 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     return next.after(typed, expected, memory.words.own());
   }
 
+  /** Whether a field is on a web page, which would keep the line under a changed word for good. */
+  private static boolean web(EditorInfo info) {
+    int text = InputType.TYPE_MASK_CLASS | InputType.TYPE_MASK_VARIATION;
+    return info != null
+        && (info.inputType & text) == (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT);
+  }
+
+  /** Whether sentences are written in a field, rather than an address or the commands of a terminal. */
+  static boolean sentences(EditorInfo info) {
+    return info != null
+        && (info.inputType & InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_TEXT
+        && (info.inputType & InputType.TYPE_MASK_VARIATION) != InputType.TYPE_TEXT_VARIATION_URI
+        && !email(info);
+  }
+
   /** iOS shortcut: a quick second space after a word becomes ". ". */
   private boolean doubleSpacePeriod() {
     long now = SystemClock.uptimeMillis(), previous = lastSpace;
     lastSpace = now;
-    if (sensitive || email(getCurrentInputEditorInfo()) || !settings.enabled("double_space", true) || now - previous > DOUBLE_SPACE_MS)
-      return false;
+    if (sensitive
+        || !sentences(getCurrentInputEditorInfo())
+        || !settings.enabled("double_space", true)
+        || now - previous > DOUBLE_SPACE_MS) return false;
     InputConnection ic = getCurrentInputConnection();
     CharSequence before = ic == null ? null : ic.getTextBeforeCursor(2, 0);
     if (before == null
@@ -1022,7 +1058,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
               canvas.save();
               canvas.scale(scale, scale);
               KeyboardProofView.drawSurface(
-                  canvas, 0, getHeight() / scale, searchTint, dark, false, 1f);
+                  canvas, 0, getHeight() / scale, searchTint, dark, false, 1f, false);
               canvas.restore();
               if (glass
                   && queryLabel != null
@@ -1049,7 +1085,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       panel.setOrientation(LinearLayout.VERTICAL);
       panel.setPadding(dp(12), dp(11), dp(12), dp(4));
       row.setGravity(Gravity.CENTER_VERTICAL);
-      queryLabel = new TextView(this);
+      queryLabel = new SearchField(this, dark);
       queryLabel.setHint(R.string.search_emoji);
       queryLabel.setHintTextColor(dark ? 0xffacacac : 0xff626268);
       queryLabel.setTextColor(ink);
@@ -1300,11 +1336,10 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   public void emoji() {
     endDictation();
     swiping.settle();
-    if (!sensitive) {
-      composition.finish();
-      query.clear();
-      showEmoji();
-    }
+    if (sensitive || locked) return;
+    composition.finish();
+    query.clear();
+    showEmoji();
   }
 
   private int dp(int value) {
@@ -1359,7 +1394,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
         if (ic != null) ic.commitText(item.emoji, 1);
         catalog.remember(settings, item.emoji);
         query.clear();
-        searching = false;
+        search(false);
         composition.reset(correctionAllowed(getCurrentInputEditorInfo()));
         showLetters(true);
       });
@@ -1389,7 +1424,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   }
 
   private void showEmoji() {
-    searching = false;
+    search(false);
     if (popupVisible) {
       popupVisible = false;
       applyWindowTheme();
@@ -1405,7 +1440,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
               if (ic != null) ic.commitText(value, 1);
               if (settings.enabled("emoji_return", false)) {
                 query.clear();
-                searching = false;
+                search(false);
                 syncComposition(getCurrentInputEditorInfo());
                 showLetters(true);
               }
@@ -1413,14 +1448,14 @@ public final class KeyboardService extends InputMethodService implements Keyboar
             this::delete,
             () -> {
               query.clear();
-              searching = false;
+              search(false);
               composition.reset(correctionAllowed(getCurrentInputEditorInfo()));
               showLetters(true);
             },
             () -> {
               composition.finish();
               composition.reset(false);
-              searching = true;
+              search(true);
               showLetters(true);
             },
             () -> {
@@ -1431,7 +1466,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
             },
             () -> {
               query.clear();
-              searching = false;
+              search(false);
               next();
             },
             this::keyboardPicker);
@@ -1445,7 +1480,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       speech.stop();
       return;
     }
-    if (sensitive || searching) {
+    if (sensitive || locked || searching) {
       Toast.makeText(this, getString(R.string.no_dictation_field), Toast.LENGTH_SHORT).show();
       return;
     }

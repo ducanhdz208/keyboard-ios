@@ -298,8 +298,13 @@ final class Updates {
             });
   }
 
+  /** Downloads that were never let in, as when the app ended before, would take up room for days. */
+  private static final long STALE_MS = 60 * 60 * 1000L;
+
   private void hand(Release wanted, InputStream in) throws IOException {
     PackageInstaller installer = context.getPackageManager().getPackageInstaller();
+    for (PackageInstaller.SessionInfo old : installer.getMySessions())
+      if (System.currentTimeMillis() - old.getCreatedMillis() > STALE_MS) abandon(installer, old.getSessionId());
     PackageInstaller.SessionParams params =
         new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
     params.setAppPackageName(context.getPackageName());
@@ -316,7 +321,7 @@ final class Updates {
       }
       complete = true;
     } finally {
-      if (!complete) installer.abandonSession(id);
+      if (!complete) abandon(installer, id);
     }
     handler.post(
         () -> {
@@ -324,6 +329,14 @@ final class Updates {
           show(State.READY);
           if (atOnce) commit();
         });
+  }
+
+  private static void abandon(PackageInstaller installer, int id) {
+    try {
+      installer.abandonSession(id);
+    } catch (RuntimeException gone) {
+      // Android has cleared it away already.
+    }
   }
 
   private static final String QUIETLY = "android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION";

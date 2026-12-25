@@ -302,4 +302,16 @@ public final class SpokenTextTest {
     assertEquals("", live("  "));
     assertTrue(SpokenText.EMPTY.isEmpty());
   }
+
+  /** Google puts more than marks in braces, and once in a while something without a sense. */
+  @Test
+  public void bracesAroundAnythingElseAreWords() {
+    for (String heard : new String[] {"dấu {xóa câu vừa rồi}", "dấu {_}", "dấu {}", "dấu {", "mẹ ơi dấu {phẩy ơi} con về"}) {
+      LiveTranscript transcript = new LiveTranscript(word -> false);
+      transcript.hear(heard);
+      transcript.text();
+      transcript.settle("mẹ ơi con về");
+      assertEquals(heard, "mẹ ơi con về", transcript.text().toLowerCase().replace(",", ""));
+    }
+  }
 }

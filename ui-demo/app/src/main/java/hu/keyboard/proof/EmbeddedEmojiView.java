@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package hu.keyboard.proof;
 
+import android.annotation.SuppressLint;
 import android.content.*;
 import android.graphics.*;
 import android.graphics.drawable.*;
@@ -288,6 +289,7 @@ public final class EmbeddedEmojiView extends LinearLayout {
         new EmojiPanel.CategoryIcon(getContext(), "delete", actionInk, 21f, 0);
     delete.setContentDescription(getContext().getString(R.string.delete));
     delete.setOnClickListener(v -> erase.run());
+    delete.setOnTouchListener(new Repeat(erase));
     categories.addView(delete, new LayoutParams(dp(42), dp(40)));
   }
 
@@ -404,6 +406,46 @@ public final class EmbeddedEmojiView extends LinearLayout {
       handler.removeCallbacksAndMessages(null);
       globeDown = false;
       super.onDetachedFromWindow();
+    }
+  }
+
+  /** A key that goes on while it is held, as Backspace does on the letters. */
+  private final class Repeat implements OnTouchListener {
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable again;
+    private boolean went;
+
+    Repeat(Runnable action) {
+      again =
+          new Runnable() {
+            @Override
+            public void run() {
+              if (!isAttachedToWindow()) return;
+              went = true;
+              action.run();
+              handler.postDelayed(this, settings.number("delete_repeat", 65));
+            }
+          };
+    }
+
+    @Override
+    @SuppressLint("ClickableViewAccessibility") // A tap is a click, which the key handles itself.
+    public boolean onTouch(View key, MotionEvent event) {
+      switch (event.getActionMasked()) {
+        case MotionEvent.ACTION_DOWN -> {
+          went = false;
+          handler.postDelayed(again, settings.number("delete_delay", 380));
+        }
+        case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+          handler.removeCallbacks(again);
+          if (went) {
+            key.setPressed(false);
+            return true; // The last one is gone already.
+          }
+        }
+        default -> {}
+      }
+      return false;
     }
   }
 }

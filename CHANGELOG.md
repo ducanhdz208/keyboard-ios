@@ -3,13 +3,17 @@
 ## 1.7.0 — in progress
 
 - **The keyboard looks at each word once more when the next one is there.** `their is` becomes "there is", `triều nay` "chiều nay", `better then me` "better than me", and `wh at` "what", whether the space came by itself or a thumb hit the space bar instead of a letter. Backspace right after it takes the change back, and the word then stays for good. Typed with the slips that real people make, 3.2% of the Vietnamese and 1.5% of the English test words still come out wrong, down from 4.2% and 1.9%.
-- **Changed words show.** A word that the keyboard changed has a thin line under it until you write the next one, as on iPhone. Tap a changed word at any time and the strip offers what you had typed. Some apps do not draw the line.
+- **Changed words show.** A word that the keyboard changed has a thin line under it until you write the next one, as on iPhone. Tap a changed word at any time and the strip offers what you had typed. Web pages and some apps show no line.
 - **Typing without marks** (Settings → Keyboard → Add marks) gets 92% of the words right in the test sentences, up from 76%. The marks of each word are chosen together with those of the word before: `ban` is "bạn", but `ban dem` "ban đêm". It also works with auto-correct off.
 - **Swiped words** are looked at again as well. In simulated swipes 15 to 18% fewer words come out wrong.
 - **What you write on purpose stays.** `iOS`, `GIF`, `SOS`, `US` and `WLAN` on the Vietnamese keyboard are no longer taken for "nó", "gì", "số", "ú" and "LAN", and neither are `ios`, `reset`, `lofi`, `esim` and `checkin` in small letters. In English, `child's` no longer becomes "children", `battery's` "batteries", `ID` "I'D" and `otp` "top". In 100,000 words of well-written English the keyboard now changes one in 3,500 that was right; it was one in 420.
 - **A new icon** in graphite, with gray keys.
 - **Typing score** shows the installed version first, also before anything was typed with it.
-- **The clipboard list keeps passwords, one-time codes, API keys and tokens** like everything else you copy. They used to be left out. In its file they are encrypted with a key that this phone's keystore holds; whoever uses your unlocked phone can read them in the list. **Settings → Keyboard → Clipboard history** turns the list off and deletes it.
+- **The clipboard list keeps passwords, one-time codes, API keys and tokens** like everything else you copy. They used to be left out. In its file they are encrypted with a key that this phone's keystore holds; whoever uses your unlocked phone can read them in the list. **Settings → Keyboard → Clipboard history** turns the list off and deletes it. On Android 15 and later the keyboard asks Android to hide a list with a secret in it from those who watch your shared screen.
+- **The emoji search has the cursor.** It blinks in the search field now, no longer in the app's own field behind it. A word that your typing language does not know is looked up in your other one, and Backspace under the emoji goes on while you hold it.
+- **As on iPhone,** the letters come back after an apostrophe from the number page, a double space makes no period in web addresses and terminals, and Return brings a capital only where a sentence begins.
+- **Four crashes are fixed:** typing `|` in the emoji search, two kinds of answers from online dictation, and importing an emoji font on a phone without a file picker.
+- **Tidier inside.** The sound of a dictation is forgotten as soon as it is written, the microphone is let go of when the recognizer hangs, and downloaded updates that were never installed are deleted.
 
 ## 1.6.3 — 2026-12-26
 

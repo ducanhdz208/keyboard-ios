@@ -270,9 +270,11 @@ final class OnlineDictation implements Speech {
     listener.finished(goOn || !wrote ? error : 0);
   }
 
-  /** What was said and not written before the phone's recognizer has to take over. */
+  /** Hands over what was said and not written, once the phone's recognizer has to take over. */
   List<byte[]> unheard() {
-    return unheard;
+    List<byte[]> sound = unheard;
+    unheard = List.of();
+    return sound;
   }
 
   /** Writes the text so far for good. */

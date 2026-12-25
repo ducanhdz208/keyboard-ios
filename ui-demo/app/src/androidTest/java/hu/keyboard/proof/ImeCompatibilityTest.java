@@ -895,6 +895,66 @@ public final class ImeCompatibilityTest {
     instrumentation.waitForIdleSync();
   }
 
+  /** A key of another page than the letters. */
+  private void key(JSONArray keys, String label) throws Exception {
+    for (int i = 0; i < keys.length(); i++) {
+      JSONArray r = keys.getJSONObject(i).getJSONArray("rect");
+      if (!keys.getJSONObject(i).getString("label").equals(label)) continue;
+      tap((float) (r.getDouble(0) + r.getDouble(2)) / 2, (float) (r.getDouble(1) + r.getDouble(3)) / 2);
+      return;
+    }
+    throw new AssertionError("Unknown key " + label);
+  }
+
+  @Test
+  public void anApostropheBringsTheLettersBack() throws Exception {
+    JSONArray numbers =
+        new JSONObject(new String(context.getAssets().open("geometry.json").readAllBytes(), StandardCharsets.UTF_8))
+            .getJSONObject("states")
+            .getJSONArray("numbers");
+    EditText field = focus(R.id.test_message);
+    type("don");
+    key("123", false);
+    key(numbers, "\u2019");
+    type("t");
+    expect(field, "don\u2019t");
+  }
+
+  /** The field keeps its text and its cursor, so nothing else would turn Shift off again. */
+  @Test
+  public void aSearchDoesNotTurnShiftOn() throws Exception {
+    EditText field = focus(R.id.test_search);
+    type("a");
+    key("return", false);
+    SystemClock.sleep(200);
+    type("b");
+    expect(field, "ab");
+  }
+
+  @Test
+  public void theDeleteKeyOfTheEmojiPanelGoesOnWhileItIsHeld() throws Exception {
+    EditText field = focus(R.id.test_message);
+    type("abcdefghijklmn");
+    expect(field, "abcdefghijklmn");
+    key("emoji", false);
+    Rect delete = new Rect();
+    imeNode(context.getString(R.string.delete)).getBoundsInScreen(delete);
+    long down = SystemClock.uptimeMillis();
+    for (int action : new int[] {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
+      MotionEvent event =
+          MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, delete.exactCenterX(), delete.exactCenterY(), 0);
+      event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+      assertTrue(instrumentation.getUiAutomation().injectInputEvent(event, true));
+      event.recycle();
+      if (action == MotionEvent.ACTION_DOWN) SystemClock.sleep(1000);
+    }
+    instrumentation.waitForIdleSync();
+    int left = field.length();
+    assertTrue("Only " + (14 - left) + " letters went", left < 11);
+    SystemClock.sleep(300);
+    assertEquals("It stops with the finger", left, field.length());
+  }
+
   private static int lines(EditText field) {
     return field.getText().getSpans(0, field.length(), android.text.style.SuggestionSpan.class).length;
   }
@@ -956,6 +1016,33 @@ public final class ImeCompatibilityTest {
     expect(field, "their is ");
     key("A", false);
     expect(field, "their is a");
+  }
+
+  /** The cursor blinks where the letters go: in the search, and in the app's field again afterwards. */
+  @Test
+  public void theCursorMovesIntoTheEmojiSearch() throws Exception {
+    EditText message = focusInVietnamese();
+    AtomicBoolean visible = new AtomicBoolean();
+    instrumentation.runOnMainSync(() -> visible.set(message.isCursorVisible()));
+    assertTrue(visible.get());
+    key("emoji", false);
+    imeNode(context.getString(R.string.search_emoji)).performAction(AccessibilityNodeInfo.ACTION_CLICK);
+    SystemClock.sleep(400);
+    instrumentation.runOnMainSync(() -> visible.set(message.isCursorVisible()));
+    assertFalse("The app's cursor is hidden while its field gets nothing", visible.get());
+    type("vui");
+    screenshot("emoji-search-cursor");
+    imeNode(context.getString(R.string.cancel)).performAction(AccessibilityNodeInfo.ACTION_CLICK);
+    SystemClock.sleep(400);
+    instrumentation.runOnMainSync(() -> visible.set(message.isCursorVisible()));
+    assertTrue("And comes back", visible.get());
+
+    imeNode(context.getString(R.string.search_emoji)).performAction(AccessibilityNodeInfo.ACTION_CLICK);
+    SystemClock.sleep(400);
+    focus(R.id.test_search); // Straight from the search into another field, and back.
+    focus(R.id.test_message);
+    instrumentation.runOnMainSync(() -> visible.set(message.isCursorVisible()));
+    assertTrue("Also when the search was left for another field", visible.get());
   }
 
   @Test

@@ -183,7 +183,7 @@
     <string name="update_failed">"Try again later"</string>
     <string name="update_offline">"No connection to GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new">"Smarter auto-correct, and a new icon.\n\n• Each word is looked at again when the next one is there: “their is” becomes “there is”, “triều nay” “chiều nay”.\n• A stray space no longer cuts a word: “wh at” becomes “what”.\n• iOS, GIF and SOS stay as you write them.\n• The clipboard list keeps passwords, one-time codes and tokens too, encrypted on this phone."</string>
+    <string name="whats_new">"Smarter auto-correct, and a new icon.\n\n• Each word is looked at again when the next one is there: “their is” becomes “there is”, “triều nay” “chiều nay”.\n• A stray space no longer cuts a word: “wh at” becomes “what”.\n• A changed word is underlined. Tap it to get back what you typed.\n• Add marks gets about 9 in 10 words right.\n• The clipboard list keeps passwords, one-time codes and tokens too, encrypted on this phone.\n• Emoji search: the cursor is in the search field, no longer in the app behind it."</string>
     <string name="whats_new_in">"New in %1$s"</string>
     <string name="secret_save">"Save"</string>
     <string name="secret_change">"Change"</string>

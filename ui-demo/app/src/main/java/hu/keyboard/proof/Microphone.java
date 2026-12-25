@@ -51,7 +51,7 @@ class Microphone {
   @SuppressLint("MissingPermission") // The callers ask first; without it the state below is wrong.
   boolean start(Sink sink) {
     cancel();
-    AudioRecord record;
+    AudioRecord record = null;
     try {
       record =
           new AudioRecord(
@@ -62,6 +62,7 @@ class Microphone {
               CHUNK * 10);
       if (record.getState() == AudioRecord.STATE_INITIALIZED) record.startRecording();
     } catch (IllegalArgumentException | IllegalStateException | SecurityException refused) {
+      if (record != null) record.release();
       return false;
     }
     if (record.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {

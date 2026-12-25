@@ -556,7 +556,7 @@ public final class SettingsActivity extends Activity {
     page.row("mic", IosUi.RED, getString(R.string.dictation),
         !settings.enabled("dictation", true)
             ? getString(R.string.off)
-            : microphone() ? "Google" : getString(R.string.permission_needed),
+            : microphone() ? listens() : getString(R.string.permission_needed),
         "", Accessory.PUSH, () -> open("dictation"));
 
     page.section(null);
@@ -570,6 +570,14 @@ public final class SettingsActivity extends Activity {
         Accessory.PUSH, () -> open("privacy"));
     page.row("sparkle", IosUi.PURPLE, getString(R.string.open_source_licenses), "", "",
         Accessory.PUSH, () -> open("licenses"));
+  }
+
+  /** Who takes dictation. */
+  private String listens() {
+    android.content.ComponentName service = Dictation.service(this);
+    boolean google =
+        !Secret.GOOGLE.read(this).isEmpty() || (service != null && service.getPackageName().startsWith("com.google."));
+    return google ? "Google" : Dictation.available(this) ? Dictation.providerName(this) : getString(R.string.not_installed);
   }
 
   private void language() {
@@ -1105,7 +1113,11 @@ public final class SettingsActivity extends Activity {
     Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
     pick.setType("*/*");
     pick.addCategory(Intent.CATEGORY_OPENABLE);
-    startActivityForResult(pick, 24);
+    try {
+      startActivityForResult(pick, 24);
+    } catch (ActivityNotFoundException noPicker) {
+      Toast.makeText(this, getString(R.string.font_failed), Toast.LENGTH_LONG).show();
+    }
   }
 
   private void resetFont() {

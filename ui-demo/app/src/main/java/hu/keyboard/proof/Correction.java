@@ -140,8 +140,9 @@ final class Correction {
 
   /** A number and what is counted, or a name. Anything else is left to a model. */
   private static Kind kind(String phrase, Predicate<String> names) {
-    String[] words = phrase.split(" ");
-    if (Character.isDigit(phrase.charAt(0))) return words.length <= 2 ? Kind.NUMBER : Kind.OTHER;
+    String[] words = phrase.strip().split("\\s+");
+    if (words[0].isEmpty()) return Kind.OTHER;
+    if (Character.isDigit(words[0].charAt(0))) return words.length <= 2 ? Kind.NUMBER : Kind.OTHER;
     for (String word : words) if (!Character.isUpperCase(word.charAt(0))) return Kind.OTHER;
     return words.length > 1 || SpokenText.name(words[0], names) ? Kind.NAME : Kind.OTHER;
   }

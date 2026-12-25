@@ -109,7 +109,6 @@ final class SpokenText {
       while (marked && end < keys.size() && !keys.get(end).equals("}")) end++;
       // "dấu {phẩy}": the brace came a word late.
       boolean late = marked && !words.isEmpty() && last(words).key().equals("dấu") && last(words).command() < 0;
-      if (late) words.set(words.size() - 1, new Heard(last(words).text(), spoken.size()));
       int before = words.size(), length = 0;
       Command command = null;
       if (marked) {
@@ -139,6 +138,7 @@ final class SpokenText {
         i += marked ? length + 1 : away ? length : 1;
         continue;
       }
+      if (late) words.set(before - 1, new Heard(last(words).text(), spoken.size()));
       for (int k = 0; k < length; k++) words.add(new Heard(keys.get(i + k), spoken.size()));
       boolean sure = marked || command.sure() || meant(words, before, keys.get(i + length - 1), next);
       spoken.add(new Spoken(command.mark(), sure, late ? before - 1 : before, words.size()));

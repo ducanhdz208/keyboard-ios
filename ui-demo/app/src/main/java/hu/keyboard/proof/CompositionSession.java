@@ -1175,10 +1175,11 @@ final class CompositionSession {
     learn();
     teach(original, original.equals(replacement) ? null : replacement);
     String followed = follows;
-    boolean changed = !original.equals(replacement);
+    // A text that is sent or ends here needs no line.
+    boolean line = !original.equals(replacement) && !separator.isEmpty();
     editor.beginBatch();
     try {
-      if (changed && back == null) editor.commit(replacement + separator, lined(original, replacement, 0));
+      if (line && back == null) editor.commit(replacement + separator, lined(original, replacement, 0));
       else {
         editor.commit(replacement + separator);
         editor.finish();
@@ -1187,7 +1188,7 @@ final class CompositionSession {
           && !exchange(
               earlier.text() + " " + replacement + separator,
               both(earlier, back, replacement) + separator,
-              lined(earlier, back, original, replacement))) back = null;
+              separator.isEmpty() ? new int[0] : lined(earlier, back, original, replacement))) back = null;
     } finally {
       editor.endBatch();
     }
@@ -1529,14 +1530,28 @@ final class CompositionSession {
     return false;
   }
 
+  /** So many letters before the cursor tell whether it still stands where it did. */
+  private static final int TELLING = 24;
+
+  /**
+   * Whether the cursor has left the place where a word was finished. Some editors do not tell where that is,
+   * only what stands before the cursor.
+   */
+  private boolean gone(int cursor, int place) {
+    if (place >= 0) return cursor != place;
+    String tail = before.substring(Math.max(0, before.length() - TELLING));
+    return !editor.before(tail.length()).equals(tail);
+  }
+
   void selectionChanged(int start, int end, int candidatesEnd) {
     // One step back may be a late report from before the last space.
-    if (!composing() && (start != end || (followsCursor >= 0 && end != followsCursor && end != followsCursor - 1))) {
+    if (!composing()
+        && (follows != null || last != null)
+        && (start != end || (gone(end, followsCursor) && (followsCursor < 0 || end != followsCursor - 1)))) {
       follows = null;
       last = null;
     }
-    if (predicting && !composing() && (start != end || (predictCursor >= 0 && end != predictCursor)))
-      clearPredictions();
+    if (predicting && !composing() && (start != end || gone(end, predictCursor))) clearPredictions();
     if (!composing()) {
       if (start != end) leave();
       else if (follows == null) touch(end);

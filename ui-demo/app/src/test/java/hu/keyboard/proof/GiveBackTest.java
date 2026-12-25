@@ -14,6 +14,8 @@ public final class GiveBackTest {
   private static final class Field implements CompositionSession.Editor {
     final StringBuilder text = new StringBuilder();
     int cursor, composed = -1;
+    /** Some editors do not tell where the cursor stands. */
+    boolean secret;
     /** The underlined parts of the last text that was written. */
     List<String> lined = List.of();
 
@@ -55,7 +57,7 @@ public final class GiveBackTest {
     }
 
     public int cursor() {
-      return cursor;
+      return secret ? -1 : cursor;
     }
 
     public boolean deleteBefore(int length) {
@@ -186,6 +188,50 @@ public final class GiveBackTest {
     put(6);
     assertEquals("teh the ", field.text.toString());
     assertEquals(CompositionSession.Suggestions.NONE, strip);
+  }
+
+  @Test
+  public void theTextTellsWhereTheCursorStandsIfNothingElseDoes() {
+    field.secret = true;
+    type("teh cat wh at ");
+    session.selectionChanged(field.cursor, field.cursor, -1);
+    assertEquals("the cat what ", field.text.toString());
+    put(2);
+    assertEquals("teh", strip.typed());
+    session.pick("teh");
+    assertEquals("teh cat what ", field.text.toString());
+    put(6);
+    assertEquals(CompositionSession.Suggestions.NONE, strip);
+  }
+
+  @Test
+  public void theNextWordsAreOfferedOnlyWhereTheyFit() {
+    for (boolean secret : new boolean[] {false, true}) {
+      Field field = new Field();
+      field.secret = secret;
+      List<String> next = new ArrayList<>();
+      CompositionSession session =
+          new CompositionSession(
+              field,
+              (word, previous, x, y, callback) -> {
+                if (word.isEmpty())
+                  callback.accept(
+                      new CompositionSession.Result(
+                          false, List.of(new CompositionSession.Candidate("you", 0.5f, true))));
+              });
+      session.setListener(
+          value -> {
+            next.clear();
+            next.addAll(value.others());
+          });
+      session.open(true);
+      CompositionSessionTest.tap(session, "we thank ");
+      session.selectionChanged(field.cursor, field.cursor, -1);
+      assertEquals("Nothing moved", List.of("you"), next);
+      field.cursor = 2;
+      session.selectionChanged(2, 2, -1);
+      assertEquals("After another word", List.of(), next);
+    }
   }
 
   @Test

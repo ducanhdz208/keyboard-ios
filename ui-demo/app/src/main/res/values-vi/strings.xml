@@ -179,7 +179,7 @@
     <string name="update_confirm">"Xác nhận trong hộp thoại Android"</string>
     <string name="update_failed">"Hãy thử lại sau"</string>
     <string name="update_offline">"Không kết nối được GitHub"</string>
-    <string name="whats_new">"Tự sửa thông minh hơn, và icon mới.\n\n• Mỗi từ được nhìn lại khi có từ tiếp theo: “triều nay” thành “chiều nay”, “their is” thành “there is”.\n• Lỡ chạm phím cách không còn làm đứt từ: “wh at” thành “what”.\n• iOS, GIF, SOS viết sao để nguyên vậy.\n• Bảng nhớ tạm giữ cả mật khẩu, mã OTP và token, được mã hóa trên máy này."</string>
+    <string name="whats_new">"Tự sửa thông minh hơn, và icon mới.\n\n• Mỗi từ được nhìn lại khi có từ tiếp theo: “triều nay” thành “chiều nay”, “their is” thành “there is”.\n• Lỡ chạm phím cách không còn làm đứt từ: “wh at” thành “what”.\n• Từ bị sửa có gạch chân. Chạm vào nó để lấy lại từ bạn đã gõ.\n• “Tự thêm dấu” giờ đúng khoảng 9 trên 10 từ.\n• Bảng nhớ tạm giữ cả mật khẩu, mã OTP và token, được mã hóa trên máy này.\n• Tìm emoji: con trỏ nằm ở ô tìm kiếm, không còn ở ô nhắn tin."</string>
     <string name="whats_new_in">"Có gì mới trong %1$s"</string>
     <string name="secret_save">"Lưu"</string>
     <string name="secret_change">"Đổi"</string>

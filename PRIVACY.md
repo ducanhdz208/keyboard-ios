@@ -84,7 +84,8 @@ out by newer ones. This includes passwords, one-time codes, API keys and access 
 copying app marks as sensitive (as password managers and authenticators do) or that look like a key or
 token are encrypted in that file with a key that Android's keystore holds; anybody who uses your unlocked
 phone can still open the list and read them, so delete such an item or turn the history off if that
-matters to you. Text copied while the keyboard is in a password or
+matters to you. On Android 15 and later the keyboard asks Android to hide a list with such an item from those
+who watch your shared screen. Text copied while the keyboard is in a password or
 no-learning field is not added. The list is opened from the middle of the
 suggestion strip and is not shown in such fields or while the phone is locked. Nothing in it leaves the device.
 Android application

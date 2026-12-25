@@ -1024,6 +1024,12 @@ public final class KeyboardProofView extends View {
    */
   static void drawSurface(
       Canvas c, float top, float bottom, int tint, boolean dark, boolean joined, float scaleY) {
+    drawSurface(c, top, bottom, tint, dark, joined, scaleY, true);
+  }
+
+  /** @param foot whether the surface ends here, rather than going on in the keys below it */
+  static void drawSurface(
+      Canvas c, float top, float bottom, int tint, boolean dark, boolean joined, float scaleY, boolean foot) {
     Path outline = new Path();
     float sy = Math.max(0.05f, scaleY);
     float cf = Math.min(1f, sy);
@@ -1049,7 +1055,7 @@ public final class KeyboardProofView extends View {
       outline.close();
     }
     Paint surface = new Paint(Paint.ANTI_ALIAS_FLAG);
-    if (dark) {
+    if (dark && foot) {
       // A slightly darker, denser foot under the tint's own colour.
       int alpha = (tint >>> 24) & 0xff;
       int topColor = (alpha << 24) | (tint & 0xffffff);
@@ -2072,9 +2078,11 @@ public final class KeyboardProofView extends View {
         if (!numericEditor && !page.equals("letters")) page = "letters";
         break;
       case "return":
-        if (imeMode) output.enter();
-        else emit("\n");
-        upper = true;
+        if (imeMode) output.enter(); // The editor says afterwards whether a capital comes next.
+        else {
+          emit("\n");
+          upper = true;
+        }
         break;
       case "123":
         page = "numbers";
@@ -2097,6 +2105,8 @@ public final class KeyboardProofView extends View {
                 ? key.label
                 : key.label.toLowerCase(locale()));
         if (!caps) upper = false;
+        // An apostrophe stands inside a word, "don't", so the letters come back at once, as on iOS.
+        if (!page.equals("numpad") && key.label.equals("\u2019")) page = "letters";
     }
     updateDescription();
     invalidate();
@@ -2390,7 +2400,7 @@ public final class KeyboardProofView extends View {
         activePointer = -1;
         invalidate();
         if (!imeMode) previewNextLanguage();
-        else if (e.getEventTime() - e.getDownTime() >= emojiHoldMs()) output.keyboardPicker();
+        else if (e.getEventTime() - pressTime >= emojiHoldMs()) output.keyboardPicker();
         else output.next();
         return true;
       }
@@ -2428,11 +2438,11 @@ public final class KeyboardProofView extends View {
           commit(pressed);
         }
       }
-      boolean deleted = pressed != null && pressed.label.equals("delete");
+      boolean moved = pressed != null && (pressed.label.equals("delete") || pressed.label.equals("return"));
       pressed = null;
       activePointer = -1;
       endTrackpad();
-      if (imeMode && deleted) output.shiftCheck();
+      if (imeMode && moved) output.shiftCheck();
       performClick();
       invalidate();
       return true;
