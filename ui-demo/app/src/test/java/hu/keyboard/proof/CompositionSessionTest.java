@@ -134,7 +134,8 @@ public final class CompositionSessionTest {
       String before = session == null ? previous : session.before();
       callback.accept(
           VietnameseSuggestions.again(
-              TypingData.vietnamese(), session == null ? null : session.last(), word, keys, before, x, y, TypingData.TARGETS,
+              TypingData.vietnamese(), session == null ? null : session.last(), session != null && session.marks(),
+              word, keys, before, x, y, TypingData.TARGETS,
               VietnameseSuggestions.suggest(
                   TypingData.vietnamese(), word, keys, session == null ? word : session.raw(), before, x, y,
                   TypingData.TARGETS, memory)));
@@ -666,7 +667,7 @@ public final class CompositionSessionTest {
   }
 
   @Test
-  public void vietnameseWithoutMarksIsSuggestedOrCorrected() {
+  public void vietnameseWithoutMarksIsSuggested() {
     Instant engine = new Instant();
     engine.answers.put("tieng", result(false, "tiếng", "tiêng"));
     Editor keep = new Editor();
@@ -679,37 +680,6 @@ public final class CompositionSessionTest {
     assertEquals(List.of("tiếng", "tiêng"), last.others());
     s.type(" ", 1, 1);
     assertEquals("tieng ", keep.text);
-
-    Editor fix = new Editor();
-    var auto = telex(fix, engine, true);
-    for (char ch : "tieng".toCharArray()) auto.type(String.valueOf(ch), 1, 1);
-    auto.type(" ", 1, 1);
-    assertEquals("tiếng ", fix.text);
-    // Backspace right after undoes the added marks.
-    assertTrue(auto.delete());
-    assertEquals("tieng", fix.text);
-  }
-
-  @Test
-  public void autoToneLeavesCommonBareSyllablesAndMarkedWords() {
-    Instant engine = new Instant();
-    // "ban" is a syllable itself; "bạn" is not three times as likely here.
-    engine.answers.put(
-        "ban",
-        new CompositionSession.Result(
-            true, List.of(c("bạn", 0.004f), c("ban", 0.002f), c("bán", 0.001f))));
-    Editor e = new Editor();
-    var s = telex(e, engine, true);
-    for (char ch : "ban".toCharArray()) s.type(String.valueOf(ch), 1, 1);
-    s.type(" ", 1, 1);
-    assertEquals("ban ", e.text);
-    // Words the user marked are never changed.
-    engine.answers.put("tiêng", result(false, "tiếng"));
-    Editor marked = new Editor();
-    var m = telex(marked, engine, true);
-    for (char ch : "tieeng".toCharArray()) m.type(String.valueOf(ch), 1, 1);
-    m.type(" ", 1, 1);
-    assertEquals("tiêng ", marked.text);
   }
 
   @Test
@@ -725,7 +695,7 @@ public final class CompositionSessionTest {
   }
 
   /** Answers like the English keyboard does, at once or later. */
-  private static final class English implements CompositionSession.Engine {
+  static final class EnglishEngine implements CompositionSession.Engine {
     final WordMemory memory = new WordMemory();
     final List<Runnable> waiting = new ArrayList<>();
     CompositionSession session;
@@ -748,7 +718,7 @@ public final class CompositionSessionTest {
     }
   }
 
-  private static CompositionSession english(Editor e, English engine) {
+  private static CompositionSession english(Editor e, EnglishEngine engine) {
     var s = engine.session = new CompositionSession(e, engine);
     s.setApostrophes(true);
     s.reset(true);
@@ -758,7 +728,7 @@ public final class CompositionSessionTest {
   /** What the English keyboard makes of these keys, where {@code <} is Backspace and {@code |} Return. */
   static String english(String keys) {
     Editor e = new Editor();
-    var s = english(e, new English());
+    var s = english(e, new EnglishEngine());
     for (String part : keys.split("(?=[<|])|(?<=[<|])"))
       if (part.equals("<")) s.delete();
       else if (part.equals("|")) s.enter();
@@ -808,7 +778,7 @@ public final class CompositionSessionTest {
   @Test
   public void aWordDeletedAfterItsUndoTeachesNothing() {
     Editor e = new Editor();
-    English engine = new English();
+    EnglishEngine engine = new EnglishEngine();
     Notes notes = new Notes(engine.memory);
     var s = english(e, engine);
     s.setLearner(notes);
@@ -829,7 +799,7 @@ public final class CompositionSessionTest {
   @Test
   public void aMisspellingIsNeverLearnedByTyping() {
     Editor e = new Editor();
-    English engine = new English();
+    EnglishEngine engine = new EnglishEngine();
     Notes notes = new Notes(engine.memory);
     var s = english(e, engine);
     s.setLearner(notes);
@@ -857,7 +827,7 @@ public final class CompositionSessionTest {
   @Test
   public void aNameTakenBackOnceStays() {
     Editor e = new Editor();
-    English engine = new English();
+    EnglishEngine engine = new EnglishEngine();
     var s = english(e, engine);
     s.setLearner(new Notes(engine.memory));
     engine.memory.keep("ducanh");
@@ -878,7 +848,7 @@ public final class CompositionSessionTest {
   @Test
   public void aLateAnswerStillFixesTheWordJustFinished() {
     Editor e = new Editor();
-    English engine = new English();
+    EnglishEngine engine = new EnglishEngine();
     var s = engine.session = new CompositionSession(e, engine);
     s.reset(true);
     engine.late = true;
@@ -931,17 +901,17 @@ public final class CompositionSessionTest {
   public void swipedWordsBringTheirOwnSpaces() {
     Editor e = new Editor();
     var s = session(e, false);
-    s.swipe(words("how"), true, false);
+    s.swipe(words("how"), true, false, null);
     assertEquals("How", e.text);
-    s.swipe(words("are"), false, false);
-    s.swipe(words("you"), false, false);
+    s.swipe(words("are"), false, false, null);
+    s.swipe(words("you"), false, false, null);
     assertEquals("How are you", e.text);
     s.type("?", 0, 0);
     assertEquals("A mark needs no space", "How are you?", e.text);
-    s.swipe(words("fine"), true, false);
+    s.swipe(words("fine"), true, false, null);
     assertEquals("How are you? Fine", e.text);
     s.type(" ", 0, 0);
-    s.swipe(words("thanks"), false, false);
+    s.swipe(words("thanks"), false, false, null);
     assertEquals("How are you? Fine thanks", e.text);
   }
 
@@ -963,12 +933,12 @@ public final class CompositionSessionTest {
           }
         };
     var s = session(e, true);
-    s.swipe(words("chào"), true, false);
+    s.swipe(words("chào"), true, false, null);
     int first = asked[0];
     for (String word : List.of("bạn", "nhé")) {
       s.startSwipe();
       s.beforeSwipe();
-      s.swipe(words(word), false, false);
+      s.swipe(words(word), false, false, null);
     }
     assertEquals("Chào bạn nhé", e.text);
     assertEquals(first, asked[0]);
@@ -985,10 +955,10 @@ public final class CompositionSessionTest {
     s.type("i", 0, 0);
     s.startSwipe();
     assertEquals("i ", e.text);
-    s.swipe(words("have"), false, false);
+    s.swipe(words("have"), false, false, null);
     s.type("a", 0, 0);
     assertEquals("i have a", e.text);
-    s.swipe(words("cat"), false, false);
+    s.swipe(words("cat"), false, false, null);
     s.type("5", 0, 0);
     assertEquals("i have a cat 5", e.text);
   }
@@ -997,13 +967,13 @@ public final class CompositionSessionTest {
   public void backspaceTakesASwipedWordAndItsSpaceBack() {
     Editor e = new Editor();
     var s = session(e, false);
-    s.swipe(words("good"), false, false);
-    s.swipe(words("moaning", "morning"), false, false);
+    s.swipe(words("good"), false, false, null);
+    s.swipe(words("moaning", "morning"), false, false, null);
     assertEquals("good moaning", e.text);
     assertTrue(s.delete());
     assertEquals("good", e.text);
     // The same swipe again means another word.
-    s.swipe(words("moaning", "morning"), false, false);
+    s.swipe(words("moaning", "morning"), false, false, null);
     assertEquals("good morning", e.text);
   }
 
@@ -1012,9 +982,9 @@ public final class CompositionSessionTest {
     Editor e = new Editor();
     var s = session(e, false);
     var clear = List.of(new SwipeWords.Word("yes", true, 0), new SwipeWords.Word("yea", true, -20));
-    s.swipe(clear, false, false);
+    s.swipe(clear, false, false, null);
     s.delete();
-    s.swipe(clear, false, false);
+    s.swipe(clear, false, false, null);
     assertEquals("yes", e.text);
   }
 
@@ -1024,7 +994,7 @@ public final class CompositionSessionTest {
     var s = session(e, true);
     List<CompositionSession.Suggestions> shown = new ArrayList<>();
     s.setListener(shown::add);
-    s.swipe(words("đm", "dm", "đmm", "dmm"), true, false);
+    s.swipe(words("đm", "dm", "đmm", "dmm"), true, false, null);
     assertEquals("Đm", e.text);
     assertEquals(new CompositionSession.Suggestions("", null, List.of("Dm", "Đmm", "Dmm")), shown.get(shown.size() - 1));
     assertTrue(s.pick("Dm"));
@@ -1035,8 +1005,8 @@ public final class CompositionSessionTest {
   public void capitalsFollowShift() {
     Editor e = new Editor();
     var s = session(e, false);
-    s.swipe(words("iPhone"), true, false);
-    s.swipe(words("cool"), false, true);
+    s.swipe(words("iPhone"), true, false, null);
+    s.swipe(words("cool"), false, true, null);
     assertEquals("iPhone COOL", e.text);
   }
 
@@ -1044,7 +1014,7 @@ public final class CompositionSessionTest {
   public void aToneKeyAfterASwipeChangesTheTone() {
     Editor e = new Editor();
     var s = session(e, true);
-    s.swipe(words("chao"), false, false);
+    s.swipe(words("chao"), false, false, null);
     s.type("f", 0, 0);
     assertEquals("chào", e.text);
     s.type("s", 0, 0);
@@ -1057,13 +1027,13 @@ public final class CompositionSessionTest {
   public void aToneKeyThatStartsTheNextWordIsNoTone() {
     Editor e = new Editor();
     var s = session(e, true);
-    s.swipe(words("anh"), false, false);
+    s.swipe(words("anh"), false, false, null);
     s.type("s", 0, 0);
     s.type("a", 0, 0);
     s.type("o", 0, 0);
     assertEquals("anh sao", e.text);
     // A chat word has no tone to change.
-    s.swipe(words("vcl"), false, false);
+    s.swipe(words("vcl"), false, false, null);
     s.type("s", 0, 0);
     assertEquals("anh sao vcl s", e.text);
   }
@@ -1075,7 +1045,7 @@ public final class CompositionSessionTest {
     var s = new CompositionSession(e, p);
     s.setTelex(true);
     s.reset(true);
-    s.swipe(words("vcl"), false, false);
+    s.swipe(words("vcl"), false, false, null);
     s.type(" ", 0, 0);
     for (int i = 0; i < p.callbacks.size(); i++) p.answer(i, "vô");
     assertEquals("vcl ", e.text);
@@ -1094,17 +1064,17 @@ public final class CompositionSessionTest {
     Editor e = new Editor();
     var s = new CompositionSession(e, new Pending());
     s.reset(false);
-    s.swipe(words("one"), false, false);
-    s.swipe(words("two"), false, false);
+    s.swipe(words("one"), false, false, null);
+    s.swipe(words("two"), false, false, null);
     assertEquals("one two", e.text);
     assertTrue(s.delete());
     assertEquals("one", e.text);
-    s.swipe(words("three"), false, false);
+    s.swipe(words("three"), false, false, null);
     s.type(",", 0, 0);
     s.type("a", 0, 0);
     s.type("b", 0, 0);
     assertEquals("one three,ab", e.text);
-    s.swipe(words("four"), false, false);
+    s.swipe(words("four"), false, false, null);
     s.type("c", 0, 0);
     assertEquals("one three,ab four c", e.text);
   }

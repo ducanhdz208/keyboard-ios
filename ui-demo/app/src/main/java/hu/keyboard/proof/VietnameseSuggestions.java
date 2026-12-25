@@ -43,6 +43,7 @@ final class VietnameseSuggestions implements AutoCloseable {
    * @param raw the same as typed, with capitals
    * @param before the text before the word
    * @param last the word before it, where that may still change; else null
+   * @param marks whether words typed without marks get them
    * @param targets where the taps for each key land
    */
   void request(
@@ -51,6 +52,7 @@ final class VietnameseSuggestions implements AutoCloseable {
       String raw,
       String before,
       CompositionSession.Finished last,
+      boolean marks,
       int[] x,
       int[] y,
       KeyTargets targets,
@@ -68,7 +70,7 @@ final class VietnameseSuggestions implements AutoCloseable {
                   ? new CompositionSession.Result(true, List.of())
                   : word.isEmpty()
                       ? predict(loaded.following(), before)
-                      : again(loaded, last, word, keys, before, x, y, targets,
+                      : again(loaded, last, marks, word, keys, before, x, y, targets,
                           suggest(loaded, word, keys, raw, before, x, y, targets, memory));
           main.post(
               () -> {
@@ -158,10 +160,11 @@ final class VietnameseSuggestions implements AutoCloseable {
     return word.equals(word.toUpperCase(Locale.ROOT));
   }
 
-  /** The answer for a word, with what it says about the one before. */
+  /** The answer for a word, with the marks it was typed without and with what it says about the one before. */
   static CompositionSession.Result again(
       TypingModels.Vietnamese loaded,
       CompositionSession.Finished last,
+      boolean marks,
       String word,
       String keys,
       String before,
@@ -169,9 +172,31 @@ final class VietnameseSuggestions implements AutoCloseable {
       int[] y,
       KeyTargets targets,
       CompositionSession.Result result) {
-    if (last == null || !TelexKeys.letters(keys)) return result;
-    LookBack back = loaded.next().phrase(before) > CLEARLY ? loaded.english().again : loaded.fixer().again;
-    return result.with(back.look(last, result.fix() == null ? word : result.fix(), targets.read(keys, x, y), targets));
+    if (!TelexKeys.letters(keys)) return result;
+    boolean english = english(loaded, before);
+    String fixed = result.written(word).toLowerCase(Locale.ROOT), marked = null;
+    if (marks && !english && Marks.bare(word) && fixed.indexOf(' ') < 0) {
+      Marks.Choice choice = loaded.fixer().marks.choose(VietnameseModel.fold(fixed), before, last);
+      if (choice != null) {
+        marked = choice.word();
+        result = result.with(marked, null);
+        if (choice.before() != null)
+          return result.with(marked, new CompositionSession.Back(choice.before(), marked, false, true));
+      }
+    }
+    if (last == null) return result;
+    Taps taps = targets.read(keys, x, y);
+    return result.with(marked, lookBack(loaded, before).look(last, result.written(word), taps, targets));
+  }
+
+  /** Whether a text is clearly an English sentence so far. */
+  private static boolean english(TypingModels.Vietnamese loaded, String before) {
+    return loaded.next().phrase(before) > CLEARLY;
+  }
+
+  /** What looks at the last word of a text again. */
+  static LookBack lookBack(TypingModels.Vietnamese loaded, String before) {
+    return english(loaded, before) ? loaded.english().again : loaded.fixer().again;
   }
 
   /** Whether a word is a chat word or a common syllable, as "ib" and "tao" are. */

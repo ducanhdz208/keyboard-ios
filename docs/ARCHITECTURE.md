@@ -46,6 +46,15 @@ Looking back: each finished word goes to `LookBack` once more with every letter 
 as much as they are rare, names in small letters have a price of their own, and the other word has to be about
 20 times likelier. The answer comes back in `Result.back` and is applied with the next space, if the word still
 stands there; Backspace takes it back. Words that the user chose, corrected by hand or taught are never looked at.
+A swiped word is weighed again among the guesses of `SwipeWords`, and a swipe brings the answer for the word
+before it along.
+
+Marks: with "Add marks" turned on, `Marks` chooses the marks of a word typed without any together with those of the
+word before, which may change once more (`ban` is "bạn", `ban dem` "ban đêm").
+
+Changed words are committed with a `SuggestionSpan`, which apps draw as a thin line until the next word is
+written. The session remembers the last 40 of a field (`Fixed`), so that putting the cursor into one offers in the
+strip what was typed.
 
 Swipes: `KeyboardProofView` records the finger's way from a letter key as a `SwipePath`, and `SwipeTrail`
 draws the trail over the kept picture of the board, one mesh for each frame. From 0.85 key widths on it is

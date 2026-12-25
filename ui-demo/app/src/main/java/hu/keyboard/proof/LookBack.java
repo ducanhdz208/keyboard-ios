@@ -19,6 +19,8 @@ abstract class LookBack {
   private static final float SURE = 3;
   /** The same on top where the written word is just what was typed, and where that is a single letter. */
   private static final float AS_TYPED = 1.5f, SINGLE = 3;
+  /** The same for a swiped word, which was only the best of some guesses. */
+  private static final float SWIPED = 1.5f;
   /** How much more than the written word another one may cost before the next word is known. */
   private static final float REACH = 12;
   /** The cost of a space that nobody meant, and how much worse than typed the letters around it may fit. */
@@ -68,17 +70,21 @@ abstract class LookBack {
   /**
    * What a finished word should be now that the next one is known; null to leave it.
    *
-   * @param next the next word as it will be written, and {@code tapped} its taps
+   * @param next the next word as it will be written
+   * @param tapped the taps of the next word, or null if it was swiped
    */
   final synchronized CompositionSession.Back look(
       CompositionSession.Finished word, String next, Taps tapped, KeyTargets targets) {
     if (word != seen) {
       seen = word;
-      taps = targets.read(word.keys(), word.x(), word.y());
       int[] context = context(word.before());
       before = context[1];
-      left.after(context[0], context[1]);
-      readings = read(word, taps, REACH);
+      if (word.swiped()) readings = guesses(word.choices());
+      else {
+        taps = targets.read(word.keys(), word.x(), word.y());
+        left.after(context[0], context[1]);
+        readings = read(word, taps, REACH);
+      }
     }
     if (readings.isEmpty() || next.indexOf(' ') >= 0) return null;
     int following = number(next);
@@ -93,10 +99,24 @@ abstract class LookBack {
         best = reading;
       }
     }
-    String one = Character.isUpperCase(next.charAt(0)) ? null : joined(word, tapped, targets, own + tapped(next, tapped) - SURE);
-    if (one != null) return new CompositionSession.Back(one, next, true);
-    if (following < 0 || best == null || own - least < SURE) return null;
-    return new CompositionSession.Back(best.text(), next, false);
+    if (tapped != null && !word.swiped() && !Character.isUpperCase(next.charAt(0))) {
+      String one = joined(word, tapped, targets, own + tapped(next, tapped) - SURE);
+      if (one != null) return new CompositionSession.Back(one, next, true, false);
+    }
+    if (following < 0 || best == null || own - least < (word.swiped() ? SWIPED : SURE)) return null;
+    return new CompositionSession.Back(best.text(), next, false, false);
+  }
+
+  /** What a swipe may stand for, with the weight that words have there. */
+  private List<Reading> guesses(List<SwipeWords.Word> choices) {
+    List<Reading> result = new ArrayList<>();
+    for (SwipeWords.Word choice : choices) {
+      if (!choice.listed() && !result.isEmpty()) continue;
+      int number = number(choice.text());
+      float cost = (float) -choice.score() / SwipeWords.LANGUAGE;
+      result.add(new Reading(choice.text(), number < 0 ? Phrases.UNKNOWN : number, cost));
+    }
+    return result;
   }
 
   /** One word for the finished one and the next, where the space between them was a letter or came by itself. */

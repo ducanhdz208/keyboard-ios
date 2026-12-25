@@ -133,7 +133,7 @@ final class CorrectionManager implements AutoCloseable {
       CompositionSession.Result result) {
     Taps taps = last == null || word.isEmpty() ? null : taps(word, x, y, targets);
     if (taps == null || taps.size() == 0) return result;
-    return result.with(fixer.again.look(last, result.fix() == null ? word : result.fix(), taps, targets));
+    return result.with(null, fixer.again.look(last, result.written(word), taps, targets));
   }
 
   /** The other languages have the dictionaries of the Android keyboard. */

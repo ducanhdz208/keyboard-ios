@@ -23,8 +23,14 @@ import java.util.function.Consumer;
  * when it lifts. Main thread only; nothing swiped is stored.
  */
 final class SwipeTyping implements AutoCloseable {
-  /** What a swipe is read by. */
-  record Board(KeyTargets keys, float stretch, String language, String before) {}
+  /** What a swipe is read by. The last word is null where it cannot change any more. */
+  record Board(
+      KeyTargets keys, float stretch, String language, String before, CompositionSession.Finished last) {}
+
+  /** The words that a swipe may stand for, and what the best one says about the word before, or null. */
+  record Found(List<SwipeWords.Word> words, CompositionSession.Back back) {
+    static final Found NOTHING = new Found(List.of(), null);
+  }
 
   private static final int CHOICES = 5;
   /** The least time between two guesses. */
@@ -51,8 +57,8 @@ final class SwipeTyping implements AutoCloseable {
   private volatile boolean closed;
 
   private static final class Answer {
-    Future<List<SwipeWords.Word>> words;
-    Consumer<List<SwipeWords.Word>> taker;
+    Future<Found> found;
+    Consumer<Found> taker;
     long patience;
   }
 
@@ -109,22 +115,35 @@ final class SwipeTyping implements AutoCloseable {
   }
 
   /** The words that a finished swipe may stand for, best first; none when it is no word. */
-  void read(SwipePath path, Board board, Consumer<List<SwipeWords.Word>> taker) {
+  void read(SwipePath path, Board board, Consumer<Found> taker) {
     cancel();
     if (closed) return;
     Answer answer = new Answer();
     answer.taker = taker;
     answer.patience = ready.contains(board.language()) ? PATIENCE_MS : PATIENCE_LOADING_MS;
     open.add(answer);
-    Callable<List<SwipeWords.Word>> work =
+    Callable<Found> work =
         () -> {
           try {
-            return find(path, board);
+            List<SwipeWords.Word> words = find(path, board);
+            return new Found(words, words.isEmpty() ? null : back(words.get(0).text(), board));
           } finally {
             main.post(() -> deliver(answer));
           }
         };
-    answer.words = worker.submit(work);
+    answer.found = worker.submit(work);
+  }
+
+  private CompositionSession.Back back(String next, Board board) {
+    if (board.last() == null) return null;
+    if (!board.language().equals("vi")) {
+      EnglishFixer english = models.englishFixer();
+      return english == null ? null : english.again.look(board.last(), next, null, board.keys());
+    }
+    TypingModels.Vietnamese loaded = models.vietnamese();
+    return loaded == null
+        ? null
+        : VietnameseSuggestions.lookBack(loaded, board.before()).look(board.last(), next, null, board.keys());
   }
 
   /** The text field is another one now: nothing on its way belongs there. */
@@ -155,17 +174,17 @@ final class SwipeTyping implements AutoCloseable {
   private void deliver(Answer answer) {
     if (open.peek() != answer) return;
     open.remove();
-    List<SwipeWords.Word> words = List.of();
+    Found found = Found.NOTHING;
     try {
-      words = answer.words.get(answer.patience, TimeUnit.MILLISECONDS);
+      found = answer.found.get(answer.patience, TimeUnit.MILLISECONDS);
     } catch (TimeoutException late) {
-      answer.words.cancel(false);
+      answer.found.cancel(false);
     } catch (ExecutionException failure) {
       android.util.Log.w("SwipeTyping", "Unreadable: " + failure.getCause().getClass().getSimpleName());
     } catch (InterruptedException stopped) {
       Thread.currentThread().interrupt();
     }
-    if (!closed) answer.taker.accept(words);
+    if (!closed) answer.taker.accept(found);
   }
 
   private List<SwipeWords.Word> find(SwipePath path, Board board) {

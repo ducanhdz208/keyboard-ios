@@ -13,7 +13,8 @@ import java.util.Map;
  */
 abstract class SwipeWords {
   /** Weight of a word's cost against the path, and what each key of a word is worth. */
-  private static final float LANGUAGE = 0.85f, KEY = 2.2f;
+  static final float LANGUAGE = 0.85f;
+  private static final float KEY = 2.2f;
   /** What a swear word costs on top, as its neighbours are rarely meant to be one. */
   static final float RUDE = 1.5f;
   /** Share of words that no list has, and the most that one can cost whatever its letters. */

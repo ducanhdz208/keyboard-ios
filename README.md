@@ -97,8 +97,12 @@ Forgot the tone? Tap its key right after the swipe.
 It looks at the two words before to choose the right one, and at each word once more when the next one is
 there, in English and Vietnamese.
 
-Wrong guess? Press Backspace and your own word comes back. Names and slang then stay; misspellings of
-usual words are not learned unless you choose them in the suggestion strip.
+Wrong guess? A changed word has a thin line under it for a moment. Press Backspace and your own word comes
+back, or tap any changed word later and pick yours in the strip. Names and slang then stay; misspellings of
+usual words are not learned unless you choose them there.
+
+No time for marks? Turn on **Settings → Keyboard → Add marks** and `hom nay may co di hoc khong` becomes
+**hôm nay mày có đi học không**. Each word is chosen together with the one before it, so about nine in ten are right.
 
 **Also in there**
 

@@ -193,6 +193,49 @@ public final class LookBackTest {
     assertEquals("their is ", typist.editor.text);
   }
 
+  private static List<SwipeWords.Word> guesses(Object... words) {
+    List<SwipeWords.Word> result = new ArrayList<>();
+    for (int i = 0; i < words.length; i += 2)
+      result.add(new SwipeWords.Word((String) words[i], true, (Double) words[i + 1]));
+    return result;
+  }
+
+  private static void swipe(Typist typist, LookBack look, List<SwipeWords.Word> words) {
+    typist.session.startSwipe();
+    typist.session.beforeSwipe();
+    CompositionSession.Finished last = typist.session.beforeSwipeWord();
+    CompositionSession.Back back =
+        last == null ? null : look.look(last, words.get(0).text(), null, TypingData.TARGETS);
+    typist.session.swipe(words, false, false, back);
+  }
+
+  @Test
+  public void swipedWordsAreLookedAtAgainToo() {
+    List<SwipeWords.Word> their = guesses("their", -10.0, "there", -10.4), is = guesses("is", -6.0);
+    LookBack english = TypingData.ENGLISH_FIXER.again;
+    Typist typist = typist(false);
+    swipe(typist, english, their);
+    assertEquals("their", typist.editor.text);
+    assertEquals("Then a tapped word", "there is ", typist.tap("is ").editor.text);
+
+    typist = typist(false);
+    swipe(typist, english, their);
+    swipe(typist, english, is);
+    assertEquals("Then another swipe", "there is", typist.editor.text);
+    typist.session.delete();
+    assertEquals("Which one Backspace takes back", "there", typist.editor.text);
+
+    typist = typist(false).tap("their ");
+    swipe(typist, english, is);
+    assertEquals("A tapped word before a swipe", "there is", typist.editor.text);
+
+    typist = typist(false);
+    swipe(typist, english, their);
+    assertTrue(typist.session.pick("their"));
+    swipe(typist, english, is);
+    assertEquals("Chosen by hand", "their is", typist.editor.text);
+  }
+
   @Test
   public void englishSentencesOnTheVietnameseKeyboard() {
     types(true, "i think that their is a problem ", "i think that there is a problem ");

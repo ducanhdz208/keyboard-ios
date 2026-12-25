@@ -895,10 +895,42 @@ public final class ImeCompatibilityTest {
     instrumentation.waitForIdleSync();
   }
 
+  private static int lines(EditText field) {
+    return field.getText().getSpans(0, field.length(), android.text.style.SuggestionSpan.class).length;
+  }
+
+  @Test
+  public void aChangedWordHasALineAndComesBackAtATouch() throws Exception {
+    // What is taken back would be learned, and never changed again in the next run.
+    prefs.edit().putBoolean("autocorrect", true).putBoolean("suggestions", true).putBoolean("learn_typing", false).commit();
+    EditText field = focus(R.id.test_message);
+    for (int i = 0; i < 40 && !"the ".contentEquals(field.getText()); i++) {
+      if (i > 0) SystemClock.sleep(500);
+      instrumentation.runOnMainSync(() -> field.setText(""));
+      type("teh");
+      SystemClock.sleep(300);
+      type(" ");
+      SystemClock.sleep(200);
+    }
+    expect(field, "the ");
+    instrumentation.runOnMainSync(() -> assertEquals("The changed word has a line", 1, lines(field)));
+    type("cat ");
+    expect(field, "the cat ");
+    instrumentation.runOnMainSync(() -> assertEquals("Until the next word", 0, lines(field)));
+    instrumentation.runOnMainSync(() -> field.setSelection(2));
+    SystemClock.sleep(500);
+    screenshot("changed-word-touched");
+    tap(196, KeyboardProofView.boardBottom(false)
+        - KeyboardProofView.boardUnits(new KeyboardSettings(context), false)
+        - KeyboardProofView.STRIP / 2);
+    expect(field, "teh cat ");
+  }
+
   /** Only the next word tells which one was meant; Backspace takes that back. */
   @Test
   public void theNextWordCorrectsTheOneBefore() throws Exception {
-    prefs.edit().putBoolean("autocorrect", true).putBoolean("suggestions", true).commit();
+    // What is taken back would be learned, and never changed again in the next run.
+    prefs.edit().putBoolean("autocorrect", true).putBoolean("suggestions", true).putBoolean("learn_typing", false).commit();
     EditText field = focus(R.id.test_message);
     // The words of the language load with the first field; until then nothing is corrected.
     long deadline = SystemClock.uptimeMillis() + 20000;

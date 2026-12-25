@@ -39,7 +39,8 @@ The app declares the `INTERNET` permission for dictation and its own
 updates: two classes use the network, and a test keeps it that way. Offline correction
 runs locally using bundled read-only dictionaries. The application has no
 analytics or account system. It does not intentionally persist a typing history,
-passwords, audio or recognized speech. Text necessarily passes through memory and
+passwords that you type, audio or recognized speech. To give a word back that it changed, it remembers the
+last 40 changed words of a text field in memory until another field opens. Text necessarily passes through memory and
 the Android editor connection; the host application receives committed text and
 has its own privacy practices.
 

@@ -72,7 +72,7 @@ final class Typist {
           TypingData.ENGLISH_FIXER, last, word, x, y, TARGETS,
           CorrectionManager.english(TypingData.ENGLISH_FIXER, word, before, x, y, TARGETS, memory));
     return VietnameseSuggestions.again(
-        TypingData.vietnamese(), last, word, keys, before, x, y, TARGETS,
+        TypingData.vietnamese(), last, session.marks(), word, keys, before, x, y, TARGETS,
         VietnameseSuggestions.suggest(TypingData.vietnamese(), word, keys, raw, before, x, y, TARGETS, memory));
   }
 

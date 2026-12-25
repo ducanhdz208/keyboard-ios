@@ -4,7 +4,10 @@ package hu.keyboard.proof;
 import java.util.*;
 import java.util.function.Consumer;
 
-/** Editor-scoped, transient composition. Does not own a thread or retain finished messages. */
+/**
+ * Editor-scoped, transient composition. Does not own a thread or retain finished messages, only the last words
+ * that it changed, until another field opens.
+ */
 final class CompositionSession {
   interface Editor {
     boolean compose(String value);
@@ -16,11 +19,28 @@ final class CompositionSession {
 
     void commit(String value);
 
+    /**
+     * The same with a thin line under some parts, until the next word is written.
+     *
+     * @param lined where each part starts and ends
+     */
+    default void commit(String value, int... lined) {
+      commit(value);
+    }
+
     void finish();
 
     String before(int length);
 
+    default String after(int length) {
+      return "";
+    }
+
     boolean deleteBefore(int length);
+
+    default boolean deleteAround(int before, int after) {
+      return after == 0 && deleteBefore(before);
+    }
 
     default int cursor() {
       return -1;
@@ -101,19 +121,26 @@ final class CompositionSession {
   /**
    * @param fix the word that replaces a typo at the next boundary; null leaves it to the candidates
    * @param fixKeys the keys that were meant, when each tap stands for one of them; else null
+   * @param marked a word that was typed without marks as it is with them, or null
    * @param back what the word before becomes at that boundary, or null
    */
-  record Result(boolean originalKnown, List<Candidate> candidates, String fix, String fixKeys, Back back) {
+  record Result(
+      boolean originalKnown, List<Candidate> candidates, String fix, String fixKeys, String marked, Back back) {
     Result(boolean originalKnown, List<Candidate> candidates, String fix, String fixKeys) {
-      this(originalKnown, candidates, fix, fixKeys, null);
+      this(originalKnown, candidates, fix, fixKeys, null, null);
     }
 
     Result(boolean originalKnown, List<Candidate> candidates) {
       this(originalKnown, candidates, null, null);
     }
 
-    Result with(Back back) {
-      return new Result(originalKnown, candidates, fix, fixKeys, back);
+    Result with(String marked, Back back) {
+      return new Result(originalKnown, candidates, fix, fixKeys, marked, back);
+    }
+
+    /** What a word becomes: its marks if it was only typed without them, or else what fixes it. */
+    String written(String word) {
+      return marked != null ? marked : fix != null ? fix : word;
     }
   }
 
@@ -124,17 +151,39 @@ final class CompositionSession {
    * @param keys its letter keys, one for each tap
    * @param before the text before it
    * @param spaceX where the space after it was tapped
+   * @param choices for a swiped word, which has no keys, what else the swipe may stand for, the word itself first
    */
   record Finished(
-      String text, String typed, String keys, int[] x, int[] y, String before, int spaceX, int spaceY) {}
+      String text,
+      String typed,
+      String keys,
+      int[] x,
+      int[] y,
+      String before,
+      int spaceX,
+      int spaceY,
+      List<SwipeWords.Word> choices) {
+    boolean swiped() {
+      return !choices.isEmpty();
+    }
+  }
 
   /**
    * What the finished word should have been, seen from the next one.
    *
    * @param next the next word that says so
    * @param joined whether {@code text} stands for both words, which were cut apart by mistake
+   * @param marks whether only marks change that the user left to the keyboard
    */
-  record Back(String text, String next, boolean joined) {}
+  record Back(String text, String next, boolean joined, boolean marks) {}
+
+  /** A word that the keyboard changed, as it stands and as it was typed, and where it ended then or -1. */
+  private record Fixed(String text, String typed, int end) {
+    /** Whether only marks were added to it. */
+    boolean marks() {
+      return VietnameseModel.fold(text).equalsIgnoreCase(typed);
+    }
+  }
 
   /** A word that was finished before its answer came, and the one before it. */
   private record Late(long token, String typed, String raw, String separator, int cursor, Finished last) {}
@@ -190,6 +239,10 @@ final class CompositionSession {
   /** The words that stay if the user takes the last change back. */
   private List<String> undoWords = List.of();
   private int undoCursor = -1, composeStart = -1;
+  /** The words of this field that were changed, the last one at the end. */
+  private final List<Fixed> fixes = new ArrayList<>();
+  /** The changed word that the cursor stands in, for which the strip offers what was typed; else null. */
+  private Fixed touched;
   private boolean enabled, blocked, autocorrect = true;
   // Vietnamese: add tone marks at the boundary to a word typed without any (tieng → tiếng).
   private boolean autoTone;
@@ -262,8 +315,15 @@ final class CompositionSession {
     listener = value == null ? v -> {} : value;
   }
 
+  /** Another field opens. */
+  void open(boolean allowed) {
+    fixes.clear();
+    reset(allowed);
+  }
+
   void reset(boolean allowed) {
     generation++;
+    touched = null;
     enabled = allowed;
     word.setLength(0);
     raw.setLength(0);
@@ -325,6 +385,11 @@ final class CompositionSession {
     return telex ? raw.toString() : word.toString();
   }
 
+  /** Whether the words typed without marks get them. */
+  boolean marks() {
+    return telex && autoTone;
+  }
+
   /** The word before the one being typed, where what follows may still change it; else null. */
   Finished last() {
     return composing() && !swiped ? last : null;
@@ -369,7 +434,8 @@ final class CompositionSession {
       if ((ready != null && known) || learner.knows(original))
         meant = telex ? keys.toString() : LetterModel.keys(original);
     } else if (telex) {
-      meant = correction.equalsIgnoreCase(raw.toString()) ? keys.toString() : ready.fixKeys();
+      boolean same = correction.equalsIgnoreCase(raw.toString()) || VietnameseModel.fold(correction).contentEquals(keys);
+      meant = same ? keys.toString() : ready.fixKeys();
     } else meant = LetterModel.keys(correction.replace("'", ""));
     if (meant != null && meant.length() != xs.size()) meant = null;
     lesson =
@@ -402,6 +468,7 @@ final class CompositionSession {
   void type(String value, int x, int y) {
     if (value.isEmpty()) return;
     predicting = false;
+    leave();
     boolean apostrophe = apostrophes && composing() && !swiped && isApostrophe(value);
     boolean letters =
         apostrophe
@@ -479,7 +546,13 @@ final class CompositionSession {
 
   /** A finger starts to swipe a word: the typed one before it is finished as by a space. */
   void startSwipe() {
+    leave();
     if (composing() && !swiped) boundary(" ");
+  }
+
+  /** The word that one swiped now would follow, where that may still change; else null. */
+  Finished beforeSwipeWord() {
+    return swiped ? finished(word.toString(), NO_TAP, NO_TAP) : composing() ? null : last;
   }
 
   /** The text that a word swiped now would follow. */
@@ -495,12 +568,15 @@ final class CompositionSession {
    *
    * @param words what the swipe may stand for, best first
    * @param first whether the word starts with a capital, {@code all} whether it is all capitals
+   * @param back what the best of them says about the word before, or null
    */
-  void swipe(List<SwipeWords.Word> words, boolean first, boolean all) {
+  void swipe(List<SwipeWords.Word> words, boolean first, boolean all, Back back) {
     if (words.isEmpty()) return;
     words = withoutRefused(words);
     startSwipe();
     learn();
+    Finished earlier = beforeSwipeWord();
+    boolean change = back != null && earlier != null && autocorrect && back.next().equals(words.get(0).text());
     // Right after another swipe everything is known: asking the editor would keep the trail waiting.
     String known = swiped ? before + word : null;
     int stands = swiped && composeStart >= 0 ? composeStart + gap.length() + word.length() : -1;
@@ -508,6 +584,25 @@ final class CompositionSession {
       teach(word.toString(), null);
       editor.finish();
       clearWord();
+    }
+    if (change) {
+      String after = known == null ? " " : "", text = matchCase(earlier.typed(), back.text());
+      editor.beginBatch();
+      try {
+        change = exchange(earlier.text() + after, text + after, lined(earlier.typed(), text, 0));
+      } finally {
+        editor.endBatch();
+      }
+      if (change) {
+        if (learner != null) {
+          learner.mistaken(earlier.text());
+          learner.count(Tally.Event.CORRECTED);
+        }
+        lesson = null;
+        if (stands >= 0) stands += text.length() - earlier.text().length();
+        if (known != null) known = earlier.before() + text;
+        remember(text, earlier.typed(), stands);
+      }
     }
     clearPredictions();
     clearUndo();
@@ -831,6 +926,10 @@ final class CompositionSession {
 
   /** Replaces the word being composed with a strip candidate and a trailing space. */
   boolean pick(String value) {
+    if (touched != null && !value.isEmpty()) {
+      giveBack(value);
+      return true;
+    }
     if (!composing() || value.isEmpty()) return false;
     if (learner != null && swiped) {
       for (SwipeWords.Word choice : choices)
@@ -935,8 +1034,11 @@ final class CompositionSession {
     if (learner != null && learner.knows(bare(word.toString()))) return null;
     String typed = word.toString(), correction;
     if (telex) {
-      String fix = autocorrect && ready != null ? ready.fix() : null;
-      if (fix == null) correction = autoTone ? toneCorrection() : null;
+      String fix = autocorrect && ready != null ? ready.fix() : null, marked = autoTone && ready != null ? ready.marked() : null;
+      // Without auto-correct a word gets its marks, but no other letters.
+      boolean only = marked != null && VietnameseModel.fold(marked).equals(typed.toLowerCase(Locale.ROOT));
+      if (only || (marked != null && fix != null)) correction = matchCase(typed, marked);
+      else if (fix == null) correction = null;
       // The keys as typed have the right capitals, but "iphone" gets one inside.
       else if (fix.equals(raw.toString().toLowerCase(Locale.ROOT))) correction = raw.toString();
       else correction = matchCase(typed, fix);
@@ -990,24 +1092,6 @@ final class CompositionSession {
         || !(Character.isDigit(separator.charAt(0))
             || isApostrophe(separator)
             || JOINTS.indexOf(separator.charAt(0)) >= 0);
-  }
-
-  /**
-   * Vietnamese typed without any marks: the most likely syllable with the same letters
-   * ("tieng" → tiếng). A word that is itself a syllable is changed only when the marked one is
-   * clearly more common ("ban" → bạn).
-   */
-  private String toneCorrection() {
-    String typed = word.toString(), letters = typed.toLowerCase(Locale.ROOT);
-    if (ready == null || typed.isEmpty() || !VietnameseModel.fold(typed).equals(letters)) return null;
-    float own = 0;
-    Candidate best = null;
-    for (Candidate c : ready.candidates()) {
-      if (c.text().equalsIgnoreCase(typed)) own = Math.max(own, c.confidence());
-      else if (best == null && VietnameseModel.fold(c.text()).equals(letters)) best = c;
-    }
-    if (best == null || (ready.originalKnown() && best.confidence() < 3 * own)) return null;
-    return matchCase(typed, best.text());
   }
 
   /** Engine scores this high come from the dictionary's own whitelist of corrections. */
@@ -1091,13 +1175,19 @@ final class CompositionSession {
     learn();
     teach(original, original.equals(replacement) ? null : replacement);
     String followed = follows;
+    boolean changed = !original.equals(replacement);
     editor.beginBatch();
     try {
-      editor.commit(replacement + separator);
-      editor.finish();
+      if (changed && back == null) editor.commit(replacement + separator, lined(original, replacement, 0));
+      else {
+        editor.commit(replacement + separator);
+        editor.finish();
+      }
       if (back != null
-          && !exchange(earlier.text() + " " + replacement + separator, both(earlier, back, replacement) + separator))
-        back = null;
+          && !exchange(
+              earlier.text() + " " + replacement + separator,
+              both(earlier, back, replacement) + separator,
+              lined(earlier, back, original, replacement))) back = null;
     } finally {
       editor.endBatch();
     }
@@ -1119,8 +1209,12 @@ final class CompositionSession {
    * user's own words, a name, and whatever they corrected by hand.
    */
   private Finished finished(String written, int x, int y) {
-    if (!composing() || swiped || attached || edited || !autocorrect) return null;
+    if (!composing() || attached || edited || !(autocorrect || autoTone)) return null;
     if (learner != null && learner.knows(bare(written))) return null;
+    if (swiped)
+      return untoned != null || capital && !EnglishFixer.starts(before) || capitals
+          ? null
+          : new Finished(written, written, "", new int[0], new int[0], before, x, y, choices);
     String typed = word.toString(), letters = telex ? keys.toString() : typed.replaceAll("['\u2019]", "");
     long capitals = typed.codePoints().filter(Character::isUpperCase).count();
     boolean starts = Character.isUpperCase(typed.codePointAt(0)) && EnglishFixer.starts(before);
@@ -1133,13 +1227,14 @@ final class CompositionSession {
       tapX[n] = xs.get(i);
       tapY[n++] = ys.get(i);
     }
-    return new Finished(written, typed, letters.toLowerCase(Locale.ROOT), tapX, tapY, before, x, y);
+    return new Finished(written, typed, letters.toLowerCase(Locale.ROOT), tapX, tapY, before, x, y, List.of());
   }
 
   /** What the word before becomes when this one is written after it, or null to leave it. */
   private Back back(String written) {
-    Back back = ready == null || last == null || swiped || attached || !autocorrect ? null : ready.back();
-    return back == null || !back.next().equalsIgnoreCase(written) ? null : back;
+    Back back = ready == null || last == null || swiped || attached ? null : ready.back();
+    boolean wanted = back != null && (back.marks() ? autoTone : autocorrect);
+    return wanted && back.next().equalsIgnoreCase(written) ? back : null;
   }
 
   /** The word before as it should have been, with the next one, which may be a part of it. */
@@ -1149,10 +1244,105 @@ final class CompositionSession {
   }
 
   /** Puts another text in place of the one before the cursor, if that is still what it should be. */
-  private boolean exchange(String from, String to) {
+  private boolean exchange(String from, String to, int... lined) {
     if (!editor.before(from.length()).equals(from) || !editor.deleteBefore(from.length())) return false;
-    editor.commit(to);
+    editor.commit(to, lined);
     return true;
+  }
+
+  /** The part of a text to underline: a changed word, unless it only got its marks, capitals or apostrophe. */
+  private int[] lined(String typed, String written, int at) {
+    String letters = VietnameseModel.fold(written).replaceAll("['\u2019]", "");
+    boolean same = letters.equalsIgnoreCase(typed.replaceAll("['\u2019]", ""));
+    return same ? new int[0] : new int[] {at, at + written.length()};
+  }
+
+  private int[] lined(Finished earlier, Back back, String typed, String written) {
+    String text = both(earlier, back, written);
+    int first = back.joined() ? text.length() : text.length() - written.length() - 1;
+    int[] one = lined(earlier.typed(), text.substring(0, first), 0);
+    int[] two = back.joined() || typed.equals(written) ? new int[0] : lined(typed, written, first + 1);
+    int[] all = Arrays.copyOf(one, one.length + two.length);
+    System.arraycopy(two, 0, all, one.length, two.length);
+    return all;
+  }
+
+  /** Keeps what a changed word was typed as. */
+  private void remember(String text, String typed, int end) {
+    fixes.removeIf(old -> end >= 0 && old.end() == end);
+    fixes.add(new Fixed(text, typed, end));
+    if (fixes.size() > FIXES) fixes.remove(0);
+  }
+
+  private static final int FIXES = 40;
+  /** How far a changed word may have moved since, and how much of the text around the cursor is read. */
+  private static final int MOVED = 400, AROUND = 60;
+
+  /** Where a changed word stands around the cursor, as the letters before and after it; null if it does not. */
+  private static int[] around(Fixed fixed, String before, String after) {
+    String text = before + after, word = fixed.text();
+    for (int i = text.indexOf(word); i >= 0 && i <= before.length(); i = text.indexOf(word, i + 1)) {
+      int end = i + word.length();
+      if (end < before.length()) continue;
+      boolean whole =
+          (i == 0 || !Character.isLetterOrDigit(text.codePointBefore(i)))
+              && (end == text.length() || !Character.isLetterOrDigit(text.codePointAt(end)));
+      if (whole) return new int[] {before.length() - i, end - before.length()};
+    }
+    return null;
+  }
+
+  /** The cursor was put somewhere. In a word that the keyboard changed, the strip offers what was typed. */
+  private void touch(int cursor) {
+    Fixed found = null;
+    int least = MOVED;
+    if (!fixes.isEmpty()) {
+      String before = editor.before(AROUND), after = editor.after(AROUND);
+      for (Fixed fixed : fixes) {
+        int[] place = around(fixed, before, after);
+        if (place == null) continue;
+        int away = fixed.end() < 0 ? 0 : Math.abs(cursor + place[1] - fixed.end());
+        if (away > least) continue;
+        least = away;
+        found = fixed;
+      }
+    }
+    if (found == null) {
+      leave();
+      return;
+    }
+    touched = found;
+    listener.suggestions(new Suggestions(found.typed(), found.text(), List.of()));
+  }
+
+  /** The strip no longer offers what a word was typed as. */
+  private void leave() {
+    if (touched == null) return;
+    touched = null;
+    listener.suggestions(Suggestions.NONE);
+  }
+
+  /** The user chose what they had typed for the changed word under the cursor, or that it stays. */
+  private void giveBack(String value) {
+    Fixed fixed = touched;
+    leave();
+    int[] place = value.equals(fixed.typed()) ? around(fixed, editor.before(AROUND), editor.after(AROUND)) : null;
+    if (place == null) return;
+    editor.beginBatch();
+    try {
+      if (!editor.deleteAround(place[0], place[1])) return;
+      editor.commit(value);
+    } finally {
+      editor.endBatch();
+    }
+    fixes.remove(fixed);
+    follows = null;
+    last = null;
+    lesson = null;
+    clearUndo();
+    if (learner == null) return;
+    learner.count(Tally.Event.UNDONE);
+    if (!fixed.marks() && value.indexOf(' ') < 0) learner.chosen(bare(value));
   }
 
   /** Notes what became of a finished word and of the one before it, for Backspace and for the next word. */
@@ -1164,12 +1354,24 @@ final class CompositionSession {
       undoOriginal = back == null ? typed : earlier.text() + " " + typed;
       undoSuffix = text + separator;
       undoWords = new ArrayList<>();
-      if (back != null) undoWords.add(earlier.text());
-      if (corrected || (back != null && back.joined())) undoWords.add(typed);
+      // Which marks are right depends on the sentence, so taking them back teaches nothing.
+      if (back != null && !back.marks()) undoWords.add(earlier.text());
+      if (back != null && back.joined() || corrected && !(telex && VietnameseModel.fold(written).equalsIgnoreCase(typed)))
+        undoWords.add(typed);
       undoCursor = editor.cursor();
+      int end = undoCursor < 0 ? -1 : undoCursor - separator.length();
+      if (back != null) {
+        String typedBefore = earlier.typed();
+        int first = back.joined() || end < 0 ? end : end - written.length() - 1;
+        String now = back.joined() ? text : text.substring(0, text.length() - written.length() - 1);
+        if (back.joined()) remember(now, typedBefore + " " + typed, first);
+        else if (!now.equals(typedBefore)) remember(now, typedBefore, first);
+        else fixes.removeIf(old -> old.typed().equals(typedBefore) && Math.abs(old.end() - first) < 5);
+      }
+      if (corrected && (back == null || !back.joined())) remember(written, typed, end);
     }
     if (back != null) {
-      if (learner != null) {
+      if (learner != null && !back.marks()) {
         learner.mistaken(bare(earlier.text()));
         learner.count(Tally.Event.CORRECTED);
       }
@@ -1182,7 +1384,7 @@ final class CompositionSession {
             ? null
             : new Finished(
                 written, finished.typed(), finished.keys(), finished.x(), finished.y(), before,
-                finished.spaceX(), finished.spaceY());
+                finished.spaceX(), finished.spaceY(), finished.choices());
     passed(own < 0 ? text + separator : written + separator);
   }
 
@@ -1259,6 +1461,7 @@ final class CompositionSession {
       follows = null;
       last = null;
     }
+    leave();
     if (swiped) {
       String taken = untoned == null ? word.toString() : untoned;
       editor.beginBatch();
@@ -1314,6 +1517,7 @@ final class CompositionSession {
       clearUndo();
       if ((expectedCursor < 0 || editor.cursor() == expectedCursor) && exchange(suffix, original)) {
         blocked = true;
+        fixes.removeIf(old -> old.end() > expectedCursor - suffix.length());
         // Who goes on deleting takes back the word too, not only its correction.
         if (learner != null) {
           lesson = new Lesson(words);
@@ -1333,6 +1537,10 @@ final class CompositionSession {
     }
     if (predicting && !composing() && (start != end || (predictCursor >= 0 && end != predictCursor)))
       clearPredictions();
+    if (!composing()) {
+      if (start != end) leave();
+      else if (follows == null) touch(end);
+    }
     if (composing()) {
       if (start != end) {
         finish();

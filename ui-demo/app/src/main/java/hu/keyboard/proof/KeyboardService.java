@@ -13,6 +13,8 @@ import android.os.SystemClock;
 import android.speech.SpeechRecognizer;
 import android.text.InputType;
 import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.SuggestionSpan;
 import android.view.*;
 import android.view.inputmethod.*;
 import android.widget.*;
@@ -33,6 +35,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   private SwipeTyping swiping;
   /** The text that the word of the current swipe follows. */
   private String swipedAfter = "";
+  /** The word that the current swipe follows, where that may still change. */
+  private CompositionSession.Finished swipedAfterWord;
   // What to expect after the previous word, kept for all letters of the next one.
   private NextKeys.Expected expected = NextKeys.Expected.NOTHING;
   private NextKeys expectedBy;
@@ -155,6 +159,22 @@ public final class KeyboardService extends InputMethodService implements Keyboar
                 if (ic != null) ic.commitText(value, 1);
               }
 
+              @Override
+              public void commit(String value, int... lined) {
+                InputConnection ic = getCurrentInputConnection();
+                if (ic == null) return;
+                SpannableString text = new SpannableString(value);
+                // As a part of the composition the line goes when the next word is written.
+                for (int i = 0; i < lined.length; i += 2)
+                  text.setSpan(
+                      new SuggestionSpan(
+                          KeyboardService.this, null, new String[0], SuggestionSpan.FLAG_AUTO_CORRECTION, null),
+                      lined[i],
+                      lined[i + 1],
+                      Spanned.SPAN_EXCLUSIVE_EXCLUSIVE | Spanned.SPAN_COMPOSING);
+                ic.commitText(text, 1);
+              }
+
               public void finish() {
                 InputConnection ic = getCurrentInputConnection();
                 if (ic != null) ic.finishComposingText();
@@ -164,6 +184,17 @@ public final class KeyboardService extends InputMethodService implements Keyboar
                 InputConnection ic = getCurrentInputConnection();
                 CharSequence value = ic == null ? null : ic.getTextBeforeCursor(length, 0);
                 return value == null ? "" : value.toString();
+              }
+
+              public String after(int length) {
+                InputConnection ic = getCurrentInputConnection();
+                CharSequence value = ic == null ? null : ic.getTextAfterCursor(length, 0);
+                return value == null ? "" : value.toString();
+              }
+
+              public boolean deleteAround(int before, int after) {
+                InputConnection ic = getCurrentInputConnection();
+                return ic != null && ic.deleteSurroundingText(before, after);
               }
 
               public int cursor() {
@@ -214,8 +245,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
                 if (settings.language().equals("vi")) {
                   if (vietnamese == null) vietnamese = new VietnameseSuggestions(models, memory.words);
                   vietnamese.request(
-                      word, keys, composition.raw(), composition.before(), composition.last(), x, y,
-                      keyboard.targets(), callback);
+                      word, keys, composition.raw(), composition.before(), composition.last(), composition.marks(),
+                      x, y, keyboard.targets(), callback);
                   return;
                 }
                 correction.request(
@@ -355,7 +386,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     popupVisible = false;
     locked = isLocked();
     sensitive = isSensitive(info);
-    composition.reset(correctionAllowed(info));
+    composition.open(correctionAllowed(info));
   }
 
   @Override
@@ -737,10 +768,11 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     followLanguage();
     composition.startSwipe();
     swipedAfter = composition.beforeSwipe();
+    swipedAfterWord = composition.beforeSwipeWord();
   }
 
   private SwipeTyping.Board board(float stretch) {
-    return new SwipeTyping.Board(keyboard.targets(), stretch, settings.language(), swipedAfter);
+    return new SwipeTyping.Board(keyboard.targets(), stretch, settings.language(), swipedAfter, swipedAfterWord);
   }
 
   @Override
@@ -764,8 +796,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     swiping.read(
         path,
         board(stretch),
-        words -> {
-          if (!words.isEmpty()) composition.swipe(words, first, capitals);
+        found -> {
+          if (!found.words().isEmpty()) composition.swipe(found.words(), first, capitals, found.back());
           else {
             swipeCancelled();
             updateShift();

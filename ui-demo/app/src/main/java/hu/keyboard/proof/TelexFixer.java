@@ -104,6 +104,8 @@ final class TelexFixer {
   private final Likely usual, following;
   /** Looks at a finished word again once the next one is known. */
   final LookBack again;
+  /** Knows the marks of words that are typed without them. */
+  final Marks marks;
 
   TelexFixer(
       VietnameseModel model,
@@ -122,6 +124,7 @@ final class TelexFixer {
     usual = new Likely(phrases, telex.words);
     following = new Likely(phrases, telex.words);
     again = new LookBack.Vietnamese(model, telex, phrases);
+    marks = new Marks(model, telex, foreign, phrases);
   }
 
   /**
@@ -139,7 +142,7 @@ final class TelexFixer {
     double phrase = next.phrase(before);
     Phrases.After english = foreign.after(before);
     float here = cost((1 - LoanWords.BORROWED) * (1 - phrase));
-    boolean marks = marks(before);
+    boolean marks = hasMarks(before);
 
     // Typed as meant: a syllable, a word without its marks, the user's own word, or a new one.
     boolean changed = !text.equals(keys);
@@ -294,7 +297,7 @@ final class TelexFixer {
    * Whether a text is typed with its marks, so that a word without them has lost some: "không" says
    * so, "khong" that it is typed without, and "anh" nothing.
    */
-  private boolean marks(String before) {
+  private boolean hasMarks(String before) {
     String[] words = before.split("[^\\p{L}\\p{M}]+");
     for (int i = words.length - 1; i >= Math.max(0, words.length - TELLING); i--) {
       String word = words[i].toLowerCase(Locale.ROOT);
