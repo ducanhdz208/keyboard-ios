@@ -937,6 +937,8 @@ public final class ImeCompatibilityTest {
     type("abcdefghijklmn");
     expect(field, "abcdefghijklmn");
     key("emoji", false);
+    imeNode(context.getString(R.string.search_emoji)); // Until then the letters have a delete key of their own.
+    SystemClock.sleep(400);
     Rect delete = new Rect();
     imeNode(context.getString(R.string.delete)).getBoundsInScreen(delete);
     long down = SystemClock.uptimeMillis();
