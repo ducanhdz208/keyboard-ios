@@ -203,6 +203,20 @@ public final class TelexFixerTest {
     assertEquals("chào", space("", "chafo"));
   }
 
+  /** One English word, or "ok", makes no English sentence. */
+  @Test
+  public void chatWordsStayAfterAnEnglishWord() {
+    String[][] texts = {
+      {"ok ", "ko"}, {"ok ", "bt"}, {"ok ", "nt"}, {"ok ", "sao"}, {"dc ", "ib"}, {"dc ", "hn"}, {"hello ", "ad"},
+      {"check ", "ib"}, {"check ", "inb"}, {"game ", "hn"}, {"thanks ", "mn"}, {"facebook ", "bth"}, {"sorry ", "tao"}
+    };
+    for (String[] text : texts) assertEquals(text[0] + text[1], text[1], typed(text[0], text[1]));
+    // In an English sentence the same keys are typos, and other typos are fixed after one word as well.
+    assertEquals("not", typed("I am ", "nt"));
+    assertEquals("the", typed("I live in ", "th"));
+    for (String before : new String[] {"ok ", "hello ", "sorry ", "check "}) assertEquals("that", typed(before, "thta"));
+  }
+
   /** English writes some of them as names: "NYC", "DC", "UK", "Hong". */
   @Test
   public void chatWordsGetNoCapitals() {

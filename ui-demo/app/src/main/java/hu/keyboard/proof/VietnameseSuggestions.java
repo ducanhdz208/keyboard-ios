@@ -18,6 +18,8 @@ import java.util.function.Consumer;
 final class VietnameseSuggestions implements AutoCloseable {
   /** From this chance on that a text is English, its words are fixed as such. */
   private static final double ENGLISH = 0.5;
+  /** The same for a word that is Vietnamese as it stands: "ko" after "ok" is no "ok". */
+  private static final double CLEARLY = 0.8;
   /** Shorter words are too easily an abbreviation or a name. */
   private static final int LONG_ENOUGH = 5;
 
@@ -95,7 +97,8 @@ final class VietnameseSuggestions implements AutoCloseable {
     if (TelexKeys.letters(keys) && !meantSo) {
       // Inside an English sentence, words are fixed as on the English keyboard.
       String meant = (fix.word == null ? word : fix.word).toLowerCase(Locale.ROOT);
-      if (TelexKeys.letters(meant) && loaded.next().phrase(before) > ENGLISH)
+      double least = vietnamese(loaded.syllables(), word, keys) ? CLEARLY : ENGLISH;
+      if (TelexKeys.letters(meant) && loaded.next().phrase(before) > least)
         return english(loaded.english(), word, taps, before, false, memory);
       // So is a word that is no Vietnamese at all: "nộp asignment".
       boolean open = !fix.known && (fix.word == null || meant.equals(keys));
@@ -113,6 +116,15 @@ final class VietnameseSuggestions implements AutoCloseable {
       candidates.add(new CompositionSession.Candidate(s.text(), (float) s.probability(), true));
     if (fix.word == null) near(candidates, fix);
     return new CompositionSession.Result(fix.known, List.copyOf(candidates), fix.word, fix.keys);
+  }
+
+  /** Whether a word is a chat word or a common syllable, as "ib" and "tao" are. */
+  private static boolean vietnamese(VietnameseModel model, String word, String keys) {
+    String text = word.toLowerCase(Locale.ROOT);
+    int syllable = model.find(text);
+    return Teencode.typed(text)
+        || Teencode.typed(keys)
+        || (syllable >= 0 && model.probability(syllable) >= TelexFixer.COMMON_SYLLABLE);
   }
 
   /** Whether a word is built like a Vietnamese syllable, listed or not. */

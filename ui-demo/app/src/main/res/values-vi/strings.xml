@@ -171,7 +171,7 @@
     <string name="update_confirm">"Xác nhận trong hộp thoại Android"</string>
     <string name="update_failed">"Hãy thử lại sau"</string>
     <string name="update_offline">"Không kết nối được GitHub"</string>
-    <string name="whats_new">"Gõ tiếng Việt, từ viết tắt khi chat không còn bị viết hoa.\n\n• “nyc” và “dc” giữ nguyên như bạn gõ, không còn thành NYC và DC, kể cả sau những từ như “ok” hay “hello”. “uk”, “ms” và các từ viết tắt khác cũng vậy."</string>
+    <string name="whats_new">"Từ viết tắt khi chat giữ nguyên như bạn gõ, kể cả sau “ok” hay một từ tiếng Anh.\n\n• “ok ko” không còn thành “ok ok”, “ok bt” không còn thành “ok but”, “dc ib” không còn thành “dc in”.\n• “nyc” và “dc” không bị viết hoa."</string>
     <string name="whats_new_in">"Có gì mới trong %1$s"</string>
     <string name="secret_save">"Lưu"</string>
     <string name="secret_change">"Đổi"</string>

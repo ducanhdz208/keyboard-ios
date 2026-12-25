@@ -35,7 +35,8 @@ people misspell English cheaper. `KeyDecoder` finds the other words, allowing ne
 extra and swapped keys, and `Splitter` a missed space bar. `TelexKeys` lists the ways to type each
 syllable, and `LoanWords` the English words inside Vietnamese text. A common syllable only gives
 way to English keys in an English sentence, and a mark key typed twice counts as meant. A chat word
-(`Teencode`) never becomes a name there: `nyc` stays `nyc`.
+(`Teencode`) never becomes a name there: `nyc` stays `nyc`. One English word does not make an English
+sentence for chat words and common syllables: `ok ko` and `sorry tao` stay.
 
 Swipes: `KeyboardProofView` records the finger's way from a letter key as a `SwipePath`, and `SwipeTrail`
 draws the trail over the kept picture of the board, one mesh for each frame. From 0.85 key widths on it is

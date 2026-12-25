@@ -69,7 +69,7 @@ final class Teencode {
       Set.of(
           ("afk ahihi ak alo bbi bik bit cgai chếc chời ctrai cty cíu dợ dui duma đắk đuma ex ez ftu gato gòi haha"
                   + " hcmut hehe hem hic hihi hix hnay hok hong hoy hông hơm hqa hqua htai huhu hust hỉu ib idk ig ik"
-                  + " insta iu iêm iêu ji kaka kbiet kảm kỉu ko kô ksao lazada lắk lém lol lỏ lun mess momo mệc nchung"
+                  + " inb insta iu iêm iêu ji kaka kbiet kảm kỉu ko kô ksao lazada lắk lém lol lỏ lun mess momo mệc nchung"
                   + " neu ngta ngte nhiu nhìu nhma nma ny nyc oke oki okie okla ok omg pama pắk ptit qtrong qua qá rùi"
                   + " seen shopee siu sốp tgian thậc thía thik thui tiktok tnao trùi ttin ttoan uet uhm uk uki ukie ukm"
                   + " um umm vại vnu wa wow xink xog ytb zalo zui í")

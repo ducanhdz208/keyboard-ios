@@ -32,7 +32,7 @@ final class TelexFixer {
   /** The same when a key typed twice leaves two words, as "off" and "of", or "dessert" and "desert". */
   private static final float BOTH_WORDS = -1.5f;
   /** From this share on a syllable is common. */
-  private static final double COMMON_SYLLABLE = 1e-4;
+  static final double COMMON_SYLLABLE = 1e-4;
   /** Above this share a syllable is no slip that happens to be one. */
   private static final double RARE = 2e-7;
   /**

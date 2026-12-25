@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.2 — 2026-12-25
+
+- **Chat words stay after "ok" and other English words.** On the Vietnamese keyboard, one such word was enough to take the next one for English, so `ok ko` became "ok ok", `ok bt` "ok but" and `dc ib` "dc in". Chat words and common Vietnamese words without marks, as in `sorry tao`, now only give way when the whole sentence is clearly English. Typos in English sentences are fixed as before; right after a lone "ok" or "hello", a few more are left as typed.
+
 ## 1.6.1 — 2026-12-25
 
 - **Chat words get no capitals on the Vietnamese keyboard.** `nyc` and `dc` stay as typed instead of turning into NYC and DC, and so do `uk`, `ms`, `hong` and the others. It happened after a word that also starts an English sentence, such as "ok", "hello" or "facebook". Names such as London still get their capital in an English sentence, and the English keyboard still writes NYC.

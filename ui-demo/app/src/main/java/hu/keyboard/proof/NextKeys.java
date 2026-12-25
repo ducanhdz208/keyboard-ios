@@ -19,6 +19,11 @@ final class NextKeys {
    * word, and once in one.
    */
   private static final double PHRASE_STARTS = 0.08, PHRASE_INSIDE = 0.001, PHRASE_GOES_ON = 0.9;
+  /**
+   * What a chat word such as "dc" says for Vietnamese, against its share in a chat: little, as "ok" and
+   * "hello" open English sentences too.
+   */
+  private static final double CHAT = 0.01;
   /** The last words that tell the language, and the share of a word that a language does not list. */
   private static final int TELLING = 8;
   private static final double UNLISTED = 1e-7;
@@ -131,6 +136,7 @@ final class NextKeys {
       double spoken = syllable < 0 ? 0 : vietnamese.probability(syllable);
       // Vietnamese typed without its marks is no English either: "hom nay toi di hoc".
       if (plain) spoken = Math.max(spoken, telex.tree.word(telex.tree.find(keys)));
+      spoken = Math.max(spoken, CHAT * Teencode.share(words[i].toLowerCase(Locale.ROOT)));
       double other = (1 - share) * (UNLISTED + LoanWords.borrowed(any) + spoken);
       share = english / (english + other);
       share = share * PHRASE_GOES_ON + (1 - share) * PHRASE_INSIDE;

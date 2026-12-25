@@ -175,7 +175,7 @@
     <string name="update_failed">"Try again later"</string>
     <string name="update_offline">"No connection to GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new">"Chat words get no capitals on the Vietnamese keyboard.\n\n• “nyc” and “dc” stay as you typed them instead of turning into NYC and DC, also after words such as “ok” or “hello”. So do “uk”, “ms” and other chat words."</string>
+    <string name="whats_new">"Chat words stay as you typed them, also after “ok” and other English words.\n\n• On the Vietnamese keyboard, “ok ko” no longer becomes “ok ok”, “ok bt” no longer “ok but” and “dc ib” no longer “dc in”.\n• “nyc” and “dc” get no capitals."</string>
     <string name="whats_new_in">"New in %1$s"</string>
     <string name="secret_save">"Save"</string>
     <string name="secret_change">"Change"</string>
