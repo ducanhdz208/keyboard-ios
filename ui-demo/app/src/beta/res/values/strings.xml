@@ -1,0 +1,14 @@
+<resources>
+    <string name="ime_name" translatable="false">Keyboard iOS Beta</string>
+    <string name="setup_step_select">"2. Select Keyboard iOS Beta"</string>
+    <string name="update_auto">"Update automatically"</string>
+    <string name="beta_token">"GitHub token"</string>
+    <string name="beta_token_hint">"Paste the token here"</string>
+    <string name="beta_token_wrong">"This is not a GitHub token. It begins with github_pat_."</string>
+    <string name="beta_token_get">"Create a token"</string>
+    <string name="beta_token_refused">"GitHub refused this token"</string>
+    <string name="beta_allow">"Install without asking"</string>
+    <string name="beta_allowed">"Allowed"</string>
+    <string name="beta_not_allowed">"Not allowed"</string>
+    <string name="beta_note">"New betas go in over Wi-Fi, while the screen is off."</string>
+</resources>

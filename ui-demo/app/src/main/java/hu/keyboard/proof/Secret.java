@@ -26,16 +26,15 @@ import javax.crypto.spec.GCMParameterSpec;
  */
 enum Secret {
   /** For dictation. Google's keys are one long word that begins with AIza or AQ. */
-  GOOGLE("key", "(AIza|AQ\\.)[A-Za-z0-9_-]{25,200}");
+  GOOGLE("key", "(AIza|AQ\\.)[A-Za-z0-9_-]{25,200}"),
+  /** For the updates of the developer beta; the released app never asks for one. */
+  GITHUB("beta_token", "github_pat_[A-Za-z0-9_]{40,250}|gh[a-z]_[A-Za-z0-9]{30,250}");
 
   private static final String TAG = "Secret", KEYSTORE = "AndroidKeyStore", ALIAS = "secrets";
   /** Before an encrypted value; without it the value is from version 1.4.1, which kept it as it was. */
   private static final String SEALED = "v1:";
   private static final int TAG_BITS = 128;
   private static final Pattern BETWEEN = Pattern.compile("[\\s\"'`<>,;]+");
-  /** GitHub's tokens, which people copy as well. */
-  private static final Pattern TOKEN =
-      Pattern.compile("github_pat_[A-Za-z0-9_]{40,250}|gh[a-z]_[A-Za-z0-9]{30,250}");
   /** Read once; the keyboard needs the key at every tap on the microphone. */
   private static final Map<Secret, String> READ = new EnumMap<>(Secret.class);
 
@@ -147,7 +146,6 @@ enum Secret {
   /** Whether a text holds something that the clipboard list must not keep. */
   static boolean in(String text) {
     for (Secret one : values()) if (!one.find(text).isEmpty()) return true;
-    for (String word : BETWEEN.split(text)) if (TOKEN.matcher(word).matches()) return true;
     return false;
   }
 }

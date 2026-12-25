@@ -39,6 +39,24 @@ one in the release notes.
    turns the earlier releases into drafts: only the newest APK can be downloaded, while tags and source
    stay public. `gh release edit v1.2.3 --draft=false` brings one back.
 
+## Developer beta
+
+**Keyboard iOS Beta** is an app of its own (`io.github.ducanhdz208.keyboardios.beta`, graphite icon), so a
+beta never takes the place of the released keyboard. It finds its updates in a private repository,
+`ducanhdz208/keyboard-ios-beta`, and installs them by itself while the screen is off (`BetaUpdates`). Commit, then:
+
+```sh
+tools/beta.sh /absolute/private/release.properties
+```
+
+It counts the betas of the version in `build.gradle`, tests, builds and signs the next one and uploads it. The
+app needs a GitHub token that may read that repository, entered once under **Settings → Updates**.
+
+`BetaUpdatesTest` lets one beta replace itself with another on an emulator. Build two with
+`:app:assembleBeta -Pbeta=2` and then `-Pbeta=1 -PtestBuildType=beta :app:assembleBetaAndroidTest`, push the
+first to `/data/local/tmp/next.apk` and run the test in the second. It ends with "Process crashed", as the app is
+replaced under it; `dumpsys package` then has to show beta 2, with the screen still off.
+
 ## Signing key
 
 The properties file holds `storeFile` (absolute keystore path), `storePassword`, `keyAlias` and

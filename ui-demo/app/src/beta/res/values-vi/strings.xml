@@ -1,0 +1,13 @@
+<resources>
+    <string name="setup_step_select">"2. Chọn Keyboard iOS Beta"</string>
+    <string name="update_auto">"Tự động cập nhật"</string>
+    <string name="beta_token">"Token GitHub"</string>
+    <string name="beta_token_hint">"Dán token vào đây"</string>
+    <string name="beta_token_wrong">"Đây không phải token GitHub. Token bắt đầu bằng github_pat_."</string>
+    <string name="beta_token_get">"Tạo token"</string>
+    <string name="beta_token_refused">"GitHub từ chối token này"</string>
+    <string name="beta_allow">"Cài không cần hỏi"</string>
+    <string name="beta_allowed">"Đã cho phép"</string>
+    <string name="beta_not_allowed">"Chưa cho phép"</string>
+    <string name="beta_note">"Bản beta mới tự cài qua Wi-Fi, khi màn hình tắt."</string>
+</resources>

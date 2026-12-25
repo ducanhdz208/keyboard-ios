@@ -30,7 +30,8 @@ public final class UpdatesTest {
   private final Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
   private MockWebServer github, files;
   private Updates updates;
-  private String downloads;
+  private Updates.Source open, closed;
+  private OkHttpClient client;
 
   @Before
   public void serve() throws Exception {
@@ -44,15 +45,15 @@ public final class UpdatesTest {
     for (MockWebServer one : new MockWebServer[] {github, files}) one.useHttps(server.sslSocketFactory(), false);
     github.start();
     files.start();
-    downloads = github.url("/x/releases/download/").toString();
-    updates =
-        new Updates(
-            context,
-            new OkHttpClient.Builder()
-                .sslSocketFactory(trust.sslSocketFactory(), trust.trustManager())
-                .followSslRedirects(false)
-                .build(),
-            github.url("/x/releases/").toString());
+    String releases = github.url("/x/releases/").toString();
+    open = new Updates.Source(releases + "latest/download/update.json", releases + "download/", null);
+    closed = new Updates.Source(releases + "latest", releases + "assets/", "github_pat_synthetic");
+    client =
+        new OkHttpClient.Builder()
+            .sslSocketFactory(trust.sslSocketFactory(), trust.trustManager())
+            .followSslRedirects(false)
+            .build();
+    updates = new Updates(context, client, () -> open);
   }
 
   @After
@@ -62,7 +63,7 @@ public final class UpdatesTest {
   }
 
   private String release(String version, byte[] apk) throws Exception {
-    return release(version, downloads + "v" + version + "/Keyboard-iOS-" + version + ".apk", apk);
+    return release(version, open.files() + "v" + version + "/Keyboard-iOS-" + version + ".apk", apk);
   }
 
   private String release(String version, String url, byte[] apk) throws Exception {
@@ -104,6 +105,34 @@ public final class UpdatesTest {
     await(Updates.State.CURRENT);
   }
 
+  /** As the developer beta asks. */
+  @Test
+  public void aPrivateRepositoryGetsTheTokenAndNobodyElse() throws Exception {
+    String[] token = {""};
+    updates = new Updates(context, client, () -> new Updates.Source(closed.latest(), closed.files(), token[0]));
+    main(() -> updates.check("1.7.0-beta.1"));
+    assertEquals("Without a token there is nobody to ask", Updates.State.IDLE, updates.state());
+    token[0] = closed.token();
+    github.enqueue(new MockResponse().setResponseCode(404));
+    main(() -> updates.check("1.7.0-beta.1"));
+    await(Updates.State.FAILED);
+    assertTrue(updates.refused());
+    String json = release("1.7.0-beta.2", closed.files() + "42", new byte[1000]).replace("browser_download_url", "url");
+    github.enqueue(new MockResponse().setBody(json));
+    github.enqueue(new MockResponse().setResponseCode(302).setHeader("Location", files.url("/apk")));
+    files.enqueue(new MockResponse().setBody(new Buffer().write(new byte[1000])));
+    main(() -> updates.check("1.7.0-beta.1"));
+    await(Updates.State.AVAILABLE);
+    assertFalse(updates.refused());
+    main(updates::fetch);
+    await(Updates.State.READY);
+    for (int i = 0; i < 3; i++) assertEquals("Bearer github_pat_synthetic", github.takeRequest().getHeader("Authorization"));
+    assertNull("The file server is not GitHub's API", files.takeRequest().getHeader("Authorization"));
+    // What waits to be let in is dropped, as it is no app.
+    main(updates::commit);
+    await(Updates.State.FAILED);
+  }
+
   @Test
   public void aBusyGitHubAndNoConnectionAreTold() throws Exception {
     github.enqueue(new MockResponse().setResponseCode(503));
@@ -116,12 +145,12 @@ public final class UpdatesTest {
 
   @Test
   public void onlyFilesOfTheProjectAreTaken() throws Exception {
-    assertNotNull(Updates.parse(release("9.0.0", new byte[1]), downloads));
-    assertNull(Updates.parse(release("9.0.0", "https://example.com/Keyboard-iOS-9.0.0.apk", new byte[1]), downloads));
-    assertNull(Updates.parse(release("9.0.0", new byte[1]).replace("sha256:", "md5:"), downloads));
-    assertNull(Updates.parse(release("9.0.0", new byte[1]).replace("Keyboard-iOS-", "Other-"), downloads));
-    assertNull(Updates.parse("{}", downloads));
-    assertNull(Updates.parse("<html>", downloads));
+    assertNotNull(Updates.parse(release("9.0.0", new byte[1]), open));
+    assertNull(Updates.parse(release("9.0.0", "https://example.com/Keyboard-iOS-9.0.0.apk", new byte[1]), open));
+    assertNull(Updates.parse(release("9.0.0", new byte[1]).replace("sha256:", "md5:"), open));
+    assertNull(Updates.parse(release("9.0.0", new byte[1]).replace("Keyboard-iOS-", "Other-"), open));
+    assertNull(Updates.parse("{}", open));
+    assertNull(Updates.parse("<html>", open));
   }
 
   /** GitHub sends the download on to a file server. */

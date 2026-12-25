@@ -17,12 +17,29 @@ public final class NetworkBoundaryTest {
 
   @Test
   public void onlyDictationAndUpdatesUseTheNetwork() throws Exception {
-    try (Stream<Path> files = Files.walk(Path.of("src/main/java"))) {
+    // The released app is main with stable, the developer beta main with beta.
+    try (Stream<Path> files = Stream.of("main", "stable", "beta").flatMap(NetworkBoundaryTest::sources)) {
       List<String> users =
           files.filter(file -> file.toString().endsWith(".java")).filter(NetworkBoundaryTest::usesNetwork)
               .map(file -> file.getFileName().toString()).sorted().collect(Collectors.toList());
       assertEquals(List.of("OnlineDictation.java", "Updates.java"), users);
     }
+  }
+
+  private static Stream<Path> sources(String set) {
+    try {
+      return Files.walk(Path.of("src/" + set + "/java"));
+    } catch (java.io.IOException unreadable) {
+      throw new AssertionError(unreadable);
+    }
+  }
+
+  /** What only the beta may do is no part of the released app. */
+  @Test
+  public void theReleasedAppDoesNotUpdateItself() throws Exception {
+    assertFalse(read(Path.of("src/main/AndroidManifest.xml")).contains("WITHOUT_USER_ACTION"));
+    assertFalse(read(Path.of("src/stable/java/hu/keyboard/proof/Channel.java")).contains("Secret"));
+    assertFalse(Files.exists(Path.of("src/stable/AndroidManifest.xml")));
   }
 
   private static boolean usesNetwork(Path file) {

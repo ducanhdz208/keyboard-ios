@@ -128,6 +128,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     noteAndroidLanguage();
     models = new TypingModels(this);
     memory = new TypingMemory(this);
+    Channel.start(this);
     if (settings.enabled("learn_typing", true)) memory.load();
     else memory.clear(); // It may have been turned off while the keyboard was not running.
     correction = new CorrectionManager(this, memory.words, models);

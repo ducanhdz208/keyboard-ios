@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <!-- The developer beta: an app of its own next to the released one, which updates itself; see BetaUpdates. -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <application android:label="Keyboard Beta" tools:replace="android:label">
+        <service android:name=".BetaUpdates" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false"/>
+    </application>
+</manifest>

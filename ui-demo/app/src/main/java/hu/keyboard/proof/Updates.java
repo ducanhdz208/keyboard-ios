@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageInstaller;
+import android.content.pm.PackageManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -17,6 +18,9 @@ import java.math.BigInteger;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import okhttp3.Call;
 import okhttp3.Callback;
 import okhttp3.OkHttpClient;
@@ -27,21 +31,29 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Updates from the project's public releases on GitHub. It asks only while the settings are open. An APK
- * is installed if its checksum is the one that the release tells, and Android takes it only with the same
- * signature as this app and after the user has agreed.
+ * Updates from the project's releases on GitHub; {@link Channel} says which. The released app asks only while
+ * the settings are open. An APK is installed if its checksum is the one that the release tells, and Android
+ * takes it only with the same signature as this app and after the user has agreed.
  *
  * <p>Besides {@link OnlineDictation} this is the only class that uses the network. It fetches public files
  * and says nothing about the user or the phone.
  */
 final class Updates {
-  enum State { IDLE, CHECKING, CURRENT, AVAILABLE, DOWNLOADING, CONFIRMING, OFFLINE, FAILED }
+  enum State { IDLE, CHECKING, CURRENT, AVAILABLE, DOWNLOADING, READY, CONFIRMING, OFFLINE, FAILED }
 
   /** A published version, what was written about it, and where its APK is. */
   record Release(String version, String text, String apk, String sum, long size) {}
 
+  /**
+   * Where new versions come from.
+   *
+   * @param latest what tells about the newest one, in the way of GitHub's API
+   * @param files where the APKs of all of them are
+   * @param token for a private repository, empty while there is none; null for a public one
+   */
+  record Source(String latest, String files, String token) {}
+
   private static final String TAG = "Updates";
-  private static final String RELEASES = "https://github.com/ducanhdz208/keyboard-ios/releases/";
   private static final String INSTALLED = "hu.keyboard.proof.INSTALLED";
   private static final long LARGEST = 200L << 20;
 
@@ -49,34 +61,47 @@ final class Updates {
 
   /** One for the whole app, so that a download goes on when the page is drawn anew. */
   static synchronized Updates get(Context context) {
-    if (shared == null)
-      shared =
-          new Updates(
-              context.getApplicationContext(),
-              new OkHttpClient.Builder()
-                  .connectTimeout(10, TimeUnit.SECONDS)
-                  .followSslRedirects(false) // Never from https to http.
-                  .build(),
-              RELEASES);
+    if (shared == null) shared = create(context);
     return shared;
+  }
+
+  static Updates create(Context context) {
+    Context app = context.getApplicationContext();
+    OkHttpClient client =
+        new OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .followSslRedirects(false) // Never from https to http.
+            .build();
+    return new Updates(app, client, () -> Channel.source(app));
+  }
+
+  /** The version of this app. */
+  static String installed(Context context) {
+    try {
+      return context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
+    } catch (android.content.pm.PackageManager.NameNotFoundException impossible) {
+      throw new IllegalStateException(impossible);
+    }
   }
 
   private final Context context;
   private final OkHttpClient client;
-  /** What tools/update_file.py says about the newest release, and where the files of all of them are. */
-  private final String latest, files;
+  private final Supplier<Source> source;
   private final Handler handler = new Handler(Looper.getMainLooper());
   private State state = State.IDLE;
   private Release release;
   private int percent;
+  /** The download that waits for {@link #commit}, and whether it need not wait. */
+  private int session;
+  private boolean atOnce;
+  private boolean refused;
   private Runnable listener = () -> {};
   private boolean registered;
 
-  Updates(Context context, OkHttpClient client, String releases) {
+  Updates(Context context, OkHttpClient client, Supplier<Source> source) {
     this.context = context;
     this.client = client;
-    latest = releases + "latest/download/update.json";
-    files = releases + "download/";
+    this.source = source;
   }
 
   /** Everything here is for the main thread. */
@@ -91,6 +116,11 @@ final class Updates {
 
   int percent() {
     return percent;
+  }
+
+  /** Whether GitHub did not take the token at the last question. */
+  boolean refused() {
+    return refused;
   }
 
   /** What is new in that version, from the part of its text under this heading. */
@@ -121,9 +151,12 @@ final class Updates {
   /** Asks for the newest version. */
   void check(String installed) {
     if (busy()) return;
+    Source from = source.get();
+    refused = false;
+    if (from.token() != null && from.token().isEmpty()) return; // Nobody to ask yet.
     show(State.CHECKING);
     client
-        .newCall(new Request.Builder().url(latest).build())
+        .newCall(request(from, from.latest(), "application/vnd.github+json"))
         .enqueue(
             new Callback() {
               @Override
@@ -134,9 +167,12 @@ final class Updates {
               @Override
               public void onResponse(Call call, Response response) throws IOException {
                 try (response) {
-                  Release found = response.code() == 200 ? parse(response.body().string(), files) : null;
+                  int code = response.code();
+                  Release found = code == 200 ? parse(response.body().string(), from) : null;
                   handler.post(
                       () -> {
+                        // GitHub does not tell a repository that the token may not see from one that is not there.
+                        refused = from.token() != null && (code == 401 || code == 403 || code == 404);
                         if (found != null) {
                           release = found;
                           show(newer(found.version(), installed) ? State.AVAILABLE : State.CURRENT);
@@ -147,8 +183,18 @@ final class Updates {
             });
   }
 
+  private static Request request(Source from, String address, String accept) {
+    Request.Builder request = new Request.Builder().url(address);
+    if (from.token() != null)
+      request
+          .header("Authorization", "Bearer " + from.token()) // Not passed on to the server that has the file.
+          .header("Accept", accept)
+          .header("X-GitHub-Api-Version", "2022-11-28");
+    return request.build();
+  }
+
   /** The newest release, or null if it is not one of ours. */
-  static Release parse(String json, String files) {
+  static Release parse(String json, Source from) {
     try {
       JSONObject latest = new JSONObject(json);
       String version = latest.getString("tag_name").replaceFirst("^v", "");
@@ -156,9 +202,9 @@ final class Updates {
       for (int i = 0; i < assets.length(); i++) {
         JSONObject asset = assets.getJSONObject(i);
         if (!asset.getString("name").equals("Keyboard-iOS-" + version + ".apk")) continue;
-        String url = asset.getString("browser_download_url"), sum = asset.getString("digest");
+        String url = asset.getString(from.token() == null ? "browser_download_url" : "url"), sum = asset.getString("digest");
         long size = asset.getLong("size");
-        boolean ours = url.startsWith(files) && sum.matches("sha256:[0-9a-f]{64}");
+        boolean ours = url.startsWith(from.files()) && sum.matches("sha256:[0-9a-f]{64}");
         if (!ours || size <= 0 || size > LARGEST) return null;
         return new Release(version, latest.optString("body"), url, sum.substring(7), size);
       }
@@ -179,31 +225,59 @@ final class Updates {
     return part.toString().trim();
   }
 
-  /** Whether version 1.10.0 is newer than 1.9.2; what follows the numbers does not count. */
+  /** Whether version 1.10.0 is newer than 1.9.2. Betas such as 1.7.0-beta.2 come before 1.7.0 itself. */
   static boolean newer(String version, String installed) {
     int[] a = numbers(version), b = numbers(installed);
-    for (int i = 0; i < 3; i++) if (a[i] != b[i]) return a[i] > b[i];
+    for (int i = 0; i < a.length; i++) if (a[i] != b[i]) return a[i] > b[i];
     return false;
   }
 
+  /** The three numbers of a version and that of the beta; what else follows them does not count. */
   private static int[] numbers(String version) {
-    int[] result = new int[3];
+    int[] result = {0, 0, 0, Integer.MAX_VALUE};
+    Matcher beta = BETA.matcher(version);
+    if (beta.find()) result[3] = beta.group(1) == null ? 0 : Integer.parseInt(beta.group(1));
     String[] parts = version.replaceFirst("[^0-9.].*$", "").split("\\.");
     for (int i = 0; i < Math.min(3, parts.length); i++)
       if (parts[i].matches("\\d{1,6}")) result[i] = Integer.parseInt(parts[i]);
     return result;
   }
 
+  private static final Pattern BETA = Pattern.compile("-beta(?:\\.(\\d{1,6}))?$");
+
   // ---- Getting it ----
 
   /** Downloads the version that was found straight into Android's installer, which then asks the user. */
   void install() {
+    atOnce = true;
+    download();
+  }
+
+  /** Only downloads it: {@link #commit} lets it in. */
+  void fetch() {
+    atOnce = false;
+    download();
+  }
+
+  /** Hands what was downloaded to Android, which ends this app to replace it. */
+  void commit() {
+    if (state != State.READY) return;
+    try (PackageInstaller.Session open = context.getPackageManager().getPackageInstaller().openSession(session)) {
+      open.commit(result(session));
+    } catch (IOException | RuntimeException gone) {
+      Log.w(TAG, "Not installed: " + gone.getClass().getSimpleName());
+      show(State.FAILED);
+    }
+  }
+
+  private void download() {
     if (busy() || release == null) return;
     Release wanted = release;
+    Source from = source.get();
     percent = 0;
     show(State.DOWNLOADING);
     client
-        .newCall(new Request.Builder().url(wanted.apk()).build())
+        .newCall(request(from, wanted.apk(), "application/octet-stream"))
         .enqueue(
             new Callback() {
               @Override
@@ -230,19 +304,29 @@ final class Updates {
         new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
     params.setAppPackageName(context.getPackageName());
     params.setSize(wanted.size());
+    // Android lets an app update itself without a question if it has asked for this permission.
+    if (context.checkSelfPermission(QUIETLY) == PackageManager.PERMISSION_GRANTED)
+      params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
     int id = installer.createSession(params);
-    boolean committed = false;
-    try (PackageInstaller.Session session = installer.openSession(id)) {
-      try (OutputStream out = session.openWrite("app", 0, wanted.size())) {
+    boolean complete = false;
+    try (PackageInstaller.Session open = installer.openSession(id)) {
+      try (OutputStream out = open.openWrite("app", 0, wanted.size())) {
         if (!copy(in, out, wanted)) throw new IOException("Not the file that was published");
-        session.fsync(out);
+        open.fsync(out);
       }
-      session.commit(result(id));
-      committed = true;
+      complete = true;
     } finally {
-      if (!committed) installer.abandonSession(id);
+      if (!complete) installer.abandonSession(id);
     }
+    handler.post(
+        () -> {
+          session = id;
+          show(State.READY);
+          if (atOnce) commit();
+        });
   }
+
+  private static final String QUIETLY = "android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION";
 
   /** @return whether size and checksum are the published ones */
   private boolean copy(InputStream in, OutputStream out, Release wanted) throws IOException {

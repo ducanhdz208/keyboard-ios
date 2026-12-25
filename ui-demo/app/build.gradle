@@ -21,9 +21,10 @@ android {
         minSdk 33
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         targetSdk 36
-        versionCode 45
-        versionName '1.6.3'
+        versionCode 46
+        versionName '1.7.0'
     }
+    testBuildType providers.gradleProperty('testBuildType').getOrElse('debug')
     signingConfigs {
         if (signingPath != null) {
             publication {
@@ -38,6 +39,15 @@ android {
         release {
             if (signingPath != null) signingConfig signingConfigs.publication
         }
+        // The developer beta: an app next to the released one that updates itself from a private repository.
+        // tools/beta.sh builds it and counts the betas of a version.
+        beta {
+            initWith release
+            matchingFallbacks = ['release']
+            applicationIdSuffix '.beta'
+            versionNameSuffix '-beta.' + providers.gradleProperty('beta').getOrElse('0')
+            if (signingPath == null) signingConfig signingConfigs.debug // Only to test how it updates itself.
+        }
         debug {
             // Opt in only to update an existing installation signed with the same debug key.
             if (!providers.gradleProperty('updateOriginal').isPresent()) {
@@ -51,9 +61,21 @@ android {
             }
         }
     }
+    sourceSets {
+        // Where updates come from is what the beta does its own way; see Channel.
+        release.java.srcDir 'src/stable/java'
+        debug.java.srcDir 'src/stable/java'
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType('beta')) { variant ->
+        def beta = providers.gradleProperty('beta').getOrElse('0').toInteger()
+        variant.outputs.each { it.versionCode.set(it.versionCode.get() * 1000 + beta) }
     }
 }
 

@@ -95,7 +95,7 @@ public final class SettingsActivity extends Activity {
     super.onResume();
     if (!page.isLaidOut()) return;
     // The keyboard may have been enabled, selected or allowed to record in the meantime.
-    if (screen.equals("home") || screen.equals("setup") || screen.equals("dictation")) refresh();
+    if (java.util.Set.of("home", "setup", "dictation", "update").contains(screen)) refresh();
   }
 
   @Override
@@ -514,14 +514,6 @@ public final class SettingsActivity extends Activity {
 
   // ---- Screens ----
 
-  private String versionName() {
-    try {
-      return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-    } catch (Exception e) {
-      return "";
-    }
-  }
-
   private String enabledLanguageNames() {
     return settings.languages().stream()
         .map(code -> Languages.get(code).name())
@@ -541,7 +533,7 @@ public final class SettingsActivity extends Activity {
     LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, -2, 1);
     cp.setMargins(ui.dp(14), 0, ui.dp(8), 0);
     hero.addView(copy, cp);
-    copy.addView(ui.text("Keyboard iOS", 20, ui.ink, ui.semibold));
+    copy.addView(ui.text(getString(R.string.ime_name), 20, ui.ink, ui.semibold));
     TextView status =
         ui.text(
             getString(selected() ? R.string.active : R.string.keyboard_activate),
@@ -809,8 +801,16 @@ public final class SettingsActivity extends Activity {
           });
 
     page.section(getString(R.string.online_model));
-    if (Secret.GOOGLE.read(this).isEmpty() || changing) keyField();
-    else keyRow();
+    secret(
+        new SecretEntry(
+            Secret.GOOGLE,
+            R.string.online_key,
+            R.string.secret_hint,
+            R.string.online_wrong,
+            R.string.online_get,
+            "https://aistudio.google.com/apikey",
+            keyState,
+            this::checkKey));
     toggle(R.string.online_smart, OnlineDictation.CORRECT, true);
     page.note(getString(R.string.online_note));
 
@@ -823,19 +823,31 @@ public final class SettingsActivity extends Activity {
         () -> Dictation.openSettings(this));
   }
 
+  /**
+   * A key or token to enter: what it is called, the hint in its field, what to say to something else, where to
+   * get one, what is known about the saved one (or 0), and what happens after one was saved.
+   */
+  record SecretEntry(
+      Secret secret, int title, int hint, int wrong, int get, String address, int state, Runnable saved) {}
+
   /** Whether the key is being replaced, and what was entered so far, for when the page is drawn anew. */
   private boolean changing;
   private String draft = "";
 
+  void secret(SecretEntry entry) {
+    if (entry.secret().read(this).isEmpty() || changing) secretField(entry);
+    else secretRow(entry);
+  }
+
   /** The saved key, of which only the last letters are shown, with a menu to change or remove it. */
-  private void keyRow() {
-    String there = Secret.GOOGLE.read(this);
+  private void secretRow(SecretEntry entry) {
+    String there = entry.secret().read(this);
     View[] row = new View[1];
     row[0] =
         page.row(
-            getString(R.string.online_key),
+            getString(entry.title()),
             "•••• " + there.substring(there.length() - 4),
-            keyState == 0 ? "" : getString(keyState),
+            entry.state() == 0 ? "" : getString(entry.state()),
             Accessory.MENU,
             () ->
                 page.showMenu(
@@ -852,17 +864,17 @@ public final class SettingsActivity extends Activity {
                         getString(R.string.online_remove),
                         false,
                         () -> {
-                          Secret.GOOGLE.forget(this);
+                          entry.secret().forget(this);
                           keyState = 0;
                           refresh();
                         })));
   }
 
   /** A text field for the key, and where to get one. */
-  private void keyField() {
+  private void secretField(SecretEntry entry) {
     EditText field = new EditText(this);
-    field.setContentDescription(getString(R.string.online_key));
-    field.setHint(getString(R.string.secret_hint));
+    field.setContentDescription(getString(entry.title()));
+    field.setHint(getString(entry.hint()));
     field.setHintTextColor(ui.chevron);
     // Shown as it is entered, but treated like a password: nothing is learned or corrected.
     field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
@@ -887,17 +899,17 @@ public final class SettingsActivity extends Activity {
         });
     Runnable save =
         () -> {
-          String found = Secret.GOOGLE.find(field.getText().toString());
+          String found = entry.secret().find(field.getText().toString());
           if (found.isEmpty()) {
-            Toast.makeText(this, R.string.online_wrong, Toast.LENGTH_LONG).show();
+            Toast.makeText(this, entry.wrong(), Toast.LENGTH_LONG).show();
             return;
           }
-          Secret.GOOGLE.save(this, found);
+          entry.secret().save(this, found);
           changing = false;
           draft = "";
           WindowInsetsController controller = field.getWindowInsetsController();
           if (controller != null) controller.hide(WindowInsets.Type.ime());
-          checkKey();
+          entry.saved().run();
         };
     field.setOnEditorActionListener(
         (view, action, event) -> {
@@ -906,8 +918,7 @@ public final class SettingsActivity extends Activity {
         });
     page.add(field);
     page.button(getString(R.string.secret_save), save);
-    page.row(getString(R.string.online_get), "", "", Accessory.LEAVE,
-        () -> browse("https://aistudio.google.com/apikey"));
+    page.row(getString(entry.get()), "", "", Accessory.LEAVE, () -> browse(entry.address()));
   }
 
   // ---- Updates ----
@@ -917,9 +928,9 @@ public final class SettingsActivity extends Activity {
   private static final String CHECK = "update_auto";
   private static final long CHECK_MS = 20 * 60 * 60 * 1000L;
 
-  private void checkForUpdate() {
+  void checkForUpdate() {
     settings.prefs.edit().putLong("update_checked", System.currentTimeMillis()).apply();
-    updates.check(versionName());
+    updates.check(Updates.installed(this));
   }
 
   private void updateChanged() {
@@ -930,21 +941,24 @@ public final class SettingsActivity extends Activity {
   private String updateSummary() {
     return updates.state() == Updates.State.AVAILABLE
         ? getString(R.string.update_to, updates.version())
-        : versionName();
+        : Updates.installed(this);
   }
 
   private void updateScreen() {
     page.placard("update", IosUi.GREEN, getString(R.string.updates));
     page.section(null);
-    page.row(getString(R.string.update_version), versionName(), "", Accessory.NONE, null);
+    page.row(getString(R.string.update_version), Updates.installed(this), "", Accessory.NONE, null);
     Updates.State state = updates.state();
     boolean install =
-        state == Updates.State.AVAILABLE || state == Updates.State.DOWNLOADING || state == Updates.State.CONFIRMING;
+        state == Updates.State.AVAILABLE
+            || state == Updates.State.DOWNLOADING
+            || state == Updates.State.READY
+            || state == Updates.State.CONFIRMING;
     String title = install ? getString(R.string.update_to, updates.version()) : getString(R.string.update_check);
     Runnable action = install ? updates::install : this::checkForUpdate;
     String progress =
         switch (state) {
-          case IDLE, AVAILABLE -> "";
+          case IDLE, AVAILABLE, READY -> "";
           case CHECKING -> getString(R.string.online_checking);
           case CURRENT -> getString(R.string.update_current);
           case DOWNLOADING -> updates.percent() + " %";
@@ -955,6 +969,7 @@ public final class SettingsActivity extends Activity {
     if (progress.isEmpty()) page.button(title, action);
     else page.row(title, progress, "", Accessory.NONE, action);
     toggle(R.string.update_auto, CHECK, true);
+    Channel.settings(this, page);
     news(install);
   }
 
@@ -966,7 +981,7 @@ public final class SettingsActivity extends Activity {
             ? updates.news(getString(vietnamese ? R.string.language_vi : R.string.language_en))
             : getString(R.string.whats_new);
     if (text.isEmpty()) return;
-    page.section(getString(R.string.whats_new_in, coming ? updates.version() : versionName()));
+    page.section(getString(R.string.whats_new_in, coming ? updates.version() : Updates.installed(this)));
     TextView news = ui.text(text, 15, ui.ink, ui.regular);
     news.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14));
     page.add(news);

@@ -31,23 +31,15 @@ final class TypingMemory implements CompositionSession.Learner, AutoCloseable {
   private final Tally tally;
 
   TypingMemory(Context context) {
-    tally = new Tally(version(context));
+    tally = new Tally(Updates.installed(context));
     tallyFile = new File(context.getNoBackupFilesDir(), TALLY);
     wordsFile = new File(context.getNoBackupFilesDir(), "learned_words.txt");
     tapsFile = new File(context.getNoBackupFilesDir(), "learned_taps.txt");
   }
 
-  private static String version(Context context) {
-    try {
-      return context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
-    } catch (android.content.pm.PackageManager.NameNotFoundException impossible) {
-      throw new IllegalStateException(impossible);
-    }
-  }
-
   /** The score so far, for the settings. Reads a small file. */
   static Tally score(Context context) {
-    Tally tally = new Tally(version(context));
+    Tally tally = new Tally(Updates.installed(context));
     String saved = read(new File(context.getNoBackupFilesDir(), TALLY));
     if (saved != null) tally.load(saved);
     return tally;

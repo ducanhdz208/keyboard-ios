@@ -43,5 +43,10 @@ public final class SecretTest {
     for (String same : new String[] {"1.4.2", "1.4.1", "1.3.9", "1.4", "", "latest", "0.99.99"})
       assertFalse(same, Updates.newer(same, "1.4.2"));
     assertFalse(Updates.newer("1.4.2-beta", "1.4.2"));
+    assertTrue("The beta gets the next beta", Updates.newer("1.7.0-beta.10", "1.7.0-beta.9"));
+    assertFalse(Updates.newer("1.7.0-beta.9", "1.7.0-beta.9"));
+    assertTrue("And one of a later version", Updates.newer("1.8.0-beta.1", "1.7.0-beta.12"));
+    assertTrue(Updates.newer("1.7.0", "1.7.0-beta.12"));
+    assertFalse(Updates.newer("1.7.0-beta.12", "1.7.0"));
   }
 }
