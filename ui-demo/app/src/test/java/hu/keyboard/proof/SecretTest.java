@@ -24,15 +24,15 @@ public final class SecretTest {
   }
 
   @Test
-  public void theClipboardListKeepsNoSecrets() {
+  public void theClipboardListNeverWritesKeysAndTokensAsTheyAre() {
     ClipboardHistory history = new ClipboardHistory();
     for (String text : new String[] {OLD, "my key is " + NEW, TOKEN, CLASSIC}) {
-      history.add(text, 1);
-      assertTrue(text, history.items().isEmpty());
+      history.add(text, 1, false);
+      assertTrue(text, history.items().get(0).secret());
+      assertFalse(history.encode(plain -> "sealed").contains(text));
     }
-    history.add("Mai mình đi học nhé, github_pat_short", 2);
-    String saved = history.encode() + "3\t1\t" + TOKEN + "\n";
-    assertEquals("One from an earlier version goes", 1, ClipboardHistory.decode(saved).items().size());
+    history.add("Mai mình đi học nhé, github_pat_short", 2, false);
+    assertFalse(history.items().get(0).secret());
   }
 
   @Test

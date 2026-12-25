@@ -46,7 +46,7 @@ public final class ClipboardPanelTest {
 
   @Test
   public void deletingTheLastItemShowsTheEmptyState() {
-    history.add("synthetic", 1);
+    history.add("synthetic", 1, false);
     show();
     assertFalse(emptyStateShown());
 
@@ -57,9 +57,9 @@ public final class ClipboardPanelTest {
 
   @Test
   public void deletingTheLastPinnedItemDropsItsHeader() {
-    history.add("synthetic pinned", 1);
+    history.add("synthetic pinned", 1, false);
     history.togglePin("synthetic pinned");
-    history.add("synthetic recent", 2);
+    history.add("synthetic recent", 2, false);
     show();
     assertTrue(shown(R.string.clipboard_pinned));
 
@@ -72,7 +72,7 @@ public final class ClipboardPanelTest {
 
   @Test
   public void leavingDuringACollapseIsSafe() {
-    for (int i = 1; i <= 4; i++) history.add("synthetic " + i, i);
+    for (int i = 1; i <= 4; i++) history.add("synthetic " + i, i, false);
     show();
     instrumentation.runOnMainSync(
         () -> {

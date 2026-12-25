@@ -450,11 +450,12 @@ public final class KeyboardService extends InputMethodService implements Keyboar
         && settings.enabled("clipboard_suggest", true);
   }
 
-  private record CopiedText(String text, String key) {}
+  /** @param secret whether the app that copied it marks it as sensitive, as password managers do */
+  private record CopiedText(String text, String key, boolean secret) {}
 
   /**
    * The current clip's text and a key naming this copy: the system's copy timestamp, or a hash when
-   * it has none. Sensitive-marked clips (passwords from managers) are never read into the list.
+   * it has none.
    */
   private CopiedText readClipboard() {
     if (clipboard == null) return null;
@@ -462,13 +463,14 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       ClipData clip = clipboard.getPrimaryClip();
       if (clip == null || clip.getItemCount() == 0) return null;
       ClipDescription description = clip.getDescription();
-      if (description.getExtras() != null
-          && description.getExtras().getBoolean(ClipDescription.EXTRA_IS_SENSITIVE)) return null;
+      boolean secret =
+          description.getExtras() != null
+              && description.getExtras().getBoolean(ClipDescription.EXTRA_IS_SENSITIVE);
       CharSequence value = clip.getItemAt(0).getText();
       if (value == null) return null;
       long stamp = description.getTimestamp();
       String text = value.toString();
-      return new CopiedText(text, stamp > 0 ? "t" + stamp : "h" + text.hashCode());
+      return new CopiedText(text, stamp > 0 ? "t" + stamp : "h" + text.hashCode(), secret);
     } catch (SecurityException denied) {
       return null;
     }
@@ -489,7 +491,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       } catch (java.io.IOException missingOrUnreadable) {
         // No list yet, or storage is locked: start empty.
       }
-      clipboardHistory = ClipboardHistory.decode(data);
+      clipboardHistory = ClipboardHistory.decode(data, Secret::open);
     }
     return clipboardHistory;
   }
@@ -500,7 +502,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     java.io.FileOutputStream out = null;
     try {
       out = file.startWrite();
-      out.write(clipboardHistory.encode().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      out.write(clipboardHistory.encode(Secret::seal).getBytes(java.nio.charset.StandardCharsets.UTF_8));
       file.finishWrite(out);
     } catch (java.io.IOException failed) {
       if (out != null) file.failWrite(out);
@@ -524,7 +526,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     ClipboardHistory history = clipboardHistory();
     if (history.seen(copied.key())) return;
     boolean privateField = inputViewActive && privateEditor(getCurrentInputEditorInfo());
-    if (!privateField) history.add(copied.text(), System.currentTimeMillis());
+    if (!privateField) history.add(copied.text(), System.currentTimeMillis(), copied.secret());
     saveClipboardHistory();
   }
 

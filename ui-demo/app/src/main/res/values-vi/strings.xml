@@ -17,7 +17,7 @@
     <string name="show_suggestions">"Gợi ý từ"</string>
     <string name="vi_auto_marks">"Tự thêm dấu: tieng → tiếng"</string>
     <string name="offer_clipboard">"Lịch sử bảng nhớ tạm"</string>
-    <string name="clipboard_note">"Tắt lịch sử là xóa hết những gì đã lưu."</string>
+    <string name="clipboard_note">"Mật khẩu và mã cũng được lưu. Tắt lịch sử là xóa hết."</string>
     <string name="clipboard_title">"Bảng nhớ tạm"</string>
     <string name="clipboard_pinned">"Đã ghim"</string>
     <string name="clipboard_recent">"Gần đây"</string>
@@ -179,7 +179,7 @@
     <string name="update_confirm">"Xác nhận trong hộp thoại Android"</string>
     <string name="update_failed">"Hãy thử lại sau"</string>
     <string name="update_offline">"Không kết nối được GitHub"</string>
-    <string name="whats_new">"Gợi ý tiếng Việt sát hơn, phím cách dễ tính hơn.\n\n• Gợi ý nhìn hai từ trước: sau “cảm ơn” là “anh”, “bạn”, “các”.\n• Gõ chữ trượt xuống mép phím cách không còn làm đứt từ.\n• Tìm emoji bằng tiếng Việt: “cười”, “sinh nhật”, “chó”.\n• Mới: Cài đặt → Bàn phím → Điểm gõ phím."</string>
+    <string name="whats_new">"Bảng nhớ tạm giữ lại mọi thứ bạn sao chép.\n\n• Mật khẩu, mã OTP và token cũng ở đó, được mã hóa trên máy này."</string>
     <string name="whats_new_in">"Có gì mới trong %1$s"</string>
     <string name="secret_save">"Lưu"</string>
     <string name="secret_change">"Đổi"</string>

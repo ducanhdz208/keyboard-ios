@@ -79,8 +79,11 @@ clipboard when the clipboard changes (also while the keyboard is hidden) and kee
 it in a file in private, no-backup app storage: at most 50 items, longest 10,000
 characters, until you delete an item (swipe left), turn the history off (which
 deletes the file), clear the app's storage or uninstall. Pinned items are not pushed
-out by newer ones. Clips marked sensitive by the copying app (as password managers
-do) are never read, and text copied while the keyboard is in a password or
+out by newer ones. This includes passwords, one-time codes, API keys and access tokens. Those that the
+copying app marks as sensitive (as password managers and authenticators do) or that look like a key or
+token are encrypted in that file with a key that Android's keystore holds; anybody who uses your unlocked
+phone can still open the list and read them, so delete such an item or turn the history off if that
+matters to you. Text copied while the keyboard is in a password or
 no-learning field is not added. The list is opened from the middle of the
 suggestion strip and is not shown in such fields or while the phone is locked. Nothing in it leaves the device.
 Android application
@@ -122,9 +125,9 @@ compares the APK with the SHA-256 checksum in that file, and Android checks the 
 ## Your API key
 
 Your API key is not part of the APK. It is encrypted with AES-GCM in private app storage that is not backed
-up; the encryption key is kept by Android's keystore and cannot be exported. Copied keys of this kind and
-GitHub tokens are left out of the clipboard list. Somebody who controls the unlocked or rooted phone could
-still use the key, so delete it at Google if the phone is lost.
+up; the encryption key is kept by Android's keystore and cannot be exported. A key that you copied also
+stays in the clipboard history until you delete it there. Somebody who controls the unlocked or rooted phone
+could still use the key, so delete it at Google if the phone is lost.
 
 Versions 1.4.2 to 1.5.4 took a GitHub token for updates. Now none is needed, and one that you had entered is
 deleted from the phone when you open the settings. Delete it on GitHub too.

@@ -20,7 +20,7 @@
     <string name="show_suggestions">"Word suggestions"</string>
     <string name="vi_auto_marks">"Add marks: tieng → tiếng"</string>
     <string name="offer_clipboard">"Clipboard history"</string>
-    <string name="clipboard_note">"Turning the history off deletes it."</string>
+    <string name="clipboard_note">"Passwords and codes are kept too. Turning the history off deletes everything."</string>
     <string name="clipboard_title">"Clipboard"</string>
     <string name="clipboard_pinned">"Pinned"</string>
     <string name="clipboard_recent">"Recent"</string>
@@ -183,7 +183,7 @@
     <string name="update_failed">"Try again later"</string>
     <string name="update_offline">"No connection to GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new">"Better guesses in Vietnamese, and a space bar that forgives.\n\n• Suggestions look at the last two words: after “cảm ơn” come “anh”, “bạn” and “các”.\n• A letter tapped on the edge of the space bar goes on with the word.\n• Emoji search understands Vietnamese: “cười”, “sinh nhật”, “chó”.\n• New: Settings → Keyboard → Typing score."</string>
+    <string name="whats_new">"The clipboard list keeps everything you copy.\n\n• Passwords, one-time codes and tokens stay in it too, encrypted on this phone."</string>
     <string name="whats_new_in">"New in %1$s"</string>
     <string name="secret_save">"Save"</string>
     <string name="secret_change">"Change"</string>

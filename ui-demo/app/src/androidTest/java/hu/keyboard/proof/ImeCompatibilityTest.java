@@ -472,6 +472,44 @@ public final class ImeCompatibilityTest {
     }
   }
 
+  /** Authenticators and password managers mark what they copy as sensitive. */
+  @Test
+  public void aCopiedPasswordIsInTheListButNotReadableInItsFile() throws Exception {
+    ClipboardManager clipboard = context.getSystemService(ClipboardManager.class);
+    AtomicReference<ClipData> previous = new AtomicReference<>();
+    String password = "SYNTHETIC_PASSWORD";
+    prefs.edit().putBoolean("clipboard_suggest", true).commit();
+    try {
+      EditText field = focus(R.id.test_message);
+      instrumentation.runOnMainSync(() -> {
+        previous.set(clipboard.getPrimaryClip());
+        ClipData copied = ClipData.newPlainText("synthetic test", password);
+        PersistableBundle extras = new PersistableBundle();
+        extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true);
+        copied.getDescription().setExtras(extras);
+        clipboard.setPrimaryClip(copied);
+      });
+      instrumentation.waitForIdleSync();
+      tap(589, KeyboardProofView.boardBottom(false)
+          - KeyboardProofView.boardUnits(new KeyboardSettings(context), false)
+          - KeyboardProofView.STRIP / 2);
+      AccessibilityNodeInfo item = imeNode(password);
+      String file = new String(
+          java.nio.file.Files.readAllBytes(new File(context.getNoBackupFilesDir(), "clipboard_history.txt").toPath()),
+          StandardCharsets.UTF_8);
+      assertTrue(file, file.startsWith("clipboard-v2") && file.contains("v1:"));
+      assertFalse(file, file.contains(password));
+      assertTrue(item.performAction(AccessibilityNodeInfo.ACTION_CLICK));
+      expect(field, password);
+    } finally {
+      prefs.edit().putBoolean("clipboard_suggest", false).commit(); // Which deletes the list.
+      instrumentation.runOnMainSync(() -> {
+        if (previous.get() == null) clipboard.clearPrimaryClip();
+        else clipboard.setPrimaryClip(previous.get());
+      });
+    }
+  }
+
   /** Calls, alarms and other apps show text fields over the lock screen, where the phone may be in other hands. */
   @Test
   public void aLockedPhoneOffersNothingThatWasCopiedOrLearned() throws Exception {

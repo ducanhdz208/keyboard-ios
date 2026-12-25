@@ -107,7 +107,8 @@ enum Secret {
     return generator.generateKey();
   }
 
-  private static String seal(String secret) {
+  /** Encrypts a text for a file of the app; "" where the keystore does not work. */
+  static String seal(String secret) {
     try {
       Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
       cipher.init(Cipher.ENCRYPT_MODE, key());
@@ -121,7 +122,8 @@ enum Secret {
     }
   }
 
-  private static String open(String value) {
+  /** The text that {@link #seal} encrypted, or "" where this phone cannot read it. */
+  static String open(String value) {
     try {
       String[] parts = value.split(":", 3);
       int start = Integer.parseInt(parts[1]);
@@ -143,7 +145,7 @@ enum Secret {
     return "";
   }
 
-  /** Whether a text holds something that the clipboard list must not keep. */
+  /** Whether a text holds something that the clipboard list must not write to its file as it is. */
   static boolean in(String text) {
     for (Secret one : values()) if (!one.find(text).isEmpty()) return true;
     return false;

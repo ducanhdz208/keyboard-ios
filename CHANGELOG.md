@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.0 — in progress
+
+- **The clipboard list keeps passwords, one-time codes, API keys and tokens** like everything else you copy. They used to be left out. In its file they are encrypted with a key that this phone's keystore holds; whoever uses your unlocked phone can read them in the list. **Settings → Keyboard → Clipboard history** turns the list off and deletes it.
+
 ## 1.6.3 — 2026-12-26
 
 - **Better next words in Vietnamese.** Suggestions look at the last two words instead of one: after `cảm ơn` they offer "anh", "bạn" and "các". In the test sentences the right word is now among the three 27% of the time, up from 12%. Words that you have begun and the key areas profit too. The app had these phrases already, but used them for auto-correction only.

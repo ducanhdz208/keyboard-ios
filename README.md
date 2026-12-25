@@ -102,7 +102,7 @@ usual words are not learned unless you choose them in the suggestion strip.
 - Learns where your taps land and the words only you use, on the phone only
 - Next-word predictions after every space, from the two words before
 - A typing score that shows whether you press Backspace less with a new version
-- Clipboard history with pinning
+- Clipboard history with pinning, also for passwords and one-time codes, which it encrypts
 - iOS-style numpad, compact landscape layout, optional number row
 - Light and dark, in Liquid Glass (the default) or Standard
 - iOS 26-style settings, in English and Vietnamese

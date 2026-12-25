@@ -263,7 +263,7 @@ public final class KeyboardRenderingTest {
       // ClipboardPanel: Liquid Glass cards replace the board tint (SRC) instead of
       // stacking SRC_OVER into opaque flat grey.
       ClipboardHistory history = new ClipboardHistory();
-      history.add("hi", System.currentTimeMillis());
+      history.add("hi", System.currentTimeMillis(), false);
       ClipboardPanel.Actions actions =
           new ClipboardPanel.Actions() {
             public void paste(String text) {}
