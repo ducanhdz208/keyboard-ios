@@ -17,8 +17,13 @@ public final class EmojiCatalog {
     public final String emoji, name, keywords, key;
     public final int group;
     private final Map<String, String> kw;
-    /** The keywords as "|one|two words|", in the language they were last searched in: as written, and plain. */
-    private String searchLanguage, own, ownPlain, english;
+    /** The code of a flag's country, "us", and a short name that people use for it, "usa"; else "". */
+    private final String country, nickname;
+    /**
+     * The keywords as "|one|two words|": the English ones, and those of the last other language that was searched,
+     * as written and plain. They are kept, as a search may go from one language to the other at every key.
+     */
+    private String english, ownLanguage, own, ownPlain;
 
     Entry(JSONObject value) {
       this(
@@ -40,6 +45,22 @@ public final class EmojiCatalog {
       this.group = "heart".equals(subgroup) ? 7 : group;
       String base = emoji.replaceAll("[\\x{1F3FB}-\\x{1F3FF}]", "");
       key = base.isEmpty() ? emoji : base;
+      country = country(emoji);
+      nickname = NICKNAMES.getOrDefault(country, "");
+    }
+
+    /** A flag is written as the two letters of its country, in letters of their own. */
+    private static String country(String emoji) {
+      int[] letters = emoji.codePoints().map(cp -> cp - 0x1f1e6 + 'a').toArray();
+      return letters.length == 2 && letters[0] >= 'a' && letters[0] <= 'z' && letters[1] >= 'a' && letters[1] <= 'z'
+          ? new String(letters, 0, 2)
+          : "";
+    }
+
+    /** Keywords ready to search. The flag of Japan is as much "japan" as "flag". */
+    private static String listed(String keywords) {
+      return ("|" + keywords.toLowerCase(Locale.ROOT).replace(" | ", "|") + "|")
+          .replace("|flag: ", "|").replace("|cờ: ", "|");
     }
 
     /** Active language keywords, then English ones, then the Unicode name. */
@@ -52,25 +73,27 @@ public final class EmojiCatalog {
     }
 
     /** How well the keywords fit a search, 0 best, or {@link #NO}. */
-    int rank(Search search, String language) {
-      if (!language.equals(searchLanguage)) {
-        String code = language.split("[-_]")[0].toLowerCase(Locale.ROOT);
-        english = normalize("|" + name + "|" + kw.getOrDefault("en", "").replace(" | ", "|") + "|");
-        own = code.equals("en") ? english : "|" + kw.getOrDefault(code, "").replace(" | ", "|") + "|";
+    int rank(Search search) {
+      if (english == null) english = normalize(listed(name + " | " + kw.getOrDefault("en", "")));
+      if (!search.english && !search.language.equals(ownLanguage)) {
+        own = listed(kw.getOrDefault(search.language, ""));
         ownPlain = normalize(own);
-        searchLanguage = language;
+        ownLanguage = search.language;
       }
-      if (search.text.isEmpty() || emoji.equals(search.text) || name.equalsIgnoreCase(search.text)) return 0;
-      int rank = fit(own, search.text);
+      if (search.text.isEmpty() || emoji.equals(search.text) || name.equalsIgnoreCase(search.text)
+          || search.text.equals(nickname)) return 0;
+      int rank = fit(search.english ? english : own, search.text);
       if (rank < NO || search.marked) return rank;
-      rank = Math.min(rank, FITS + fit(ownPlain, search.plain));
+      if (!search.english) rank = Math.min(rank, FITS + fit(ownPlain, search.plain));
       rank = Math.min(rank, 2 * FITS + fit(english, search.plain));
+      // Behind all words that begin so: "do" is for dogs before it is for the Dominican Republic.
+      if (search.plain.equals(country)) rank = Math.min(rank, 3 * FITS - 1);
       return Math.min(rank, NO);
     }
 
     /** Whether the letters stand anywhere in the keywords, also inside a word. */
     boolean holds(Search search) {
-      return ownPlain.contains(search.plain) || english.contains(search.plain);
+      return (!search.english && ownPlain.contains(search.plain)) || english.contains(search.plain);
     }
 
     /**
@@ -102,15 +125,20 @@ public final class EmojiCatalog {
     }
   }
 
+  /** Countries that go by other letters than those of their flags. */
+  private static final Map<String, String> NICKNAMES = Map.of("us", "usa", "gb", "uk", "ae", "uae");
+
   /** The number of ways to fit the keywords of one kind, and the rank of no fit at all. */
   private static final int FITS = 7, NO = 100;
 
   /** A search as typed and without marks. Marks say which word is meant, so then only those count. */
   static final class Search {
-    final String text, plain;
-    final boolean marked;
+    final String text, plain, language;
+    final boolean marked, english;
 
-    Search(String typed) {
+    Search(String typed, String language) {
+      this.language = language.split("[-_]")[0].toLowerCase(Locale.ROOT);
+      english = this.language.equals("en");
       StringBuilder words = new StringBuilder();
       // The bar parts the keywords from each other.
       for (String word : typed.replace('|', ' ').trim().toLowerCase(Locale.ROOT).split("\\s+"))
@@ -124,6 +152,7 @@ public final class EmojiCatalog {
   private static EmojiCatalog instance;
   private final List<Entry> all = new ArrayList<>();
   private final LinkedHashMap<String, List<Entry>> families = new LinkedHashMap<>();
+  private final Map<String, Entry> byEmoji = new HashMap<>();
   public final String version;
 
   private EmojiCatalog(Context context) {
@@ -138,6 +167,7 @@ public final class EmojiCatalog {
       for (int i = 0; i < entries.length(); i++) {
         Entry item = new Entry(entries.getJSONObject(i));
         all.add(item);
+        byEmoji.put(item.emoji, item);
         families.computeIfAbsent(item.key, key -> new ArrayList<>()).add(item);
       }
     } catch (Exception ex) {
@@ -154,9 +184,14 @@ public final class EmojiCatalog {
     return all.size();
   }
 
-  public List<Entry> display(KeyboardSettings settings) {
-    List<Entry> result = new ArrayList<>();
+  /** One emoji of each family, in the skin tone last asked for. */
+  private List<Entry> displayed;
+  private String displayedSkin;
+
+  public synchronized List<Entry> display(KeyboardSettings settings) {
     String skin = settings.text("skin", "");
+    if (skin.equals(displayedSkin)) return displayed;
+    List<Entry> result = new ArrayList<>();
     for (List<Entry> variants : families.values()) {
       Entry selected = variants.get(0);
       // Skin modifiers are components, not standalone emoji.
@@ -174,7 +209,8 @@ public final class EmojiCatalog {
       }
       result.add(selected);
     }
-    return result;
+    displayedSkin = skin;
+    return displayed = Collections.unmodifiableList(result);
   }
 
   public List<Entry> variants(Entry item) {
@@ -185,18 +221,33 @@ public final class EmojiCatalog {
     return filter(settings, group, query, settings.language());
   }
 
-  public List<Entry> filter(KeyboardSettings settings, int group, String query, String language) {
+  /** What a search shows, and for which text. */
+  record Found(String text, List<Entry> emoji) {}
+
+  /**
+   * Searches for a text, or for its keys where only they find something, as Telex makes "heảt" of "heart". Without
+   * a text it is the recent emoji.
+   */
+  synchronized Found find(Context context, KeyboardSettings settings, String text, String typed) {
+    List<Entry> found = renderable(context, filter(settings, text.isBlank() ? 0 : 1, text));
+    if (!found.isEmpty()) return new Found(text, found);
+    if (text.isBlank()) return new Found(text, renderable(context, filter(settings, 1, "")));
+    List<Entry> byKeys = typed.equals(text) ? List.of() : renderable(context, filter(settings, 1, typed));
+    return byKeys.isEmpty() ? new Found(text, found) : new Found(typed, byKeys);
+  }
+
+  /** Gets everything ready that the first search and the panel need, which takes a while. */
+  synchronized void prepare(Context context, KeyboardSettings settings) {
+    renderable(context, display(settings));
+    for (String language : settings.languages()) search(display(settings), "a", language);
+  }
+
+  public synchronized List<Entry> filter(KeyboardSettings settings, int group, String query, String language) {
     if (!query.isBlank()) return search(display(settings), query, language, settings.languages());
     List<Entry> result = new ArrayList<>();
     if (group == 0) {
       for (String recent : settings.text("emoji_recent", "").split("\\|"))
-        if (!recent.isEmpty()) {
-          for (Entry item : all)
-            if (item.emoji.equals(recent)) {
-              result.add(item);
-              break;
-            }
-        }
+        if (byEmoji.containsKey(recent)) result.add(byEmoji.get(recent));
       return result;
     }
     for (Entry item : display(settings)) if (item.group == group) result.add(item);
@@ -213,11 +264,11 @@ public final class EmojiCatalog {
 
   /** The emoji that a search is for, the best first and otherwise in their usual order. */
   static List<Entry> search(List<Entry> among, String query, String language) {
-    Search search = new Search(query);
+    Search search = new Search(query, language);
     List<List<Entry>> ranks = new ArrayList<>();
     for (int i = 0; i < 3 * FITS; i++) ranks.add(new ArrayList<>());
     for (Entry item : among) {
-      int rank = item.rank(search, language);
+      int rank = item.rank(search);
       if (rank < NO) ranks.get(rank).add(item);
     }
     List<Entry> found = new ArrayList<>();
@@ -252,17 +303,17 @@ public final class EmojiCatalog {
 
   /** Small letters without marks, and đ as d. */
   public static String normalize(String text) {
-    return java.text.Normalizer.normalize(
-            text.toLowerCase(Locale.ROOT), java.text.Normalizer.Form.NFD)
-        .replaceAll("\\p{M}", "")
-        .replace('đ', 'd');
+    String small = text.toLowerCase(Locale.ROOT);
+    int plain = 0;
+    while (plain < small.length() && small.charAt(plain) < 128) plain++;
+    return plain == small.length() ? small : VietnameseModel.fold(small);
   }
 
   // Keep the full catalog for other devices and imported fonts. Avoid empty boxes in the IME.
   private final android.graphics.Paint glyphPaint = new android.graphics.Paint();
   private final Map<String, Boolean> supported = new HashMap<>();
 
-  List<Entry> renderable(Context context, List<Entry> entries) {
+  synchronized List<Entry> renderable(Context context, List<Entry> entries) {
     Typeface face = font(context);
     if (glyphPaint.getTypeface() != face) {
       supported.clear();

@@ -88,7 +88,7 @@ changes belong outside that tree.
 labels use Inter and all UI icons are drawn in application code or original vector
 resources. `tools/build_emoji_catalog.py` generates emoji metadata from the included
 Unicode and CLDR sources, with everyday Vietnamese words of our own in `data/unicode/vi-more.tsv`. `EmojiCatalog.search`
-ranks whole words first, and `EmojiQuery` is the search field with Telex. The device or a user-imported font supplies emoji glyphs.
+ranks whole words first, and `EmojiQuery` is the search field with Telex. The search runs on a thread of its own and `EmojiResults` shows what it found. The device or a user-imported font supplies emoji glyphs.
 `EmbeddedEmojiView` shows them in `EmojiStrip`, one horizontally scrolling Canvas strip
 whose visible emoji are virtual accessibility nodes.
 

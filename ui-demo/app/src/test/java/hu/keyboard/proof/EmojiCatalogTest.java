@@ -54,6 +54,22 @@ public final class EmojiCatalogTest {
   }
 
   @Test
+  public void flagsAreFoundByTheirCountry() {
+    for (String language : List.of("vi", "en")) {
+      assertEquals(List.of("🇺🇸"), search("us", language));
+      assertEquals(List.of("🇺🇸"), search("usa", language));
+      assertEquals("🇬🇧", search("uk", language).get(0));
+      assertEquals(List.of("🇯🇵"), search("jp", language));
+      assertEquals("🇯🇵", search("japan", language).get(0));
+      assertNotEquals("Words come before the codes", "🇩🇴", search("do", language).get(0));
+    }
+    assertEquals("🇺🇸", first(1, "mỹ").get(0));
+    assertTrue("After Myanmar", first(2, "my").contains("🇺🇸"));
+    assertEquals("🇬🇧", first(1, "anh").get(0));
+    assertEquals("🇻🇳", first(1, "việt nam").get(0));
+  }
+
+  @Test
   public void theOtherLanguageHelpsOut() {
     List<String> both = List.of("en", "vi");
     assertEquals(List.of(), EmojiCatalog.search(ALL, "vui", "en"));

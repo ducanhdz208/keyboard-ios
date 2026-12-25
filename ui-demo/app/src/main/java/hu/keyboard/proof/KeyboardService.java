@@ -54,9 +54,13 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   private boolean mute;
   private final EmojiQuery query = new EmojiQuery();
   private SearchField queryLabel;
-  private LinearLayout emojiResults;
-  private int emojiResultOffset;
-  private HorizontalScrollView resultScroll;
+  private EmojiResults emojiResults;
+  /** Counts the searches. */
+  private volatile int emojiSearch;
+  /** Whether the last search found something for the keys only, "heart", and not for what Telex makes of them. */
+  private boolean foundByKeys;
+  private final java.util.concurrent.ExecutorService emojiWork =
+      java.util.concurrent.Executors.newSingleThreadExecutor();
   private CompositionSession.Suggestions shown = CompositionSession.Suggestions.NONE;
   private ClipboardManager clipboard;
   /** Loaded from private storage on first use; null until then. */
@@ -348,6 +352,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     if (swiping != null) swiping.close();
     if (vietnamese != null) vietnamese.close();
     if (models != null) models.close();
+    emojiWork.shutdownNow();
     // Android may hold on to this object, which must not keep the words in memory.
     expected = NextKeys.Expected.NOTHING;
     expectedBy = null;
@@ -382,6 +387,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     root.setBackgroundColor(Color.TRANSPARENT);
     applyWindowTheme();
     showLetters(true);
+    // The emoji panel and its search should not wait for their words.
+    emojiWork.execute(() -> EmojiCatalog.get(this).prepare(this, settings));
     return root;
   }
 
@@ -1115,13 +1122,9 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       cancel.setOnClickListener(v -> { query.clear(); showEmoji(); });
       row.addView(cancel, new LinearLayout.LayoutParams(-2, -1));
       panel.addView(row, new LinearLayout.LayoutParams(-1, dp(40)));
-      resultScroll = new HorizontalScrollView(this);
-      resultScroll.setHorizontalScrollBarEnabled(false);
-      emojiResults = new LinearLayout(this);
-      resultScroll.addView(emojiResults);
-      panel.addView(resultScroll, new LinearLayout.LayoutParams(-1, dp(52)));
+      emojiResults = new EmojiResults(this, ink, settings.language(), this::takeFound);
+      panel.addView(emojiResults, new LinearLayout.LayoutParams(-1, dp(52)));
       root.addView(panel);
-      emojiResultOffset = 0;
       updateEmojiResults();
     }
     if (keyboard == null) {
@@ -1165,7 +1168,6 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     endDictation();
     if (searching) {
       query.type(value, settings.language().equals("vi"));
-      emojiResultOffset = 0;
       updateEmojiResults();
       return;
     }
@@ -1185,7 +1187,6 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     swiping.settle();
     if (searching) {
       query.delete();
-      emojiResultOffset = 0;
       updateEmojiResults();
       return;
     }
@@ -1353,74 +1354,36 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     return shape;
   }
 
-  /** What to search for: the text, or its keys where only they find something, as Telex makes "heảt" of "heart". */
-  private String sought(EmojiCatalog catalog) {
-    String text = query.text(), typed = query.typed();
-    boolean english =
-        !typed.equals(text)
-            && catalog.filter(settings, 1, text, settings.language()).isEmpty()
-            && !catalog.filter(settings, 1, typed, settings.language()).isEmpty();
-    return english ? typed : text;
-  }
-
+  /** Searches on a thread of its own, so that no key waits for it. Only the last search shows. */
   private void updateEmojiResults() {
     if (emojiResults == null) return;
-    emojiResults.removeAllViews();
-    resultScroll.scrollTo(0, 0);
-    EmojiCatalog catalog = EmojiCatalog.get(this);
-    int shown = 0;
-    int seen = 0;
-    boolean more = false;
-    String text = sought(catalog);
-    queryLabel.setText(text);
-    List<EmojiCatalog.Entry> matches = catalog.filter(settings, 1, text, settings.language());
-    if (text.isBlank()) {
-      var recent = catalog.filter(settings, 0, "");
-      if (!recent.isEmpty()) matches = recent;
-    }
-    for (EmojiCatalog.Entry item : catalog.renderable(this, matches)) {
-      if (seen++ < emojiResultOffset) continue;
-      if (shown == 40) { more = true; break; }
-      TextView result = new TextView(this);
-      result.setText(item.emoji);
-      result.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 28);
-      result.setIncludeFontPadding(false);
-      result.setSingleLine();
-      result.setTypeface(EmojiCatalog.font(this));
-      result.setGravity(Gravity.CENTER);
-      result.setContentDescription(item.keywords(settings.language()));
-      result.setOnClickListener(v -> {
-        InputConnection ic = getCurrentInputConnection();
-        if (ic != null) ic.commitText(item.emoji, 1);
-        catalog.remember(settings, item.emoji);
-        query.clear();
-        search(false);
-        composition.reset(correctionAllowed(getCurrentInputEditorInfo()));
-        showLetters(true);
-      });
-      emojiResults.addView(result, new LinearLayout.LayoutParams(
-          Math.round(52 * getResources().getDisplayMetrics().density), -1));
-      shown++;
-    }
-    if (more || emojiResultOffset > 0) {
-      TextView next = new TextView(this);
-      next.setText(more ? "…" : "↺");
-      next.setTextSize(24);
-      next.setTextColor(queryLabel.getCurrentTextColor());
-      next.setGravity(Gravity.CENTER);
-      final boolean hasMore = more;
-      next.setOnClickListener(v -> { emojiResultOffset = hasMore ? emojiResultOffset + 40 : 0; updateEmojiResults(); });
-      emojiResults.addView(next, new LinearLayout.LayoutParams(
-          Math.round(52 * getResources().getDisplayMetrics().density), -1));
-    }
-    if (shown == 0) {
-      TextView empty = new TextView(this);
-      empty.setText(R.string.no_results);
-      empty.setTextColor(queryLabel.getCurrentTextColor());
-      empty.setGravity(Gravity.CENTER_VERTICAL);
-      empty.setPadding(dp(12), 0, 0, 0);
-      emojiResults.addView(empty, new LinearLayout.LayoutParams(-2, -1));
-    }
+    String text = query.text(), typed = query.typed();
+    if (text.isEmpty()) foundByKeys = false;
+    queryLabel.setText(foundByKeys ? typed : text);
+    int search = ++emojiSearch;
+    emojiWork.execute(
+        () -> {
+          if (search != emojiSearch) return;
+          EmojiCatalog.Found found = EmojiCatalog.get(this).find(this, settings, text, typed);
+          mainHandler.post(
+              () -> {
+                if (search != emojiSearch || !searching) return;
+                foundByKeys = !found.text().equals(text);
+                queryLabel.setText(found.text());
+                emojiResults.show(found.emoji());
+              });
+        });
+  }
+
+  /** An emoji that a search found goes into the app's field, and the letters come back. */
+  private void takeFound(EmojiCatalog.Entry entry) {
+    InputConnection ic = getCurrentInputConnection();
+    if (ic != null) ic.commitText(entry.emoji, 1);
+    EmojiCatalog.get(this).remember(settings, entry.emoji);
+    query.clear();
+    search(false);
+    composition.reset(correctionAllowed(getCurrentInputEditorInfo()));
+    showLetters(true);
   }
 
   private void showEmoji() {
@@ -1434,7 +1397,9 @@ public final class KeyboardService extends InputMethodService implements Keyboar
         new EmbeddedEmojiView(
             this,
             settings,
-            sought(EmojiCatalog.get(this)),
+            query.isEmpty()
+                ? ""
+                : EmojiCatalog.get(this).find(this, settings, query.text(), query.typed()).text(),
             value -> {
               InputConnection ic = getCurrentInputConnection();
               if (ic != null) ic.commitText(value, 1);
