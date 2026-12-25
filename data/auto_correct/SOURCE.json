@@ -83,13 +83,13 @@
   "files": {
     "seen_words.tsv": {
       "license": "GPL-3.0-only",
-      "sha256": "6423941afcce53d287d251b0490dd6884b557c2de523a7cd65e4221bbd1be699"
+      "sha256": "9ea585009e172a52c98a843bf0f66a90f5c7694c64938dca37cee77bb4495d64"
     }
   },
   "assets": {
     "letters/en_words.tsv": {
       "license": "GPL-3.0-only",
-      "sha256": "9c79b058dbc9b626f74253fddd752d9b37f1fa01f9809142408c3d342ab25c4f"
+      "sha256": "74964202c970e2b5f857c82961a070549582f122cf1be6806a33c9449fa76c38"
     },
     "phrases/en.bin": {
       "license": "GPL-3.0-only",

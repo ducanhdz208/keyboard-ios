@@ -115,7 +115,7 @@ for old in $public; do
   [[ "$old" == "$tag" ]] || gh release edit "$old" --repo "$repository" --draft >/dev/null ||
     echo "$old can still be downloaded. Hide it: gh release edit $old --repo $repository --draft" >&2
 done
-# From 1.6.3 on, installed apps read this file.
+# From 1.7.0 on, installed apps read this file.
 for wait in 0 3 10 20; do
   sleep "$wait"
   offered="$(curl -sSfL "$page/releases/latest/download/update.json" || true)"
