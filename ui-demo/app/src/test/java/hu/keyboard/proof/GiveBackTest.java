@@ -16,6 +16,8 @@ public final class GiveBackTest {
     int cursor, composed = -1;
     /** Some editors do not tell where the cursor stands. */
     boolean secret;
+    /** Android 13 tells the keyboard at once where the cursor went, in fields of the keyboard's own app. */
+    CompositionSession prompt;
     /** What is answered to a question about more letters than these. */
     int enough = Integer.MAX_VALUE;
     String beyond = "";
@@ -49,6 +51,10 @@ public final class GiveBackTest {
     public void finish() {
       composed = -1;
       lined = List.of();
+    }
+
+    public void endBatch() {
+      if (prompt != null) prompt.selectionChanged(cursor, cursor, composed < 0 ? -1 : cursor);
     }
 
     public String before(int length) {
@@ -404,6 +410,23 @@ public final class GiveBackTest {
     assertEquals(List.of("you"), user.strip.others());
     assertTrue(user.session.pickPrediction("you"));
     assertEquals("thank you ", user.field.text.toString());
+  }
+
+  @Test
+  public void aReportWhileAWordIsWrittenChangesNothing() {
+    field.prompt = session;
+    type("teh ");
+    assertEquals("the ", field.text.toString());
+    assertEquals(List.of("the"), field.lined);
+    assertEquals("the ", session.before());
+    type("cat ");
+    put(2);
+    assertEquals("teh", strip.typed());
+
+    again("see their");
+    assertTrue(session.pick("there"));
+    assertEquals("see there ", field.text.toString());
+    assertEquals("What comes next still follows both words", "see there ", session.before());
   }
 
   @Test

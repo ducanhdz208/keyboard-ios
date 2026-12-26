@@ -249,6 +249,8 @@ final class CompositionSession {
   /** The changed word that the cursor stands in, for which the strip offers what was typed; else null. */
   private Fixed touched;
   private boolean enabled, blocked, autocorrect = true;
+  /** While a word is written for good. Android 13 reports the cursor in the app's own fields before that is done. */
+  private boolean writing;
   // Vietnamese: add tone marks at the boundary to a word typed without any (tieng → tiếng).
   private boolean autoTone;
   // Next-word predictions after a space; shown while the cursor stays where they were made.
@@ -954,12 +956,14 @@ final class CompositionSession {
       }
     }
     if (learner != null) learner.count(Tally.Event.WORD);
+    writing = true;
     editor.beginBatch();
     try {
       editor.commit(value + " ");
       editor.finish();
     } finally {
       editor.endBatch();
+      writing = false;
     }
     clearWord();
     last = null; // A word chosen by hand stays.
@@ -1191,6 +1195,7 @@ final class CompositionSession {
     String followed = follows;
     // A text that is sent or ends here needs no line.
     boolean line = !original.equals(replacement) && !separator.isEmpty();
+    writing = true;
     editor.beginBatch();
     try {
       if (line && back == null) editor.commit(replacement + separator, lined(original, replacement, 0));
@@ -1205,6 +1210,7 @@ final class CompositionSession {
               separator.isEmpty() ? new int[0] : lined(earlier, back, original, replacement))) back = null;
     } finally {
       editor.endBatch();
+      writing = false;
     }
     clearWord();
     blocked = false;
@@ -1590,6 +1596,7 @@ final class CompositionSession {
   }
 
   void selectionChanged(int start, int end, int candidatesEnd) {
+    if (writing) return; // Nobody has moved the cursor.
     // One step back may be a late report from before the last space.
     if (!composing()
         && (follows != null || last != null)

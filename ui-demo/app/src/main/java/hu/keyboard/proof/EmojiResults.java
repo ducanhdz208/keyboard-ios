@@ -5,6 +5,8 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityManager;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -76,6 +78,16 @@ final class EmojiResults extends HorizontalScrollView {
     onward.setText(more ? "…" : "↺");
     onward.setVisibility(more || from > 0 ? VISIBLE : GONE);
     nothing.setVisibility(found.isEmpty() ? VISIBLE : GONE);
+    announce();
+  }
+
+  /** Tells screen readers that the whole row is new. Android 13 and 14 do so for one cell, and the others stay as read. */
+  private void announce() {
+    AccessibilityManager manager = getContext().getSystemService(AccessibilityManager.class);
+    if (manager == null || !manager.isEnabled()) return;
+    AccessibilityEvent event = new AccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
+    event.setContentChangeTypes(AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE);
+    sendAccessibilityEventUnchecked(event);
   }
 
   private TextView cell() {
