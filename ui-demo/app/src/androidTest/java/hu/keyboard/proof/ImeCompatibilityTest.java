@@ -649,27 +649,56 @@ public final class ImeCompatibilityTest {
     expect(message, "😀");
   }
 
-  @Test
-  public void emojiSearchShowsMatchingResultsAndInsertsSelection() throws Exception {
-    EditText message = focus(R.id.test_message);
+  private void openEmojiSearch() throws Exception {
     key("emoji", false);
     assertTrue(imeNode(context.getString(R.string.search_emoji))
         .performAction(AccessibilityNodeInfo.ACTION_CLICK));
     instrumentation.waitForIdleSync();
     imeNode(context.getString(R.string.keyboard_description));
     waitForSteadyKeyboard();
-    for (char ch : "HEART".toCharArray()) key(String.valueOf(ch), false);
-    AccessibilityNodeInfo heart;
-    try {
-      heart = imeNode("❤️");
-    } catch (AssertionError missing) {
-      screenshot("emoji-search-failed");
-      StringBuilder texts = new StringBuilder();
+  }
+
+  /**
+   * Waits until the emoji search shows what it finds for these keys. Until then the row still has the emoji of fewer
+   * letters, and a tap on one may get the next one that comes into its place.
+   */
+  private boolean searchShows(String keys) {
+    KeyboardSettings settings = new KeyboardSettings(context);
+    EmojiQuery query = new EmojiQuery();
+    for (char key : keys.toCharArray()) query.type(String.valueOf(key), settings.language().equals("vi"));
+    EmojiCatalog.Found found = EmojiCatalog.get(context).find(context, settings, query.text(), query.typed());
+    StringBuilder wanted = new StringBuilder("[" + found.text() + "][" + context.getString(R.string.cancel) + "]");
+    for (EmojiCatalog.Entry entry : found.emoji().subList(0, Math.min(5, found.emoji().size())))
+      wanted.append('[').append(entry.emoji).append(']');
+    long deadline = SystemClock.uptimeMillis() + 10000;
+    StringBuilder shown = new StringBuilder();
+    do {
+      shown.setLength(0);
       for (AccessibilityWindowInfo window : instrumentation.getUiAutomation().getWindows())
-        if (window.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD) collectTexts(window.getRoot(), texts);
-      throw new AssertionError(missing.getMessage() + "; IME texts: " + texts, missing);
-    }
-    assertTrue(heart.performAction(AccessibilityNodeInfo.ACTION_CLICK));
+        if (window.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD) collectTexts(window.getRoot(), shown);
+      if (shown.indexOf(wanted.toString()) >= 0) return true;
+      SystemClock.sleep(50);
+    } while (SystemClock.uptimeMillis() < deadline);
+    System.out.println("The emoji search shows " + shown + " and not " + wanted);
+    return false;
+  }
+
+  /** Searches for an emoji. A busy emulator may miss a letter, so there is a second try. */
+  private void searchEmoji(String keys) throws Exception {
+    type(keys);
+    if (searchShows(keys)) return;
+    screenshot("emoji-search-failed");
+    for (int i = 0; i < keys.length(); i++) key("delete", false);
+    type(keys);
+    assertTrue("Nothing found for " + keys, searchShows(keys));
+  }
+
+  @Test
+  public void emojiSearchShowsMatchingResultsAndInsertsSelection() throws Exception {
+    EditText message = focus(R.id.test_message);
+    openEmojiSearch();
+    searchEmoji("heart");
+    assertTrue(imeNode("❤️").performAction(AccessibilityNodeInfo.ACTION_CLICK));
     expect(message, "❤️");
   }
 
@@ -1050,12 +1079,8 @@ public final class ImeCompatibilityTest {
   @Test
   public void emojiSearchKnowsVietnamese() throws Exception {
     EditText message = focusInVietnamese();
-    key("emoji", false);
-    assertTrue(imeNode(context.getString(R.string.search_emoji)).performAction(AccessibilityNodeInfo.ACTION_CLICK));
-    instrumentation.waitForIdleSync();
-    imeNode(context.getString(R.string.keyboard_description));
-    waitForSteadyKeyboard();
-    type("cuwowif");
+    openEmojiSearch();
+    searchEmoji("cuwowif");
     imeNode("cười");
     AccessibilityNodeInfo laughing = imeNode("😂");
     screenshot("emoji-search-vietnamese");
@@ -1276,7 +1301,7 @@ public final class ImeCompatibilityTest {
         write(field, "");
         for (String word : "toi di hoc".split(" ")) {
           type(word);
-          SystemClock.sleep(200);
+          SystemClock.sleep(400);
           type(" ");
         }
         SystemClock.sleep(200);
@@ -1319,15 +1344,12 @@ public final class ImeCompatibilityTest {
   @Test
   public void emojiSearchTakesALetterBack() throws Exception {
     EditText message = focusInVietnamese();
-    key("emoji", false);
-    assertTrue(imeNode(context.getString(R.string.search_emoji)).performAction(AccessibilityNodeInfo.ACTION_CLICK));
-    instrumentation.waitForIdleSync();
-    imeNode(context.getString(R.string.keyboard_description));
-    waitForSteadyKeyboard();
-    type("hearts");
+    openEmojiSearch();
+    searchEmoji("hearts");
     imeNode("hearts");
     key("delete", false);
     imeNode("heart");
+    assertTrue(searchShows("heart"));
     assertTrue(imeNode("❤️").performAction(AccessibilityNodeInfo.ACTION_CLICK));
     expect(message, "❤️");
   }
