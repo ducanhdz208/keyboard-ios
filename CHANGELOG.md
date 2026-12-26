@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.7.1 — in progress
+## 1.7.1 — 2026-12-26
 
 - **Telex leaves the marks in longer words alone.** Typing on after `HàNội` or `café` moved them: B made "HạNôib". `hòa` and N still make "hoàn".
 - **The microphone stays off once you have stopped.** If Google's model failed right after that, the phone's recognizer began to listen again. Now it only writes what you had said until then.
@@ -11,6 +11,7 @@
 - **Backspace in the emoji search** goes back to what you had typed: `hearts` without its S finds hearts again, also on the Vietnamese keyboard. A search for `heart red` looks for both words as typed.
 - **Updates** can be looked for again when the connection broke off in the middle of the answer. The page used to stay at "Checking…".
 - A word that is fixed a moment after the space gets its line like any other. A swiped word that you take back no longer counts against the same swipe in the next text field. The end of one dictation can no longer end the next.
+- On Android 13 and 14, screen readers read the emoji that a search has found, and no longer those from before. On Android 13, changed words get their line in the app's own fields, too.
 
 ## 1.7.0 — 2026-12-26
 
