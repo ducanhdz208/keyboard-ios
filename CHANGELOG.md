@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.7.2 — in progress
+## 1.7.2 — 2026-12-26
 
 - **Emoji while you type.** The right end of the strip offers the emoji for a word, as on iPhone: ❤️ for `tim` or `love`, 🎂 for `sinh nhật`, 🧋 for `trà sữa`. Tap it and it takes the place of the word. After a space it goes behind the word instead, and so it does after things you say: `mệt quá` stays and gets its 😫. It knows 1,500 words and phrases in Vietnamese, most of them also without marks, and 1,300 in English, countries besides, and uses your skin tone. `không vui` gets no smile. **Settings → Keyboard → Word and emoji suggestions** turns it off together with the words.
 - **A crash is fixed.** On the Vietnamese keyboard, a letter right after ❤️, ☺️ and a quarter of all other emoji ended the keyboard, and so did one right after a word in Thai, Arabic, Hindi or Hebrew.

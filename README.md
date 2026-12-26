@@ -20,7 +20,7 @@
 <p align="center">
   <img src="docs/images/keyboard-light.png" width="31%" alt="Light Liquid Glass keyboard offering không for the Vietnamese typo khpng" />
   &nbsp;
-  <img src="docs/images/keyboard-dark.png" width="31%" alt="Dark Liquid Glass keyboard suggesting beach" />
+  <img src="docs/images/keyboard-dark.png" width="31%" alt="Dark Liquid Glass keyboard offering beach and its emoji" />
   &nbsp;
   <img src="docs/images/settings-light.png" width="31%" alt="Keyboard iOS settings" />
 </p>
@@ -137,7 +137,7 @@ Tap the globe to switch between Vietnamese and English.
 
 ## Install
 
-1. Download `Keyboard-iOS-1.7.1.apk` from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and open it. Android asks once whether your browser may install apps.
+1. Download `Keyboard-iOS-1.7.2.apk` from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and open it. Android asks once whether your browser may install apps.
 2. Open **Keyboard iOS**, tap the card at the top, and follow its two steps: enable the keyboard, then select it.
 
 It starts in Liquid Glass. If you prefer solid keys, choose Standard in **Settings → Keyboard → Theme &
