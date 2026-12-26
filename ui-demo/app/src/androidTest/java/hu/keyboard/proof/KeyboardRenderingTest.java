@@ -373,6 +373,75 @@ public final class KeyboardRenderingTest {
     event.recycle();
   }
 
+  /** Gestures of the phone begin at the bottom edge too, so only a tap that ends on the microphone counts. */
+  @Test
+  public void theMicrophoneListensOnlyAfterATap() {
+    InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+      Context context = fixture();
+      KeyboardSettings settings = new KeyboardSettings(context);
+      StringBuilder typed = new StringBuilder();
+      int[] asked = {0};
+      KeyboardProofView view = new KeyboardProofView(context);
+      view.setOutput(new KeyboardProofView.Output() {
+        public void text(String value) { typed.append(value); }
+        public void delete() {}
+        public void enter() {}
+        public void emoji() {}
+        public void settings() {}
+        public void next() {}
+        public void cursor(int columns, int rows) {}
+        public void popup(boolean shown) {}
+        public void dictate() { asked[0]++; }
+      });
+      view.startEditor(false, false, false, "", false);
+      int w = 1080, board = KeyboardLayoutMetrics.boardPixels(w, 2400, settings, false);
+      view.setImeBoardPixels(board, false);
+      view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+          View.MeasureSpec.makeMeasureSpec(board, View.MeasureSpec.EXACTLY));
+      view.layout(0, 0, w, board);
+      Bitmap bitmap = Bitmap.createBitmap(w, board, Bitmap.Config.ARGB_8888);
+      view.draw(new Canvas(bitmap));
+      bitmap.recycle();
+      float unit = board / KeyboardProofView.boardUnits(settings, false);
+      float bottom = KeyboardProofView.boardBottom(false);
+      float[] microphone = {1051f * w / 1179f, board - (bottom - 2436f) * unit};
+      float[] near = {microphone[0] + 6, microphone[1] - 6}, up = {microphone[0], microphone[1] - 200};
+      float[] letter = {589f * w / 1179f, board - (bottom - 1956f) * unit};
+      int second = 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT;
+      long now = SystemClock.uptimeMillis();
+
+      touch(view, now, now, MotionEvent.ACTION_DOWN, microphone);
+      assertEquals("Not yet", 0, asked[0]);
+      touch(view, now, now + 40, MotionEvent.ACTION_MOVE, near);
+      touch(view, now, now + 60, MotionEvent.ACTION_UP, near);
+      assertEquals("A tap, also of a finger that rolls a little", 1, asked[0]);
+
+      touch(view, now, now, MotionEvent.ACTION_DOWN, microphone);
+      touch(view, now, now + 40, MotionEvent.ACTION_CANCEL, microphone);
+      assertEquals("The phone took the touch away", 1, asked[0]);
+
+      touch(view, now, now, MotionEvent.ACTION_DOWN, microphone);
+      touch(view, now, now + 40, MotionEvent.ACTION_MOVE, up);
+      touch(view, now, now + 80, MotionEvent.ACTION_MOVE, near);
+      touch(view, now, now + 90, MotionEvent.ACTION_UP, near);
+      touch(view, now, now, MotionEvent.ACTION_DOWN, microphone);
+      touch(view, now, now + 40, MotionEvent.ACTION_UP, up);
+      assertEquals("A swipe, also one that comes back", 1, asked[0]);
+
+      touch(view, now, now, MotionEvent.ACTION_DOWN, microphone);
+      touch(view, now, now + 40, MotionEvent.ACTION_POINTER_DOWN | second, microphone, letter);
+      touch(view, now, now + 80, MotionEvent.ACTION_POINTER_UP | second, microphone, letter);
+      touch(view, now, now + 90, MotionEvent.ACTION_UP, microphone);
+      assertEquals("Whoever types on does not mean it", 1, asked[0]);
+      assertEquals(1, typed.length());
+
+      view.startEditor(false, false, true, "", false);
+      touch(view, now, now, MotionEvent.ACTION_DOWN, microphone);
+      touch(view, now, now + 40, MotionEvent.ACTION_UP, microphone);
+      assertEquals("Passwords have no microphone", 1, asked[0]);
+    });
+  }
+
   /** Touches arrive back to back on the main thread, so the hold's timer never gets to run. */
   @Test
   public void spaceHoldIsJudgedByTouchTimesWhenItsTimerIsLate() {

@@ -103,6 +103,9 @@ final class SwipeTyping implements AutoCloseable {
           List<SwipeWords.Word> words = List.of();
           try {
             words = find(points, board);
+          } catch (RuntimeException failure) {
+            // No guess, then. Here an exception would end the whole keyboard.
+            android.util.Log.w("SwipeTyping", "No guess: " + failure.getClass().getSimpleName());
           } finally {
             guessing.set(false);
           }

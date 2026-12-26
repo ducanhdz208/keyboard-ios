@@ -64,17 +64,23 @@ final class VietnameseSuggestions implements AutoCloseable {
         () -> {
           // What comes next is asked for right after a word, whose own answer still counts.
           if (closed || token != (word.isEmpty() ? latest : latestWord).get()) return;
-          TypingModels.Vietnamese loaded = models.vietnamese();
-          CompositionSession.Result result =
-              loaded == null
-                  ? new CompositionSession.Result(true, List.of())
-                  : word.isEmpty()
+          CompositionSession.Result result = new CompositionSession.Result(true, List.of());
+          try {
+            TypingModels.Vietnamese loaded = models.vietnamese();
+            if (loaded != null)
+              result =
+                  word.isEmpty()
                       ? predict(loaded.following(), before)
                       : again(loaded, last, marks, word, keys, before, x, y, targets,
                           suggest(loaded, word, keys, raw, before, x, y, targets, memory));
+          } catch (RuntimeException failure) {
+            // The word stays as it was typed. Here an exception would end the whole keyboard.
+            android.util.Log.w("VietnameseSuggestions", "No answer: " + failure.getClass().getSimpleName());
+          }
+          CompositionSession.Result answer = result;
           main.post(
               () -> {
-                if (!closed) callback.accept(result);
+                if (!closed) callback.accept(answer);
               });
         });
   }

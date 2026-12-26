@@ -1,0 +1,622 @@
+# The words that offer an emoji in the suggestion strip while they are typed, written for this project:
+# emoji, Vietnamese words, English words. Each word stands for one emoji in its language and may be a phrase of up
+# to four words. Only what clearly means the emoji belongs here: "tim", but not "anh" for a flag. A syllable that is
+# mostly a part of other words needs its classifier: "con cáo", as "báo cáo" is a report.
+# The emoji takes the place of a word and of a phrase, "đi uống 🧋", but a phrase with a + stays: "mệt quá 😫".
+# tools/build_emoji_words.py adds plurals, countries and spellings without marks.
+
+# Laughing, joy
+😂	cười | haha | há há+ | kaka | kkk | chết cười+ | buồn cười+ | mắc cười+ | hài | hài hước+	haha | lol | lmao | funny | laugh | laughing | hilarious | joke
+🤣	cười bò+ | cười lăn+ | cười xỉu+ | cười sặc+ | cười ra nước mắt+	rofl | lmfao | roflmao
+😁	hihi | hehe | hí hí+ | hì hì+ | ahihi | hề hề+ | keke | nhe răng+	hehe | hihi | grin
+😊	vui | vui vẻ+ | mỉm cười+ | hài lòng+	happy | smile | smiling | glad | pleased
+😄	vui quá+ | vui ghê+ | vui lắm+	so happy+ | joyful | cheerful
+😆	sung sướng+ | sướng | sướng quá+	
+😅	hú hồn+ | toát mồ hôi+ | may quá+	phew | whew
+😉	nháy mắt+	wink
+😇	thiên thần | ngoan | ngoan quá+	angel | innocent | blessed
+🥰	dễ thương+ | đáng yêu+ | cute | thương | thương quá+ | cưng | cưng quá+ | hạnh phúc+	cute | adorable | sweetheart | darling | lovely
+😍	xinh | xinh quá+ | xinh đẹp+ | xinh gái+ | đẹp | đẹp quá+ | tuyệt đẹp+ | mê | mê quá+ | thích | thích quá+	beautiful | gorgeous | stunning
+🤩	tuyệt | tuyệt vời+ | ngưỡng mộ+ | phấn khích+ | hào hứng+	amazing | awesome | excited | wonderful | fantastic | exciting
+😘	hôn | hun | moa | moah | chụt | chụt chụt+ | thơm má+	kiss | muah | mwah | xoxo
+😋	ngon | ngon quá+ | ngon lành+ | ngon miệng+ | măm măm+	yummy | yum | delicious | tasty
+🤤	thèm | thèm quá+ | thèm ăn+ | chảy nước miếng+	drool | drooling | craving
+😜	trêu | đùa | đùa thôi+ | giỡn | nói giỡn+	kidding | teasing | jk | just kidding+
+🤪	điên | điên rồi+ | khùng | dở hơi+	crazy | silly | goofy
+🤑	giàu | giàu có+ | đại gia	rich | wealthy
+🤗	ôm | ôm nào+ | ôm cái+ | ôm ôm+	hug | cuddle
+🤭	ngại | ngại quá+ | e thẹn+	oops | giggle
+🤫	suỵt | bí mật | im lặng+ | giữ bí mật+	shh | shhh | quiet | secret
+🤔	nghĩ | suy nghĩ+ | hmm | hừm | để xem+	hmm | think | thinking | wondering
+🫡	tuân lệnh+ | đã rõ+	salute | yes sir+
+🤐	câm nín+ | ngậm miệng+	speechless
+😑	cạn lời+	meh
+🙄	chán | chán quá+ | chán ghê+ | chán đời+	whatever | eyeroll
+😒	ghét | ghét quá+ | khó chịu+ | bực | bực mình+	annoyed | annoying | hate
+😏	nham hiểm+	smirk
+😬	ngượng ngùng+	yikes | cringe | awkward
+😌	thanh thản+ | nhẹ nhõm+ | thư giãn+ | yên bình+	relief | relieved | peaceful | calm | relax | relaxing
+😔	tiếc | tiếc quá+ | thất vọng+ | buồn rầu+	disappointed | sorry
+😴	ngủ | đi ngủ+ | ngủ ngon+ | ngủ đi+ | buồn ngủ+ | chúc ngủ ngon+ | g9 | zzz	sleep | sleepy | sleeping | asleep | nap | zzz
+🥱	ngáp | buồn ngủ quá+	yawn | bored | boring
+😫	mệt | mệt quá+ | mệt mỏi+ | kiệt sức+ | đuối	tired | exhausted
+😩	nản | nản quá+	ugh | weary
+😷	khẩu trang | đeo khẩu trang+	mask | masks
+🤒	sốt | bị sốt+ | ốm | bị ốm+ | bệnh	fever | sick | ill
+🤕	đau đầu+ | nhức đầu+ | bị thương+	headache | injured
+🤢	buồn nôn+ | gớm | tởm | kinh quá+	disgusting | gross | yuck | eww | ew | nausea
+🤮	nôn | ói | mửa	vomit | puke
+🤧	hắt xì+ | hắt hơi+ | cảm cúm+ | sổ mũi+	sneeze | achoo | flu
+🥵	nóng | nóng quá+ | nóng nực+ | oi bức+	heatwave | sweating
+🥶	lạnh | lạnh quá+ | rét | rét quá+	cold | freezing
+🥴	say | say rượu+ | xỉn	drunk | tipsy | hungover
+😵‍💫	chóng mặt+ | hoa mắt+	dizzy
+🤯	hại não+ | nổ não+ | đau não+	mind blown+ | mind blowing+ | mindblowing
+🤠	cao bồi	cowboy | howdy
+🥳	tiệc | tiệc tùng+ | ăn mừng+ | quẩy	party | celebrate | celebrating
+😎	ngầu | ngầu lòi+ | chất quá+ | quá chất+ | đẹp trai+ | phong độ+	cool | badass
+🤓	mọt sách	nerd | geek
+🧐	soi	curious
+🤨	nghi ngờ+ | đáng nghi+ | nghi quá+	suspicious | sus | skeptical
+😕	bối rối+ | khó hiểu+	confused | confusing
+😟	lo | lo lắng+ | lo quá+	worried | worry | concerned
+😢	buồn | buồn quá+ | buồn ghê+ | hic | hix | tủi thân+	sad | sadness | unhappy | tear
+😭	khóc | huhu | hu hu+ | khóc lóc+ | khóc thét+	cry | crying | sob | sobbing | huhu
+😮	wow | woa | ngạc nhiên+	wow | whoa | surprised
+😲	bất ngờ+ | kinh ngạc+ | sốc	shocked | shocking | astonished
+😳	xấu hổ+ | đỏ mặt+ | mắc cỡ+	embarrassed | blush | embarrassing
+🥺	năn nỉ+ | xin đó+ | xin mà+ | đi mà+ | làm ơn+ | xin lỗi+ | nhớ em+ | nhớ anh+ | nhớ quá+ | nhớ lắm+	begging | aww | miss you+ | miss u+ | pleading
+🥹	xúc động+ | cảm động+	touched | touching
+😨	sợ | sợ quá+ | sợ hãi+	scared | afraid | scary
+😱	hết hồn+ | trời ơi+ | trời đất+ | trời đất ơi+ | ôi trời+ | giật mình+	omg | oh my god+ | screaming | terrified
+😰	hồi hộp+ | căng thẳng+ | áp lực+ | lo sợ+	anxious | nervous | stress | stressed | anxiety
+😤	tức | tức quá+ | hậm hực+	frustrated | hmph
+😡	giận | tức giận+ | giận dữ+ | cáu	angry | mad | furious | rage
+🤬	chửi thề+	swearing | cursing
+😈	ác quỷ | tinh nghịch+	devil | evil | naughty | mischievous
+💀	đầu lâu | xỉu | xỉu ngang+	skull | skeleton
+💩	cục phân	poop | poo
+🤡	hề | thằng hề | chú hề | tấu hài+	clown
+👻	ma | con ma	ghost | boo | spooky
+👽	người ngoài hành tinh	alien
+🤖	robot | người máy	robot | bot
+🙈	ngại ghê+ | không dám nhìn+	shy
+
+# Love
+❤️	tim | trái tim | con tim | tym | thả tim+ | yêu | yêu em+ | yêu anh+ | yêu quá+ | yêu lắm+ | tình yêu | iu | iu quá+	love | heart | ily | love you+ | love u+ | i love you+ | loving
+💌	thư tình	love letter
+💘	crush | phải lòng+	crush | valentine | valentines | valentine's day | valentines day
+💔	thất tình+ | chia tay+ | đau lòng+	heartbroken | heartbreak | broken heart | breakup
+💕	hẹn hò+ | cặp đôi | tình cảm	romance | romantic | couple
+💑	người yêu | bồ	boyfriend | girlfriend
+🧡	tim cam	orange heart
+💛	tim vàng	yellow heart
+💚	tim xanh lá	green heart
+💙	tim xanh	blue heart
+💜	tim tím	purple heart
+🖤	tim đen	black heart
+🤍	tim trắng	white heart
+💗	tim hồng	pink heart
+💋	nụ hôn | đôi môi	lips
+🫰	bắn tim+	finger heart
+
+# Hands
+👋	chào | xin chào+ | chào bạn+ | hello | hi | tạm biệt+ | bye | bye bye+ | bái bai+ | hẹn gặp lại+	hello | hi | hey | hiya | bye | bye bye+ | goodbye | see you+ | see ya+ | wave
+👌	ok | oke | okie | oki | ổn | ổn rồi+ | hoàn hảo+	ok | okay | okie | perfect
+✌️	hòa bình	peace | victory
+🤞	hy vọng+ | hi vọng+ | chúc may mắn+	fingers crossed+ | good luck+ | hopefully
+🤙	gọi nhé+	call me+
+👈	bên trái	
+👉	bên phải	
+👆	ở trên+ | phía trên+	
+👇	ở dưới+ | phía dưới+	
+👍	like | tốt | tốt lắm+ | tốt quá+ | đồng ý+ | nhất trí+ | được rồi+ | duyệt | hay lắm+	good | great | nice | yes | yep | yup | agree | agreed | approved | thumbs up+
+👎	không thích+ | dở | dở tệ+ | tệ | tệ quá+ | phản đối+	bad | dislike | disagree | terrible | thumbs down+
+👊	đấm | cụng tay+	punch | fist bump+
+👏	vỗ tay+ | giỏi | giỏi quá+ | giỏi lắm+ | giỏi ghê+ | hoan hô+ | xuất sắc+ | hay quá+ | đỉnh | đỉnh quá+ | quá đỉnh+	clap | applause | bravo | well done+ | good job+ | great job+ | impressive
+🙌	yeah | yay | hú	yay | hooray | hallelujah | praise
+🤝	bắt tay+ | hợp tác+ | chốt | chốt đơn+ | chốt kèo+ | chốt nhé+	deal | handshake | teamwork | partnership
+🙏	vui lòng+ | cảm ơn+ | cám ơn+ | cảm ơn bạn+ | cảm ơn nhiều+ | cảm ơn em+ | cảm ơn anh+ | biết ơn+ | cầu nguyện+ | lạy | tks | thanks | thank you+ | amen	thanks | thank you+ | thank u+ | thx | ty | tysm | please | pray | praying | prayer | grateful | thankful | amen
+✍️	viết | ghi chép+ | ký tên+	write | writing | signature
+💅	sơn móng tay+ | làm móng+ | làm nail+	nails | manicure | slay | sassy
+🤳	tự sướng+ | selfie	selfie
+💪	cố lên+ | cố gắng+ | mạnh | mạnh mẽ+ | khỏe | khỏe mạnh+ | cơ bắp+ | quyết tâm+ | fighting	strong | strength | muscle | workout | flex | you got this+
+
+# Body, people
+🧠	não | thông minh+ | trí tuệ	brain | smart | genius | clever | intelligent
+👀	nhìn | hóng | hóng hớt+ | nhìn kìa+	look | looking | eyes | peek
+👂	tai | lắng nghe+	ear | listen | listening
+👃	mũi	nose | smell
+👄	miệng	mouth
+👅	lưỡi	tongue
+🦷	răng | đau răng+ | nha sĩ	tooth | teeth | dentist
+🦴	xương	bone
+🦶	bàn chân	foot | feet
+👶	em bé | baby | trẻ sơ sinh | trẻ con	baby | babies | newborn
+👦	con trai | cậu bé	boy
+👧	con gái | cô bé	girl
+👨	đàn ông	man | men
+👩	phụ nữ	woman | women
+👴	ông nội | ông ngoại | ông già | cụ ông	grandpa | grandfather | old man
+👵	bà nội | bà ngoại | bà già | cụ bà	grandma | grandmother | granny
+👪	gia đình | cả nhà	family | families
+🙋	có mặt+	
+🤦	trời ạ+ | bó tay+ | hết nói nổi+	facepalm | smh
+🤷	không biết+ | ko biết+ | chả biết+ | hên xui+	idk | shrug | dunno | i don't know+ | i dont know+ | who knows+
+🧑‍⚕️	bác sĩ | y tá	doctor | nurse
+🧑‍🎓	sinh viên | học sinh	student
+🧑‍🏫	giáo viên | thầy giáo | cô giáo | gia sư	teacher | professor | tutor
+🧑‍🍳	đầu bếp	chef
+🧑‍💻	lập trình | lập trình viên | code | coder | dev	coding | programmer | developer | code | programming
+🧑‍🚀	phi hành gia	astronaut
+🧑‍🚒	lính cứu hỏa	firefighter | fireman
+👮	cảnh sát | công an	police | cop | policeman
+🕵️	thám tử | điều tra	detective | spy | spies
+👷	công nhân | thợ xây	builder
+🤴	hoàng tử	prince
+👸	công chúa | nữ hoàng	princess | queen
+👰	cô dâu	bride
+🤵	chú rể	groom
+🤰	bà bầu | có bầu+ | mang thai+ | có thai+	pregnant | pregnancy
+🎅	ông già noel	santa | santa claus
+🦸	siêu nhân | siêu anh hùng | anh hùng	superhero | hero | heroes | superman
+🧙	phù thủy | pháp sư	wizard | witch
+🧚	nàng tiên | bà tiên	fairy | fairies
+🧛	ma cà rồng	vampire
+🧜	nàng tiên cá	mermaid
+🧟	zombie | xác sống	zombie
+💇	cắt tóc+ | làm tóc+	haircut | hairdresser
+💆	massage | mát xa	massage | spa
+🚶	đi bộ+ | đi dạo+	walk | walking
+🏃	chạy | chạy bộ+ | chạy ngay đi+	run | running | jogging | runner | marathon
+💃	nhảy | nhảy múa+ | khiêu vũ+	dance | dancing | dancer
+🕺	disco	disco
+🧘	yoga | tập yoga+ | thiền	yoga | meditation | meditate
+🏊	bơi | đi bơi+ | bơi lội+ | hồ bơi | bể bơi	swim | swimming | swimmer | pool
+🏄	lướt sóng+	surf | surfing
+🚴	đạp xe+	cycling | biking
+🏋️	tập gym+ | gym | phòng gym | tập tạ+ | nâng tạ+	gym | weightlifting | deadlift
+🧗	leo núi+	climbing
+🎿	trượt tuyết+	ski | skiing
+🛀	tắm bồn+	bath | bathing
+
+# Animals
+🐶	chó | con chó | chú chó | chó con | cún | cún con | cún cưng	dog | puppy | puppies | doggo | pup
+🐱	mèo | con mèo | chú mèo | mèo con | miu | meo meo	cat | kitten | kitty | kitties | meow
+🐭	chuột | con chuột	mouse | mice
+🐀	chuột cống	rat
+🐹	hamster | chuột hamster	hamster
+🐰	thỏ | con thỏ | thỏ con	rabbit | bunny | bunnies
+🦊	con cáo	fox | foxes
+🐻	gấu | con gấu	bear
+🐼	gấu trúc | panda	panda
+🐨	koala | gấu túi	koala
+🐯	hổ | con hổ | cọp | con cọp	tiger
+🦁	sư tử | con sư tử	lion
+🐮	bò | con bò | bò sữa	cow
+🐃	trâu | con trâu	buffalo
+🐷	heo | lợn | con heo | con lợn | heo con	pig | piggy
+🐗	lợn rừng | heo rừng	boar
+🐸	ếch | con ếch | con cóc	frog
+🐵	khỉ | con khỉ	monkey
+🦍	khỉ đột	gorilla
+🐔	gà | con gà | gà mái	chicken | hen
+🐓	gà trống	rooster
+🐤	gà con	chick
+🦃	gà tây	turkey
+🐧	chim cánh cụt | cánh cụt	penguin
+🐦	chim | con chim	bird
+🦆	vịt | con vịt	duck
+🦢	thiên nga	swan
+🦅	đại bàng	eagle
+🦉	cú mèo | con cú	owl
+🦜	vẹt | con vẹt	parrot
+🦚	con công	peacock
+🦩	hồng hạc	flamingo
+🕊️	bồ câu | chim bồ câu	dove | pigeon
+🦇	dơi | con dơi	bat | batman
+🐺	sói | chó sói | con sói	wolf | wolves
+🐴	ngựa | con ngựa	horse | pony
+🦄	kỳ lân	unicorn
+🦓	ngựa vằn	zebra
+🦒	hươu cao cổ	giraffe
+🐘	voi | con voi	elephant
+🦏	tê giác	rhino
+🦛	hà mã	hippo
+🐪	lạc đà	camel
+🦘	kangaroo | chuột túi	kangaroo
+🐑	cừu | con cừu	sheep | lamb
+🐐	dê | con dê	goat
+🦌	hươu | con nai	deer | reindeer
+🦔	nhím | con nhím	hedgehog
+🐿️	con sóc	squirrel
+🐾	dấu chân	paw
+🐢	rùa | con rùa	turtle | tortoise
+🐍	con rắn	snake
+🐊	cá sấu	crocodile | alligator
+🐉	rồng | con rồng	dragon
+🦖	khủng long	dinosaur | dino
+🐟	cá | con cá	fish
+🐬	cá heo	dolphin
+🐳	cá voi	whale
+🦈	cá mập	shark
+🐙	bạch tuộc	octopus
+🦑	mực | con mực	squid
+🦐	tôm | con tôm	shrimp | prawn
+🦞	tôm hùm	lobster
+🦀	cua | con cua	crab
+🐌	ốc sên	snail
+🦋	bươm bướm | con bướm	butterfly | butterflies
+🐝	ong | con ong	bee
+🐛	con sâu	bug | caterpillar
+🐜	con kiến	ant
+🐞	bọ rùa	ladybug
+🕷️	nhện | con nhện	spider
+🦂	bọ cạp	scorpion
+🦟	muỗi | con muỗi	mosquito | mosquitoes
+🪳	con gián	cockroach | cockroaches
+
+# Nature, weather
+💐	bó hoa | tặng hoa+	bouquet | flowers
+🌸	hoa | bông hoa | hoa đào | hoa anh đào	flower | blossom | cherry blossom | sakura
+🌹	hoa hồng	rose
+🌻	hoa hướng dương | hướng dương	sunflower
+🌼	hoa mai | hoa cúc	daisy | daisies
+🌷	hoa tulip | tulip	tulip
+🪷	hoa sen	lotus
+🥀	hoa héo | héo	wilted
+🌱	nảy mầm+ | trồng cây+ | mầm	sprout | seedling | plant
+🌳	cây | cây xanh | cây cối | rừng	tree | forest
+🌴	cây dừa	palm tree
+🌵	xương rồng	cactus
+🍀	may mắn+ | cỏ bốn lá | hên | hên quá+	lucky | luck | clover
+🍁	lá phong | mùa thu	maple | autumn
+🍂	lá rụng	
+🍃	lá | lá cây | chiếc lá	leaf | leaves
+🍄	nấm	mushroom
+🌾	lúa | cánh đồng	wheat | harvest
+🌍	trái đất | thế giới | toàn cầu	world | earth | planet | globe
+🌙	trăng | mặt trăng | ánh trăng	moon | night | good night+ | goodnight | gn
+🌕	trăng tròn | trăng rằm	full moon
+☀️	mặt trời | nắng | trời nắng+ | nắng đẹp+ | buổi sáng | chào buổi sáng+	sun | sunny | sunshine | morning | good morning+ | gm
+⭐	ngôi sao | năm sao	star
+🌟	tỏa sáng+	shining | shine
+✨	lấp lánh+ | lung linh+ | kỳ diệu | phép màu	magic | magical | sparkle | sparkling | glitter
+⚡	điện | sét | tia chớp | sấm sét	lightning | electricity | electric | thunder
+🔥	lửa | cháy | hot | cháy quá+ | ngọn lửa	fire | hot | lit | flame | burning
+🌈	cầu vồng	rainbow
+☁️	mây | đám mây	cloud | cloudy
+🌧️	mưa | trời mưa+ | mưa rồi+ | mưa to+	rain | raining | rainy
+⛈️	mưa giông | giông	storm | thunderstorm
+🌀	bão | cơn bão	hurricane | typhoon | cyclone
+🌪️	lốc xoáy	tornado | tornadoes
+❄️	tuyết | tuyết rơi+ | bông tuyết | mùa đông	snow | snowing | winter | snowflake
+⛄	người tuyết	snowman
+💨	gió | gió to+	wind | windy
+🌊	sóng | sóng biển | biển | đại dương	ocean | sea | waves
+💧	giọt nước | uống nước+ | nước lọc	water | droplet
+💦	ướt | mồ hôi | đổ mồ hôi+	sweat | splash
+☔	cái ô | cây dù | áo mưa	umbrella
+🌅	bình minh	sunrise
+🌇	hoàng hôn	sunset
+💥	nổ | bùm | bùng nổ+	boom | explosion | bang
+🏖️	bãi biển | đi biển+ | tắm biển+ | mùa hè | nghỉ mát+	beach | beaches | vacation | summer
+⛰️	núi | ngọn núi	mountain
+🌋	núi lửa	volcano
+🏕️	cắm trại+	camping
+🏝️	đảo | hòn đảo	island
+🏜️	sa mạc	desert
+
+# Food, drink
+🍎	táo | quả táo | trái táo	apple
+🍊	cam | quả cam | nước cam | quýt	orange | tangerine
+🍋	chanh | quả chanh	lemon | lime
+🍌	chuối | quả chuối	banana
+🍉	dưa hấu	watermelon
+🍇	nho | chùm nho	grape
+🍓	dâu tây | quả dâu	strawberry | strawberries
+🍑	quả đào	peach | peaches
+🍒	cherry | quả anh đào	cherry | cherries
+🥭	xoài | quả xoài	mango | mangoes
+🍍	dứa | quả dứa	pineapple
+🥥	dừa | quả dừa | nước dừa	coconut
+🥝	kiwi	kiwi
+🍐	quả lê	pear
+🍈	dưa lưới	melon
+🍅	cà chua	tomato | tomatoes
+🥑	quả bơ | trái bơ	avocado
+🍆	cà tím	eggplant
+🥔	khoai tây	potato | potatoes
+🥕	cà rốt	carrot
+🌽	ngô | bắp ngô	corn
+🌶️	ớt | cay | cay quá+	chili | spicy
+🥒	dưa chuột | dưa leo	cucumber | pickle
+🥦	súp lơ	broccoli
+🥬	rau | rau xanh | rau cải	lettuce | vegetables | veggies
+🧄	tỏi	garlic
+🧅	hành tây	onion
+🥜	đậu phộng | hạt lạc	peanut
+🍞	bánh mì gối	bread | toast
+🥐	croissant | bánh sừng bò	croissant
+🥖	bánh mì	baguette
+🧀	phô mai | pho mát	cheese
+🥚	trứng | quả trứng	egg
+🍳	trứng ốp la | trứng rán | trứng chiên | nấu ăn+ | nấu cơm+	breakfast | fried egg | cooking
+🥞	bánh kếp	pancake
+🧇		waffle
+🥓	thịt xông khói	bacon
+🥩	thịt | thịt bò | bít tết | bò bít tết	meat | steak | beef
+🍗	đùi gà | gà rán | cánh gà	fried chicken | drumstick
+🍖	sườn nướng | thịt nướng | đồ nướng | bbq	ribs | bbq | barbecue
+🌭	xúc xích	hot dog | hotdog | sausage
+🍔	hamburger | burger	burger | hamburger | cheeseburger
+🍟	khoai tây chiên | khoai chiên	fries | french fries
+🍕	pizza	pizza
+🥪	sandwich	sandwich | sandwiches
+🌮	taco	taco
+🌯	burrito	burrito
+🥗	salad | ăn kiêng+ | giảm cân+	salad | diet
+🍝	mì ý | spaghetti	spaghetti | pasta
+🍜	phở | bún | mì | bún bò | bún chả | mì tôm | mì gói | hủ tiếu	ramen | noodle | pho
+🍲	lẩu | ăn lẩu+ | canh | súp	soup | stew | hotpot
+🍛	cà ri	curry
+🍣	sushi	sushi
+🍱	cơm hộp | cơm trưa	bento | lunch | lunches
+🥟	há cảo | sủi cảo | bánh bao	dumpling | gyoza
+🍚	cơm | ăn cơm+ | cơm trắng	rice
+🍙	cơm nắm	onigiri
+🥮	bánh trung thu | trung thu	mooncake
+🍦	kem | ăn kem+ | que kem	ice cream
+🍩	donut | bánh donut	donut | doughnut
+🍪	bánh quy	cookie | biscuit
+🎂	sinh nhật | bánh sinh nhật | chúc mừng sinh nhật+ | mừng sinh nhật+ | sn | hpbd	birthday | happy birthday+ | bday | hbd
+🍰	bánh ngọt | bánh kem | bánh gato | bánh	cake | dessert
+🧁	cupcake	cupcake | muffin
+🥧		pie
+🍫	sô cô la | socola | chocolate	chocolate
+🍬	kẹo	candy | candies
+🍭	kẹo mút	lollipop
+🍯	mật ong	honey
+🥛	sữa | sữa tươi | uống sữa+	milk
+☕	cà phê | cafe | cà phê sữa | cà phê sáng	coffee | cafe | espresso | latte | cappuccino
+🍵	trà | trà xanh | trà đá | uống trà+ | matcha	tea | green tea | matcha
+🧋	trà sữa | trân châu	boba | bubble tea | milk tea
+🥤	nước ngọt | coca | pepsi | sinh tố	soda | coke | smoothie
+🧃	nước ép	juice
+🍺	bia | uống bia+ | cốc bia	beer
+🍻	nhậu | đi nhậu+ | cụng ly+ | nâng ly+ | dô | dzô	cheers | drinks
+🍷	rượu | rượu vang | uống rượu+	wine
+🍸	cocktail	cocktail | martini
+🍾	sâm panh	champagne
+🧊	đá lạnh | nước đá	ice
+🍽️	ăn | đi ăn+ | ăn uống+ | ăn trưa+ | ăn tối+ | nhà hàng | đói | đói bụng+	dinner | restaurant | eat | eating | hungry | food
+🍿	bỏng ngô | bắp rang | bắp rang bơ	popcorn
+🧈	bơ	butter
+🧂	muối	salt
+🥄	thìa | muỗng	spoon
+🔪	dao | con dao	knife | knives
+🥢	đũa | đôi đũa	chopsticks
+
+# Parties, sports, games, arts
+🎉	chúc mừng+ | xin chúc mừng+ | chúc mừng bạn+ | mừng quá+	congrats | congratulations | congratulation | celebration | woohoo | anniversary
+🎊	năm mới | chúc mừng năm mới+ | hpny	happy new year+ | new year | hny
+🎆	pháo hoa | bắn pháo hoa+ | giao thừa	fireworks | firework
+🧧	lì xì | bao lì xì | tết | mừng tuổi+ | tết nguyên đán | chúc tết+	lunar new year | red envelope
+🎁	quà | món quà | tặng quà+ | quà tặng | hộp quà | quà sinh nhật | tặng	gift | presents
+🎈	bóng bay	balloon
+🎄	noel | giáng sinh | giáng sinh vui vẻ+ | cây thông noel	christmas | xmas | merry christmas+
+🎃	halloween | bí ngô	halloween | pumpkin
+🏆	vô địch+ | cúp | quán quân | giải nhất | thắng | thắng rồi+ | chiến thắng+	champion | trophy | trophies | winner | win | winning
+🥇	huy chương vàng | hạng nhất	gold medal | first place
+🏅	huy chương	medal
+⚽	bóng đá | đá bóng+ | đá banh+	soccer | football | world cup
+🏀	bóng rổ	basketball | nba
+🏐	bóng chuyền	volleyball
+🎾	quần vợt | tennis	tennis
+🏸	cầu lông	badminton
+🏓	bóng bàn	ping pong | table tennis
+🎱	bi a | bida	billiards
+⚾	bóng chày	baseball
+🏈		super bowl | touchdown
+🥊	boxing | đấm bốc | quyền anh	boxing
+🥋	karate | taekwondo | judo | học võ+	karate | taekwondo | judo | martial arts
+🎳	bowling	bowling
+⛳	golf | chơi golf+	golf
+🎣	câu cá+	fishing
+🎮	game | chơi game+ | trò chơi | chơi điện tử+	game | gaming | gamer | video game | playstation | xbox
+🎲	xúc xắc	dice | board game
+🧩	xếp hình+ | ghép hình+	puzzle
+♟️	cờ vua | đánh cờ+	chess
+🎯	mục tiêu | trúng đích+ | trúng phóc+ | chính xác+	target | goal | bullseye | exactly
+🎨	vẽ | vẽ tranh+ | tô màu+ | hội họa	art | painting | paint | drawing | artist
+🎬	phim | xem phim+ | coi phim+ | điện ảnh	movie | film | cinema
+🎤	hát | ca hát+ | karaoke | ca sĩ	sing | singing | singer | karaoke
+🎧	nghe nhạc+ | tai nghe	headphones | podcast | spotify
+🎵	nhạc | âm nhạc | bài hát	music | song | melody
+🎸	guitar | đàn guitar	guitar
+🎹	piano | đàn piano	piano
+🎻	violin	violin
+🥁	đánh trống+	drum | drummer
+🎭	diễn kịch+ | sân khấu | drama	theater | theatre | drama
+🎪	rạp xiếc | xiếc	circus
+🎡	đu quay	ferris wheel | amusement park
+🎢	tàu lượn | tàu lượn siêu tốc	roller coaster
+🎟️	vé	ticket
+🪁	diều | thả diều+	kite
+
+# Travel, places
+🚗	ô tô | xe hơi | lái xe+	car | driving | road trip
+🚕	taxi | grab	taxi | cab | uber
+🚌	xe buýt | xe bus	bus | buses
+🏎️	đua xe+	race car | racing
+🚑	xe cứu thương | cấp cứu	ambulance | emergency
+🚒	xe cứu hỏa | chữa cháy+	fire truck
+🚚	xe tải | giao hàng+ | shipper	truck | delivery
+🚲	xe đạp	bike | bicycle
+🛵	xe máy | xe ga	scooter | moped
+🏍️	mô tô	motorcycle | motorbike
+🚆	tàu hỏa | xe lửa	train
+🚇	tàu điện ngầm | metro	subway | metro
+✈️	máy bay | bay | chuyến bay | du lịch+ | đi du lịch+	plane | airplane | flight | travel | traveling | trip
+🛫	cất cánh+	takeoff
+🛬	hạ cánh+	landing
+🚀	tên lửa | bứt phá+	rocket | launch
+🛸	đĩa bay | ufo	ufo
+🚁	trực thăng | máy bay trực thăng	helicopter
+⛵	thuyền | con thuyền | thuyền buồm	boat | sailing | sailboat
+🚢	tàu thủy | con tàu	ship | cruise
+⚓	mỏ neo	anchor
+🚦	đèn giao thông | đèn đỏ | kẹt xe+ | tắc đường+	traffic | traffic light
+⛽	xăng | đổ xăng+ | cây xăng	gas station | fuel | petrol
+🗺️	bản đồ	map
+📍	địa chỉ | vị trí | địa điểm | ở đâu+	location | address | addresses
+🧭	la bàn	compass
+🧳	hành lý | vali	luggage | suitcase | packing
+🏠	nhà | ngôi nhà | ở nhà+ | về nhà+	home | house
+🏢	công ty | văn phòng | tòa nhà	office | company | companies | building
+🏫	trường học | ngôi trường	school | college | university
+🏥	bệnh viện | phòng khám	hospital | clinic
+🏦	ngân hàng	bank
+🏨	khách sạn	hotel
+🏪	cửa hàng | siêu thị | tạp hóa	store | shop | supermarket
+⛪	nhà thờ	church | churches
+🛕	chùa | đi chùa+	temple
+🏛️	bảo tàng	museum
+🏰	lâu đài	castle
+💒	đám cưới | cưới | tiệc cưới	wedding
+🗽		statue of liberty | nyc | new york
+🌉	cây cầu	bridge
+🏙️	thành phố	city | cities | downtown
+🏟️	sân vận động	stadium
+
+# Things
+📱	điện thoại | iphone | đt | sđt	phone | iphone | cellphone | smartphone
+📞	gọi | gọi điện+ | cuộc gọi | gọi lại+ | alo	call | calling | phone call
+💻	máy tính | laptop | macbook	laptop | computer | macbook
+⌨️	bàn phím	keyboard
+🖨️	máy in	printer
+📷	máy ảnh | chụp ảnh+ | chụp hình+	camera | photo | photography
+📸	bức ảnh | tấm ảnh | sống ảo+	picture | pic
+🎥	quay phim+ | quay video+ | video | clip	video | filming
+📺	tivi | ti vi | xem tivi+ | netflix	tv | television | netflix
+💡	ý tưởng | sáng kiến | bóng đèn | mẹo	idea | light bulb
+🔦	đèn pin	flashlight
+🕯️	nến | ngọn nến	candle
+📚	sách | học | học bài+ | cuốn sách | quyển sách | đọc sách+ | thư viện | ôn thi+ | ôn bài+	books | study | studying | library | libraries
+📖	đọc | đọc truyện+ | truyện	book | reading | story | stories
+🎒	đi học+ | ba lô | cặp sách	backpack
+📝	bài tập | ghi chú | làm bài+ | thi | kiểm tra+ | bài thi | kỳ thi | btvn	homework | note | exam | test | quiz | quizzes | essay
+🎓	tốt nghiệp+ | đại học	graduation | graduate | graduated | graduating
+✏️	bút chì	pencil
+🖊️	bút | cây bút | bút bi	pen
+✂️	cái kéo | cắt	scissors | cut
+📎	đính kèm+ | kẹp giấy	attached | attachment | paperclip
+📌	ghim | lưu ý+	pin | pinned
+📅	lịch | cuộc hẹn | lịch hẹn	calendar | schedule | date | appointment
+⏰	báo thức | đồng hồ | mấy giờ+ | deadline | dậy | dậy đi+ | thức dậy+ | trễ rồi+ | muộn rồi+	alarm | clock | deadline | late | wake up+
+⏳	chờ | đợi | chờ chút+ | đợi chút+ | đợi tí+ | đợi xíu+	wait | waiting | loading
+💰	tiền | kiếm tiền+ | lương	money | cash | salary | salaries | payday
+💸	hết tiền+ | tốn tiền+ | cháy túi+ | chuyển khoản+ | chuyển tiền+	expensive
+💳	thẻ | thẻ tín dụng | thanh toán+	credit card | payment
+💎	kim cương	diamond | gem
+💍	nhẫn | cầu hôn+ | kết hôn+ | đính hôn+ | nhẫn cưới	ring | engaged | engagement | marry | marriage | married
+👑	vua | vương miện	king | crown
+👗	váy | đầm	dress | dresses
+👕	áo | áo phông | áo thun	shirt | tshirt | t shirt
+👖	quần | quần jean | quần bò	jeans | pants
+👟	giày | đôi giày | giày thể thao | sneaker	shoes | sneakers | shoe
+👠	giày cao gót | cao gót	heels | high heels
+👜	túi xách	handbag | purse
+🛍️	mua sắm+ | shopping | sale | săn sale+ | shopee	shopping | mall | sale
+🛒	mua | mua hàng+ | đặt hàng+ | giỏ hàng	groceries | grocery | buy | cart
+👓	mắt kính | đeo kính+	glasses
+🕶️	kính râm	sunglasses
+💄	son | son môi | trang điểm+ | makeup	lipstick | makeup
+💊	thuốc | uống thuốc+ | viên thuốc	medicine | pill | meds
+💉	tiêm | vắc xin | vaccine | tiêm chủng+	vaccine | injection | vaccinated
+🩹		bandage
+🦠	virus | covid | corona	virus | viruses | covid | corona | germs | bacteria
+🧼	xà phòng | rửa tay+	soap
+🚿	tắm | đi tắm+	shower
+🛁	bồn tắm	bathtub
+🚽	nhà vệ sinh | toilet | wc | đi vệ sinh+	toilet | bathroom | restroom
+🧻	giấy vệ sinh	toilet paper
+🧹	dọn dẹp+ | dọn nhà+ | quét nhà+	cleaning | broom
+🛏️	giường | phòng ngủ	bed | bedroom
+🛋️	sofa | ghế sofa	couch | couches | sofa
+🚪	cửa | cánh cửa | mở cửa+ | đóng cửa+	door
+🔑	chìa khóa	key
+🔒	khóa | mật khẩu | bảo mật+ | riêng tư+	lock | locked | password | security
+🔨	búa | cái búa	hammer
+🔧	sửa | sửa chữa+	fix | repair | wrench | fixing
+⚙️	cài đặt+ | thiết lập+	settings | gear
+🧲	nam châm	magnet
+💣	bom	bomb
+⚔️	chiến đấu+ | đánh nhau+	battle | sword
+🛡️	bảo vệ+	shield | protect | protection
+🔍	tìm | tìm kiếm+	search | searching
+🗑️	rác | thùng rác | xóa	trash | garbage | delete
+📦	đơn hàng | bưu kiện | gói hàng | đóng gói+	package | parcel | box | boxes
+✉️	lá thư | phong bì	letter | envelope
+📧	email | gmail	email | gmail
+💬	tin nhắn | nhắn tin+ | nhắn | chat | bình luận+ | inbox	message | chat | comment | texting
+📢	thông báo+ | loa	announcement | attention
+🔔	chuông | nhắc | nhắc nhở+	bell | notification | reminder
+🔊	ồn | ồn ào+	loud | volume | speaker
+🔇	tắt tiếng+ | im đi+	mute | silence | silent
+📰	tin tức | đọc báo+ | tờ báo	news | newspaper
+📈	tăng | tăng trưởng+ | chứng khoán | lãi	growth | increase | stocks | profit
+📉	giảm | thua lỗ+	decrease | decline
+📊	báo cáo | thống kê | số liệu | dữ liệu	report | statistics | stats | data | chart
+💼	đi làm+ | công việc | họp | cuộc họp | việc làm	work | job | business | businesses | meeting | working
+🔋	pin | sạc | sạc pin+	battery | batteries | charging | recharge
+🪫	hết pin+	low battery+
+🔌	cắm điện+	charger
+📶	wifi	wifi | signal
+🌐	website | trang web | internet	website | internet
+🔗	link | đường link | đường dẫn	link
+🖼️	bức tranh	artwork
+🧸	gấu bông | đồ chơi	teddy | teddy bear | toy
+🪞	gương	mirror
+🧦	đôi tất | đôi vớ	socks | sock
+🧤	găng tay	gloves | glove
+🧣	khăn quàng | khăn len	scarf | scarves
+🧥	áo khoác	coat | jacket
+🎀	nơ | ruy băng	ribbon
+👙	bikini | đồ bơi	bikini | swimsuit
+🧢	mũ | nón	cap
+🎩		hat
+⛑️	mũ bảo hiểm	helmet
+🔮	xem bói+ | bói	tarot | crystal ball
+🚬	thuốc lá | hút thuốc+	cigarette | smoking
+🚭	bỏ thuốc+	no smoking+ | quit smoking+
+
+# Signs
+🚫	cấm | nghiêm cấm+ | bị cấm+	banned | forbidden | not allowed+
+⚠️	cảnh báo+ | cẩn thận+ | nguy hiểm+ | chú ý+	warning | careful | caution | danger | dangerous | beware
+🛑	dừng | dừng lại+ | stop	stop
+✅	xong | xong rồi+ | hoàn thành+ | đúng | đúng rồi+ | done	done | correct | completed | complete | finished | confirmed | verified
+❌	sai | sai rồi+ | hủy	wrong | incorrect | cancel | cancelled | canceled
+❓	hỏi | câu hỏi | tại sao+ | vì sao+ | thắc mắc+	question | why
+❗	quan trọng+ | khẩn cấp+ | gấp	important | urgent
+💯	chuẩn luôn+ | quá chuẩn+ | chuẩn rồi+ | trăm phần trăm+	hundred
+♻️	tái chế+	recycle | recycling
+☯️	âm dương	yin yang
+🆘	cứu với+ | cứu tôi+ | cứu em+ | sos	sos
+🆓	miễn phí+ | free	free
+
+# Countries that go by other names than those of their flags
+🇻🇳	việt nam | tiếng việt | người việt | vn	vietnam | vietnamese
+🇺🇸	mỹ | nước mỹ | hoa kỳ | người mỹ	usa | america | united states | american
+🇬🇧	nước anh | tiếng anh	uk | england | britain | great britain
+🇯🇵	nhật bản | nước nhật | tiếng nhật | người nhật	japan | japanese
+🇰🇷	hàn quốc | tiếng hàn | người hàn	korea | south korea | korean
+🇨🇳	trung quốc | tiếng trung	china | chinese
+🇫🇷	nước pháp | tiếng pháp	france | french
+🇩🇪	nước đức | tiếng đức	germany | german
+🇷🇺	nước nga | tiếng nga	russia | russian
+🇮🇹	italy | nước ý	italy | italian
+🇪🇸	tây ban nha	spain | spanish
+🇹🇭	thái lan	thailand | thai
+🇹🇷	thổ nhĩ kỳ	
+🇺🇦	ukraine	ukraine

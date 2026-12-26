@@ -37,6 +37,8 @@ final class TypingModels implements AutoCloseable {
   /** Main thread only. */
   private final Map<String, NextKeys> ready = new HashMap<>();
   private final Set<String> asked = new HashSet<>();
+  private Map<String, EmojiWords> emoji = Map.of();
+  private boolean emojiAsked;
   /** Null once this is closed. */
   private volatile Data data;
 
@@ -59,6 +61,23 @@ final class TypingModels implements AutoCloseable {
                 });
         });
     return null;
+  }
+
+  /** The emoji that words of a typing language stand for, or null while they load. Main thread only. */
+  EmojiWords emoji(String language) {
+    if (!emojiAsked && data != null) {
+      emojiAsked = true;
+      worker.execute(
+          () -> {
+            Data open = data;
+            Map<String, EmojiWords> loaded = open == null ? Map.of() : open.emoji();
+            main.post(
+                () -> {
+                  if (data != null) emoji = loaded;
+                });
+          });
+    }
+    return emoji.get(language);
   }
 
   /** Tells names such as Jimmy and Messenger; for any thread, and never waits for the data. */
@@ -99,6 +118,7 @@ final class TypingModels implements AutoCloseable {
   public void close() {
     data = null;
     ready.clear();
+    emoji = Map.of();
     worker.shutdown();
   }
 
@@ -121,6 +141,9 @@ final class TypingModels implements AutoCloseable {
     private SwipeEncoder encoder;
     private EnglishSwipes englishSwipes;
     private VietnameseSwipes vietnameseSwipes;
+    /** Guarded by a lock of its own, as this small table need not wait for all the words. */
+    private Map<String, EmojiWords> emoji;
+    private final Object emojiLock = new Object();
     /** Tells names as far as the word data is loaded. */
     volatile Predicate<String> names = word -> false;
 
@@ -220,6 +243,18 @@ final class TypingModels implements AutoCloseable {
         englishPhrases = phrases;
         english = loaded;
         names = loaded::name;
+      }
+    }
+
+    Map<String, EmojiWords> emoji() {
+      synchronized (emojiLock) {
+        if (emoji == null)
+          try (var words = assets.open("emoji/words.tsv")) {
+            emoji = EmojiWords.load(words);
+          } catch (IOException missing) {
+            emoji = Map.of(); // Words are offered without them.
+          }
+        return emoji;
       }
     }
 

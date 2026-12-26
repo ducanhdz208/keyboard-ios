@@ -433,36 +433,57 @@ public final class ImeCompatibilityTest {
     expect(field, "");
   }
 
+  /** The middle of the strip's cells, from left to right. */
+  private void tapStrip(int cell) {
+    tap(196.5f + 393 * cell, stripY());
+  }
+
+  private float stripY() {
+    return KeyboardProofView.boardBottom(false)
+        - KeyboardProofView.boardUnits(new KeyboardSettings(context), false)
+        - KeyboardProofView.STRIP / 2;
+  }
+
+  /** Browsers ask for this in private windows: words, emoji and the microphone work, but nothing is kept. */
   @Test
-  public void noLearningEditorSuppressesTheClipboardOfferAndSuggestionStrip() throws Exception {
+  public void aFieldThatAsksNotToLearnKeepsItsSuggestionsAndForgets() throws Exception {
     EditText message = focus(R.id.test_message);
     ClipboardManager clipboard = context.getSystemService(ClipboardManager.class);
     AtomicReference<ClipData> previous = new AtomicReference<>();
-    instrumentation.runOnMainSync(() -> {
-      previous.set(clipboard.getPrimaryClip());
-      clipboard.setPrimaryClip(ClipData.newPlainText("synthetic test", "SYNTHETIC_CLIPBOARD"));
-    });
-    prefs.edit().putBoolean("suggestions", true).putBoolean("clipboard_suggest", true).commit();
+    instrumentation.runOnMainSync(() -> previous.set(clipboard.getPrimaryClip()));
+    prefs.edit().putBoolean("suggestions", true).putBoolean("clipboard_suggest", true).putBoolean("autocorrect", true)
+        .commit();
     try {
       focus(R.id.test_message);
       int offeredHeight = keyboardBounds().height();
-      screenshot("clipboard-normal-field");
       focus(R.id.test_password);
-      int privateHeight = keyboardBounds().height();
-      assertTrue("Positive control: normal field did not show its clipboard strip",
-          offeredHeight > privateHeight);
-      instrumentation.runOnMainSync(() -> {
-        message.setImeOptions(message.getImeOptions()
-            | android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
-        message.setText("synthetic");
-        message.setSelection(message.length());
-      });
+      assertTrue("Passwords have no strip", offeredHeight > keyboardBounds().height());
+      instrumentation.runOnMainSync(() -> message.setImeOptions(message.getImeOptions()
+          | android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING));
       focus(R.id.test_message);
-      screenshot("clipboard-private-field");
-      assertEquals("No-learning field must hide suggestions and clipboard", privateHeight,
-          keyboardBounds().height());
-      key("A", false);
-      expect(message, "synthetica");
+      assertEquals("The strip is there", offeredHeight, keyboardBounds().height());
+      instrumentation.runOnMainSync(
+          () -> clipboard.setPrimaryClip(ClipData.newPlainText("synthetic test", "SYNTHETIC_PRIVATE")));
+      SystemClock.sleep(300);
+      tapStrip(1); // Where the clipboard list opens in other fields.
+      SystemClock.sleep(300);
+      keyboardBounds();
+      typeUntil(message, "teh ", "the ");
+      screenshot("no-learning-field");
+      type("zorblax zorblax zorblax ");
+      expect(message, "the zorblax zorblax zorblax ");
+      key("emoji", false);
+      assertTrue(imeNode("😀").performAction(AccessibilityNodeInfo.ACTION_CLICK));
+      expect(message, "the zorblax zorblax zorblax 😀");
+      focus(R.id.test_search);
+      SystemClock.sleep(300);
+      assertEquals("No recent emoji", "", prefs.getString("emoji_recent", ""));
+      assertFalse("No copy", ClipboardFile.read(context).join().items().stream()
+          .anyMatch(item -> item.text().equals("SYNTHETIC_PRIVATE")));
+      File learned = new File(context.getNoBackupFilesDir(), "learned_words.txt");
+      if (learned.exists())
+        assertFalse("No word", new String(java.nio.file.Files.readAllBytes(learned.toPath()), StandardCharsets.UTF_8)
+            .contains("zorblax"));
     } finally {
       prefs.edit().putBoolean("clipboard_suggest", false).commit();
       instrumentation.runOnMainSync(() -> {
@@ -472,33 +493,37 @@ public final class ImeCompatibilityTest {
     }
   }
 
-  /** Authenticators and password managers mark what they copy as sensitive. */
+  /** Authenticators and password managers mark what they copy as sensitive. Other apps do not. */
   @Test
   public void aCopiedPasswordIsInTheListButNotReadableInItsFile() throws Exception {
     ClipboardManager clipboard = context.getSystemService(ClipboardManager.class);
     AtomicReference<ClipData> previous = new AtomicReference<>();
-    String password = "SYNTHETIC_PASSWORD";
+    String password = "SYNTHETIC_PASSWORD", unmarked = "SYNTHETIC_UNMARKED";
     prefs.edit().putBoolean("clipboard_suggest", true).commit();
     try {
       EditText field = focus(R.id.test_message);
       instrumentation.runOnMainSync(() -> {
         previous.set(clipboard.getPrimaryClip());
+        clipboard.setPrimaryClip(ClipData.newPlainText("synthetic test", unmarked));
+      });
+      SystemClock.sleep(300);
+      instrumentation.runOnMainSync(() -> {
         ClipData copied = ClipData.newPlainText("synthetic test", password);
         PersistableBundle extras = new PersistableBundle();
         extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true);
         copied.getDescription().setExtras(extras);
         clipboard.setPrimaryClip(copied);
       });
-      instrumentation.waitForIdleSync();
-      tap(589, KeyboardProofView.boardBottom(false)
-          - KeyboardProofView.boardUnits(new KeyboardSettings(context), false)
-          - KeyboardProofView.STRIP / 2);
+      SystemClock.sleep(300);
+      tapStrip(1);
       AccessibilityNodeInfo item = imeNode(password);
+      imeNode(unmarked);
+      List<ClipboardHistory.Item> saved = ClipboardFile.read(context).join().items(); // After all that is to be written.
+      assertEquals(List.of(password, unmarked), List.of(saved.get(0).text(), saved.get(1).text()));
       String file = new String(
-          java.nio.file.Files.readAllBytes(new File(context.getNoBackupFilesDir(), "clipboard_history.txt").toPath()),
-          StandardCharsets.UTF_8);
-      assertTrue(file, file.startsWith("clipboard-v2") && file.contains("v1:"));
-      assertFalse(file, file.contains(password));
+          java.nio.file.Files.readAllBytes(ClipboardFile.of(context).toPath()), StandardCharsets.UTF_8);
+      assertTrue(file, file.startsWith("clipboard-sealed\nv1:"));
+      assertFalse(file, file.contains("SYNTHETIC"));
       assertTrue(item.performAction(AccessibilityNodeInfo.ACTION_CLICK));
       expect(field, password);
     } finally {
@@ -788,6 +813,179 @@ public final class ImeCompatibilityTest {
       SystemClock.sleep(Math.max(0, down + 10L * i - SystemClock.uptimeMillis()));
     }
     instrumentation.waitForIdleSync();
+  }
+
+  /** @param points the place of each finger, x and y */
+  private void send(long down, int action, int[] fingers, float... points) {
+    var properties = new MotionEvent.PointerProperties[fingers.length];
+    var coords = new MotionEvent.PointerCoords[fingers.length];
+    for (int i = 0; i < fingers.length; i++) {
+      properties[i] = new MotionEvent.PointerProperties();
+      properties[i].id = fingers[i];
+      properties[i].toolType = MotionEvent.TOOL_TYPE_FINGER;
+      coords[i] = new MotionEvent.PointerCoords();
+      coords[i].x = points[2 * i];
+      coords[i].y = points[2 * i + 1];
+      coords[i].pressure = coords[i].size = 1;
+    }
+    MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, fingers.length, properties, coords,
+        0, 0, 1, 1, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+    assertTrue("Touch injection rejected", instrumentation.getUiAutomation().injectInputEvent(event, true));
+    event.recycle();
+  }
+
+  private float[] middle(String label) throws Exception {
+    for (int i = 0; i < letterKeys.length(); i++) {
+      if (!letterKeys.getJSONObject(i).getString("label").equals(label)) continue;
+      JSONArray r = letterKeys.getJSONObject(i).getJSONArray("rect");
+      return new float[] {(float) (r.getDouble(0) + r.getDouble(2)) / 2, (float) (r.getDouble(1) + r.getDouble(3)) / 2};
+    }
+    throw new AssertionError("Unknown key " + label);
+  }
+
+  /** Two thumbs in fast typing: the second one is down before the first is let go of. Places are in the layout. */
+  private void overlap(float[] first, float[] second) {
+    Rect rect = keyboardBounds();
+    float unit = rect.width() / 1179f;
+    float ax = rect.left + first[0] * unit, ay = designToScreenY(rect, first[1]);
+    float bx = rect.left + second[0] * unit, by = designToScreenY(rect, second[1]);
+    int up = 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT;
+    long down = SystemClock.uptimeMillis();
+    send(down, MotionEvent.ACTION_DOWN, new int[] {0}, ax, ay);
+    SystemClock.sleep(30);
+    send(down, MotionEvent.ACTION_POINTER_DOWN | up, new int[] {0, 1}, ax, ay, bx, by);
+    SystemClock.sleep(30);
+    send(down, MotionEvent.ACTION_POINTER_UP, new int[] {0, 1}, ax, ay, bx, by);
+    SystemClock.sleep(30);
+    send(down, MotionEvent.ACTION_UP, new int[] {1}, bx, by);
+    instrumentation.waitForIdleSync();
+  }
+
+  /** Types keys anew until they give this text: the words of a language load with the first field. */
+  private void typeUntil(EditText field, String keys, String wanted) throws Exception {
+    for (int i = 0; i < 40 && !wanted.contentEquals(field.getText()); i++) {
+      if (i > 0) SystemClock.sleep(500);
+      write(field, "");
+      type(keys.stripTrailing());
+      SystemClock.sleep(300);
+      if (keys.endsWith(" ")) type(" ");
+      SystemClock.sleep(200);
+    }
+    expect(field, wanted);
+  }
+
+  @Test
+  public void fastThumbsLoseNeitherTheCapitalNorTheSuggestion() throws Exception {
+    prefs.edit().putBoolean("auto_caps", true).putBoolean("suggestions", true).putBoolean("autocorrect", true)
+        .putBoolean("learn_typing", false).commit();
+    EditText field = focus(R.id.test_message);
+    write(field, "Hi.");
+    overlap(middle("space"), middle("A"));
+    expect(field, "Hi. A");
+    write(field, "Hi");
+    overlap(middle("space"), middle("A"));
+    expect(field, "Hi a");
+    // Shift under one thumb counts for the letter under the other.
+    write(field, "hi ");
+    overlap(middle("shift"), middle("A"));
+    expect(field, "hi A");
+    // And for a sentence that is to begin in small letters.
+    write(field, "Hi. ");
+    overlap(middle("shift"), middle("A"));
+    expect(field, "Hi. a");
+    // A space ends it, as it does without haste.
+    write(field, "hi");
+    key("shift", false);
+    overlap(middle("space"), middle("A"));
+    expect(field, "hi a");
+
+    prefs.edit().putBoolean("auto_caps", false).commit();
+    typeUntil(field, "teh ", "the ");
+    write(field, "");
+    type("teh");
+    SystemClock.sleep(400);
+    overlap(new float[] {589.5f, stripY()}, middle("A"));
+    expect(field, "the a");
+  }
+
+  @Test
+  public void returnOnTheNumberPageBringsACapitalWithTheLetters() throws Exception {
+    JSONArray numbers =
+        new JSONObject(new String(context.getAssets().open("geometry.json").readAllBytes(), StandardCharsets.UTF_8))
+            .getJSONObject("states").getJSONArray("numbers");
+    prefs.edit().putBoolean("auto_caps", true).commit();
+    EditText field = focus(R.id.test_message);
+    write(field, "Hi");
+    key("123", false);
+    key(numbers, "1");
+    key(numbers, "return");
+    key(numbers, "ABC");
+    key("A", false);
+    expect(field, "Hi1\nA");
+    key("123", false);
+    key(numbers, "2");
+    key(numbers, "ABC");
+    key("B", false);
+    expect(field, "Hi1\nA2b");
+  }
+
+  /** An app may give the return key a label and an action of its own. */
+  @Test
+  public void theReturnKeyAsksForTheActionOfTheApp() throws Exception {
+    EditText search = activity.findViewById(R.id.test_search);
+    AtomicInteger asked = new AtomicInteger(-1);
+    instrumentation.runOnMainSync(() -> {
+      search.setImeActionLabel("Post", 4242);
+      search.setOnEditorActionListener((view, action, event) -> {
+        asked.set(action);
+        return true;
+      });
+    });
+    focus(R.id.test_search);
+    screenshot("return-label");
+    key("return", false);
+    await("the action", () -> asked.get() >= 0);
+    assertEquals(4242, asked.get());
+  }
+
+  /** The end of ❤️ is a sign of its own, which once was taken for a letter and ended the keyboard. */
+  @Test
+  public void aWordMayStartRightAfterAnEmoji() throws Exception {
+    prefs.edit().putBoolean("suggestions", true).putBoolean("learn_typing", false).commit();
+    EditText field = focusInVietnamese();
+    typeUntil(field, "khoong ", "không ");
+    write(field, "❤️");
+    type("khoong");
+    SystemClock.sleep(500);
+    expect(field, "❤️không");
+  }
+
+  @Test
+  public void theStripOffersAnEmojiForTheWord() throws Exception {
+    prefs.edit().putBoolean("suggestions", true).putBoolean("learn_typing", false).putString("skin", "🏼").commit();
+    EditText field = focusInVietnamese();
+    typeUntil(field, "khoong ", "không ");
+    write(field, "anh ");
+    type("tim");
+    SystemClock.sleep(400);
+    screenshot("emoji-suggestion");
+    tapStrip(2);
+    expect(field, "anh ❤️ ");
+    type("tim ");
+    SystemClock.sleep(400);
+    screenshot("emoji-after-the-word");
+    tapStrip(2);
+    expect(field, "anh ❤️ tim ❤️ ");
+    write(field, "");
+    type("traf suwxa");
+    SystemClock.sleep(400);
+    tapStrip(2);
+    expect(field, "🧋 ");
+    type("toots"); // tốt
+    SystemClock.sleep(400);
+    tapStrip(2);
+    expect(field, "🧋 👍🏼 ");
+    await("the recent emoji", () -> prefs.getString("emoji_recent", "").equals("👍🏼|🧋|❤️"));
   }
 
   @Test
@@ -1157,6 +1355,27 @@ public final class ImeCompatibilityTest {
       expect(field, "próba beszéd");
       tap(1072, 2436);
       expect(field, "próba beszéd próba");
+    });
+  }
+
+  /** The way home starts at the bottom edge, where the microphone is, and Android then takes the touch away. */
+  @Test
+  public void aSwipeFromTheMicrophoneDoesNotListen() throws Exception {
+    withSyntheticSpeech(() -> {
+      EditText field = focus(R.id.test_message);
+      Rect rect = keyboardBounds();
+      float x = rect.left + 1072f * rect.width() / 1179f, y = designToScreenY(rect, 2436f), far = rect.height() / 3f;
+      for (int last : new int[] {MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_UP}) {
+        long down = SystemClock.uptimeMillis();
+        send(down, MotionEvent.ACTION_DOWN, new int[] {0}, x, y);
+        SystemClock.sleep(200); // Long enough for a recognizer to say something.
+        for (int i = 1; i <= 5; i++) send(down, MotionEvent.ACTION_MOVE, new int[] {0}, x, y - far * i / 5);
+        send(down, last, new int[] {0}, x, y - far);
+        SystemClock.sleep(700);
+        expect(field, "");
+      }
+      tap(1072, 2436); // A tap still does.
+      expect(field, "próba");
     });
   }
 

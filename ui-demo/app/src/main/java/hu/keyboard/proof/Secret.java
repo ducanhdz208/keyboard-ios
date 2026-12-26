@@ -93,7 +93,8 @@ enum Secret {
     }
   }
 
-  private static SecretKey key() throws GeneralSecurityException, java.io.IOException {
+  /** One at a time: two that both find no key yet would each make one, and what the first encrypted be lost. */
+  private static synchronized SecretKey key() throws GeneralSecurityException, java.io.IOException {
     KeyStore keys = KeyStore.getInstance(KEYSTORE);
     keys.load(null);
     if (keys.getKey(ALIAS, null) instanceof SecretKey there) return there;
@@ -145,7 +146,7 @@ enum Secret {
     return "";
   }
 
-  /** Whether a text holds something that the clipboard list must not write to its file as it is. */
+  /** Whether a text holds a key or token, which nobody else may see in the clipboard list either. */
   static boolean in(String text) {
     for (Secret one : values()) if (!one.find(text).isEmpty()) return true;
     return false;

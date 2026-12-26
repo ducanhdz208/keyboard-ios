@@ -7,25 +7,64 @@ import android.view.inputmethod.EditorInfo;
 import org.junit.Test;
 
 public final class EnterKeyTest {
+  private static EditorInfo editor(int imeOptions) {
+    EditorInfo info = new EditorInfo();
+    info.imeOptions = imeOptions;
+    return info;
+  }
+
+  private static EditorInfo editor(int imeOptions, String label, int id) {
+    EditorInfo info = editor(imeOptions);
+    info.actionLabel = label;
+    info.actionId = id;
+    return info;
+  }
+
   @Test public void primaryActionsAreBlueLikeIos() {
-    assertTrue(EnterKey.primary(EditorInfo.IME_ACTION_SEARCH, false));
-    assertTrue(EnterKey.primary(EditorInfo.IME_ACTION_GO, false));
-    assertTrue(EnterKey.primary(EditorInfo.IME_ACTION_SEND, false));
-    assertTrue(EnterKey.primary(EditorInfo.IME_ACTION_DONE, false));
+    for (int action :
+        new int[] {
+          EditorInfo.IME_ACTION_SEARCH, EditorInfo.IME_ACTION_GO, EditorInfo.IME_ACTION_SEND, EditorInfo.IME_ACTION_DONE
+        }) {
+      assertTrue(EnterKey.primary(editor(action), false));
+      assertTrue(EnterKey.acts(editor(action)));
+      assertEquals(action, EnterKey.action(editor(action)));
+    }
   }
 
   @Test public void nextAndPlainReturnStayOrdinary() {
-    assertFalse(EnterKey.primary(EditorInfo.IME_ACTION_NEXT, false));
-    assertFalse(EnterKey.primary(EditorInfo.IME_ACTION_UNSPECIFIED, false));
-    assertFalse(EnterKey.primary(EditorInfo.IME_ACTION_NONE, false));
+    assertFalse(EnterKey.primary(editor(EditorInfo.IME_ACTION_NEXT), false));
+    assertTrue(EnterKey.acts(editor(EditorInfo.IME_ACTION_NEXT)));
+    for (int action : new int[] {EditorInfo.IME_ACTION_UNSPECIFIED, EditorInfo.IME_ACTION_NONE}) {
+      assertFalse(EnterKey.primary(editor(action), false));
+      assertFalse("A new line", EnterKey.acts(editor(action)));
+    }
+    assertFalse("No field", EnterKey.primary(null, false));
   }
 
   @Test public void noEnterActionFlagWins() {
-    assertFalse(
-        EnterKey.primary(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_ENTER_ACTION, false));
+    int options = EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_ENTER_ACTION;
+    for (EditorInfo info : new EditorInfo[] {editor(options), editor(options, "Post", 4242)}) {
+      assertFalse(EnterKey.primary(info, false));
+      assertFalse(EnterKey.acts(info));
+    }
   }
 
   @Test public void emojiSearchUsesThePrimaryKey() {
-    assertTrue(EnterKey.primary(EditorInfo.IME_ACTION_UNSPECIFIED, true));
+    assertTrue(EnterKey.primary(editor(EditorInfo.IME_ACTION_UNSPECIFIED), true));
+    assertTrue(EnterKey.primary(null, true));
+  }
+
+  /** An app may name an action of its own, which then counts for more than the one of Android's next to it. */
+  @Test public void anActionOfTheAppsOwnIsAskedFor() {
+    for (int standard : new int[] {EditorInfo.IME_ACTION_SEARCH, EditorInfo.IME_ACTION_UNSPECIFIED}) {
+      EditorInfo info = editor(standard, "Post", 4242);
+      assertTrue(EnterKey.acts(info));
+      assertEquals(4242, EnterKey.action(info));
+      assertTrue(EnterKey.primary(info, false));
+    }
+    assertEquals("Whatever its number", 0, EnterKey.action(editor(EditorInfo.IME_ACTION_DONE, "Post", 0)));
+    assertFalse(EnterKey.primary(editor(EditorInfo.IME_ACTION_NEXT, "Onward", 7), false));
+    EditorInfo blank = editor(EditorInfo.IME_ACTION_SEARCH, " ", 4242);
+    assertEquals("Without a name it is none", EditorInfo.IME_ACTION_SEARCH, EnterKey.action(blank));
   }
 }

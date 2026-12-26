@@ -6,10 +6,10 @@ releases built from it, not about every APK that uses the project's name.
 
 | Feature | Processing and destination |
 | --- | --- |
-| Typing, swiping, accent choices, correction, next-word predictions and emoji search | On the device; text is committed to the app in which you are typing |
+| Typing, swiping, accent choices, correction, next-word predictions, emoji suggestions and emoji search | On the device; text is committed to the app in which you are typing |
 | Settings, recent emoji, optional imported font | Private application storage |
 | Learning from your typing | Words that no dictionary has, tap positions and a typing score in numbers, in private app storage on the device; on by default, turning it off deletes them |
-| Clipboard history | Keeps copied text in private app storage on the device until you delete it; on by default, turning it off deletes it |
+| Clipboard history | Keeps copied text in private app storage on the device, encrypted, until you delete it; on by default, turning it off deletes it |
 | Optional dictation with your own API key | Google's Gemini API: your voice while the microphone is on, and the dictated text to correct it, after separate approval |
 | Optional dictation without a key | Installed speech-recognition provider, usually Google; audio may be uploaded after separate approval |
 | Updates | GitHub: a request for the newest version when you open the settings, once a day at most; can be turned off |
@@ -46,10 +46,12 @@ receives committed text and has its own privacy practices.
 
 Swipes are read on the phone, by a model that never changes; their paths are not stored.
 
-Private/sensitive editors disable correction and the clipboard list. These
+Password fields have no suggestions, correction, emoji, microphone or clipboard list.
+While the phone is locked, every field counts as one of them, as when an app shows
+a field over the lock screen to answer a call. Where an app asks keyboards not to learn, as private
+browsing does, words and emoji are suggested and corrected as usual, but nothing that you type,
+choose or copy there is kept, and the clipboard list is not shown. These
 guards depend on the editor correctly declaring its input type and options.
-While the phone is locked, every field counts as a private one, as when an app shows
-one over the lock screen to answer a call.
 Compatibility with every editor has not been established.
 
 ## Stored on the device
@@ -71,7 +73,8 @@ deletes everything it learned. Three small files in private, no-backup app stora
   are four numbers for each version, without any words.
 
 Nothing is learned in password, email, web address and number fields, in fields that ask for
-no suggestions, in apps that ask keyboards not to learn, as private browsing does, or while the phone is locked. A
+no suggestions, in apps that ask keyboards not to learn, as private browsing does, or while the phone is locked. An
+emoji chosen in such an app does not become a recent one. A
 name you type in an ordinary field can be learned. Nothing of it leaves the device.
 
 **Clipboard history.** It is on by default and can be turned off in settings. While
@@ -80,12 +83,13 @@ clipboard when the clipboard changes (also while the keyboard is hidden) and kee
 it in a file in private, no-backup app storage: at most 50 items, longest 10,000
 characters, until you delete an item (swipe left), turn the history off (which
 deletes the file), clear the app's storage or uninstall. Pinned items are not pushed
-out by newer ones. This includes passwords, one-time codes, API keys and access tokens. Those that the
-copying app marks as sensitive (as password managers and authenticators do) or that look like a key or
-token are encrypted in that file with a key that Android's keystore holds; anybody who uses your unlocked
-phone can still open the list and read them, so delete such an item or turn the history off if that
-matters to you. On Android 15 and later the keyboard asks Android to hide a list with such an item from those
-who watch your shared screen. Text copied while the keyboard is in a password or
+out by newer ones. This includes passwords, one-time codes, API keys and access tokens. The file is
+encrypted as a whole with AES-GCM; its key is itself encrypted by one that Android's keystore holds.
+Anybody who uses your unlocked
+phone can still open the list and read it, so delete such an item or turn the history off if that
+matters to you. On Android 15 and later the keyboard asks Android to hide the list from those who watch your
+shared screen if it holds something that the copying app marks as sensitive (as password managers and
+authenticators do) or that looks like a key or token. Text copied while the keyboard is in a password or
 no-learning field is not added. The list is opened from the middle of the
 suggestion strip and is not shown in such fields or while the phone is locked. Nothing in it leaves the device.
 Android application

@@ -82,6 +82,9 @@ public final class KeyboardProofView extends View {
     /** A suggestion strip slot was tapped; null (the idle middle) opens the clipboard list. */
     default void pick(String value) {}
 
+    /** The emoji on the right of the strip was tapped. */
+    default void pickEmoji() {}
+
     /** Re-reads the editor's capitalization after a held key that suppressed it. */
     default void shiftCheck() {}
 
@@ -213,14 +216,26 @@ public final class KeyboardProofView extends View {
   public void showSuggestions(CompositionSession.Suggestions value, String clip) {
     suggestions = value == null ? CompositionSession.Suggestions.NONE : value;
     clipPreview = clip;
+    if (suggestions.emoji() != null) emojiFont = EmojiCatalog.font(getContext()); // The user may have imported one.
     invalidate();
   }
 
-  /** Applies the editor's capitalization mode unless Caps Lock or a gesture is active. */
+  /**
+   * The editor says whether a capital comes next. In fast typing the next letter is often down by then, and takes it
+   * over: it is not written before it is let go of.
+   */
   public void autoShift(boolean capitals) {
-    if (caps || !page.equals("letters") || pressed != null || popupKey != null || trailing) return;
-    if (upper != capitals) {
-      upper = capitals;
+    capital = capitals;
+    unsure = false;
+    applyCapital();
+  }
+
+  /** Sets Shift as the editor wants it, unless Caps Lock, a key other than a letter or a gesture is active. */
+  private void applyCapital() {
+    if (caps || !page.equals("letters") || popupKey != null || trailing) return;
+    if (pressed != null && (shifted || !letterKeys.contains(pressed))) return;
+    if (upper != capital) {
+      upper = capital;
       invalidate();
     }
   }
@@ -271,6 +286,12 @@ public final class KeyboardProofView extends View {
   private int activePointer = -1;
   // When the active finger went down; a gesture's own down time belongs to its first finger.
   private long pressTime;
+  /** Whether a capital comes next, as the editor last said. */
+  private boolean capital;
+  /** Something that may start a sentence was typed, and the editor has not said yet whether it does. */
+  private boolean unsure;
+  /** The user has pressed Shift for the next letter, which counts for more than what the editor says. */
+  private boolean shifted;
 
   public void setOutput(Output value) {
     output = value;
@@ -303,7 +324,7 @@ public final class KeyboardProofView extends View {
       String action,
       boolean primary) {
     primaryEnter = primary;
-    globeDown = false;
+    globeDown = microphoneDown = false;
     handler.removeCallbacksAndMessages(null);
     pressed = null;
     popupKey = null;
@@ -312,8 +333,8 @@ public final class KeyboardProofView extends View {
     trail.clear();
     lastTrail.clear();
     input.setLength(0);
-    upper = capitals;
-    caps = false;
+    upper = capital = capitals;
+    caps = unsure = shifted = false;
     privateEditor = sensitive;
     numpadMode = numpad == null ? KeyboardLayoutMetrics.NumpadMode.NONE : numpad;
     numericEditor = numpadMode != KeyboardLayoutMetrics.NumpadMode.NONE;
@@ -380,7 +401,7 @@ public final class KeyboardProofView extends View {
     else input.append(value);
   }
 
-  private boolean drawingBoard, emojiMode, slidingText, globeDown;
+  private boolean drawingBoard, emojiMode, slidingText, globeDown, microphoneDown;
   private float boardHeight = 1;
   private final Typeface font;
   /** The letters on the keys, whose strokes are about as heavy as on iOS. */
@@ -389,6 +410,8 @@ public final class KeyboardProofView extends View {
   private final Typeface mediumFont;
   /** Semibold weight for the space bar's language code. */
   private final Typeface codeFont;
+  /** What draws the emoji in the strip. */
+  private Typeface emojiFont;
   private final StringBuilder input = new StringBuilder();
   private KeyboardLayoutMetrics.NumpadMode numpadMode = KeyboardLayoutMetrics.NumpadMode.NONE;
   private String page = "letters", popupKey;
@@ -690,7 +713,7 @@ public final class KeyboardProofView extends View {
 
   public void refreshSettings() {
     handler.removeCallbacksAndMessages(null);
-    globeDown = false;
+    globeDown = microphoneDown = false;
     pressed = null;
     popupKey = null;
     endTrackpad();
@@ -1294,10 +1317,13 @@ public final class KeyboardProofView extends View {
         others.size() > 0 ? others.get(0) : null, suggestions.correction(), others.size() > 1 ? others.get(1) : null
       };
     }
+    String emoji = suggestions.emoji();
     if (predicting()) {
       List<String> next = suggestions.others();
       return new String[] {
-        next.size() > 1 ? next.get(1) : null, next.get(0), next.size() > 2 ? next.get(2) : null
+        next.size() > 1 ? next.get(1) : null,
+        next.isEmpty() ? null : next.get(0),
+        emoji != null ? emoji : next.size() > 2 ? next.get(2) : null
       };
     }
     if (suggestions.typed().isEmpty())
@@ -1308,13 +1334,15 @@ public final class KeyboardProofView extends View {
             ? suggestions.correction()
             : rest.isEmpty() ? null : rest.remove(0);
     return new String[] {
-      settings.current().quote(suggestions.typed()), middle, rest.isEmpty() ? null : rest.get(0)
+      settings.current().quote(suggestions.typed()),
+      middle,
+      emoji != null ? emoji : rest.isEmpty() ? null : rest.get(0)
     };
   }
 
-  /** After a word and a space: the next words the language model expects, as on iOS. */
+  /** After a word and a space: the next words the language model expects, or the word's emoji, as on iOS. */
   private boolean predicting() {
-    return suggestions.typed().isEmpty() && !suggestions.others().isEmpty();
+    return suggestions.typed().isEmpty() && (!suggestions.others().isEmpty() || suggestions.emoji() != null);
   }
 
   private void drawStrip(Canvas c, boolean dark) {
@@ -1346,6 +1374,10 @@ public final class KeyboardProofView extends View {
       if (idle && !wide && i == 1) {
         // Before typing, the middle holds only the clipboard symbol; it opens the clipboard list.
         drawClipboardGlyph(c, cell.centerX(), cell.centerY(), dark);
+        continue;
+      }
+      if (i == 2 && !wide && suggestions.emoji() != null) {
+        drawEmoji(c, slots[i], cell.centerX(), cell.centerY());
         continue;
       }
       float size = 46;
@@ -1389,6 +1421,18 @@ public final class KeyboardProofView extends View {
     }
   }
 
+  /** The emoji for the typed word, somewhat larger than the words, as on iOS. */
+  private void drawEmoji(Canvas c, String emoji, float cx, float cy) {
+    fill(Color.BLACK);
+    paint.setTypeface(emojiFont);
+    paint.setTextSize(62);
+    paint.setTextAlign(Paint.Align.CENTER);
+    Paint.FontMetrics metrics = paint.getFontMetrics();
+    int saved = unstretch(c, cx, cy);
+    c.drawText(emoji, cx, cy - (metrics.ascent + metrics.descent) / 2, paint);
+    c.restoreToCount(saved);
+  }
+
   /** The iOS-style clipboard symbol (a board with a clip and listed lines) in the idle strip. */
   private void drawClipboardGlyph(Canvas c, float cx, float cy, boolean dark) {
     int saved = unstretch(c, cx, cy);
@@ -1408,9 +1452,19 @@ public final class KeyboardProofView extends View {
     return slots[i] == null ? -1 : i;
   }
 
+  /** Whether a tap on the strip writes a word, and neither opens the clipboard nor ends dictation. */
+  private boolean offersWords() {
+    return dictation == null && (predicting() || !suggestions.typed().isEmpty());
+  }
+
   private void selectStripSlot(int i) {
+    unsure = true;
     if (dictation != null) {
       output.dictate();
+      return;
+    }
+    if (i == 2 && suggestions.emoji() != null) {
+      output.pickEmoji();
       return;
     }
     if (predicting()) {
@@ -1899,6 +1953,16 @@ public final class KeyboardProofView extends View {
     motion.start();
   }
 
+  /** How far a finger may wander and still tap, in units of the layout. */
+  private float slop() {
+    return android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop() / scale;
+  }
+
+  /** How far the finger is from where it came down. */
+  private float travel(float x, float y) {
+    return (float) Math.hypot(x - downX, (y - downY) * boardHeight);
+  }
+
   /** Cover row gaps with deterministic nearest-key targets, independently of the drawn caps. */
   public int[][] correctionLayout() {
     List<Integer> codes = new ArrayList<>(), rectangles = new ArrayList<>();
@@ -2069,15 +2133,20 @@ public final class KeyboardProofView extends View {
             caps = false;
           }
           lastShift = now;
+          shifted = true;
           break;
         }
       case "delete":
         break; // initial deletion happens on DOWN, then repeat
       case "space":
         emit(" ");
+        unsure = true;
+        shifted = false;
         if (!numericEditor && !page.equals("letters")) page = "letters";
         break;
       case "return":
+        unsure = true;
+        shifted = false;
         if (imeMode) output.enter(); // The editor says afterwards whether a capital comes next.
         else {
           emit("\n");
@@ -2092,6 +2161,8 @@ public final class KeyboardProofView extends View {
         break;
       case "ABC":
         page = "letters";
+        // On the other pages nobody sees Shift, so what the editor said there counts from now on.
+        if (imeMode && !caps && !shifted) upper = capital;
         break;
       case "emoji":
         if (imeMode) output.emoji();
@@ -2100,16 +2171,31 @@ public final class KeyboardProofView extends View {
       case "globe":
         break; // handled at ACTION_UP via globeDown (tap = next language, hold = keyboard picker)
       default:
+        askForCapital();
         emit(
             upper || !page.equals("letters")
                 ? key.label
                 : key.label.toLowerCase(locale()));
-        if (!caps) upper = false;
+        lettersGoOn();
+        unsure = !page.equals("letters");
         // An apostrophe stands inside a word, "don't", so the letters come back at once, as on iOS.
         if (!page.equals("numpad") && key.label.equals("\u2019")) page = "letters";
     }
     updateDescription();
     invalidate();
+  }
+
+  /** Who types fast enough lets go of a letter before the editor has said whether it is a capital. */
+  private void askForCapital() {
+    if (!unsure || !imeMode || !page.equals("letters")) return;
+    unsure = false;
+    if (!caps && !shifted) output.shiftCheck();
+  }
+
+  /** After a letter comes a small one, until the editor says something else. */
+  private void lettersGoOn() {
+    if (!caps) upper = false;
+    capital = shifted = false;
   }
 
   // ---- Swipes ----
@@ -2184,8 +2270,9 @@ public final class KeyboardProofView extends View {
     trail.release();
     dropSwipe();
     if (word) {
+      askForCapital();
       output.swiped(done, boardHeight, upper, caps);
-      if (!caps) upper = false;
+      lettersGoOn();
       updateDescription();
     } else if (from != null) {
       touchX = downX;
@@ -2219,10 +2306,19 @@ public final class KeyboardProofView extends View {
         else previewNextLanguage();
         return true;
       }
-      if (trailing) endSwipe();
+      microphoneDown = false;
+      if (stripSlot >= 0) {
+        // The next key is down before the finger has left the suggestion. Whatever else the strip has takes a
+        // tap of its own.
+        int slot = stripSlot;
+        stripSlot = -1;
+        if (offersWords()) selectStripSlot(slot);
+      } else if (trailing) endSwipe();
       else if (pressed != null && !longPressed) commit(pressed);
       path = null;
       pressed = null;
+      // What the editor said while the last key was down, such as Backspace, is for this one.
+      if (!shifted) applyCapital();
       action = MotionEvent.ACTION_DOWN;
     } else if (action == MotionEvent.ACTION_POINTER_UP) {
       if (e.getPointerId(index) != activePointer) return true;
@@ -2270,7 +2366,10 @@ public final class KeyboardProofView extends View {
       }
       if (!landscape && !page.equals("numpad") && y >= 2370) {
         if (x > 970 && imeMode) {
-          if (!privateEditor && !emojiSearch) output.dictate();
+          // It begins to listen on release, as the way home and other gestures of the phone start here too.
+          microphoneDown = !privateEditor && !emojiSearch;
+          downX = x;
+          downY = y;
         } else if (x > 970)
           Toast.makeText(
                   getContext(), getContext().getString(R.string.preview_no_dictation), Toast.LENGTH_SHORT)
@@ -2336,6 +2435,11 @@ public final class KeyboardProofView extends View {
       return true;
     }
     if (action == MotionEvent.ACTION_MOVE) {
+      if (microphoneDown) {
+        // A finger that travels means something else, wherever it is lifted.
+        if (travel(x, y) > 2 * slop()) microphoneDown = false;
+        return true;
+      }
       if (stripSlot >= 0) {
         if (stripSlotAt(x, y) != stripSlot) {
           stripSlot = -1;
@@ -2361,8 +2465,7 @@ public final class KeyboardProofView extends View {
       } else if (slidingText && !longPressed) {
         // A letter chosen by the word starts outside its cap: only a real slide moves off it.
         if (targeted) {
-          float slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop() / scale;
-          if (Math.hypot(x - downX, (y - downY) * boardHeight) < slop) return true;
+          if (travel(x, y) < slop()) return true;
           targeted = false;
         }
         // Keep slight drift on the same key; allow intentional correction to its neighbour.
@@ -2404,6 +2507,12 @@ public final class KeyboardProofView extends View {
         else output.next();
         return true;
       }
+      if (microphoneDown) {
+        microphoneDown = false;
+        activePointer = -1;
+        if (travel(x, y) <= 2 * slop()) output.dictate();
+        return true;
+      }
       if (stripSlot >= 0) {
         int slot = stripSlot;
         stripSlot = -1;
@@ -2427,7 +2536,7 @@ public final class KeyboardProofView extends View {
         emit(upper ? value : value.toLowerCase(locale()));
         popupKey = null;
         if (imeMode) output.popup(false);
-        if (!caps) upper = false;
+        lettersGoOn();
         updateDescription();
       } else if (pressed != null) {
         // As with the globe, judge space taps by the touch's own timestamps: a busy main thread
@@ -2449,7 +2558,7 @@ public final class KeyboardProofView extends View {
     }
     if (action == MotionEvent.ACTION_CANCEL) {
       handler.removeCallbacksAndMessages(null);
-      globeDown = false;
+      globeDown = microphoneDown = false;
       stripSlot = -1;
       pressed = null;
       activePointer = -1;

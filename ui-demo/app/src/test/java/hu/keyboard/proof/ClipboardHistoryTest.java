@@ -10,10 +10,14 @@ import java.util.function.UnaryOperator;
 import org.junit.Test;
 
 public final class ClipboardHistoryTest {
-  /** Stand for the encryption, which only a phone has. */
+  /** Stand for the keystore, which only a phone has. */
   private static final UnaryOperator<String>
       SEAL = text -> Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8)),
       OPEN = text -> new String(Base64.getDecoder().decode(text), StandardCharsets.UTF_8);
+
+  private static String fail(String text) {
+    throw new AssertionError("Nothing is encrypted on its own any more: " + text);
+  }
 
   private static List<String> texts(ClipboardHistory history) {
     return history.items().stream().map(ClipboardHistory.Item::text).collect(java.util.stream.Collectors.toList());
@@ -94,8 +98,10 @@ public final class ClipboardHistoryTest {
     history.add("line one\nline two\twith tab \\ and backslash\r", 10, false);
     history.add("plain", 20, false);
     history.togglePin("plain");
-    ClipboardHistory copy = ClipboardHistory.decode(history.encode(SEAL), OPEN);
+    history.add("synthetic password", 30, true);
+    ClipboardHistory copy = ClipboardHistory.decode(history.encode(), text -> fail(text));
     assertEquals(history.items(), copy.items());
+    assertTrue(copy.items().get(1).secret());
     assertTrue(copy.seen("t42"));
   }
 
@@ -109,31 +115,12 @@ public final class ClipboardHistoryTest {
   }
 
   @Test
-  public void passwordsAndCodesAreKeptButNotAsPlainText() {
-    ClipboardHistory history = new ClipboardHistory();
-    history.add("oldest", 1, false);
-    history.add("synthetic password\twith a tab", 2, true);
-    history.add("between", 3, false);
-    history.add("123 456", 4, true);
-    history.togglePin("synthetic password\twith a tab");
-    String saved = history.encode(SEAL);
-    assertFalse(saved, saved.contains("password") || saved.contains("123 456"));
-    assertEquals(history.items(), ClipboardHistory.decode(saved, OPEN).items());
-    // On a phone without a working keystore they last until the app ends, and the rest stays.
-    ClipboardHistory without = ClipboardHistory.decode(history.encode(text -> ""), text -> "");
-    assertEquals(List.of("between", "oldest"), texts(without));
-    assertEquals("The same for what another phone encrypted",
-        List.of("between", "oldest"), texts(ClipboardHistory.decode(saved, text -> "")));
-  }
-
-  @Test
   public void whatWasASecretOnceStaysOne() {
     ClipboardHistory history = new ClipboardHistory();
     history.add("synthetic password", 1, true);
     history.add("synthetic password", 2, false);
     history.togglePin("synthetic password");
     assertTrue(history.items().get(0).secret());
-    assertFalse(history.encode(SEAL).contains("password"));
   }
 
   @Test
@@ -142,5 +129,19 @@ public final class ClipboardHistoryTest {
     assertEquals(List.of("pinned", "plain"), texts(old));
     assertTrue(old.items().get(0).pinned());
     assertTrue(old.seen("t7"));
+  }
+
+  /** It had the secrets apart from the list, and only them encrypted. */
+  @Test
+  public void theSecondVersionIsReadToo() {
+    String sealed = SEAL.apply("synthetic password\\twith a tab\n123 456\n");
+    String saved = "clipboard-v2\nt7\n" + sealed + "\n2\t3\t\n4\t2\t\n3\t0\tbetween\n1\t0\toldest\n";
+    ClipboardHistory history = ClipboardHistory.decode(saved, OPEN);
+    assertEquals(List.of("synthetic password\twith a tab", "123 456", "between", "oldest"), texts(history));
+    assertTrue(history.items().get(0).pinned());
+    assertTrue(history.items().get(1).secret());
+    assertFalse(history.items().get(2).secret());
+    assertEquals("What another phone encrypted is lost, the rest stays",
+        List.of("between", "oldest"), texts(ClipboardHistory.decode(saved, text -> "")));
   }
 }

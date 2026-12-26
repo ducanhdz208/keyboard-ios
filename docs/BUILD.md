@@ -71,6 +71,7 @@ the APK. After changing a wordlist, the emoji data or the layout, regenerate the
 ```sh
 python3 tools/build_layout.py
 python3 tools/build_emoji_catalog.py
+python3 tools/build_emoji_words.py
 python3 tools/build_letter_model.py
 ```
 

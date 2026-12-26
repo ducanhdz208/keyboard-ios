@@ -17,7 +17,7 @@
     <string name="privacy_full">"Full privacy policy"</string>
     <string name="layout">"Layout"</string>
     <string name="suggestion_strip">"Suggestions"</string>
-    <string name="show_suggestions">"Word suggestions"</string>
+    <string name="show_suggestions">"Word and emoji suggestions"</string>
     <string name="vi_auto_marks">"Add marks: tieng → tiếng"</string>
     <string name="offer_clipboard">"Clipboard history"</string>
     <string name="clipboard_note">"Passwords and codes are kept too. Turning the history off deletes everything."</string>
@@ -184,7 +184,7 @@
     <string name="update_failed">"Try again later"</string>
     <string name="update_offline">"No connection to GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new">"Bug fixes.\n\n• Telex no longer moves the marks in words written together, such as “HàNội” or “café”.\n• Once you stop dictation the microphone stays off, and what you said is still written.\n• Turning the clipboard history off deletes it at once.\n• Add marks leaves web addresses alone.\n• Emoji search: deleting a letter no longer loses what it found."</string>
+    <string name="whats_new">"Emoji while you type.\n\n• Type “love” and the suggestion strip offers ❤️. Tap it to replace the word.\n• A letter right after ❤️ no longer closes the Vietnamese keyboard.\n• The microphone listens once you lift your finger from its key.\n• The clipboard history is encrypted as a whole.\n• Private windows have emoji, microphone and suggestions again, and keep nothing.\n• Fast typing with two thumbs no longer loses a capital or the suggestion you tapped."</string>
     <string name="whats_new_in">"New in %1$s"</string>
     <string name="secret_save">"Save"</string>
     <string name="secret_change">"Change"</string>

@@ -109,8 +109,9 @@ No time for marks? Turn on **Settings → Keyboard → Add marks** and `hom nay 
 - Dictation that keeps listening through pauses and writes the punctuation you say: "phẩy", "chấm hỏi", "new line". Only a question mark may come by itself. With your own Gemini API key it is live, and "Jimmy, not Gemini" corrects what you said before
 - Learns where your taps land and the words only you use, on the phone only
 - Next-word predictions after every space, from the two words before
+- Emoji in the strip while you type: ❤️ for `tim`, 🎂 for `sinh nhật`, 🍕 for `pizza`
 - A typing score that shows whether you press Backspace less with a new version
-- Clipboard history with pinning, also for passwords and one-time codes, which it encrypts
+- Clipboard history with pinning, also for passwords and one-time codes, in a file that is encrypted as a whole
 - iOS-style numpad, compact landscape layout, optional number row
 - Light and dark, in Liquid Glass (the default) or Standard
 - iOS 26-style settings, in English and Vietnamese

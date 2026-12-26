@@ -329,24 +329,43 @@ public final class EmojiCatalog {
     return new Typeface.Builder(file).build() != null;
   }
 
+  /** Guards the font on its own: the keyboard asks for it while the catalog may still be loading. */
+  private static final Object FONT = new Object();
   private static Typeface cachedFont;
   private static long fontStamp;
+  /** Which of the emoji in the strip can be drawn, and with which font. */
+  private static final android.graphics.Paint STRIP = new android.graphics.Paint();
+  private static final Map<String, Boolean> DRAWN = new HashMap<>();
 
-  public static synchronized Typeface font(Context context) {
+  public static Typeface font(Context context) {
     File file = new File(context.getFilesDir(), "emoji-font.ttf");
-    if (!file.exists()) {
-      cachedFont = null;
-      fontStamp = 0;
-      return Typeface.DEFAULT;
-    }
-    try {
-      if (cachedFont == null || fontStamp != file.lastModified()) {
-        cachedFont = new Typeface.Builder(file).setFallback("sans-serif").build();
-        fontStamp = file.lastModified();
+    synchronized (FONT) {
+      if (!file.exists()) {
+        cachedFont = null;
+        fontStamp = 0;
+        return Typeface.DEFAULT;
       }
-      return cachedFont;
-    } catch (Exception ex) {
-      return Typeface.DEFAULT;
+      try {
+        if (cachedFont == null || fontStamp != file.lastModified()) {
+          cachedFont = new Typeface.Builder(file).setFallback("sans-serif").build();
+          fontStamp = file.lastModified();
+        }
+        return cachedFont;
+      } catch (Exception ex) {
+        return Typeface.DEFAULT;
+      }
+    }
+  }
+
+  /** Whether the phone can draw an emoji, without the catalog. */
+  static boolean draws(Context context, String emoji) {
+    Typeface face = font(context);
+    synchronized (FONT) {
+      if (STRIP.getTypeface() != face) {
+        DRAWN.clear();
+        STRIP.setTypeface(face);
+      }
+      return DRAWN.computeIfAbsent(emoji, STRIP::hasGlyph);
     }
   }
 }

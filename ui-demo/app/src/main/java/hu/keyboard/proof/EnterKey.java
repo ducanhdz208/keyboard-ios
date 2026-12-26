@@ -3,18 +3,43 @@ package hu.keyboard.proof;
 
 import android.view.inputmethod.EditorInfo;
 
-/** How the return key looks for an editor, following the iOS convention. */
+/** What the return key does for an editor, and how it looks, following the iOS convention. */
 final class EnterKey {
   private EnterKey() {}
 
+  /** Whether the key asks the editor to do something, rather than starting a new line. */
+  static boolean acts(EditorInfo info) {
+    int action = info.imeOptions & EditorInfo.IME_MASK_ACTION;
+    return named(info)
+        || !plain(info.imeOptions)
+            && action != EditorInfo.IME_ACTION_NONE
+            && action != EditorInfo.IME_ACTION_UNSPECIFIED;
+  }
+
+  /** What it asks for: one of Android's actions, or one that the app has a name and a number of its own for. */
+  static int action(EditorInfo info) {
+    return named(info) ? info.actionId : info.imeOptions & EditorInfo.IME_MASK_ACTION;
+  }
+
+  /** Whether the app gives the key a label of its own. */
+  static boolean named(EditorInfo info) {
+    return !plain(info.imeOptions) && info.actionLabel != null && !info.actionLabel.toString().isBlank();
+  }
+
+  private static boolean plain(int imeOptions) {
+    return (imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0;
+  }
+
   /**
-   * True when the return key performs a primary action (Search, Go, Send, Done), which iOS draws
-   * as a blue key with a white label. Next and a plain return keep the ordinary key colour.
+   * True when the return key performs a primary action (Search, Go, Send, Done, or one that the app names), which
+   * iOS draws as a blue key with a white label. Next and a plain return keep the ordinary key colour.
    */
-  static boolean primary(int imeOptions, boolean searching) {
-    if (searching) return true;
-    if ((imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) return false;
-    switch (imeOptions & EditorInfo.IME_MASK_ACTION) {
+  static boolean primary(EditorInfo info, boolean searching) {
+    if (searching || info == null) return searching;
+    int action = info.imeOptions & EditorInfo.IME_MASK_ACTION;
+    if (named(info)) return action != EditorInfo.IME_ACTION_NEXT && action != EditorInfo.IME_ACTION_PREVIOUS;
+    if (plain(info.imeOptions)) return false;
+    switch (action) {
       case EditorInfo.IME_ACTION_SEARCH:
       case EditorInfo.IME_ACTION_GO:
       case EditorInfo.IME_ACTION_SEND:

@@ -11,8 +11,9 @@ changed keys, the strip and the callout over it; anything new that alters a rest
 `CompositionSession` makes conservative correction decisions at word boundaries,
 rejects stale results and supports immediate Backspace undo. `CorrectionManager`
 asks `EnglishFixer` on one background executor, also for the next word after a space. Failures fall
-back to literal typing. Private and sensitive editors bypass correction. While the phone is locked every field
-is a private one (`KeyboardService.locked`), as other apps can show one over the lock screen. For Vietnamese, `Telex` composes the letters and `VietnameseSuggestions` runs
+back to literal typing. Password fields bypass correction. While the phone is locked every field
+is treated like one (`KeyboardService.locked`), as other apps can show one over the lock screen. A field that asks not
+to be learned from (`KeyboardService.forgetful`) has everything but a memory and the clipboard list. For Vietnamese, `Telex` composes the letters and `VietnameseSuggestions` runs
 `VietnameseModel`, the read-only syllable counts from
 `data/vietnamese/` (built by `tools/extract_vietnamese_counts.py`), on its own
 background thread. `NextSyllables` tells what tends to come after the last two words.
@@ -91,6 +92,22 @@ Unicode and CLDR sources, with everyday Vietnamese words of our own in `data/uni
 ranks whole words first, and `EmojiQuery` is the search field with Telex. The search runs on a thread of its own and `EmojiResults` shows what it found. The device or a user-imported font supplies emoji glyphs.
 `EmbeddedEmojiView` shows them in `EmojiStrip`, one horizontally scrolling Canvas strip
 whose visible emoji are virtual accessibility nodes.
+
+Emoji in the suggestion strip: `EmojiWords` finds what the open word stands for, or the phrase of up to four words
+that it ends. It is asked on the main thread at every key, so it only looks up a table and needs none of the other
+word data. `CompositionSession.pickEmoji` writes the emoji in place of the word or behind it.
+`tools/build_emoji_words.py` makes the table, `assets/emoji/words.tsv`, from the list in
+`data/unicode/suggestions.tsv`, which is written by hand: the catalog's keywords are for searching, where many hits
+are welcome, and would put a flag next to every "anh". A word belongs there only if it clearly means its emoji.
+
+Clipboard: `ClipboardHistory` is the list and `ClipboardFile` its file, which is read and written on a thread of its
+own, one for all keyboards in the process. `Envelope` encrypts it with a random key of its own, and the keystore
+encrypts only that key, once, as it takes its time over everything that it is handed.
+
+Fast typing: when a second finger comes down, `KeyboardProofView` first finishes what the first one is on, be it a key,
+a swipe or a suggestion. The editor's answer whether a capital comes next may arrive while the next letter is down
+already, and still counts for it. The microphone and the globe act on release, since the gestures of the phone begin at the
+bottom edge as well.
 
 English and Vietnamese each remember their own layout. The globe goes through the languages
 chosen in settings, in the order shown there. Android keeps a language of its own for the keyboard and

@@ -165,6 +165,8 @@ final class VietnameseModel {
     String typedBase = typed.base(), typedSkeleton = fold(typedBase);
     if (typedSkeleton.isEmpty() || !typedSkeleton.chars().allMatch(Character::isLetter))
       return List.of();
+    // A mark that Vietnamese does not put on this letter stands on its own, as in "x̂": no syllable has it.
+    if (typedSkeleton.length() != typedBase.length()) return List.of();
     // The shaped letters the user typed (â ă ê ô ơ ư đ), by position; 0 where any form fits.
     char[] required = new char[typedBase.length()];
     for (int k = 0; k < required.length; k++) {

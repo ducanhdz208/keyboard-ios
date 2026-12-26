@@ -1,0 +1,1615 @@
+# Built by tools/build_emoji_words.py: an emoji, with ~ if it has skin tones, and the words that offer it,
+# with + if they stay before it, and ? if they mostly mean something else in a text without marks.
+[en]
+😂	haha|lol|lmao|funny|laugh|laughing|hilarious|joke|funnies|laughs|jokes
+🤣	rofl|lmfao|roflmao
+😁	hehe|hihi|grin|grins
+😊	happy|smile|smiling|glad|pleased|smiles|glads
+😄	so happy+|joyful|cheerful
+😅	phew|whew
+😉	wink|winks
+😇	angel|innocent|blessed|angels|innocents
+🥰	cute|adorable|sweetheart|darling|lovely|cutes|sweethearts|darlings|lovelies
+😍	beautiful|gorgeous|stunning
+🤩	amazing|awesome|excited|wonderful|fantastic|exciting|fantastics
+😘	kiss|muah|mwah|xoxo|kisses
+😋	yummy|yum|delicious|tasty|yummies
+🤤	drool|drooling|craving|drools|cravings
+😜	kidding|teasing|jk|just kidding+
+🤪	crazy|silly|goofy|crazies|sillies
+🤑	rich|wealthy|riches
+🤗	hug|cuddle|hugs|cuddles
+🤭	oops|giggle|oopses|giggles
+🤫	shh|shhh|quiet|secret|quiets|secrets
+🤔	hmm|think|thinking|wondering|thinks
+🫡	salute|yes sir+|salutes
+🤐	speechless
+😑	meh
+🙄	whatever|eyeroll
+😒	annoyed|annoying|hate|hates
+😏	smirk|smirks
+😬	yikes|cringe|awkward|cringes
+😌	relief|relieved|peaceful|calm|relax|relaxing|reliefs|calms|relaxes
+😔	disappointed|sorry
+😴	sleep|sleepy|sleeping|asleep|nap|zzz|sleeps|naps
+🥱	yawn|bored|boring|yawns|borings
+😫	tired|exhausted
+😩	ugh|weary|wearies
+😷	mask|masks
+🤒	fever|sick|ill|fevers|sicks|ills
+🤕	headache|injured|headaches
+🤢	disgusting|gross|yuck|eww|ew|nausea|grosses|yucks|nauseas
+🤮	vomit|puke|vomits|pukes
+🤧	sneeze|achoo|flu|sneezes
+🥵	heatwave|sweating|heatwaves
+🥶	cold|freezing|colds|freezings
+🥴	drunk|tipsy|hungover|drunks
+😵‍💫	dizzy|dizzies
+🤯	mind blown+|mind blowing+|mindblowing
+🤠	cowboy|howdy|cowboys
+🥳	party|celebrate|celebrating|parties|celebrates
+😎	cool|badass|cools
+🤓	nerd|geek|nerds|geeks
+🧐	curious
+🤨	suspicious|sus|skeptical
+😕	confused|confusing
+😟	worried|worry|concerned|worries
+😢	sad|sadness|unhappy|tear|sadnesses|tears
+😭	cry|crying|sob|sobbing|huhu|cries|sobs
+😮	wow|whoa|surprised|wows|whoas
+😲	shocked|shocking|astonished
+😳	embarrassed|blush|embarrassing|blushes
+🥺	begging|aww|miss you+|miss u+|pleading|pleadings
+🥹	touched|touching|touchings
+😨	scared|afraid|scary
+😱	omg|oh my god+|screaming|terrified
+😰	anxious|nervous|stress|stressed|anxiety|stresses|anxieties
+😤	frustrated|hmph
+😡	angry|mad|furious|rage|mads|rages
+🤬	swearing|cursing
+😈	devil|evil|naughty|mischievous|devils|evils|naughties
+💀	skull|skeleton|skulls|skeletons
+💩	poop|poo|poops
+🤡	clown|clowns
+👻	ghost|boo|spooky|ghosts|boos
+👽	alien|aliens
+🤖	robot|bot|robots|bots
+🙈	shy|shies
+❤️	love|heart|ily|love you+|love u+|i love you+|loving|loves|hearts|lovings
+💌	love letter
+💘	crush|valentine|valentines|valentine's day|valentines day|crushes
+💔	heartbroken|heartbreak|broken heart|breakup|heartbreaks|breakups
+💕	romance|romantic|couple|romances|romantics|couples
+💑~	boyfriend|girlfriend|boyfriends|girlfriends
+🧡	orange heart
+💛	yellow heart
+💚	green heart
+💙	blue heart
+💜	purple heart
+🖤	black heart
+🤍	white heart
+💗	pink heart
+💋	lips
+🫰~	finger heart
+👋~	hello|hi|hey|hiya|bye|bye bye+|goodbye|see you+|see ya+|wave|hellos|byes|goodbyes
+👌~	ok|okay|okie|perfect|okays|perfects
+✌️~	peace|victory|peaces|victories
+🤞~	fingers crossed+|good luck+|hopefully
+🤙~	call me+
+👍~	good|great|nice|yes|yep|yup|agree|agreed|approved|thumbs up+|greats|yeses|yups|agrees
+👎~	bad|dislike|disagree|terrible|thumbs down+|dislikes|disagrees
+👊~	punch|fist bump+|punches
+👏~	clap|applause|bravo|well done+|good job+|great job+|impressive|claps|applauses|bravos
+🙌~	yay|hooray|hallelujah|praise|yays|hoorays|hallelujahs|praises
+🤝~	deal|handshake|teamwork|partnership|deals|handshakes|teamworks|partnerships
+🙏~	thanks|thank you+|thank u+|thx|ty|tysm|please|pray|praying|prayer|grateful|thankful|amen|pleases|prays|prayers|amens
+✍️~	write|writing|signature|writes|writings|signatures
+💅~	nails|manicure|slay|sassy|manicures|slays
+🤳~	selfie|selfies
+💪~	strong|strength|muscle|workout|flex|you got this+|strengths|muscles|workouts|flexes
+🧠	brain|smart|genius|clever|intelligent|brains|smarts|geniuses
+👀	look|looking|eyes|peek|looks|peeks
+👂~	ear|listen|listening|ears|listens
+👃~	nose|smell|noses|smells
+👄	mouth|mouths
+👅	tongue|tongues
+🦷	tooth|teeth|dentist|tooths|dentists
+🦴	bone|bones
+🦶~	foot|feet|foots
+👶~	baby|babies|newborn|newborns
+👦~	boy|boys
+👧~	girl|girls
+👨~	man|men|mans|mens
+👩~	woman|women
+👴~	grandpa|grandfather|old man|grandpas|grandfathers
+👵~	grandma|grandmother|granny|grandmas|grandmothers|grannies
+👪	family|families
+🤦~	facepalm|smh
+🤷~	idk|shrug|dunno|i don't know+|i dont know+|who knows+|shrugs
+🧑‍⚕️~	doctor|nurse|doctors|nurses
+🧑‍🎓~	student|students
+🧑‍🏫~	teacher|professor|tutor|teachers|professors|tutors
+🧑‍🍳~	chef|chefs
+🧑‍💻~	coding|programmer|developer|code|programming|codings|programmers|developers|codes|programmings
+🧑‍🚀~	astronaut|astronauts
+🧑‍🚒~	firefighter|fireman|firefighters
+👮~	police|cop|policeman|polices|cops
+🕵️~	detective|spy|spies|detectives
+👷~	builder|builders
+🤴~	prince|princes
+👸~	princess|queen|princesses|queens
+👰~	bride|brides
+🤵~	groom|grooms
+🤰~	pregnant|pregnancy|pregnancies
+🎅~	santa|santa claus|santas
+🦸~	superhero|hero|heroes|superman|superheros
+🧙~	wizard|witch|wizards|witches
+🧚~	fairy|fairies
+🧛~	vampire|vampires
+🧜~	mermaid|mermaids
+🧟	zombie|zombies
+💇~	haircut|hairdresser|haircuts|hairdressers
+💆~	massage|spa|massages|spas
+🚶~	walk|walking|walks|walkings
+🏃~	run|running|jogging|runner|marathon|runs|runnings|runners|marathons
+💃~	dance|dancing|dancer|dances|dancings|dancers
+🕺~	disco|discos
+🧘~	yoga|meditation|meditate|yogas|meditations|meditates
+🏊~	swim|swimming|swimmer|pool|swims|swimmings|swimmers|pools
+🏄~	surf|surfing|surfs|surfings
+🚴~	cycling|biking|cyclings
+🏋️~	gym|weightlifting|deadlift|gyms|weightliftings|deadlifts
+🧗~	climbing
+🎿	ski|skiing|skis|skiings
+🛀~	bath|bathing|baths
+🐶	dog|puppy|puppies|doggo|pup|dogs|pups
+🐱	cat|kitten|kitty|kitties|meow|cats|kittens|meows
+🐭	mouse|mice|mouses
+🐀	rat|rats
+🐹	hamster|hamsters
+🐰	rabbit|bunny|bunnies|rabbits
+🦊	fox|foxes
+🐻	bear|bears
+🐼	panda|pandas
+🐨	koala|koalas
+🐯	tiger|tigers
+🦁	lion|lions
+🐮	cow|cows
+🐃	buffalo|buffalos
+🐷	pig|piggy|pigs|piggies
+🐗	boar|boars
+🐸	frog|frogs
+🐵	monkey|monkeys
+🦍	gorilla|gorillas
+🐔	chicken|hen|chickens|hens
+🐓	rooster|roosters
+🐤	chick|chicks
+🦃	turkey|turkeys
+🐧	penguin|penguins
+🐦	bird|birds
+🦆	duck|ducks
+🦢	swan|swans
+🦅	eagle|eagles
+🦉	owl|owls
+🦜	parrot|parrots
+🦚	peacock|peacocks
+🦩	flamingo|flamingos
+🕊️	dove|pigeon|doves|pigeons
+🦇	bat|batman|bats
+🐺	wolf|wolves|wolfs
+🐴	horse|pony|horses|ponies
+🦄	unicorn|unicorns
+🦓	zebra|zebras
+🦒	giraffe|giraffes
+🐘	elephant|elephants
+🦏	rhino|rhinos
+🦛	hippo|hippos
+🐪	camel|camels
+🦘	kangaroo|kangaroos
+🐑	sheep|lamb|lambs
+🐐	goat|goats
+🦌	deer|reindeer|reindeers
+🦔	hedgehog|hedgehogs
+🐿️	squirrel|squirrels
+🐾	paw|paws
+🐢	turtle|tortoise|turtles|tortoises
+🐍	snake|snakes
+🐊	crocodile|alligator|crocodiles|alligators
+🐉	dragon|dragons
+🦖	dinosaur|dino|dinosaurs|dinos
+🐟	fish|fishes
+🐬	dolphin|dolphins
+🐳	whale|whales
+🦈	shark|sharks
+🐙	octopus|octopuses
+🦑	squid|squids
+🦐	shrimp|prawn|shrimps|prawns
+🦞	lobster|lobsters
+🦀	crab|crabs
+🐌	snail|snails
+🦋	butterfly|butterflies
+🐝	bee|bees
+🐛	bug|caterpillar|bugs|caterpillars
+🐜	ant|ants
+🐞	ladybug|ladybugs
+🕷️	spider|spiders
+🦂	scorpion|scorpions
+🦟	mosquito|mosquitoes|mosquitos
+🪳	cockroach|cockroaches
+💐	bouquet|flowers|bouquets
+🌸	flower|blossom|cherry blossom|sakura|blossoms
+🌹	rose|roses
+🌻	sunflower|sunflowers
+🌼	daisy|daisies
+🌷	tulip|tulips
+🪷	lotus|lotuses
+🥀	wilted
+🌱	sprout|seedling|plant|sprouts|seedlings|plants
+🌳	tree|forest|trees|forests
+🌴	palm tree
+🌵	cactus|cactuses
+🍀	lucky|luck|clover|luckies|lucks|clovers
+🍁	maple|autumn|maples|autumns
+🍃	leaf|leaves|leafs
+🍄	mushroom|mushrooms
+🌾	wheat|harvest|wheats|harvests
+🌍	world|earth|planet|globe|worlds|earths|planets|globes
+🌙	moon|night|good night+|goodnight|gn|moons|nights
+🌕	full moon
+☀️	sun|sunny|sunshine|morning|good morning+|gm|suns|sunnies|mornings
+⭐	star|stars
+🌟	shining|shine|shines
+✨	magic|magical|sparkle|sparkling|glitter|magics|sparkles|glitters
+⚡	lightning|electricity|electric|thunder|lightnings|electricities|electrics|thunders
+🔥	fire|hot|lit|flame|burning|fires|hots|lits|flames|burnings
+🌈	rainbow|rainbows
+☁️	cloud|cloudy|clouds
+🌧️	rain|raining|rainy|rains
+⛈️	storm|thunderstorm|storms|thunderstorms
+🌀	hurricane|typhoon|cyclone|hurricanes|typhoons|cyclones
+🌪️	tornado|tornadoes|tornados
+❄️	snow|snowing|winter|snowflake|snows|winters|snowflakes
+⛄	snowman
+💨	wind|windy|winds|windies
+🌊	ocean|sea|waves|oceans|seas
+💧	water|droplet|waters|droplets
+💦	sweat|splash|sweats|splashes
+☔	umbrella|umbrellas
+🌅	sunrise|sunrises
+🌇	sunset|sunsets
+💥	boom|explosion|bang|booms|explosions|bangs
+🏖️	beach|beaches|vacation|summer|vacations|summers
+⛰️	mountain|mountains
+🌋	volcano
+🏕️	camping|campings
+🏝️	island|islands
+🏜️	desert|deserts
+🍎	apple|apples
+🍊	orange|tangerine|oranges|tangerines
+🍋	lemon|lime|lemons|limes
+🍌	banana|bananas
+🍉	watermelon|watermelons
+🍇	grape|grapes
+🍓	strawberry|strawberries
+🍑	peach|peaches
+🍒	cherry|cherries
+🥭	mango|mangoes|mangos
+🍍	pineapple|pineapples
+🥥	coconut|coconuts
+🥝	kiwi|kiwis
+🍐	pear|pears
+🍈	melon|melons
+🍅	tomato|tomatoes
+🥑	avocado|avocados
+🍆	eggplant|eggplants
+🥔	potato|potatoes
+🥕	carrot|carrots
+🌽	corn|corns
+🌶️	chili|spicy|chilis
+🥒	cucumber|pickle|cucumbers|pickles
+🥦	broccoli|broccolis
+🥬	lettuce|vegetables|veggies|lettuces
+🧄	garlic|garlics
+🧅	onion|onions
+🥜	peanut|peanuts
+🍞	bread|toast|breads|toasts
+🥐	croissant|croissants
+🥖	baguette|baguettes
+🧀	cheese|cheeses
+🥚	egg|eggs
+🍳	breakfast|fried egg|cooking|breakfasts|cookings
+🥞	pancake|pancakes
+🧇	waffle|waffles
+🥓	bacon|bacons
+🥩	meat|steak|beef|meats|steaks|beefs
+🍗	fried chicken|drumstick|drumsticks
+🍖	ribs|bbq|barbecue|bbqs|barbecues
+🌭	hot dog|hotdog|sausage|hotdogs|sausages
+🍔	burger|hamburger|cheeseburger|burgers|hamburgers|cheeseburgers
+🍟	fries|french fries
+🍕	pizza|pizzas
+🥪	sandwich|sandwiches
+🌮	taco|tacos
+🌯	burrito|burritos
+🥗	salad|diet|salads|diets
+🍝	spaghetti|pasta|spaghettis|pastas
+🍜	ramen|noodle|pho|noodles|phos
+🍲	soup|stew|hotpot|soups|stews|hotpots
+🍛	curry|curries
+🍣	sushi|sushis
+🍱	bento|lunch|lunches|bentos
+🥟	dumpling|gyoza|dumplings
+🍚	rice|rices
+🍙	onigiri
+🥮	mooncake|mooncakes
+🍦	ice cream
+🍩	donut|doughnut|donuts|doughnuts
+🍪	cookie|biscuit|cookies|biscuits
+🎂	birthday|happy birthday+|bday|hbd|birthdays
+🍰	cake|dessert|cakes|desserts
+🧁	cupcake|muffin|cupcakes|muffins
+🥧	pie|pies
+🍫	chocolate|chocolates
+🍬	candy|candies
+🍭	lollipop|lollipops
+🍯	honey|honeys
+🥛	milk|milks
+☕	coffee|cafe|espresso|latte|cappuccino|coffees|cafes|espressos|lattes|cappuccinos
+🍵	tea|green tea|matcha|teas
+🧋	boba|bubble tea|milk tea
+🥤	soda|coke|smoothie|sodas|cokes|smoothies
+🧃	juice|juices
+🍺	beer|beers
+🍻	cheers|drinks
+🍷	wine|wines
+🍸	cocktail|martini|cocktails|martinis
+🍾	champagne|champagnes
+🧊	ice|ices
+🍽️	dinner|restaurant|eat|eating|hungry|food|dinners|restaurants|eats|eatings|foods
+🍿	popcorn|popcorns
+🧈	butter|butters
+🧂	salt|salts
+🥄	spoon|spoons
+🔪	knife|knives|knifes
+🥢	chopsticks
+🎉	congrats|congratulations|congratulation|celebration|woohoo|anniversary|celebrations|anniversaries
+🎊	happy new year+|new year|hny
+🎆	fireworks|firework
+🧧	lunar new year|red envelope
+🎁	gift|presents|gifts
+🎈	balloon|balloons
+🎄	christmas|xmas|merry christmas+|christmases
+🎃	halloween|pumpkin|halloweens|pumpkins
+🏆	champion|trophy|trophies|winner|win|winning|champions|winners|wins|winnings
+🥇	gold medal|first place
+🏅	medal|medals
+⚽	soccer|football|world cup|footballs
+🏀	basketball|nba|basketballs
+🏐	volleyball|volleyballs
+🎾	tennis
+🏸	badminton|badmintons
+🏓	ping pong|table tennis
+🎱	billiards
+⚾	baseball|baseballs
+🏈	super bowl|touchdown|touchdowns
+🥊	boxing
+🥋	karate|taekwondo|judo|martial arts
+🎳	bowling
+⛳	golf|golfs
+🎣	fishing
+🎮	game|gaming|gamer|video game|playstation|xbox|games|gamings|gamers|playstations
+🎲	dice|board game|dices
+🧩	puzzle|puzzles
+♟️	chess|chesses
+🎯	target|goal|bullseye|exactly|targets|goals|bullseyes
+🎨	art|painting|paint|drawing|artist|arts|paintings|paints|drawings|artists
+🎬	movie|film|cinema|movies|films|cinemas
+🎤	sing|singing|singer|karaoke|sings|singings|singers|karaokes
+🎧	headphones|podcast|spotify|podcasts
+🎵	music|song|melody|songs|melodies
+🎸	guitar|guitars
+🎹	piano|pianos
+🎻	violin|violins
+🥁	drum|drummer|drums|drummers
+🎭	theater|theatre|drama|theaters|theatres|dramas
+🎪	circus|circuses
+🎡	ferris wheel|amusement park
+🎢	roller coaster
+🎟️	ticket|tickets
+🪁	kite|kites
+🚗	car|driving|road trip|cars|drivings
+🚕	taxi|cab|uber|taxis|cabs
+🚌	bus|buses
+🏎️	race car|racing|racings
+🚑	ambulance|emergency|ambulances|emergencies
+🚒	fire truck
+🚚	truck|delivery|trucks|deliveries
+🚲	bike|bicycle|bikes|bicycles
+🛵	scooter|moped|scooters|mopeds
+🏍️	motorcycle|motorbike|motorcycles|motorbikes
+🚆	train|trains
+🚇	subway|metro|subways|metros
+✈️	plane|airplane|flight|travel|traveling|trip|planes|airplanes|flights|travels|travelings|trips
+🛫	takeoff|takeoffs
+🛬	landing|landings
+🚀	rocket|launch|rockets|launches
+🛸	ufo|ufos
+🚁	helicopter|helicopters
+⛵	boat|sailing|sailboat|boats|sailings|sailboats
+🚢	ship|cruise|ships|cruises
+⚓	anchor|anchors
+🚦	traffic|traffic light|traffics
+⛽	gas station|fuel|petrol|fuels
+🗺️	map|maps
+📍	location|address|addresses|locations
+🧭	compass|compasses
+🧳	luggage|suitcase|packing|suitcases|packings
+🏠	home|house|homes|houses
+🏢	office|company|companies|building|offices|buildings
+🏫	school|college|university|schools|colleges|universities
+🏥	hospital|clinic|hospitals|clinics
+🏦	bank|banks
+🏨	hotel|hotels
+🏪	store|shop|supermarket|stores|shops|supermarkets
+⛪	church|churches
+🛕	temple|temples
+🏛️	museum|museums
+🏰	castle|castles
+💒	wedding|weddings
+🗽	statue of liberty|nyc|new york
+🌉	bridge|bridges
+🏙️	city|cities|downtown|downtowns
+🏟️	stadium|stadiums
+📱	phone|iphone|cellphone|smartphone|phones|iphones|cellphones|smartphones
+📞	call|calling|phone call|calls|callings
+💻	laptop|computer|macbook|laptops|computers|macbooks
+⌨️	keyboard|keyboards
+🖨️	printer|printers
+📷	camera|photo|photography|cameras|photos
+📸	picture|pic|pictures|pics
+🎥	video|filming|videos
+📺	tv|television|netflix|televisions
+💡	idea|light bulb|ideas
+🔦	flashlight|flashlights
+🕯️	candle|candles
+📚	books|study|studying|library|libraries|studies
+📖	book|reading|story|stories|readings
+🎒	backpack|backpacks
+📝	homework|note|exam|test|quiz|quizzes|essay|homeworks|notes|exams|tests|essays
+🎓	graduation|graduate|graduated|graduating|graduations|graduates
+✏️	pencil|pencils
+🖊️	pen|pens
+✂️	scissors|cut|cuts
+📎	attached|attachment|paperclip|attachments|paperclips
+📌	pin|pinned|pins
+📅	calendar|schedule|date|appointment|calendars|schedules|dates|appointments
+⏰	alarm|clock|deadline|late|wake up+|alarms|clocks|deadlines
+⏳	wait|waiting|loading|waits|loadings
+💰	money|cash|salary|salaries|payday|moneys|cashes|paydays
+💸	expensive
+💳	credit card|payment|payments
+💎	diamond|gem|diamonds|gems
+💍	ring|engaged|engagement|marry|marriage|married|rings|engagements|marries|marriages|marrieds
+👑	king|crown|kings|crowns
+👗	dress|dresses
+👕	shirt|tshirt|t shirt|shirts|tshirts
+👖	jeans|pants
+👟	shoes|sneakers|shoe
+👠	heels|high heels
+👜	handbag|purse|handbags|purses
+🛍️	shopping|mall|sale|shoppings|malls|sales
+🛒	groceries|grocery|buy|cart|buys|carts
+👓	glasses
+🕶️	sunglasses
+💄	lipstick|makeup|lipsticks|makeups
+💊	medicine|pill|meds|medicines|pills
+💉	vaccine|injection|vaccinated|vaccines|injections
+🩹	bandage|bandages
+🦠	virus|viruses|covid|corona|germs|bacteria|coronas
+🧼	soap|soaps
+🚿	shower|showers
+🛁	bathtub|bathtubs
+🚽	toilet|bathroom|restroom|toilets|bathrooms|restrooms
+🧻	toilet paper
+🧹	cleaning|broom|cleanings|brooms
+🛏️	bed|bedroom|beds|bedrooms
+🛋️	couch|couches|sofa|sofas
+🚪	door|doors
+🔑	key|keys
+🔒	lock|locked|password|security|locks|passwords|securities
+🔨	hammer|hammers
+🔧	fix|repair|wrench|fixing|fixes|repairs|wrenches|fixings
+⚙️	settings|gear|gears
+🧲	magnet|magnets
+💣	bomb|bombs
+⚔️	battle|sword|battles|swords
+🛡️	shield|protect|protection|shields|protects|protections
+🔍	search|searching|searches
+🗑️	trash|garbage|delete|trashes|garbages|deletes
+📦	package|parcel|box|boxes|packages|parcels
+✉️	letter|envelope|letters|envelopes
+📧	email|gmail|emails
+💬	message|chat|comment|texting|messages|chats|comments
+📢	announcement|attention|announcements|attentions
+🔔	bell|notification|reminder|bells|notifications|reminders
+🔊	loud|volume|speaker|volumes|speakers
+🔇	mute|silence|silent|mutes|silences|silents
+📰	news|newspaper|newspapers
+📈	growth|increase|stocks|profit|growths|increases|profits
+📉	decrease|decline|decreases|declines
+📊	report|statistics|stats|data|chart|reports|charts
+💼	work|job|business|businesses|meeting|working|works|jobs|meetings|workings
+🔋	battery|batteries|charging|recharge|recharges
+🪫	low battery+
+🔌	charger|chargers
+📶	wifi|signal|signals
+🌐	website|internet|websites|internets
+🔗	link|links
+🖼️	artwork|artworks
+🧸	teddy|teddy bear|toy|teddies|toys
+🪞	mirror|mirrors
+🧦	socks|sock
+🧤	gloves|glove
+🧣	scarf|scarves|scarfs
+🧥	coat|jacket|coats|jackets
+🎀	ribbon|ribbons
+👙	bikini|swimsuit|bikinis|swimsuits
+🧢	cap|caps
+🎩	hat|hats
+⛑️	helmet|helmets
+🔮	tarot|crystal ball|tarots
+🚬	cigarette|smoking|cigarettes
+🚭	no smoking+|quit smoking+
+🚫	banned|forbidden|not allowed+
+⚠️	warning|careful|caution|danger|dangerous|beware|warnings|cautions|dangers|bewares
+🛑	stop|stops
+✅	done|correct|completed|complete|finished|confirmed|verified|corrects|completes
+❌	wrong|incorrect|cancel|cancelled|canceled|wrongs|cancels
+❓	question|why|questions
+❗	important|urgent
+💯	hundred|hundreds
+♻️	recycle|recycling|recycles
+☯️	yin yang
+🆘	sos
+🆓	free|frees
+🇻🇳	vietnam|vietnamese
+🇺🇸	usa|america|united states|american
+🇬🇧	uk|england|britain|great britain|united kingdom
+🇯🇵	japan|japanese
+🇰🇷	korea|south korea|korean
+🇨🇳	china|chinese
+🇫🇷	france|french
+🇩🇪	germany|german
+🇷🇺	russia|russian
+🇮🇹	italy|italian
+🇪🇸	spain|spanish
+🇹🇭	thailand|thai
+🇺🇦	ukraine
+🇦🇨	ascension island
+🇦🇩	andorra
+🇦🇪	united arab emirates
+🇦🇫	afghanistan
+🇦🇮	anguilla
+🇦🇱	albania
+🇦🇲	armenia
+🇦🇴	angola
+🇦🇶	antarctica
+🇦🇷	argentina
+🇦🇸	american samoa
+🇦🇹	austria
+🇦🇺	australia
+🇦🇼	aruba
+🇦🇽	åland islands
+🇦🇿	azerbaijan
+🇧🇧	barbados
+🇧🇩	bangladesh
+🇧🇪	belgium
+🇧🇫	burkina faso
+🇧🇬	bulgaria
+🇧🇭	bahrain
+🇧🇮	burundi
+🇧🇯	benin
+🇧🇲	bermuda
+🇧🇳	brunei
+🇧🇴	bolivia
+🇧🇶	caribbean netherlands
+🇧🇷	brazil
+🇧🇸	bahamas
+🇧🇹	bhutan
+🇧🇻	bouvet island
+🇧🇼	botswana
+🇧🇾	belarus
+🇧🇿	belize
+🇨🇦	canada
+🇨🇫	central african republic
+🇨🇭	switzerland
+🇨🇰	cook islands
+🇨🇱	chile
+🇨🇲	cameroon
+🇨🇴	colombia
+🇨🇵	clipperton island
+🇨🇷	costa rica
+🇨🇺	cuba
+🇨🇻	cape verde
+🇨🇼	curaçao
+🇨🇽	christmas island
+🇨🇾	cyprus
+🇨🇿	czechia
+🇩🇬	diego garcia
+🇩🇯	djibouti
+🇩🇰	denmark
+🇩🇴	dominican republic
+🇩🇿	algeria
+🇪🇨	ecuador
+🇪🇪	estonia
+🇪🇬	egypt
+🇪🇭	western sahara
+🇪🇷	eritrea
+🇪🇹	ethiopia
+🇪🇺	european union
+🇫🇮	finland
+🇫🇯	fiji
+🇫🇰	falkland islands
+🇫🇲	micronesia
+🇫🇴	faroe islands
+🇬🇦	gabon
+🇬🇩	grenada
+🇬🇫	french guiana
+🇬🇬	guernsey
+🇬🇭	ghana
+🇬🇮	gibraltar
+🇬🇱	greenland
+🇬🇲	gambia
+🇬🇵	guadeloupe
+🇬🇶	equatorial guinea
+🇬🇷	greece
+🇬🇹	guatemala
+🇬🇺	guam
+🇬🇼	guinea bissau
+🇬🇾	guyana
+🇭🇰	hong kong sar china
+🇭🇳	honduras
+🇭🇷	croatia
+🇭🇹	haiti
+🇭🇺	hungary
+🇮🇨	canary islands
+🇮🇩	indonesia
+🇮🇪	ireland
+🇮🇱	israel
+🇮🇲	isle of man
+🇮🇳	india
+🇮🇴	british indian ocean territory
+🇮🇶	iraq
+🇮🇷	iran
+🇮🇸	iceland
+🇯🇲	jamaica
+🇰🇪	kenya
+🇰🇬	kyrgyzstan
+🇰🇭	cambodia
+🇰🇮	kiribati
+🇰🇲	comoros
+🇰🇵	north korea
+🇰🇼	kuwait
+🇰🇾	cayman islands
+🇰🇿	kazakhstan
+🇱🇦	laos
+🇱🇧	lebanon
+🇱🇮	liechtenstein
+🇱🇰	sri lanka
+🇱🇷	liberia
+🇱🇸	lesotho
+🇱🇹	lithuania
+🇱🇺	luxembourg
+🇱🇻	latvia
+🇱🇾	libya
+🇲🇦	morocco
+🇲🇨	monaco
+🇲🇩	moldova
+🇲🇪	montenegro
+🇲🇬	madagascar
+🇲🇭	marshall islands
+🇲🇰	north macedonia
+🇲🇱	mali
+🇲🇳	mongolia
+🇲🇴	macao sar china
+🇲🇵	northern mariana islands
+🇲🇶	martinique
+🇲🇷	mauritania
+🇲🇸	montserrat
+🇲🇹	malta
+🇲🇺	mauritius
+🇲🇻	maldives
+🇲🇼	malawi
+🇲🇽	mexico
+🇲🇾	malaysia
+🇲🇿	mozambique
+🇳🇦	namibia
+🇳🇨	new caledonia
+🇳🇪	niger
+🇳🇫	norfolk island
+🇳🇬	nigeria
+🇳🇮	nicaragua
+🇳🇱	netherlands
+🇳🇴	norway
+🇳🇵	nepal
+🇳🇷	nauru
+🇳🇺	niue
+🇳🇿	new zealand
+🇴🇲	oman
+🇵🇦	panama
+🇵🇪	peru
+🇵🇫	french polynesia
+🇵🇬	papua new guinea
+🇵🇭	philippines
+🇵🇰	pakistan
+🇵🇱	poland
+🇵🇳	pitcairn islands
+🇵🇷	puerto rico
+🇵🇸	palestinian territories
+🇵🇹	portugal
+🇵🇼	palau
+🇵🇾	paraguay
+🇶🇦	qatar
+🇷🇪	réunion
+🇷🇴	romania
+🇷🇸	serbia
+🇷🇼	rwanda
+🇸🇦	saudi arabia
+🇸🇧	solomon islands
+🇸🇨	seychelles
+🇸🇩	sudan
+🇸🇪	sweden
+🇸🇬	singapore
+🇸🇮	slovenia
+🇸🇰	slovakia
+🇸🇱	sierra leone
+🇸🇲	san marino
+🇸🇳	senegal
+🇸🇴	somalia
+🇸🇷	suriname
+🇸🇸	south sudan
+🇸🇻	el salvador
+🇸🇽	sint maarten
+🇸🇾	syria
+🇸🇿	eswatini
+🇹🇦	tristan da cunha
+🇹🇬	togo
+🇹🇯	tajikistan
+🇹🇰	tokelau
+🇹🇱	timor leste
+🇹🇲	turkmenistan
+🇹🇳	tunisia
+🇹🇴	tonga
+🇹🇷	türkiye
+🇹🇻	tuvalu
+🇹🇼	taiwan
+🇹🇿	tanzania
+🇺🇬	uganda
+🇺🇳	united nations
+🇺🇾	uruguay
+🇺🇿	uzbekistan
+🇻🇦	vatican city
+🇻🇪	venezuela
+🇻🇬	british virgin islands
+🇻🇺	vanuatu
+🇼🇸	samoa
+🇽🇰	kosovo
+🇾🇪	yemen
+🇾🇹	mayotte
+🇿🇦	south africa
+🇿🇲	zambia
+🇿🇼	zimbabwe
+[vi]
+😂	cười|haha|há há+|kaka|kkk|chết cười+|buồn cười+|mắc cười+|hài|hài hước+|chet cuoi+|buon cuoi+|mac cuoi+|hai huoc+|lol|lmao|funny|laugh|laughing|hilarious|joke|funnies|laughs|jokes
+🤣	cười bò+|cười lăn+|cười xỉu+|cười sặc+|cười ra nước mắt+|cuoi bo+|cuoi lan+|cuoi sac+|cuoi ra nuoc mat+|rofl|lmfao|roflmao
+😁	hihi|hehe|hí hí+|hì hì+|ahihi|hề hề+|keke|nhe răng+|nhe rang+|grin|grins
+😊	vui|vui vẻ+|mỉm cười+|hài lòng+|vui ve+|mim cuoi+|hai long+|happy|smile|smiling|glad|pleased|smiles|glads
+😄	vui quá+|vui ghê+|vui lắm+|vui qua+|vui ghe+|vui lam+|so happy+|joyful|cheerful
+😆	sung sướng+|sướng|sướng quá+|sung suong+|suong|suong qua+
+😅	hú hồn+|toát mồ hôi+|may quá+|hu hon+|toat mo hoi+|may qua+|phew|whew
+😉	nháy mắt+|nhay mat+|wink|winks
+😇	thiên thần|ngoan|ngoan quá+|thien than|ngoan qua+|angel|innocent|blessed|angels|innocents
+🥰	dễ thương+|đáng yêu+|cute|thương|thương quá+|cưng|cưng quá+|hạnh phúc+|de thuong+|dang yeu+|thuong qua+|hanh phuc+|adorable|sweetheart|darling|lovely|cutes|sweethearts|darlings|lovelies
+😍	xinh|xinh quá+|xinh đẹp+|xinh gái+|đẹp|đẹp quá+|tuyệt đẹp+|mê|mê quá+|thích|thích quá+|xinh qua+|xinh dep+|xinh gai+|dep|dep qua+|tuyet dep+|thich|thich qua+|beautiful|gorgeous|stunning
+🤩	tuyệt|tuyệt vời+|ngưỡng mộ+|phấn khích+|hào hứng+|tuyet voi+|nguong mo+|phan khich+|hao hung+|amazing|awesome|excited|wonderful|fantastic|exciting|fantastics
+😘	hôn|hun|moa?|moah|chụt|chụt chụt+|thơm má+|kiss|muah|mwah|xoxo|kisses
+😋	ngon|ngon quá+|ngon lành+|ngon miệng+|măm măm+|ngon qua+|ngon lanh+|ngon mieng+|mam mam+|yummy|yum|delicious|tasty|yummies
+🤤	thèm|thèm quá+|thèm ăn+|chảy nước miếng+|them qua+|them an+|chay nuoc mieng+|drool|drooling|craving|drools|cravings
+😜	trêu|đùa|đùa thôi+|giỡn|nói giỡn+|treu|dua thoi+|gion|noi gion+|kidding|teasing|jk|just kidding+
+🤪	điên|điên rồi+|khùng|dở hơi+|dien roi+|do hoi+|crazy|silly|goofy|crazies|sillies
+🤑	giàu|giàu có+|đại gia|giau co+|dai gia|rich|wealthy|riches
+🤗	ôm|ôm nào+|ôm cái+|ôm ôm+|om nao+|om cai+|hug|cuddle|hugs|cuddles
+🤭	ngại|ngại quá+|e thẹn+|ngai qua+|e then+|oops|giggle|oopses|giggles
+🤫	suỵt|bí mật|im lặng+|giữ bí mật+|bi mat|im lang+|giu bi mat+|shh|shhh|quiet|secret|quiets|secrets
+🤔	nghĩ|suy nghĩ+|hmm|hừm|để xem+|nghi|suy nghi+|de xem+|think|thinking|wondering|thinks
+🫡	tuân lệnh+|đã rõ+|tuan lenh+|da ro+|salute|yes sir+|salutes
+🤐	câm nín+|ngậm miệng+|cam nin+|ngam mieng+|speechless
+😑	cạn lời+|can loi+|meh
+🙄	chán|chán quá+|chán ghê+|chán đời+|chan qua+|chan ghe+|chan doi+|whatever|eyeroll
+😒	ghét|ghét quá+|khó chịu+|bực|bực mình+|ghet|ghet qua+|kho chiu+|buc minh+|annoyed|annoying|hate|hates
+😏	nham hiểm+|nham hiem+|smirk|smirks
+😬	ngượng ngùng+|nguong ngung+|yikes|cringe|awkward|cringes
+😌	thanh thản+|nhẹ nhõm+|thư giãn+|yên bình+|nhe nhom+|thu gian+|yen binh+|relief|relieved|peaceful|calm|relax|relaxing|reliefs|calms|relaxes
+😔	tiếc|tiếc quá+|thất vọng+|buồn rầu+|tiec qua+|that vong+|buon rau+|disappointed|sorry
+😴	ngủ|đi ngủ+|ngủ ngon+|ngủ đi+|buồn ngủ+|chúc ngủ ngon+|g9|zzz|di ngu+|ngu ngon+|ngu di+|buon ngu+|chuc ngu ngon+|sleep|sleepy|sleeping|asleep|sleeps|naps
+🥱	ngáp|buồn ngủ quá+|buon ngu qua+|yawn|bored|boring|yawns|borings
+😫	mệt|mệt quá+|mệt mỏi+|kiệt sức+|đuối|met qua+|met moi+|kiet suc+|tired|exhausted
+😩	nản|nản quá+|nan qua+|ugh|weary|wearies
+😷	khẩu trang|đeo khẩu trang+|khau trang|deo khau trang+|mask|masks
+🤒	sốt|bị sốt+|ốm|bị ốm+|bệnh|bi sot+|bi om+|benh|fever|sick|ill|fevers|sicks|ills
+🤕	đau đầu+|nhức đầu+|bị thương+|dau dau+|nhuc dau+|bi thuong+|headache|injured|headaches
+🤢	buồn nôn+|gớm|tởm|kinh quá+|buon non+|disgusting|gross|yuck|eww|ew|nausea|grosses|yucks|nauseas
+🤮	nôn|ói|mửa|vomit|puke|vomits|pukes
+🤧	hắt xì+|hắt hơi+|cảm cúm+|sổ mũi+|hat xi+|hat hoi+|cam cum+|so mui+|sneeze|achoo|flu|sneezes
+🥵	nóng|nóng quá+|nóng nực+|oi bức+|nong qua+|nong nuc+|oi buc+|heatwave|sweating|heatwaves
+🥶	lạnh|lạnh quá+|rét|rét quá+|lanh qua+|ret qua+|cold|freezing|colds|freezings
+🥴	say?|say rượu+|xỉn|say ruou+|drunk|tipsy|hungover|drunks
+😵‍💫	chóng mặt+|hoa mắt+|chong mat+|hoa mat+|dizzy|dizzies
+🤯	hại não+|nổ não+|đau não+|hai nao+|mind blown+|mind blowing+|mindblowing
+🤠	cao bồi|cao boi|cowboy|howdy|cowboys
+🥳	tiệc|tiệc tùng+|ăn mừng+|quẩy|tiec tung+|an mung+|party|celebrate|celebrating|parties|celebrates
+😎	ngầu|ngầu lòi+|chất quá+|quá chất+|đẹp trai+|phong độ+|ngau loi+|dep trai+|phong do+|cool|badass|cools
+🤓	mọt sách|mot sach|nerd|geek|nerds|geeks
+🧐	soi|curious
+🤨	nghi ngờ+|đáng nghi+|nghi quá+|nghi ngo+|suspicious|sus|skeptical
+😕	bối rối+|khó hiểu+|boi roi+|kho hieu+|confused|confusing
+😟	lo|lo lắng+|lo quá+|lo lang+|lo qua+|worried|worry|concerned|worries
+😢	buồn|buồn quá+|buồn ghê+|hic|hix|tủi thân+|buon|buon qua+|buon ghe+|tui than+|sad|sadness|unhappy|tear|sadnesses|tears
+😭	khóc|huhu|hu hu+|khóc lóc+|khóc thét+|khoc|khoc loc+|khoc thet+|cry|crying|sob|sobbing|cries|sobs
+😮	wow|woa|ngạc nhiên+|ngac nhien+|whoa|surprised|wows|whoas
+😲	bất ngờ+|kinh ngạc+|sốc|bat ngo+|kinh ngac+|shocked|shocking|astonished
+😳	xấu hổ+|đỏ mặt+|mắc cỡ+|xau ho+|do mat+|embarrassed|blush|embarrassing|blushes
+🥺	năn nỉ+|xin đó+|xin mà+|đi mà+|làm ơn+|xin lỗi+|nhớ em+|nhớ anh+|nhớ quá+|nhớ lắm+|nan ni+|xin do+|xin ma+|lam on+|xin loi+|begging|aww|miss you+|miss u+|pleading|pleadings
+🥹	xúc động+|cảm động+|xuc dong+|cam dong+|touched|touching|touchings
+😨	sợ|sợ quá+|sợ hãi+|so qua+|so hai+|scared|afraid|scary
+😱	hết hồn+|trời ơi+|trời đất+|trời đất ơi+|ôi trời+|giật mình+|het hon+|troi oi+|troi dat+|troi dat oi+|oi troi+|giat minh+|omg|oh my god+|screaming|terrified
+😰	hồi hộp+|căng thẳng+|áp lực+|lo sợ+|hoi hop+|cang thang+|ap luc+|lo so+|anxious|nervous|stress|stressed|anxiety|stresses|anxieties
+😤	tức|tức quá+|hậm hực+|tuc qua+|ham huc+|frustrated|hmph
+😡	giận|tức giận+|giận dữ+|cáu|tuc gian+|gian du+|angry|mad|furious|rage|mads|rages
+🤬	chửi thề+|chui the+|swearing|cursing
+😈	ác quỷ|tinh nghịch+|ac quy|tinh nghich+|devil|evil|naughty|mischievous|devils|evils|naughties
+💀	đầu lâu|xỉu|xỉu ngang+|dau lau|xiu ngang+|skull|skeleton|skulls|skeletons
+💩	cục phân|cuc phan|poop|poo|poops
+🤡	hề|thằng hề|chú hề|tấu hài+|thang he|chu he|clown|clowns
+👻	ma?|con ma|ghost|boo|spooky|ghosts|boos
+👽	người ngoài hành tinh|nguoi ngoai hanh tinh|alien|aliens
+🤖	robot|người máy|nguoi may|robots|bots
+🙈	ngại ghê+|không dám nhìn+|khong dam nhin+|shy|shies
+❤️	tim|trái tim|con tim|tym|thả tim+|yêu|yêu em+|yêu anh+|yêu quá+|yêu lắm+|tình yêu|iu|iu quá+|trai tim|tha tim+|yeu|yeu em+|yeu anh+|yeu qua+|yeu lam+|tinh yeu|iu qua+|love|heart|ily|love you+|love u+|i love you+|loving|loves|hearts|lovings
+💌	thư tình|love letter
+💘	crush|phải lòng+|phai long+|valentine|valentines|valentine's day|valentines day|crushes
+💔	thất tình+|chia tay+|đau lòng+|dau long+|heartbroken|heartbreak|broken heart|breakup|heartbreaks|breakups
+💕	hẹn hò+|cặp đôi|tình cảm|hen ho+|cap doi|tinh cam|romance|romantic|couple|romances|romantics|couples
+💑~	người yêu|bồ|nguoi yeu|boyfriend|girlfriend|boyfriends|girlfriends
+🧡	tim cam|orange heart
+💛	tim vàng|yellow heart
+💚	tim xanh lá|green heart
+💙	tim xanh|blue heart
+💜	tim tím|purple heart
+🖤	tim đen|black heart
+🤍	tim trắng|white heart
+💗	tim hồng|pink heart
+💋	nụ hôn|đôi môi|nu hon|lips
+🫰~	bắn tim+|finger heart
+👋~	chào|xin chào+|chào bạn+|hello|hi|tạm biệt+|bye|bye bye+|bái bai+|hẹn gặp lại+|chao|xin chao+|chao ban+|tam biet+|hen gap lai+|hiya|goodbye|see you+|see ya+|wave|hellos|byes|goodbyes
+👌~	ok|oke|okie|oki|ổn|ổn rồi+|hoàn hảo+|on roi+|hoan hao+|okay|perfect|okays|perfects
+✌️~	hòa bình|hoa binh|peace|victory|peaces|victories
+🤞~	hy vọng+|hi vọng+|chúc may mắn+|hy vong+|hi vong+|chuc may man+|fingers crossed+|good luck+|hopefully
+🤙~	gọi nhé+|goi nhe+|call me+
+👈~	bên trái|ben trai
+👉~	bên phải|ben phai
+👆~	ở trên+|phía trên+|o tren+|phia tren+
+👇~	ở dưới+|phía dưới+|o duoi+|phia duoi+
+👍~	like|tốt|tốt lắm+|tốt quá+|đồng ý+|nhất trí+|được rồi+|duyệt|hay lắm+|tot|tot lam+|tot qua+|dong y+|nhat tri+|duoc roi+|duyet|good|great|nice|yes|yep|yup|agree|agreed|approved|thumbs up+|greats|yeses|yups|agrees
+👎~	không thích+|dở|dở tệ+|tệ|tệ quá+|phản đối+|khong thich+|te qua+|phan doi+|bad|dislike|disagree|terrible|thumbs down+|dislikes|disagrees
+👊~	đấm|cụng tay+|punch|fist bump+|punches
+👏~	vỗ tay+|giỏi|giỏi quá+|giỏi lắm+|giỏi ghê+|hoan hô+|xuất sắc+|hay quá+|đỉnh|đỉnh quá+|quá đỉnh+|vo tay+|gioi qua+|gioi lam+|gioi ghe+|hoan ho+|xuat sac+|hay qua+|dinh qua+|qua dinh+|clap|applause|bravo|well done+|good job+|great job+|impressive|claps|applauses|bravos
+🙌~	yeah|yay|hú|hooray|hallelujah|praise|yays|hoorays|hallelujahs|praises
+🤝~	bắt tay+|hợp tác+|chốt|chốt đơn+|chốt kèo+|chốt nhé+|bat tay+|hop tac+|chot don+|chot nhe+|deal|handshake|teamwork|partnership|deals|handshakes|teamworks|partnerships
+🙏~	vui lòng+|cảm ơn+|cám ơn+|cảm ơn bạn+|cảm ơn nhiều+|cảm ơn em+|cảm ơn anh+|biết ơn+|cầu nguyện+|lạy|tks|thanks|thank you+|amen|vui long+|cam on+|cam on ban+|cam on nhieu+|cam on em+|cam on anh+|biet on+|cau nguyen+|thank u+|thx|tysm|please|pray|praying|prayer|grateful|thankful|pleases|prays|prayers|amens
+✍️~	viết|ghi chép+|ký tên+|viet|ghi chep+|ky ten+|write|writing|signature|writes|writings|signatures
+💅~	sơn móng tay+|làm móng+|làm nail+|son mong tay+|lam mong+|lam nail+|nails|manicure|slay|sassy|manicures|slays
+🤳~	tự sướng+|selfie|tu suong+|selfies
+💪~	cố lên+|cố gắng+|mạnh|mạnh mẽ+|khỏe|khỏe mạnh+|cơ bắp+|quyết tâm+|fighting|co len+|co gang+|manh|manh me+|khoe|khoe manh+|co bap+|quyet tam+|strong|strength|muscle|workout|flex|you got this+|strengths|muscles|workouts|flexes
+🧠	não|thông minh+|trí tuệ|thong minh+|tri tue|brain|smart|genius|clever|intelligent|brains|smarts|geniuses
+👀	nhìn|hóng|hóng hớt+|nhìn kìa+|nhin|hong hot+|nhin kia+|look|looking|eyes|peek|looks|peeks
+👂~	tai?|lắng nghe+|lang nghe+|ear|listen|listening|ears|listens
+👃~	mũi|nose|smell|noses|smells
+👄	miệng|mieng|mouth|mouths
+👅	lưỡi|tongue|tongues
+🦷	răng|đau răng+|nha sĩ|nha si|tooth|teeth|dentist|tooths|dentists
+🦴	xương|bone|bones
+🦶~	bàn chân|ban chan|foot|feet|foots
+👶~	em bé|baby|trẻ sơ sinh|trẻ con|em be|tre so sinh|tre con|babies|newborn|newborns
+👦~	con trai|cậu bé|cau be|boy|boys
+👧~	con gái|cô bé|con gai|co be|girl|girls
+👨~	đàn ông|dan ong|mans|mens
+👩~	phụ nữ|phu nu|woman|women
+👴~	ông nội|ông ngoại|ông già|cụ ông|ong ngoai|ong gia|cu ong|grandpa|grandfather|old man|grandpas|grandfathers
+👵~	bà nội|bà ngoại|bà già|cụ bà|ba ngoai|ba gia|cu ba|grandma|grandmother|granny|grandmas|grandmothers|grannies
+👪	gia đình|cả nhà|gia dinh|ca nha|family|families
+🙋~	có mặt+|co mat+
+🤦~	trời ạ+|bó tay+|hết nói nổi+|troi a+|bo tay+|het noi noi+|facepalm|smh
+🤷~	không biết+|ko biết+|chả biết+|hên xui+|khong biet+|ko biet+|cha biet+|hen xui+|idk|shrug|dunno|i don't know+|i dont know+|who knows+|shrugs
+🧑‍⚕️~	bác sĩ|y tá|bac si|y ta|doctor|nurse|doctors|nurses
+🧑‍🎓~	sinh viên|học sinh|sinh vien|hoc sinh|student|students
+🧑‍🏫~	giáo viên|thầy giáo|cô giáo|gia sư|giao vien|thay giao|co giao|gia su|teacher|professor|tutor|teachers|professors|tutors
+🧑‍🍳~	đầu bếp|dau bep|chef|chefs
+🧑‍💻~	lập trình|lập trình viên|code|coder|dev|lap trinh|lap trinh vien|coding|programmer|developer|programming|codings|programmers|developers|codes|programmings
+🧑‍🚀~	phi hành gia|phi hanh gia|astronaut|astronauts
+🧑‍🚒~	lính cứu hỏa|linh cuu hoa|firefighter|fireman|firefighters
+👮~	cảnh sát|công an|canh sat|cong an|police|cop|policeman|polices|cops
+🕵️~	thám tử|điều tra|tham tu|dieu tra|detective|spy|spies|detectives
+👷~	công nhân|thợ xây|cong nhan|tho xay|builder|builders
+🤴~	hoàng tử|hoang tu|prince|princes
+👸~	công chúa|nữ hoàng|cong chua|nu hoang|princess|princesses|queens
+👰~	cô dâu|co dau|bride|brides
+🤵~	chú rể|chu re|groom|grooms
+🤰~	bà bầu|có bầu+|mang thai+|có thai+|ba bau|co bau+|co thai+|pregnant|pregnancy|pregnancies
+🎅~	ông già noel|ong gia noel|santa|santa claus|santas
+🦸~	siêu nhân|siêu anh hùng|anh hùng|sieu nhan|sieu anh hung|anh hung|superhero|hero|heroes|superman|superheros
+🧙~	phù thủy|pháp sư|phu thuy|phap su|wizard|witch|wizards|witches
+🧚~	nàng tiên|bà tiên|nang tien|ba tien|fairy|fairies
+🧛~	ma cà rồng|ma ca rong|vampire|vampires
+🧜~	nàng tiên cá|nang tien ca|mermaid|mermaids
+🧟	zombie|xác sống|xac song|zombies
+💇~	cắt tóc+|làm tóc+|cat toc+|lam toc+|haircut|hairdresser|haircuts|hairdressers
+💆~	massage|mát xa|mat xa|spa|massages|spas
+🚶~	đi bộ+|đi dạo+|di bo+|di dao+|walk|walking|walks|walkings
+🏃~	chạy|chạy bộ+|chạy ngay đi+|chay bo+|chay ngay di+|running|jogging|runner|marathon|runs|runnings|runners|marathons
+💃~	nhảy|nhảy múa+|khiêu vũ+|nhay|nhay mua+|khieu vu+|dance|dancing|dancer|dances|dancings|dancers
+🕺~	disco|discos
+🧘~	yoga|tập yoga+|thiền|tap yoga+|meditation|meditate|yogas|meditations|meditates
+🏊~	bơi|đi bơi+|bơi lội+|hồ bơi|bể bơi|di boi+|boi loi+|ho boi|be boi|swim|swimming|swimmer|pool|swims|swimmings|swimmers|pools
+🏄~	lướt sóng+|luot song+|surf|surfing|surfs|surfings
+🚴~	đạp xe+|dap xe+|cycling|biking|cyclings
+🏋️~	tập gym+|gym|phòng gym|tập tạ+|nâng tạ+|tap gym+|phong gym|tap ta+|weightlifting|deadlift|gyms|weightliftings|deadlifts
+🧗~	leo núi+|leo nui+|climbing
+🎿	trượt tuyết+|truot tuyet+|ski|skiing|skis|skiings
+🛀~	tắm bồn+|tam bon+|bath|bathing|baths
+🐶	chó|con chó|chú chó|chó con|cún|cún con|cún cưng|con cho|chu cho|cun|cun con|cun cung|dog|puppy|puppies|doggo|pup|dogs|pups
+🐱	mèo|con mèo|chú mèo|mèo con|miu|meo meo|con meo|chu meo|meo con|kitten|kitty|kitties|meow|cats|kittens|meows
+🐭	chuột|con chuột|chuot|con chuot|mouse|mice|mouses
+🐀	chuột cống|chuot cong|rats
+🐹	hamster|chuột hamster|chuot hamster|hamsters
+🐰	thỏ|con thỏ|thỏ con|con tho|tho con|rabbit|bunny|bunnies|rabbits
+🦊	con cáo|con cao|fox|foxes
+🐻	gấu|con gấu|gau|con gau|bear|bears
+🐼	gấu trúc|panda|gau truc|pandas
+🐨	koala|gấu túi|koalas
+🐯	hổ|con hổ|cọp|con cọp|con cop|tiger|tigers
+🦁	sư tử|con sư tử|su tu|con su tu|lion|lions
+🐮	bò|con bò|bò sữa|bo sua|cow|cows
+🐃	trâu|con trâu|trau|con trau|buffalo|buffalos
+🐷	heo|lợn|con heo|con lợn|heo con|pig|piggy|pigs|piggies
+🐗	lợn rừng|heo rừng|lon rung|heo rung|boar|boars
+🐸	ếch|con ếch|con cóc|ech|con ech|con coc|frog|frogs
+🐵	khỉ|con khỉ|monkey|monkeys
+🦍	khỉ đột|khi dot|gorilla|gorillas
+🐔	gà|con gà|gà mái|con ga|ga mai|chicken|chickens|hens
+🐓	gà trống|ga trong|rooster|roosters
+🐤	gà con|ga con|chick|chicks
+🦃	gà tây|ga tay|turkey|turkeys
+🐧	chim cánh cụt|cánh cụt|chim canh cut|canh cut|penguin|penguins
+🐦	chim|con chim|bird|birds
+🦆	vịt|con vịt|vit|con vit|duck|ducks
+🦢	thiên nga|thien nga|swan|swans
+🦅	đại bàng|dai bang|eagle|eagles
+🦉	cú mèo|con cú|cu meo|owl|owls
+🦜	vẹt|con vẹt|con vet|parrot|parrots
+🦚	con công|peacock|peacocks
+🦩	hồng hạc|hong hac|flamingo|flamingos
+🕊️	bồ câu|chim bồ câu|bo cau|chim bo cau|dove|pigeon|doves|pigeons
+🦇	dơi|con dơi|batman|bats
+🐺	sói|chó sói|con sói|cho soi|con soi|wolf|wolves|wolfs
+🐴	ngựa|con ngựa|ngua|con ngua|horse|pony|horses|ponies
+🦄	kỳ lân|ky lan|unicorn|unicorns
+🦓	ngựa vằn|ngua van|zebra|zebras
+🦒	hươu cao cổ|huou cao co|giraffe|giraffes
+🐘	voi?|con voi|elephant|elephants
+🦏	tê giác|te giac|rhino|rhinos
+🦛	hà mã|hippo|hippos
+🐪	lạc đà|camel|camels
+🦘	kangaroo|chuột túi|chuot tui|kangaroos
+🐑	cừu|con cừu|con cuu|sheep|lamb|lambs
+🐐	dê|con dê|goat|goats
+🦌	hươu|con nai|huou|deer|reindeer|reindeers
+🦔	nhím|con nhím|nhim|con nhim|hedgehog|hedgehogs
+🐿️	con sóc|con soc|squirrel|squirrels
+🐾	dấu chân|dau chan|paw|paws
+🐢	rùa|con rùa|con rua|turtle|tortoise|turtles|tortoises
+🐍	con rắn|con ran|snake|snakes
+🐊	cá sấu|ca sau|crocodile|alligator|crocodiles|alligators
+🐉	rồng|con rồng|con rong|dragon|dragons
+🦖	khủng long|khung long|dinosaur|dino|dinosaurs|dinos
+🐟	cá|con cá|con ca|fish|fishes
+🐬	cá heo|ca heo|dolphin|dolphins
+🐳	cá voi|ca voi|whale|whales
+🦈	cá mập|ca map|shark|sharks
+🐙	bạch tuộc|bach tuoc|octopus|octopuses
+🦑	mực|con mực|con muc|squid|squids
+🦐	tôm|con tôm|con tom|shrimp|prawn|shrimps|prawns
+🦞	tôm hùm|tom hum|lobster|lobsters
+🦀	cua?|con cua|crab|crabs
+🐌	ốc sên|oc sen|snail|snails
+🦋	bươm bướm|con bướm|buom buom|con buom|butterfly|butterflies
+🐝	ong?|con ong|bee|bees
+🐛	con sâu|bug|caterpillar|bugs|caterpillars
+🐜	con kiến|con kien|ant|ants
+🐞	bọ rùa|bo rua|ladybug|ladybugs
+🕷️	nhện|con nhện|nhen|con nhen|spider|spiders
+🦂	bọ cạp|bo cap|scorpion|scorpions
+🦟	muỗi|con muỗi|con muoi|mosquito|mosquitoes|mosquitos
+🪳	con gián|cockroach|cockroaches
+💐	bó hoa|tặng hoa+|bo hoa|tang hoa+|bouquet|flowers|bouquets
+🌸	hoa|bông hoa|hoa đào|hoa anh đào|bong hoa|hoa dao|hoa anh dao|flower|blossom|cherry blossom|sakura|blossoms
+🌹	hoa hồng|hoa hong|rose|roses
+🌻	hoa hướng dương|hướng dương|hoa huong duong|huong duong|sunflower|sunflowers
+🌼	hoa mai|hoa cúc|hoa cuc|daisy|daisies
+🌷	hoa tulip|tulip|tulips
+🪷	hoa sen|lotus|lotuses
+🥀	hoa héo|héo|hoa heo|wilted
+🌱	nảy mầm+|trồng cây+|mầm|nay mam+|trong cay+|mam|sprout|seedling|plant|sprouts|seedlings|plants
+🌳	cây|cây xanh|cây cối|rừng|cay xanh|cay coi|rung|tree|forest|trees|forests
+🌴	cây dừa|cay dua|palm tree
+🌵	xương rồng|xuong rong|cactus|cactuses
+🍀	may mắn+|cỏ bốn lá|hên|hên quá+|may man+|co bon la|hen qua+|lucky|luck|clover|luckies|lucks|clovers
+🍁	lá phong|mùa thu|mua thu|maple|autumn|maples|autumns
+🍂	lá rụng|la rung
+🍃	lá|lá cây|chiếc lá|la cay|chiec la|leaf|leaves|leafs
+🍄	nấm|mushroom|mushrooms
+🌾	lúa|cánh đồng|canh dong|wheat|harvest|wheats|harvests
+🌍	trái đất|thế giới|toàn cầu|trai dat|the gioi|toan cau|world|earth|planet|globe|worlds|earths|planets|globes
+🌙	trăng|mặt trăng|ánh trăng|mat trang|anh trang|moon|night|good night+|goodnight|gn|moons|nights
+🌕	trăng tròn|trăng rằm|trang tron|trang ram|full moon
+☀️	mặt trời|nắng|trời nắng+|nắng đẹp+|buổi sáng|chào buổi sáng+|mat troi|troi nang+|nang dep+|buoi sang|chao buoi sang+|sun|sunny|sunshine|morning|good morning+|gm|suns|sunnies|mornings
+⭐	ngôi sao|năm sao|ngoi sao|nam sao|star|stars
+🌟	tỏa sáng+|toa sang+|shining|shine|shines
+✨	lấp lánh+|lung linh+|kỳ diệu|phép màu|lap lanh+|ky dieu|phep mau|magic|magical|sparkle|sparkling|glitter|magics|sparkles|glitters
+⚡	điện|sét|tia chớp|sấm sét|tia chop|sam set|lightning|electricity|electric|thunder|lightnings|electricities|electrics|thunders
+🔥	lửa|cháy|hot|cháy quá+|ngọn lửa|ngon lua|fire|lit|flame|burning|fires|hots|lits|flames|burnings
+🌈	cầu vồng|cau vong|rainbow|rainbows
+☁️	mây|đám mây|dam may|cloud|cloudy|clouds
+🌧️	mưa|trời mưa+|mưa rồi+|mưa to+|troi mua+|mua to+|rain|raining|rainy|rains
+⛈️	mưa giông|giông|storm|thunderstorm|storms|thunderstorms
+🌀	bão|cơn bão|con bao|hurricane|typhoon|cyclone|hurricanes|typhoons|cyclones
+🌪️	lốc xoáy|loc xoay|tornado|tornadoes|tornados
+❄️	tuyết|tuyết rơi+|bông tuyết|mùa đông|tuyet roi+|bong tuyet|mua dong|snow|snowing|winter|snowflake|snows|winters|snowflakes
+⛄	người tuyết|snowman
+💨	gió|gió to+|wind|windy|winds|windies
+🌊	sóng|sóng biển|biển|đại dương|song bien|dai duong|ocean|sea|waves|oceans|seas
+💧	giọt nước|uống nước+|nước lọc|giot nuoc|uong nuoc+|nuoc loc|water|droplet|waters|droplets
+💦	ướt|mồ hôi|đổ mồ hôi+|uot|mo hoi|do mo hoi+|sweat|splash|sweats|splashes
+☔	cái ô|cây dù|áo mưa|cai o|cay du|ao mua|umbrella|umbrellas
+🌅	bình minh|binh minh|sunrise|sunrises
+🌇	hoàng hôn|hoang hon|sunset|sunsets
+💥	nổ|bùm|bùng nổ+|bum|bung no+|boom|explosion|booms|explosions|bangs
+🏖️	bãi biển|đi biển+|tắm biển+|mùa hè|nghỉ mát+|bai bien|di bien+|tam bien+|mua he|nghi mat+|beach|beaches|vacation|summer|vacations|summers
+⛰️	núi|ngọn núi|nui|ngon nui|mountain|mountains
+🌋	núi lửa|nui lua|volcano
+🏕️	cắm trại+|cam trai+|camping|campings
+🏝️	đảo|hòn đảo|hon dao|island|islands
+🏜️	sa mạc|sa mac|desert|deserts
+🍎	táo|quả táo|trái táo|qua tao|trai tao|apple|apples
+🍊	cam?|quả cam|nước cam|quýt|nuoc cam|quyt|orange|tangerine|oranges|tangerines
+🍋	chanh?|quả chanh|qua chanh|lemon|lime|lemons|limes
+🍌	chuối|quả chuối|qua chuoi|banana|bananas
+🍉	dưa hấu|dua hau|watermelon|watermelons
+🍇	nho?|chùm nho|chum nho|grape|grapes
+🍓	dâu tây|quả dâu|dau tay|strawberry|strawberries
+🍑	quả đào|qua dao|peach|peaches
+🍒	cherry|quả anh đào|qua anh dao|cherries
+🥭	xoài|quả xoài|xoai|qua xoai|mango|mangoes|mangos
+🍍	dứa|quả dứa|pineapple|pineapples
+🥥	dừa|quả dừa|nước dừa|nuoc dua|coconut|coconuts
+🥝	kiwi|kiwis
+🍐	quả lê|pear|pears
+🍈	dưa lưới|melon|melons
+🍅	cà chua|ca chua|tomato|tomatoes
+🥑	quả bơ|trái bơ|qua bo|trai bo|avocado|avocados
+🍆	cà tím|ca tim|eggplant|eggplants
+🥔	khoai tây|khoai tay|potato|potatoes
+🥕	cà rốt|ca rot|carrot|carrots
+🌽	ngô|bắp ngô|bap ngo|corn|corns
+🌶️	ớt|cay?|cay quá+|ot|chili|spicy|chilis
+🥒	dưa chuột|dưa leo|dua chuot|dua leo|cucumber|pickle|cucumbers|pickles
+🥦	súp lơ|sup lo|broccoli|broccolis
+🥬	rau|rau xanh|rau cải|rau cai|lettuce|vegetables|veggies|lettuces
+🧄	tỏi|garlic|garlics
+🧅	hành tây|hanh tay|onion|onions
+🥜	đậu phộng|hạt lạc|dau phong|hat lac|peanut|peanuts
+🍞	bánh mì gối|bread|toast|breads|toasts
+🥐	croissant|bánh sừng bò|banh sung bo|croissants
+🥖	bánh mì|banh mi|baguette|baguettes
+🧀	phô mai|pho mát|pho mai|pho mat|cheese|cheeses
+🥚	trứng|quả trứng|qua trung|egg|eggs
+🍳	trứng ốp la|trứng rán|trứng chiên|nấu ăn+|nấu cơm+|trung op la|trung ran|trung chien|nau an+|nau com+|breakfast|fried egg|cooking|breakfasts|cookings
+🥞	bánh kếp|banh kep|pancake|pancakes
+🥓	thịt xông khói|thit xong khoi|bacon|bacons
+🥩	thịt|thịt bò|bít tết|bò bít tết|thit|thit bo|bit tet|bo bit tet|meat|steak|beef|meats|steaks|beefs
+🍗	đùi gà|gà rán|cánh gà|dui ga|ga ran|canh ga|fried chicken|drumstick|drumsticks
+🍖	sườn nướng|thịt nướng|đồ nướng|bbq|suon nuong|thit nuong|do nuong|ribs|barbecue|bbqs|barbecues
+🌭	xúc xích|xuc xich|hot dog|hotdog|sausage|hotdogs|sausages
+🍔	hamburger|burger|cheeseburger|burgers|hamburgers|cheeseburgers
+🍟	khoai tây chiên|khoai chiên|khoai tay chien|khoai chien|fries|french fries
+🍕	pizza|pizzas
+🥪	sandwich|sandwiches
+🌮	taco|tacos
+🌯	burrito|burritos
+🥗	salad|ăn kiêng+|giảm cân+|an kieng+|giam can+|salads|diets
+🍝	mì ý|spaghetti|mi y|pasta|spaghettis|pastas
+🍜	phở|bún|mì|bún bò|bún chả|mì tôm|mì gói|hủ tiếu|bun bo|bun cha|mi tom|mi goi|hu tieu|ramen|noodle|noodles|phos
+🍲	lẩu|ăn lẩu+|canh?|súp|soup|stew|hotpot|soups|stews|hotpots
+🍛	cà ri|ca ri|curry|curries
+🍣	sushi|sushis
+🍱	cơm hộp|cơm trưa|com hop|com trua|bento|lunch|lunches|bentos
+🥟	há cảo|sủi cảo|bánh bao|ha cao|sui cao|banh bao|dumpling|gyoza|dumplings
+🍚	cơm|ăn cơm+|cơm trắng|an com+|com trang|rice|rices
+🍙	cơm nắm|onigiri
+🥮	bánh trung thu|trung thu|banh trung thu|mooncake|mooncakes
+🍦	kem|ăn kem+|que kem|ice cream
+🍩	donut|bánh donut|banh donut|doughnut|donuts|doughnuts
+🍪	bánh quy|banh quy|cookie|biscuit|cookies|biscuits
+🎂	sinh nhật|bánh sinh nhật|chúc mừng sinh nhật+|mừng sinh nhật+|sn|hpbd|sinh nhat|banh sinh nhat|chuc mung sinh nhat+|mung sinh nhat+|birthday|happy birthday+|bday|hbd|birthdays
+🍰	bánh ngọt|bánh kem|bánh gato|bánh|banh ngot|banh kem|banh gato|banh|cake|dessert|cakes|desserts
+🧁	cupcake|muffin|cupcakes|muffins
+🍫	sô cô la|socola|chocolate|so co la|chocolates
+🍬	kẹo|candy|candies
+🍭	kẹo mút|keo mut|lollipop|lollipops
+🍯	mật ong|mat ong|honey|honeys
+🥛	sữa|sữa tươi|uống sữa+|sua tuoi|uong sua+|milk|milks
+☕	cà phê|cafe|cà phê sữa|cà phê sáng|ca phe|ca phe sua|ca phe sang|coffee|espresso|latte|cappuccino|coffees|cafes|espressos|lattes|cappuccinos
+🍵	trà|trà xanh|trà đá|uống trà+|matcha|tra xanh|tra da|uong tra+|tea|green tea|teas
+🧋	trà sữa|trân châu|tra sua|tran chau|boba|bubble tea|milk tea
+🥤	nước ngọt|coca|pepsi|sinh tố|nuoc ngot|sinh to|soda|coke|smoothie|sodas|cokes|smoothies
+🧃	nước ép|nuoc ep|juice|juices
+🍺	bia|uống bia+|cốc bia|uong bia+|coc bia|beer|beers
+🍻	nhậu|đi nhậu+|cụng ly+|nâng ly+|dô|dzô|di nhau+|cung ly+|nang ly+|dzo|cheers|drinks
+🍷	rượu|rượu vang|uống rượu+|ruou|ruou vang|uong ruou+|wine|wines
+🍸	cocktail|martini|cocktails|martinis
+🍾	sâm panh|sam panh|champagne|champagnes
+🧊	đá lạnh|nước đá|ice|ices
+🍽️	ăn|đi ăn+|ăn uống+|ăn trưa+|ăn tối+|nhà hàng|đói|đói bụng+|di an+|an uong+|an trua+|an toi+|nha hang|doi bung+|dinner|restaurant|eat|eating|hungry|food|dinners|restaurants|eats|eatings|foods
+🍿	bỏng ngô|bắp rang|bắp rang bơ|bong ngo|bap rang|bap rang bo|popcorn|popcorns
+🧈	bơ|butter|butters
+🧂	muối|salt|salts
+🥄	thìa|muỗng|thia|spoon|spoons
+🔪	dao?|con dao|knife|knives|knifes
+🥢	đũa|đôi đũa|doi dua|chopsticks
+🎉	chúc mừng+|xin chúc mừng+|chúc mừng bạn+|mừng quá+|chuc mung+|xin chuc mung+|chuc mung ban+|mung qua+|congrats|congratulations|congratulation|celebration|woohoo|anniversary|celebrations|anniversaries
+🎊	năm mới|chúc mừng năm mới+|hpny|nam moi|chuc mung nam moi+|happy new year+|new year|hny
+🎆	pháo hoa|bắn pháo hoa+|giao thừa|phao hoa|ban phao hoa+|giao thua|fireworks|firework
+🧧	lì xì|bao lì xì|tết|mừng tuổi+|tết nguyên đán|chúc tết+|li xi|bao li xi|tet|mung tuoi+|tet nguyen dan|chuc tet+|lunar new year|red envelope
+🎁	quà|món quà|tặng quà+|quà tặng|hộp quà|quà sinh nhật|tặng|mon qua|tang qua+|qua tang|hop qua|qua sinh nhat|gift|presents|gifts
+🎈	bóng bay|bong bay|balloon|balloons
+🎄	noel|giáng sinh|giáng sinh vui vẻ+|cây thông noel|giang sinh|giang sinh vui ve+|cay thong noel|christmas|xmas|merry christmas+|christmases
+🎃	halloween|bí ngô|bi ngo|pumpkin|halloweens|pumpkins
+🏆	vô địch+|cúp|quán quân|giải nhất|thắng|thắng rồi+|chiến thắng+|vo dich+|quan quan|giai nhat|chien thang+|champion|trophy|trophies|winner|win|winning|champions|winners|wins|winnings
+🥇	huy chương vàng|hạng nhất|huy chuong vang|hang nhat|gold medal|first place
+🏅	huy chương|huy chuong|medal|medals
+⚽	bóng đá|đá bóng+|đá banh+|bong da|da bong+|da banh+|soccer|football|world cup|footballs
+🏀	bóng rổ|bong ro|basketball|nba|basketballs
+🏐	bóng chuyền|bong chuyen|volleyball|volleyballs
+🎾	quần vợt|tennis|quan vot
+🏸	cầu lông|cau long|badminton|badmintons
+🏓	bóng bàn|bong ban|ping pong|table tennis
+🎱	bi a|bida|billiards
+⚾	bóng chày|bong chay|baseball|baseballs
+🥊	boxing|đấm bốc|quyền anh|dam boc|quyen anh
+🥋	karate|taekwondo|judo|học võ+|hoc vo+|martial arts
+🎳	bowling
+⛳	golf|chơi golf+|choi golf+|golfs
+🎣	câu cá+|cau ca+|fishing
+🎮	game|chơi game+|trò chơi|chơi điện tử+|choi game+|tro choi|choi dien tu+|gaming|gamer|video game|playstation|xbox|games|gamings|gamers|playstations
+🎲	xúc xắc|xuc xac|dice|board game|dices
+🧩	xếp hình+|ghép hình+|xep hinh+|ghep hinh+|puzzle|puzzles
+♟️	cờ vua|đánh cờ+|danh co+|chess|chesses
+🎯	mục tiêu|trúng đích+|trúng phóc+|chính xác+|muc tieu|trung dich+|trung phoc+|chinh xac+|target|goal|bullseye|exactly|targets|goals|bullseyes
+🎨	vẽ|vẽ tranh+|tô màu+|hội họa|ve tranh+|to mau+|hoi hoa|art|painting|paint|drawing|artist|arts|paintings|paints|drawings|artists
+🎬	phim|xem phim+|coi phim+|điện ảnh|dien anh|movie|film|cinema|movies|films|cinemas
+🎤	hát|ca hát+|karaoke|ca sĩ|ca hat+|ca si|sing|singing|singer|sings|singings|singers|karaokes
+🎧	nghe nhạc+|tai nghe|nghe nhac+|headphones|podcast|spotify|podcasts
+🎵	nhạc|âm nhạc|bài hát|am nhac|bai hat|music|melody|songs|melodies
+🎸	guitar|đàn guitar|dan guitar|guitars
+🎹	piano|đàn piano|dan piano|pianos
+🎻	violin|violins
+🥁	đánh trống+|danh trong+|drum|drummer|drums|drummers
+🎭	diễn kịch+|sân khấu|drama|dien kich+|san khau|theater|theatre|theaters|theatres|dramas
+🎪	rạp xiếc|xiếc|rap xiec|xiec|circus|circuses
+🎡	đu quay|du quay|ferris wheel|amusement park
+🎢	tàu lượn|tàu lượn siêu tốc|tau luon|tau luon sieu toc|roller coaster
+🎟️	vé|ticket|tickets
+🪁	diều|thả diều+|tha dieu+|kite|kites
+🚗	ô tô|xe hơi|lái xe+|o to|xe hoi|lai xe+|car|driving|road trip|cars|drivings
+🚕	taxi|grab|cab|uber|taxis|cabs
+🚌	xe buýt|xe bus|xe buyt|bus|buses
+🏎️	đua xe+|dua xe+|race car|racing|racings
+🚑	xe cứu thương|cấp cứu|xe cuu thuong|cap cuu|ambulance|emergency|ambulances|emergencies
+🚒	xe cứu hỏa|chữa cháy+|xe cuu hoa|chua chay+|fire truck
+🚚	xe tải|giao hàng+|shipper|xe tai|giao hang+|truck|delivery|trucks|deliveries
+🚲	xe đạp|xe dap|bike|bicycle|bikes|bicycles
+🛵	xe máy|xe ga|xe may|scooter|moped|scooters|mopeds
+🏍️	mô tô|motorcycle|motorbike|motorcycles|motorbikes
+🚆	tàu hỏa|xe lửa|tau hoa|xe lua|train|trains
+🚇	tàu điện ngầm|metro|tau dien ngam|subway|subways|metros
+✈️	máy bay|bay?|chuyến bay|du lịch+|đi du lịch+|may bay|chuyen bay|du lich+|di du lich+|plane|airplane|flight|travel|traveling|trip|planes|airplanes|flights|travels|travelings|trips
+🛫	cất cánh+|cat canh+|takeoff|takeoffs
+🛬	hạ cánh+|ha canh+|landing|landings
+🚀	tên lửa|bứt phá+|ten lua|but pha+|rocket|launch|rockets|launches
+🛸	đĩa bay|ufo|dia bay|ufos
+🚁	trực thăng|máy bay trực thăng|truc thang|may bay truc thang|helicopter|helicopters
+⛵	thuyền|con thuyền|thuyền buồm|thuyen|con thuyen|thuyen buom|boat|sailing|sailboat|boats|sailings|sailboats
+🚢	tàu thủy|con tàu|tau thuy|con tau|ship|cruise|ships|cruises
+⚓	mỏ neo|mo neo|anchor|anchors
+🚦	đèn giao thông|đèn đỏ|kẹt xe+|tắc đường+|den giao thong|den do|ket xe+|tac duong+|traffic|traffic light|traffics
+⛽	xăng|đổ xăng+|cây xăng|xang|do xang+|cay xang|gas station|fuel|petrol|fuels
+🗺️	bản đồ|ban do|maps
+📍	địa chỉ|vị trí|địa điểm|ở đâu+|dia chi|vi tri|dia diem|o dau+|location|address|addresses|locations
+🧭	la bàn|compass|compasses
+🧳	hành lý|vali|hanh ly|luggage|suitcase|packing|suitcases|packings
+🏠	nhà|ngôi nhà|ở nhà+|về nhà+|nha|ngoi nha|o nha+|ve nha+|home|house|homes|houses
+🏢	công ty|văn phòng|tòa nhà|cong ty|van phong|toa nha|office|company|companies|building|offices|buildings
+🏫	trường học|ngôi trường|truong hoc|ngoi truong|school|college|university|schools|colleges|universities
+🏥	bệnh viện|phòng khám|benh vien|phong kham|hospital|clinic|hospitals|clinics
+🏦	ngân hàng|ngan hang|bank|banks
+🏨	khách sạn|khach san|hotel|hotels
+🏪	cửa hàng|siêu thị|tạp hóa|cua hang|sieu thi|tap hoa|store|shop|supermarket|stores|shops|supermarkets
+⛪	nhà thờ|nha tho|church|churches
+🛕	chùa|đi chùa+|temple|temples
+🏛️	bảo tàng|bao tang|museum|museums
+🏰	lâu đài|lau dai|castle|castles
+💒	đám cưới|cưới|tiệc cưới|dam cuoi|tiec cuoi|wedding|weddings
+🌉	cây cầu|cay cau|bridge|bridges
+🏙️	thành phố|thanh pho|city|cities|downtown|downtowns
+🏟️	sân vận động|san van dong|stadium|stadiums
+📱	điện thoại|iphone|đt|sđt|dien thoai|dt|sdt|phone|cellphone|smartphone|phones|iphones|cellphones|smartphones
+📞	gọi|gọi điện+|cuộc gọi|gọi lại+|alo|goi|goi dien+|cuoc goi|goi lai+|call|calling|phone call|calls|callings
+💻	máy tính|laptop|macbook|may tinh|computer|laptops|computers|macbooks
+⌨️	bàn phím|ban phim|keyboard|keyboards
+🖨️	máy in|may in|printer|printers
+📷	máy ảnh|chụp ảnh+|chụp hình+|chup anh+|chup hinh+|camera|photo|photography|cameras|photos
+📸	bức ảnh|tấm ảnh|sống ảo+|buc anh|tam anh|song ao+|picture|pic|pictures|pics
+🎥	quay phim+|quay video+|video|clip|filming|videos
+📺	tivi|ti vi|xem tivi+|netflix|tv|television|televisions
+💡	ý tưởng|sáng kiến|bóng đèn|mẹo|y tuong|sang kien|bong den|idea|light bulb|ideas
+🔦	đèn pin|den pin|flashlight|flashlights
+🕯️	nến|ngọn nến|ngon nen|candle|candles
+📚	sách|học|học bài+|cuốn sách|quyển sách|đọc sách+|thư viện|ôn thi+|ôn bài+|sach|hoc|hoc bai+|cuon sach|quyen sach|doc sach+|thu vien|on thi+|on bai+|books|study|studying|library|libraries|studies
+📖	đọc|đọc truyện+|truyện|doc truyen+|book|reading|story|stories|readings
+🎒	đi học+|ba lô|cặp sách|di hoc+|ba lo|cap sach|backpack|backpacks
+📝	bài tập|ghi chú|làm bài+|thi?|kiểm tra+|bài thi|kỳ thi|btvn|bai tap|ghi chu|lam bai+|kiem tra+|bai thi|ky thi|homework|note|exam|test|quiz|quizzes|essay|homeworks|notes|exams|tests|essays
+🎓	tốt nghiệp+|đại học|tot nghiep+|dai hoc|graduation|graduate|graduated|graduating|graduations|graduates
+✏️	bút chì|but chi|pencil|pencils
+🖊️	bút|cây bút|bút bi|cay but|but bi|pen|pens
+✂️	cái kéo|cắt|scissors|cuts
+📎	đính kèm+|kẹp giấy|dinh kem+|kep giay|attached|attachment|paperclip|attachments|paperclips
+📌	ghim|lưu ý+|luu y+|pinned|pins
+📅	lịch|cuộc hẹn|lịch hẹn|lich|cuoc hen|lich hen|calendar|schedule|date|appointment|calendars|schedules|dates|appointments
+⏰	báo thức|đồng hồ|mấy giờ+|deadline|dậy|dậy đi+|thức dậy+|trễ rồi+|muộn rồi+|bao thuc|dong ho|may gio+|day di+|tre roi+|muon roi+|alarm|clock|late|wake up+|alarms|clocks|deadlines
+⏳	chờ|đợi|chờ chút+|đợi chút+|đợi tí+|đợi xíu+|cho chut+|doi chut+|doi ti+|wait|waiting|loading|waits|loadings
+💰	tiền|kiếm tiền+|lương|kiem tien+|money|cash|salary|salaries|payday|moneys|cashes|paydays
+💸	hết tiền+|tốn tiền+|cháy túi+|chuyển khoản+|chuyển tiền+|het tien+|ton tien+|chay tui+|chuyen khoan+|chuyen tien+|expensive
+💳	thẻ|thẻ tín dụng|thanh toán+|the tin dung|thanh toan+|credit card|payment|payments
+💎	kim cương|kim cuong|diamond|gem|diamonds|gems
+💍	nhẫn|cầu hôn+|kết hôn+|đính hôn+|nhẫn cưới|cau hon+|ket hon+|dinh hon+|nhan cuoi|ring|engaged|engagement|marry|marriage|married|rings|engagements|marries|marriages|marrieds
+👑	vua?|vương miện|vuong mien|crown|kings|crowns
+👗	váy|đầm|dress|dresses
+👕	áo|áo phông|áo thun|ao|ao phong|ao thun|shirt|tshirt|t shirt|shirts|tshirts
+👖	quần|quần jean|quần bò|quan jean|quan bo|jeans|pants
+👟	giày|đôi giày|giày thể thao|sneaker|doi giay|giay the thao|shoes|sneakers|shoe
+👠	giày cao gót|cao gót|giay cao got|cao got|heels|high heels
+👜	túi xách|tui xach|handbag|purse|handbags|purses
+🛍️	mua sắm+|shopping|sale|săn sale+|shopee|mua sam+|san sale+|mall|shoppings|malls|sales
+🛒	mua|mua hàng+|đặt hàng+|giỏ hàng|mua hang+|dat hang+|gio hang|groceries|grocery|buy|cart|buys|carts
+👓	mắt kính|đeo kính+|deo kinh+|glasses
+🕶️	kính râm|kinh ram|sunglasses
+💄	son?|son môi|trang điểm+|makeup|son moi|trang diem+|lipstick|lipsticks|makeups
+💊	thuốc|uống thuốc+|viên thuốc|uong thuoc+|vien thuoc|medicine|pill|meds|medicines|pills
+💉	tiêm|vắc xin|vaccine|tiêm chủng+|vac xin|tiem chung+|injection|vaccinated|vaccines|injections
+🦠	virus|covid|corona|viruses|germs|bacteria|coronas
+🧼	xà phòng|rửa tay+|xa phong|rua tay+|soap|soaps
+🚿	tắm|đi tắm+|di tam+|shower|showers
+🛁	bồn tắm|bon tam|bathtub|bathtubs
+🚽	nhà vệ sinh|toilet|wc|đi vệ sinh+|nha ve sinh|di ve sinh+|bathroom|restroom|toilets|bathrooms|restrooms
+🧻	giấy vệ sinh|giay ve sinh|toilet paper
+🧹	dọn dẹp+|dọn nhà+|quét nhà+|don dep+|don nha+|quet nha+|cleaning|broom|cleanings|brooms
+🛏️	giường|phòng ngủ|giuong|phong ngu|bed|bedroom|beds|bedrooms
+🛋️	sofa|ghế sofa|ghe sofa|couch|couches|sofas
+🚪	cửa|cánh cửa|mở cửa+|đóng cửa+|canh cua|mo cua+|dong cua+|door|doors
+🔑	chìa khóa|chia khoa|key|keys
+🔒	khóa|mật khẩu|bảo mật+|riêng tư+|mat khau|bao mat+|rieng tu+|lock|locked|password|security|locks|passwords|securities
+🔨	búa|cái búa|cai bua|hammer|hammers
+🔧	sửa|sửa chữa+|sua chua+|fix|repair|wrench|fixing|fixes|repairs|wrenches|fixings
+⚙️	cài đặt+|thiết lập+|cai dat+|thiet lap+|settings|gear|gears
+🧲	nam châm|nam cham|magnet|magnets
+💣	bom|bomb|bombs
+⚔️	chiến đấu+|đánh nhau+|chien dau+|danh nhau+|battle|sword|battles|swords
+🛡️	bảo vệ+|bao ve+|shield|protect|protection|shields|protects|protections
+🔍	tìm|tìm kiếm+|tim kiem+|search|searching|searches
+🗑️	rác|thùng rác|xóa|thung rac|xoa|trash|garbage|delete|trashes|garbages|deletes
+📦	đơn hàng|bưu kiện|gói hàng|đóng gói+|don hang|buu kien|goi hang|dong goi+|package|parcel|box|boxes|packages|parcels
+✉️	lá thư|phong bì|letter|envelope|letters|envelopes
+📧	email|gmail|emails
+💬	tin nhắn|nhắn tin+|nhắn|chat|bình luận+|inbox|tin nhan|nhan tin+|binh luan+|message|comment|texting|messages|chats|comments
+📢	thông báo+|loa|thong bao+|announcement|attention|announcements|attentions
+🔔	chuông|nhắc|nhắc nhở+|nhac nho+|bell|notification|reminder|bells|notifications|reminders
+🔊	ồn|ồn ào+|on ao+|loud|volume|speaker|volumes|speakers
+🔇	tắt tiếng+|im đi+|tat tieng+|im di+|mute|silence|silent|mutes|silences|silents
+📰	tin tức|đọc báo+|tờ báo|tin tuc|doc bao+|to bao|news|newspaper|newspapers
+📈	tăng|tăng trưởng+|chứng khoán|lãi|tang truong+|chung khoan|growth|increase|stocks|profit|growths|increases|profits
+📉	giảm|thua lỗ+|thua lo+|decrease|decline|decreases|declines
+📊	báo cáo|thống kê|số liệu|dữ liệu|bao cao|thong ke|so lieu|du lieu|report|statistics|stats|data|chart|reports|charts
+💼	đi làm+|công việc|họp|cuộc họp|việc làm|di lam+|cong viec|cuoc hop|viec lam|work|job|business|businesses|meeting|working|works|jobs|meetings|workings
+🔋	pin|sạc|sạc pin+|sac pin+|battery|batteries|charging|recharge|recharges
+🪫	hết pin+|het pin+|low battery+
+🔌	cắm điện+|charger|chargers
+📶	wifi|signal|signals
+🌐	website|trang web|internet|websites|internets
+🔗	link|đường link|đường dẫn|duong link|duong dan|links
+🖼️	bức tranh|buc tranh|artwork|artworks
+🧸	gấu bông|đồ chơi|gau bong|do choi|teddy|teddy bear|toy|teddies|toys
+🪞	gương|guong|mirror|mirrors
+🧦	đôi tất|đôi vớ|doi tat|socks|sock
+🧤	găng tay|gang tay|gloves|glove
+🧣	khăn quàng|khăn len|khan quang|khan len|scarf|scarves|scarfs
+🧥	áo khoác|ao khoac|coat|jacket|coats|jackets
+🎀	nơ|ruy băng|ruy bang|ribbon|ribbons
+👙	bikini|đồ bơi|do boi|swimsuit|bikinis|swimsuits
+🧢	mũ|nón|caps
+⛑️	mũ bảo hiểm|mu bao hiem|helmet|helmets
+🔮	xem bói+|bói|xem boi+|tarot|crystal ball|tarots
+🚬	thuốc lá|hút thuốc+|thuoc la|hut thuoc+|cigarette|smoking|cigarettes
+🚭	bỏ thuốc+|bo thuoc+|no smoking+|quit smoking+
+🚫	cấm|nghiêm cấm+|bị cấm+|nghiem cam+|bi cam+|banned|forbidden|not allowed+
+⚠️	cảnh báo+|cẩn thận+|nguy hiểm+|chú ý+|canh bao+|can than+|nguy hiem+|chu y+|warning|careful|caution|danger|dangerous|beware|warnings|cautions|dangers|bewares
+🛑	dừng|dừng lại+|stop|dung lai+|stops
+✅	xong|xong rồi+|hoàn thành+|đúng|đúng rồi+|done|xong roi+|hoan thanh+|dung roi+|correct|completed|complete|finished|confirmed|verified|corrects|completes
+❌	sai|sai rồi+|hủy|sai roi+|wrong|incorrect|cancel|cancelled|canceled|wrongs|cancels
+❓	hỏi|câu hỏi|tại sao+|vì sao+|thắc mắc+|cau hoi|tai sao+|vi sao+|thac mac+|question|why|questions
+❗	quan trọng+|khẩn cấp+|gấp|quan trong+|khan cap+|important|urgent
+💯	chuẩn luôn+|quá chuẩn+|chuẩn rồi+|trăm phần trăm+|chuan luon+|qua chuan+|chuan roi+|tram phan tram+|hundred|hundreds
+♻️	tái chế+|tai che+|recycle|recycling|recycles
+☯️	âm dương|am duong|yin yang
+🆘	cứu với+|cứu tôi+|cứu em+|sos|cuu voi+|cuu toi+|cuu em+
+🆓	miễn phí+|free|mien phi+|frees
+🇻🇳	việt nam|tiếng việt|người việt|vn|viet nam|tieng viet|nguoi viet|vietnam|vietnamese
+🇺🇸	mỹ|nước mỹ|hoa kỳ|người mỹ|nuoc my|hoa ky|nguoi my|usa|america|united states|american
+🇬🇧	nước anh|tiếng anh|vương quốc anh|nuoc anh|tieng anh|vuong quoc anh|uk|england|britain|great britain|united kingdom
+🇯🇵	nhật bản|nước nhật|tiếng nhật|người nhật|nhat ban|nuoc nhat|tieng nhat|nguoi nhat|japan|japanese
+🇰🇷	hàn quốc|tiếng hàn|người hàn|han quoc|tieng han|korea|south korea|korean
+🇨🇳	trung quốc|tiếng trung|trung quoc|tieng trung|china|chinese
+🇫🇷	nước pháp|tiếng pháp|nuoc phap|tieng phap|france|french
+🇩🇪	nước đức|tiếng đức|nuoc duc|tieng duc|germany|german
+🇷🇺	nước nga|tiếng nga|nga|nuoc nga|tieng nga|russia|russian
+🇮🇹	italy|nước ý|nuoc y|italian
+🇪🇸	tây ban nha|tay ban nha|spain|spanish
+🇹🇭	thái lan|thai lan|thailand
+🇹🇷	thổ nhĩ kỳ|tho nhi ky|türkiye
+🇺🇦	ukraine|ukraina
+🇦🇨	đảo ascension|dao ascension|ascension island
+🇦🇩	andorra
+🇦🇫	afghanistan
+🇦🇬	antigua và barbuda|antigua va barbuda
+🇦🇮	anguilla
+🇦🇱	albania
+🇦🇲	armenia
+🇦🇴	angola
+🇦🇶	nam cực|nam cuc|antarctica
+🇦🇷	argentina
+🇦🇸	samoa thuộc mỹ|samoa thuoc my|american samoa
+🇦🇼	aruba
+🇦🇽	quần đảo åland|quan dao aland|åland islands
+🇦🇿	azerbaijan
+🇧🇦	bosnia và herzegovina|bosnia va herzegovina
+🇧🇧	barbados
+🇧🇩	bangladesh
+🇧🇫	burkina faso
+🇧🇬	bulgaria
+🇧🇭	bahrain
+🇧🇮	burundi
+🇧🇯	benin
+🇧🇲	bermuda
+🇧🇳	brunei
+🇧🇴	bolivia
+🇧🇷	brazil
+🇧🇸	bahamas
+🇧🇹	bhutan
+🇧🇻	đảo bouvet|dao bouvet|bouvet island
+🇧🇼	botswana
+🇧🇾	belarus
+🇧🇿	belize
+🇨🇦	canada
+🇨🇫	cộng hòa trung phi|cong hoa trung phi|central african republic
+🇨🇭	thụy sĩ|thuy si|switzerland
+🇨🇰	quần đảo cook|quan dao cook|cook islands
+🇨🇱	chile
+🇨🇲	cameroon
+🇨🇴	colombia
+🇨🇵	đảo clipperton|dao clipperton|clipperton island
+🇨🇷	costa rica
+🇨🇺	cuba
+🇨🇻	cape verde
+🇨🇽	đảo giáng sinh|dao giang sinh|christmas island
+🇩🇬	diego garcia
+🇩🇯	djibouti
+🇩🇰	đan mạch|dan mach|denmark
+🇩🇴	cộng hòa dominica|cong hoa dominica|dominican republic
+🇩🇿	algeria
+🇪🇦	ceuta và melilla|ceuta va melilla
+🇪🇨	ecuador
+🇪🇪	estonia
+🇪🇬	ai cập|ai cap|egypt
+🇪🇭	tây sahara|tay sahara|western sahara
+🇪🇷	eritrea
+🇪🇹	ethiopia
+🇪🇺	liên minh châu âu|lien minh chau au|european union
+🇫🇮	phần lan|phan lan|finland
+🇫🇯	fiji
+🇫🇰	quần đảo falkland|quan dao falkland|falkland islands
+🇫🇲	micronesia
+🇫🇴	quần đảo faroe|quan dao faroe|faroe islands
+🇬🇦	gabon
+🇬🇩	grenada
+🇬🇫	guiana thuộc pháp|guiana thuoc phap|french guiana
+🇬🇬	guernsey
+🇬🇭	ghana
+🇬🇮	gibraltar
+🇬🇱	greenland
+🇬🇲	gambia
+🇬🇵	guadeloupe
+🇬🇶	guinea xích đạo|guinea xich dao|equatorial guinea
+🇬🇷	hy lạp|hy lap|greece
+🇬🇹	guatemala
+🇬🇺	guam
+🇬🇼	guinea bissau
+🇬🇾	guyana
+🇭🇳	honduras
+🇭🇷	croatia
+🇭🇹	haiti
+🇭🇺	hungary
+🇮🇨	quần đảo canary|quan dao canary|canary islands
+🇮🇩	indonesia
+🇮🇪	ireland
+🇮🇱	israel
+🇮🇲	đảo man|dao man|isle of man
+🇮🇳	ấn độ|an do|india
+🇮🇶	iraq
+🇮🇷	iran
+🇮🇸	iceland
+🇯🇲	jamaica
+🇰🇪	kenya
+🇰🇬	kyrgyzstan
+🇰🇭	campuchia|cambodia
+🇰🇮	kiribati
+🇰🇲	comoros
+🇰🇵	triều tiên|trieu tien|north korea
+🇰🇼	kuwait
+🇰🇾	quần đảo cayman|quan dao cayman|cayman islands
+🇰🇿	kazakhstan
+🇱🇧	li băng|li bang|lebanon
+🇱🇮	liechtenstein
+🇱🇰	sri lanka
+🇱🇷	liberia
+🇱🇸	lesotho
+🇱🇹	litva|lithuania
+🇱🇺	luxembourg
+🇱🇻	latvia
+🇱🇾	libya
+🇲🇦	ma rốc|ma roc|morocco
+🇲🇨	monaco
+🇲🇩	moldova
+🇲🇪	montenegro
+🇲🇬	madagascar
+🇲🇭	quần đảo marshall|quan dao marshall|marshall islands
+🇲🇰	bắc macedonia|bac macedonia|north macedonia
+🇲🇱	mali
+🇲🇳	mông cổ|mong co|mongolia
+🇲🇵	quần đảo bắc mariana|quan dao bac mariana|northern mariana islands
+🇲🇶	martinique
+🇲🇷	mauritania
+🇲🇸	montserrat
+🇲🇹	malta
+🇲🇺	mauritius
+🇲🇻	maldives
+🇲🇼	malawi
+🇲🇽	mexico
+🇲🇾	malaysia
+🇲🇿	mozambique
+🇳🇦	namibia
+🇳🇨	new caledonia
+🇳🇪	niger
+🇳🇫	đảo norfolk|dao norfolk|norfolk island
+🇳🇬	nigeria
+🇳🇮	nicaragua
+🇳🇱	hà lan|ha lan|netherlands
+🇳🇴	na uy|norway
+🇳🇵	nepal
+🇳🇷	nauru
+🇳🇺	niue
+🇳🇿	new zealand
+🇴🇲	oman
+🇵🇦	panama
+🇵🇪	peru
+🇵🇫	polynesia thuộc pháp|polynesia thuoc phap|french polynesia
+🇵🇬	papua new guinea
+🇵🇭	philippines
+🇵🇰	pakistan
+🇵🇱	ba lan|poland
+🇵🇲	saint pierre và miquelon|saint pierre va miquelon
+🇵🇳	quần đảo pitcairn|quan dao pitcairn|pitcairn islands
+🇵🇷	puerto rico
+🇵🇸	lãnh thổ palestine|lanh tho palestine|palestinian territories
+🇵🇹	bồ đào nha|bo dao nha|portugal
+🇵🇼	palau
+🇵🇾	paraguay
+🇶🇦	qatar
+🇷🇴	romania
+🇷🇸	serbia
+🇷🇼	rwanda
+🇸🇦	ả rập xê út|a rap xe ut|saudi arabia
+🇸🇧	quần đảo solomon|quan dao solomon|solomon islands
+🇸🇨	seychelles
+🇸🇩	sudan
+🇸🇪	thụy điển|thuy dien|sweden
+🇸🇬	singapore
+🇸🇮	slovenia
+🇸🇯	svalbard và jan mayen|svalbard va jan mayen
+🇸🇰	slovakia
+🇸🇱	sierra leone
+🇸🇲	san marino
+🇸🇳	senegal
+🇸🇴	somalia
+🇸🇷	suriname
+🇸🇸	nam sudan|south sudan
+🇸🇹	são tomé và príncipe|sao tome va principe
+🇸🇻	el salvador
+🇸🇽	sint maarten
+🇸🇾	syria
+🇸🇿	eswatini
+🇹🇦	tristan da cunha
+🇹🇬	togo
+🇹🇯	tajikistan
+🇹🇰	tokelau
+🇹🇱	timor leste
+🇹🇲	turkmenistan
+🇹🇳	tunisia
+🇹🇴	tonga
+🇹🇹	trinidad và tobago|trinidad va tobago
+🇹🇻	tuvalu
+🇹🇼	đài loan|dai loan|taiwan
+🇹🇿	tanzania
+🇺🇬	uganda
+🇺🇳	liên hợp quốc|lien hop quoc|united nations
+🇺🇾	uruguay
+🇺🇿	uzbekistan
+🇻🇦	thành vatican|thanh vatican|vatican city
+🇻🇪	venezuela
+🇻🇺	vanuatu
+🇼🇫	wallis và futuna|wallis va futuna
+🇼🇸	samoa
+🇽🇰	kosovo
+🇾🇪	yemen
+🇾🇹	mayotte
+🇿🇦	nam phi|south africa
+🇿🇲	zambia
+🇿🇼	zimbabwe
+🧇	waffle|waffles
+🥧	pie|pies
+🏈	super bowl|touchdown|touchdowns
+🗽	statue of liberty|nyc|new york
+🩹	bandage|bandages
+🇦🇪	united arab emirates
+🇦🇹	austria
+🇦🇺	australia
+🇧🇪	belgium
+🇧🇶	caribbean netherlands
+🇨🇼	curaçao
+🇨🇾	cyprus
+🇨🇿	czechia
+🇭🇰	hong kong sar china
+🇮🇴	british indian ocean territory
+🇱🇦	laos
+🇲🇴	macao sar china
+🇷🇪	réunion
+🇻🇬	british virgin islands
+🎩	hats

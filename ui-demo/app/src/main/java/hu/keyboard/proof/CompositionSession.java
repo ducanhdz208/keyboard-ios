@@ -66,6 +66,11 @@ final class CompositionSession {
         String word, String keys, String previous, int[] x, int[] y, Consumer<Result> callback) {
       request(word, previous, x, y, callback);
     }
+
+    /** The emoji that a word stands for, or null. It is asked for at every key, so it has to be there at once. */
+    default EmojiWords.Found emoji(String before, String word) {
+      return null;
+    }
   }
 
   static final int NO_TAP = Integer.MIN_VALUE;
@@ -193,9 +198,17 @@ final class CompositionSession {
   /** A word that was finished before its answer came, and the one before it. */
   private record Late(long token, String typed, String raw, String separator, int cursor, Finished last) {}
 
-  /** What the suggestion strip shows; {@code correction} is applied at the next word boundary. */
-  record Suggestions(String typed, String correction, List<String> others) {
+  /**
+   * What the suggestion strip shows; {@code correction} is applied at the next word boundary.
+   *
+   * @param emoji what the word stands for, or null
+   */
+  record Suggestions(String typed, String correction, List<String> others, String emoji) {
     static final Suggestions NONE = new Suggestions("", null, List.of());
+
+    Suggestions(String typed, String correction, List<String> others) {
+      this(typed, correction, others, null);
+    }
 
     /** While a finger swipes: the word it would write now, and what else it may be. */
     static Suggestions swiping(List<String> words) {
@@ -266,6 +279,8 @@ final class CompositionSession {
   /** The words that the swipe may stand for, best first and before any capitals; the first was written. */
   private List<SwipeWords.Word> choices = List.of();
   private boolean capital, capitals;
+  /** The emoji that the strip offers for the open word, or for the one that was just finished; else null. */
+  private EmojiWords.Found emoji;
   /** The space that was put before the swiped word, or "". */
   private String gap = "";
   /** The swiped word before its tone was changed by a tapped key, and that key; null without one. */
@@ -353,6 +368,7 @@ final class CompositionSession {
     predictCursor = -1;
     unswipe();
     refused = "";
+    emoji = null;
     clearUndo();
     listener.suggestions(Suggestions.NONE);
   }
@@ -742,8 +758,14 @@ final class CompositionSession {
     untoned = toneKey = null;
   }
 
+  /**
+   * Whether Telex may go on with a word that has this in it: a Latin letter, or a mark that is written on its own
+   * after one. Other marks belong to other scripts, or to an emoji such as ❤️.
+   */
   private static boolean isWordChar(int cp) {
-    return Character.isLetter(cp) || Character.getType(cp) == Character.NON_SPACING_MARK;
+    return Character.isLetter(cp)
+        ? Character.UnicodeScript.of(cp) == Character.UnicodeScript.LATIN
+        : Character.UnicodeBlock.of(cp) == Character.UnicodeBlock.COMBINING_DIACRITICAL_MARKS;
   }
 
   private void typeTelex(String value, int x, int y) {
@@ -880,19 +902,43 @@ final class CompositionSession {
     else engine.request(snapshot, previous, ints(xs), ints(ys), answer);
   }
 
+  /** What the open word stands for as it was meant, or else as it was typed. */
+  private EmojiWords.Found emojiFor(String typed) {
+    if (attached) return null;
+    String meant = ready == null || swiped ? typed : ready.written(typed);
+    EmojiWords.Found found = engine.emoji(before, meant);
+    // A word that becomes another one is only that: "I'll" is not ill, and "của" no crab, although "cua" is one.
+    return found != null || meant.equals(typed) || correction() != null ? found : engine.emoji(before, typed);
+  }
+
+  /** What the word stands for that was just finished with a space. */
+  private EmojiWords.Found emojiAfter() {
+    if (!before.endsWith(" ")) return null;
+    int end = before.length() - 1, start = end;
+    while (start > 0 && Character.isLetter(before.codePointBefore(start))) start = before.offsetByCodePoints(start, -1);
+    return start == end ? null : engine.emoji(before.substring(0, start), before.substring(start, end));
+  }
+
+  private String offered() {
+    return emoji == null ? null : emoji.emoji();
+  }
+
   private void publish() {
     String typed = word.toString();
     if (typed.isEmpty()) {
+      emoji = null;
       listener.suggestions(Suggestions.NONE);
       return;
     }
+    emoji = emojiFor(typed);
     if (swiped) {
       Set<String> others = new LinkedHashSet<>();
       if (untoned != null) others.add(untoned);
       for (SwipeWords.Word choice : choices) others.add(cased(choice.text()));
       others.remove(typed);
       listener.suggestions(
-          new Suggestions("", null, others.stream().limit(3).collect(java.util.stream.Collectors.toList())));
+          new Suggestions(
+              "", null, others.stream().limit(3).collect(java.util.stream.Collectors.toList()), offered()));
       return;
     }
     if (telex) {
@@ -915,7 +961,7 @@ final class CompositionSession {
           if (seen.add(text.toLowerCase(Locale.ROOT))) others.add(text);
         }
       listener.suggestions(
-          new Suggestions(literal ? literalKeys : typed, correction, List.copyOf(others)));
+          new Suggestions(literal ? literalKeys : typed, correction, List.copyOf(others), offered()));
       return;
     }
     String best = bestCorrection(), correction = best == null ? null : correction();
@@ -930,7 +976,7 @@ final class CompositionSession {
         if (!c.known() || !Float.isFinite(c.confidence())) continue;
         if (seen.add(c.text().toLowerCase(Locale.ROOT))) others.add(matchCase(typed, c.text()));
       }
-    listener.suggestions(new Suggestions(typed, correction, List.copyOf(others)));
+    listener.suggestions(new Suggestions(typed, correction, List.copyOf(others), offered()));
   }
 
   /** Replaces the word being composed with a strip candidate and a trailing space. */
@@ -995,6 +1041,44 @@ final class CompositionSession {
     return true;
   }
 
+  /**
+   * Writes the emoji that the strip offers: in place of the open word and of what belongs to it before that, as on
+   * iOS, or after a word that is done and a phrase that stays.
+   *
+   * @return the emoji, or null where none is offered any more
+   */
+  String pickEmoji() {
+    boolean open = composing();
+    if (emoji == null || touched != null || !open && !predicting) return null;
+    if (!open && gone(editor.cursor(), predictCursor)) {
+      clearPredictions();
+      return null;
+    }
+    EmojiWords.Found found = emoji;
+    String text = found.emoji() + " ", phrase = "";
+    if (open && found.stays()) boundary(" ");
+    else if (open) phrase = before.substring(before.length() - found.before());
+    learn();
+    writing = true;
+    editor.beginBatch();
+    try {
+      editor.commit(text);
+      editor.finish();
+      if (!phrase.isEmpty() && exchange(phrase + text, text)) cut(phrase);
+    } finally {
+      editor.endBatch();
+      writing = false;
+    }
+    clearWord();
+    last = null;
+    late = null;
+    passed(text);
+    blocked = false;
+    clearUndo();
+    follow("");
+    return found.emoji();
+  }
+
   /** Remembers the word that the next one follows, while the cursor stays here. */
   private void follow(String finished) {
     follows = finished;
@@ -1030,10 +1114,11 @@ final class CompositionSession {
             if (seen.add(text.toLowerCase(Locale.ROOT))) words.add(text);
             if (words.size() == 3) break;
           }
-          if (words.isEmpty()) return;
+          emoji = emojiAfter();
+          if (words.isEmpty() && emoji == null) return;
           predicting = true;
           predictCursor = cursor;
-          listener.suggestions(new Suggestions("", null, List.copyOf(words)));
+          listener.suggestions(new Suggestions("", null, List.copyOf(words), offered()));
         });
   }
 
@@ -1042,6 +1127,7 @@ final class CompositionSession {
     predicting = false;
     predictCursor = -1;
     generation++;
+    emoji = null;
     listener.suggestions(Suggestions.NONE);
   }
 
@@ -1646,6 +1732,7 @@ final class CompositionSession {
     edited = false;
     composeStart = -1;
     predicting = false;
+    emoji = null;
     unswipe();
     listener.suggestions(Suggestions.NONE);
   }

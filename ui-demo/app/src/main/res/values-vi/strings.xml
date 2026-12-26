@@ -14,7 +14,7 @@
     <string name="privacy_full">"Chính sách đầy đủ"</string>
     <string name="layout">"Bố cục"</string>
     <string name="suggestion_strip">"Gợi ý"</string>
-    <string name="show_suggestions">"Gợi ý từ"</string>
+    <string name="show_suggestions">"Gợi ý từ và emoji"</string>
     <string name="vi_auto_marks">"Tự thêm dấu: tieng → tiếng"</string>
     <string name="offer_clipboard">"Lịch sử bảng nhớ tạm"</string>
     <string name="clipboard_note">"Mật khẩu và mã cũng được lưu. Tắt lịch sử là xóa hết."</string>
@@ -180,7 +180,7 @@
     <string name="update_confirm">"Xác nhận trong hộp thoại Android"</string>
     <string name="update_failed">"Hãy thử lại sau"</string>
     <string name="update_offline">"Không kết nối được GitHub"</string>
-    <string name="whats_new">"Sửa lỗi.\n\n• Telex không còn đổi chỗ dấu trong chữ viết liền như “HàNội”, “café”.\n• Dừng đọc chính tả là micro tắt hẳn, câu vừa nói vẫn được viết ra.\n• Tắt lịch sử bảng nhớ tạm là xóa ngay.\n• “Tự thêm dấu” không còn đụng vào địa chỉ web.\n• Tìm emoji: xóa bớt một chữ không còn mất kết quả."</string>
+    <string name="whats_new">"Gợi ý emoji khi gõ.\n\n• Gõ “tim” là thanh gợi ý có ❤️, chạm vào để thay từ vừa gõ.\n• Gõ chữ ngay sau ❤️ không còn làm tắt bàn phím tiếng Việt.\n• Micro chỉ nghe khi bạn nhấc ngón tay khỏi nút.\n• Lịch sử bảng nhớ tạm được mã hóa toàn bộ.\n• Cửa sổ ẩn danh có lại emoji, micro và gợi ý, và không lưu gì.\n• Gõ nhanh hai ngón không còn mất chữ hoa hay gợi ý vừa chạm."</string>
     <string name="whats_new_in">"Có gì mới trong %1$s"</string>
     <string name="secret_save">"Lưu"</string>
     <string name="secret_change">"Đổi"</string>

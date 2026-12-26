@@ -44,7 +44,7 @@ public final class SettingsActivity extends Activity {
   private ArrayList<String> stack = new ArrayList<>();
   /** Scroll position of each page in the stack, restored when Back returns to it. */
   private ArrayList<Integer> offsets = new ArrayList<>();
-  private final OnBackInvokedCallback backCallback =
+  final OnBackInvokedCallback backCallback =
       Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
           ? new BackSwipe()
           : this::navigateBack;
@@ -200,6 +200,8 @@ public final class SettingsActivity extends Activity {
   // The page below the current one, and the slide between the two, while either moves.
   private IosPage under;
   private ValueAnimator sliding;
+  /** The page was to be drawn anew while a back swipe held it, which has to end first. */
+  private boolean outdated;
 
   private void slide(float from, float to, long duration, Runnable then) {
     slide(page, under, from, to, duration, then);
@@ -219,6 +221,7 @@ public final class SettingsActivity extends Activity {
             sliding = null;
             then.run();
             under = null;
+            catchUp();
           }
         });
     sliding = animator;
@@ -289,14 +292,23 @@ public final class SettingsActivity extends Activity {
       if (page.closeMenu()) {
         drop(under);
         under = null;
+        catchUp();
       } else leave(gone);
     }
   }
 
-  /** Rebuilds the current screen in place, keeping its scroll position. */
-  private void refresh() {
+  /** Rebuilds the current screen in place, keeping its scroll position. A back swipe comes first. */
+  void refresh() {
     settle();
-    replace(page.scroll.getScrollY());
+    if (under != null) outdated = true;
+    else replace(page.scroll.getScrollY());
+  }
+
+  /** Rebuilds whatever a back swipe has led to, if something has changed meanwhile. */
+  private void catchUp() {
+    if (!outdated) return;
+    outdated = false;
+    refresh();
   }
 
   private void replace(int scroll) {

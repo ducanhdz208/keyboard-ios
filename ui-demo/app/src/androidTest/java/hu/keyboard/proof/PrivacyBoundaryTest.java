@@ -90,8 +90,12 @@ public final class PrivacyBoundaryTest {
     });
   }
 
-  @Test
-  public void turningClipboardHistoryOffDeletesFileWithoutActiveService() throws Exception {
+  private interface Check {
+    void run(Context context, java.io.File file) throws Exception;
+  }
+
+  /** Runs a check with preferences and a clipboard list of its own. */
+  private static void withClipboardFile(Check check) throws Exception {
     Context target = InstrumentationRegistry.getInstrumentation().getTargetContext();
     SharedPreferences prefs = target.getSharedPreferences("clip-pref-test-" + System.nanoTime(), 0);
     java.io.File tempDir = new java.io.File(target.getCacheDir(), "clip-dir-" + System.nanoTime());
@@ -109,25 +113,71 @@ public final class PrivacyBoundaryTest {
           }
         };
     try {
-      KeyboardSettings settings = new KeyboardSettings(context);
-      ClipboardHistory history = new ClipboardHistory();
-      history.add("SYNTHETIC_PINNED", 1, false);
-      history.togglePin("SYNTHETIC_PINNED");
-      history.add("SYNTHETIC_REGULAR", 2, false);
-      java.io.File file = KeyboardService.clipboardFile(context);
-      java.nio.file.Files.write(
-          file.toPath(),
-          history.encode(Secret::seal).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-      assertTrue(file.exists());
-      settings.setClipboardHistory(false);
-      assertFalse(settings.enabled("clipboard_suggest", true));
-      assertFalse("History file must be deleted immediately", file.exists());
-      settings.setClipboardHistory(true);
-      assertFalse("Re-enabling must not resurrect deleted items", file.exists());
+      check.run(context, ClipboardFile.of(context));
     } finally {
       java.io.File[] children = tempDir.listFiles();
       if (children != null) for (java.io.File child : children) child.delete();
       tempDir.delete();
     }
+  }
+
+  private static String text(java.io.File file) throws Exception {
+    return new String(java.nio.file.Files.readAllBytes(file.toPath()), java.nio.charset.StandardCharsets.UTF_8);
+  }
+
+  @Test
+  public void theClipboardListIsEncryptedAsAWhole() throws Exception {
+    withClipboardFile((context, file) -> {
+      assertEquals(List.of(), ClipboardFile.read(context).join().items());
+      ClipboardHistory history = new ClipboardHistory();
+      history.add("SYNTHETIC_ORDINARY", 1, false);
+      history.add("SYNTHETIC_MARKED", 2, true);
+      history.add("SYNTHETIC_LONG " + "x".repeat(ClipboardHistory.MAX_CHARS - 20), 3, false);
+      ClipboardFile.write(context, history);
+      assertEquals(history.items(), ClipboardFile.read(context).join().items());
+      assertFalse(text(file).contains("SYNTHETIC"));
+      java.nio.file.Files.write(file.toPath(), "clipboard-sealed\ndamaged".getBytes());
+      assertEquals(List.of(), ClipboardFile.read(context).join().items());
+    });
+  }
+
+  /** Up to 1.7.1 only what looked like a secret was encrypted. The update must not leave the rest behind. */
+  @Test
+  public void aListFromAnEarlierVersionIsEncryptedWhenItIsRead() throws Exception {
+    withClipboardFile((context, file) -> {
+      String old = "clipboard-v2\nt7\n" + Secret.seal("SYNTHETIC_MARKED\n") + "\n4\t3\t\n3\t0\tSYNTHETIC_ORDINARY\n";
+      java.nio.file.Files.write(file.toPath(), old.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      for (int start = 0; start < 2; start++) {
+        ClipboardHistory history = ClipboardFile.read(context).join();
+        assertEquals(2, history.items().size());
+        assertEquals("SYNTHETIC_MARKED", history.items().get(0).text());
+        assertTrue(history.items().get(0).pinned() && history.items().get(0).secret());
+        assertEquals("SYNTHETIC_ORDINARY", history.items().get(1).text());
+        assertTrue(history.seen("t7"));
+        assertFalse(text(file), text(file).contains("SYNTHETIC"));
+      }
+    });
+  }
+
+  @Test
+  public void turningClipboardHistoryOffDeletesFileWithoutActiveService() throws Exception {
+    withClipboardFile((context, file) -> {
+      KeyboardSettings settings = new KeyboardSettings(context);
+      ClipboardHistory history = new ClipboardHistory();
+      history.add("SYNTHETIC_PINNED", 1, false);
+      history.togglePin("SYNTHETIC_PINNED");
+      history.add("SYNTHETIC_REGULAR", 2, false);
+      ClipboardFile.write(context, history);
+      ClipboardFile.read(context).join();
+      assertTrue(file.exists());
+      ClipboardFile.write(context, history); // Still on its way when the history is turned off.
+      settings.setClipboardHistory(false);
+      assertFalse(settings.enabled("clipboard_suggest", true));
+      assertFalse("History file must be deleted immediately", file.exists());
+      ClipboardFile.read(context).join();
+      assertFalse("What was still to be written comes too late", file.exists());
+      settings.setClipboardHistory(true);
+      assertFalse("Re-enabling must not resurrect deleted items", file.exists());
+    });
   }
 }

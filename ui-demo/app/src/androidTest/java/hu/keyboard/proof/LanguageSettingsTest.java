@@ -214,6 +214,65 @@ public final class LanguageSettingsTest {
     current.performClick();
   }
 
+  /** The search for updates may end at any time, also while a finger holds the page half way out. */
+  @Test
+  @android.annotation.TargetApi(34)
+  public void aPageThatChangesDuringABackSwipeStays() {
+    org.junit.Assume.assumeTrue("A back swipe is not reported before", android.os.Build.VERSION.SDK_INT >= 34);
+    var instrumentation = InstrumentationRegistry.getInstrumentation();
+    new KeyboardSettings(target).prefs.edit()
+        .putBoolean("donate_prompt_shown", true).putBoolean("update_auto", false).commit();
+    Intent intent = new Intent(target, SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    SettingsActivity activity = (SettingsActivity) instrumentation.startActivitySync(intent);
+    var back = (android.window.OnBackAnimationCallback) activity.backCallback;
+    int edge = android.window.BackEvent.EDGE_LEFT;
+    try {
+      for (boolean goesBack : new boolean[] {false, true}) {
+        String page = activity.getString(R.string.update_auto), home = activity.getString(R.string.languages_layout);
+        instrumentation.runOnMainSync(() -> clickRow(activity, activity.getString(R.string.updates)));
+        settle(activity);
+        instrumentation.runOnMainSync(() -> {
+          back.onBackStarted(new android.window.BackEvent(0, 900, 0, edge));
+          back.onBackProgressed(new android.window.BackEvent(200, 900, 0.4f, edge));
+        });
+        settle(activity);
+        instrumentation.runOnMainSync(() -> {
+          activity.refresh();
+          back.onBackProgressed(new android.window.BackEvent(400, 900, 0.8f, edge));
+        });
+        settle(activity);
+        instrumentation.runOnMainSync(() -> {
+          assertTrue("The page under the finger", shows(activity, page));
+          assertTrue("The one below it", shows(activity, home));
+          if (goesBack) back.onBackInvoked();
+          else back.onBackCancelled();
+        });
+        settle(activity);
+        instrumentation.runOnMainSync(() -> {
+          assertEquals(goesBack, shows(activity, home));
+          assertEquals(!goesBack, shows(activity, page));
+          if (!goesBack) activity.onBackPressed();
+        });
+        settle(activity);
+      }
+    } finally {
+      activity.finish();
+    }
+  }
+
+  /** Waits for a slide between two pages. */
+  private static void settle(SettingsActivity activity) {
+    android.os.SystemClock.sleep(700);
+    InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+  }
+
+  /** Whether a text is on a page that is laid out in the window. */
+  private static boolean shows(SettingsActivity activity, String text) {
+    ArrayList<View> matches = new ArrayList<>();
+    activity.getWindow().getDecorView().findViewsWithText(matches, text, View.FIND_VIEWS_WITH_TEXT);
+    return matches.stream().anyMatch(view -> view.isAttachedToWindow() && view.getWidth() > 0);
+  }
+
   @Test
   @SuppressWarnings("deprecation")
   public void settingsSubpagesPopOnLegacyOnBackPressedAndFinishOnlyAtRoot() throws Exception {

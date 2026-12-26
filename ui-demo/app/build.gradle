@@ -21,8 +21,8 @@ android {
         minSdk 33
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         targetSdk 36
-        versionCode 47
-        versionName '1.7.1'
+        versionCode 48
+        versionName '1.7.2'
     }
     testBuildType providers.gradleProperty('testBuildType').getOrElse('debug')
     signingConfigs {

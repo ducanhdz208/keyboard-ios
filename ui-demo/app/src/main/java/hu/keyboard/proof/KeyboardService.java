@@ -20,6 +20,7 @@ import android.view.inputmethod.*;
 import android.widget.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.regex.*;
 
@@ -44,6 +45,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   private List<String> expectedWords = List.of();
   private CompositionSession composition;
   private boolean sensitive, searching, popupVisible;
+  /** Whether the strip has emoji for the words in this field. */
+  private boolean offersEmoji;
   /**
    * Whether the phone is locked. Calls, alarms and other apps show text fields over the lock screen, and whoever
    * types there may not be the owner. Such a field gets nothing that was copied or learned.
@@ -63,8 +66,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       java.util.concurrent.Executors.newSingleThreadExecutor();
   private CompositionSession.Suggestions shown = CompositionSession.Suggestions.NONE;
   private ClipboardManager clipboard;
-  /** Loaded from private storage on first use; null until then. */
-  private ClipboardHistory clipboardHistory;
+  /** The clipboard list, which may still be on its way from its file; null until it is asked for. */
+  private CompletableFuture<ClipboardHistory> clips;
   private boolean inputViewActive;
   private long lastSpace;
   private static final long DOUBLE_SPACE_MS = 700;
@@ -142,7 +145,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     Channel.start(this);
     if (settings.enabled("learn_typing", true)) memory.load();
     else memory.clear(); // It may have been turned off while the keyboard was not running.
-    if (!settings.enabled("clipboard_suggest", true)) clearClipboardHistory(); // The same.
+    if (settings.enabled("clipboard_suggest", true)) clips();
+    else clearClipboardHistory(); // The same.
     correction = new CorrectionManager(this, memory.words, models);
     swiping = new SwipeTyping(models, memory.words);
     // Android starts the keyboard before it is needed, so the words are there for the first swipe.
@@ -247,6 +251,13 @@ public final class KeyboardService extends InputMethodService implements Keyboar
               public void request(
                   String word, String previous, int[] x, int[] y, Consumer<CompositionSession.Result> callback) {
                 request(word, "", previous, x, y, callback);
+              }
+
+              @Override
+              public EmojiWords.Found emoji(String before, String word) {
+                EmojiWords words = offersEmoji ? models.emoji(settings.language()) : null;
+                EmojiWords.Found found = words == null ? null : words.find(before, word, settings.text("skin", ""));
+                return found == null || EmojiCatalog.draws(KeyboardService.this, found.emoji()) ? found : null;
               }
 
               public void request(
@@ -384,8 +395,12 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     root.setBackgroundColor(Color.TRANSPARENT);
     applyWindowTheme();
     showLetters(true);
-    // The emoji panel and its search should not wait for their words.
-    emojiWork.execute(() -> EmojiCatalog.get(this).prepare(this, settings));
+    // The emoji panel and its search should not wait for their words, nor the strip for the font.
+    emojiWork.execute(
+        () -> {
+          EmojiCatalog.font(this);
+          EmojiCatalog.get(this).prepare(this, settings);
+        });
     return root;
   }
 
@@ -492,9 +507,17 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
   private final Runnable lockWatch = this::watchLock;
 
+  /** A password, or any field over the lock screen: nothing is offered there. */
   private boolean privateEditor(EditorInfo info) {
-    return info == null || locked || isSensitive(info)
-        || (info.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0;
+    return info == null || locked || isSensitive(info);
+  }
+
+  /**
+   * Whether an app asks not to learn from a field, as private browsing does. Words and emoji are offered there as
+   * anywhere else, but nothing that is typed, chosen or copied there is kept, and the clipboard list stays away.
+   */
+  static boolean forgetful(EditorInfo info) {
+    return info != null && (info.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0;
   }
 
   private boolean compactLandscape() {
@@ -504,6 +527,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   private boolean clipboardAllowed() {
     return inputViewActive && !searching && !compactLandscape()
         && !privateEditor(getCurrentInputEditorInfo())
+        && !forgetful(getCurrentInputEditorInfo())
         && settings.enabled("clipboard_suggest", true);
   }
 
@@ -533,51 +557,15 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     }
   }
 
-  static java.io.File clipboardFile(Context context) {
-    return new java.io.File(context.getNoBackupFilesDir(), "clipboard_history.txt");
-  }
-
-  static void deleteClipboardFile(Context context) {
-    new android.util.AtomicFile(clipboardFile(context)).delete();
-  }
-
-  private java.io.File clipboardFile() {
-    return clipboardFile(this);
-  }
-
-  private ClipboardHistory clipboardHistory() {
-    if (clipboardHistory == null) {
-      String data = null;
-      try {
-        data =
-            new String(
-                new android.util.AtomicFile(clipboardFile()).readFully(),
-                java.nio.charset.StandardCharsets.UTF_8);
-      } catch (java.io.IOException missingOrUnreadable) {
-        // No list yet, or storage is locked: start empty.
-      }
-      clipboardHistory = ClipboardHistory.decode(data, Secret::open);
-    }
-    return clipboardHistory;
-  }
-
-  private void saveClipboardHistory() {
-    if (clipboardHistory == null) return;
-    android.util.AtomicFile file = new android.util.AtomicFile(clipboardFile());
-    java.io.FileOutputStream out = null;
-    try {
-      out = file.startWrite();
-      out.write(clipboardHistory.encode(Secret::seal).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-      file.finishWrite(out);
-    } catch (java.io.IOException failed) {
-      if (out != null) file.failWrite(out);
-    }
+  private CompletableFuture<ClipboardHistory> clips() {
+    if (clips == null) clips = ClipboardFile.read(this);
+    return clips;
   }
 
   private void clearClipboardHistory() {
-    if (clipboardHistory != null) clipboardHistory.clear();
-    clipboardHistory = null;
-    deleteClipboardFile(this);
+    if (clips != null && clips.isDone()) clips.join().clear();
+    clips = null;
+    ClipboardFile.delete(this);
   }
 
   /**
@@ -588,11 +576,23 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     if (!settings.enabled("clipboard_suggest", true)) return;
     CopiedText copied = readClipboard();
     if (copied == null) return;
-    ClipboardHistory history = clipboardHistory();
+    EditorInfo info = getCurrentInputEditorInfo();
+    boolean privateField = inputViewActive && (privateEditor(info) || forgetful(info));
+    CompletableFuture<ClipboardHistory> list = clips();
+    // Right after the start the list may not be there yet, and the keyboard opens without waiting for it.
+    if (list.isDone()) keepCopy(copied, privateField, list.join());
+    else
+      list.thenAcceptAsync(
+          history -> {
+            if (list == clips) keepCopy(copied, privateField, history); // Else it was deleted meanwhile.
+          },
+          getMainExecutor());
+  }
+
+  private void keepCopy(CopiedText copied, boolean privateField, ClipboardHistory history) {
     if (history.seen(copied.key())) return;
-    boolean privateField = inputViewActive && privateEditor(getCurrentInputEditorInfo());
     if (!privateField) history.add(copied.text(), System.currentTimeMillis(), copied.secret());
-    saveClipboardHistory();
+    ClipboardFile.write(this, history);
   }
 
   private void clipChanged() {
@@ -704,11 +704,13 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     boolean helped = info == null || helped(info.inputType);
     // Telex composes in more fields than words can be corrected in, such as a terminal.
     composition.setAutocorrect(settings.enabled("autocorrect", true) && (!telex || prose));
-    composition.setLearner(prose && settings.enabled("learn_typing", true) ? memory : null);
+    composition.setLearner(prose && !forgetful(info) && settings.enabled("learn_typing", true) ? memory : null);
     composition.setTelex(telex);
     composition.setApostrophes(settings.language().equals("en"));
     composition.setAutoTone(helped && settings.enabled("vi_auto_marks", false));
     composition.setPredictions(helped && suggestionsEnabled());
+    offersEmoji = prose && suggestionsEnabled();
+    if (offersEmoji) models.emoji(settings.language()); // First, as the words of the language take longer to load.
     if (info == null) return false;
     boolean allowed =
         telex
@@ -720,10 +722,9 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     return allowed;
   }
 
-  /** Whether a field holds ordinary text: no password, address or code, and no private mode. */
+  /** Whether a field holds ordinary text: no password, address or code. */
   static boolean prose(EditorInfo info) {
     if (isSensitiveInputType(info.inputType)) return false;
-    if ((info.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0) return false;
     if ((info.inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT || !helped(info.inputType)) return false;
     int variation = info.inputType & InputType.TYPE_MASK_VARIATION;
     return variation != InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
@@ -1041,6 +1042,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     if (searching) return getString(R.string.search);
     EditorInfo info = getCurrentInputEditorInfo();
     if (info == null || (info.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) return "";
+    if (EnterKey.named(info)) return info.actionLabel.toString().strip();
     switch (info.imeOptions & EditorInfo.IME_MASK_ACTION) {
       case EditorInfo.IME_ACTION_SEARCH:
         return getString(R.string.search);
@@ -1166,7 +1168,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
           numpad,
           privateEditor(info),
           action(),
-          EnterKey.primary(info == null ? 0 : info.imeOptions, searching));
+          EnterKey.primary(info, searching));
       refreshStrip();
     }
   }
@@ -1273,6 +1275,14 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     if (clipboardAllowed()) showClipboard();
   }
 
+  @Override
+  public void pickEmoji() {
+    endDictation();
+    swiping.settle();
+    String emoji = searching ? null : composition.pickEmoji();
+    if (emoji != null) rememberEmoji(emoji);
+  }
+
   /** The clipboard list in place of the keys, as tall as the keys and strip so nothing jumps. */
   private void showClipboard() {
     if (root == null) return;
@@ -1285,13 +1295,14 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     int height = board + Math.round(board * KeyboardProofView.STRIP / boardUnits());
     root.removeAllViews();
     boolean blurred = settings.blurActive();
+    ClipboardHistory history = clips().join();
     ClipboardPanel panel =
         new ClipboardPanel(
             this,
             isDarkTheme(),
             blurred && settings.liquidGlass(),
             blurred,
-            clipboardHistory(),
+            history,
             new ClipboardPanel.Actions() {
               @Override
               public void paste(String text) {
@@ -1302,7 +1313,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
               @Override
               public void changed() {
-                saveClipboardHistory();
+                ClipboardFile.write(KeyboardService.this, history);
               }
 
               @Override
@@ -1339,12 +1350,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     InputConnection ic = getCurrentInputConnection();
     EditorInfo info = getCurrentInputEditorInfo();
     if (ic == null || info == null) return;
-    int action = info.imeOptions & EditorInfo.IME_MASK_ACTION;
-    if ((info.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) == 0
-        && action != EditorInfo.IME_ACTION_NONE
-        && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
-      ic.performEditorAction(action);
-    } else ic.commitText("\n", 1);
+    if (EnterKey.acts(info)) ic.performEditorAction(EnterKey.action(info));
+    else ic.commitText("\n", 1);
   }
 
   @Override
@@ -1393,11 +1400,17 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   private void takeFound(EmojiCatalog.Entry entry) {
     InputConnection ic = getCurrentInputConnection();
     if (ic != null) ic.commitText(entry.emoji, 1);
-    EmojiCatalog.get(this).remember(settings, entry.emoji);
+    rememberEmoji(entry.emoji);
     query.clear();
     search(false);
     composition.reset(correctionAllowed(getCurrentInputEditorInfo()));
     showLetters(true);
+  }
+
+  /** Puts an emoji among the recent ones. Its catalog may still be loading, which nobody should wait for. */
+  private void rememberEmoji(String emoji) {
+    if (!forgetful(getCurrentInputEditorInfo()))
+      emojiWork.execute(() -> EmojiCatalog.get(this).remember(settings, emoji));
   }
 
   private void showEmoji() {
@@ -1417,6 +1430,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
             value -> {
               InputConnection ic = getCurrentInputConnection();
               if (ic != null) ic.commitText(value, 1);
+              rememberEmoji(value);
               if (settings.enabled("emoji_return", false)) {
                 query.clear();
                 search(false);

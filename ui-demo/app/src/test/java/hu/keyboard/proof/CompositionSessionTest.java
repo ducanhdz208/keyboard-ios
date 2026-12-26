@@ -207,6 +207,46 @@ public final class CompositionSessionTest {
     assertTrue(e.text.endsWith(" khpng "));
   }
 
+  /** Types on the Vietnamese keyboard right after a text, without a space. */
+  private static String typedAfter(String there, String keys) {
+    Editor e = new Editor();
+    e.text = there;
+    Fixing engine = new Fixing();
+    var s = engine.session = new CompositionSession(e, engine);
+    s.setTelex(true);
+    s.reset(true);
+    tap(s, keys);
+    return e.text;
+  }
+
+  /** Telex goes on with a word before the cursor, but the end of an emoji or of another script's word is none. */
+  @Test
+  public void aWordMayStartRightAfterAnEmojiOrAnotherScript() {
+    for (String there :
+        List.of(
+            "❤️", "Hi ❤️", "☺️", "✌️", "1️⃣", "👍🏽", "🤷‍♀️", "🇻🇳", "สวัสดี", "مَرحَبًا", "नमस्ते", "שָׁלוֹם", "日本", "привет"))
+      assertEquals(there + "không đi ", typedAfter(there, "khoong ddi "));
+    assertEquals("A mark that no Vietnamese letter has", "x\u0302khoong ", typedAfter("x\u0302", "khoong "));
+    for (var form : java.text.Normalizer.Form.values())
+      assertEquals("tiếng ", typedAfter(java.text.Normalizer.normalize("tiến", form), "g "));
+  }
+
+  /** One of each kind of character that ends an emoji. */
+  @Test
+  public void everyKindOfEmojiMayStandBeforeAWord() throws Exception {
+    String file =
+        new String(TypingData.open("emoji/catalog.json").readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+    var entries = java.util.regex.Pattern.compile("\\{\"emoji\":\"([^\"]+)\"").matcher(file);
+    Map<String, String> ends = new TreeMap<>();
+    while (entries.find()) {
+      String emoji = entries.group(1);
+      int last = emoji.codePointBefore(emoji.length());
+      ends.putIfAbsent(Character.getType(last) + " " + Character.UnicodeBlock.of(last), emoji);
+    }
+    assertTrue(ends.toString(), ends.size() > 5);
+    for (String emoji : ends.values()) assertEquals(emoji + "k", typedAfter(emoji, "k"));
+  }
+
   @Test
   public void englishWordsComeBackWithTheirCapitals() {
     Editor e = new Editor();

@@ -124,7 +124,7 @@ public final class EmbeddedEmojiView extends LinearLayout {
             new EmojiStrip.Listener() {
               @Override
               public void pick(EmojiCatalog.Entry entry) {
-                choose(entry);
+                insert.accept(entry.emoji);
               }
 
               @Override
@@ -213,11 +213,6 @@ public final class EmbeddedEmojiView extends LinearLayout {
     t.setTypeface(face);
     t.setIncludeFontPadding(false);
     return t;
-  }
-
-  private void choose(EmojiCatalog.Entry entry) {
-    insert.accept(entry.emoji);
-    catalog.remember(settings, entry.emoji);
   }
 
   /** Every category in one strip; a search or a skin-tone choice shows only its own emoji. */

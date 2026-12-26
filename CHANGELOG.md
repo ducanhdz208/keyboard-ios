@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.7.2 — in progress
+
+- **Emoji while you type.** The right end of the strip offers the emoji for a word, as on iPhone: ❤️ for `tim` or `love`, 🎂 for `sinh nhật`, 🧋 for `trà sữa`. Tap it and it takes the place of the word. After a space it goes behind the word instead, and so it does after things you say: `mệt quá` stays and gets its 😫. It knows 1,500 words and phrases in Vietnamese, most of them also without marks, and 1,300 in English, countries besides, and uses your skin tone. `không vui` gets no smile. **Settings → Keyboard → Word and emoji suggestions** turns it off together with the words.
+- **A crash is fixed.** On the Vietnamese keyboard, a letter right after ❤️, ☺️ and a quarter of all other emoji ended the keyboard, and so did one right after a word in Thai, Arabic, Hindi or Hebrew.
+- **The microphone listens once you let go of it,** no longer as soon as you touch it. A swipe home that began there recorded for a moment, and one that you broke off left the microphone on.
+- **The whole clipboard list is encrypted in its file.** Only what an app marked as sensitive or what looked like a key was before; other copied passwords were plain text there. A list from an earlier version is encrypted when the keyboard starts. Copying no longer holds up the keys either.
+- **Fast typing with two thumbs** keeps the capital after `Hi. ` and the suggestion you tapped, also when the next key is down before the last finger has left.
+- **Private windows keep their emoji, microphone and suggestions.** Where an app asks keyboards not to learn, the keyboard treated the field like a password. Now everything works there, but nothing is kept: no word, no recent emoji and no copy. The clipboard list stays away, as before.
+- **Return on the number page** brings a capital along with the letters.
+- **The return key** does what the app has a name of its own for, such as "Post", and shows that name.
+- The settings no longer go blank when the search for updates ends in the middle of a back swipe.
+
 ## 1.7.1 — 2026-12-26
 
 - **Telex leaves the marks in longer words alone.** Typing on after `HàNội` or `café` moved them: B made "HạNôib". `hòa` and N still make "hoàn".

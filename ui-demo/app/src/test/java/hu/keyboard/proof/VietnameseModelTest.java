@@ -46,6 +46,11 @@ public final class VietnameseModelTest {
   }
 
   @Test
+  public void aMarkThatNoSyllableHasFindsNothing() {
+    for (String word : List.of("x\u0302", "x\u0302k", "\uFE0Fk", "k\uFE0F", "\u0301")) assertEquals(List.of(), words(word, ""));
+  }
+
+  @Test
   public void previousSyllableChangesTheOrder() {
     assertEquals("ơn", words("ơ", "cảm").get(0));
     assertEquals("việt", words("viet", "tiếng").get(0));

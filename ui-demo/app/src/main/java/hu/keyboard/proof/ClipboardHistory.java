@@ -9,16 +9,16 @@ import java.util.function.UnaryOperator;
 /**
  * The keyboard's clipboard list: copied text kept in private app storage until the user deletes
  * it. Pinned items stay at the top and are never pushed out; at most {@link #LIMIT} items are kept,
- * the oldest unpinned one leaving first. Passwords, codes, API keys and tokens are kept like the rest, but
- * encrypted in the file. The last seen clip is remembered by its key (the system clip's timestamp, or a
- * hash), so an item the user deleted is not added again while it is still on the clipboard.
+ * the oldest unpinned one leaving first. Passwords, codes, API keys and tokens are kept like the rest;
+ * {@link ClipboardFile} encrypts them all. The last seen clip is remembered by its key (the system clip's timestamp,
+ * or a hash), so an item the user deleted is not added again while it is still on the clipboard.
  */
 final class ClipboardHistory {
   static final int LIMIT = 50;
   /** Longer copies are not kept; Android still pastes them normally. */
   static final int MAX_CHARS = 10_000;
 
-  /** @param secret whether the app that copied it says so, or it looks like a key or token */
+  /** @param secret whether the app that copied it says so, or it looks like a key or token: nobody else may see it */
   record Item(String text, long time, boolean pinned, boolean secret) {
     private Item with(long newTime, boolean pin) {
       return new Item(text, newTime, pin, secret);
@@ -87,43 +87,43 @@ final class ClipboardHistory {
     return items.size() - 1;
   }
 
+  /** The list as it is now, for another thread to write. */
+  ClipboardHistory copy() {
+    ClipboardHistory copy = new ClipboardHistory();
+    copy.items.addAll(items);
+    copy.lastKey = lastKey;
+    return copy;
+  }
+
   private static final int PINNED = 1, SECRET = 2;
 
-  /**
-   * A small line-based format: a version, the last seen key, the text of all secret items together, then one
-   * item per line. A secret one has its place in the list, but no text there.
-   *
-   * @param seal encrypts a text, or gives "" where that is not possible; the secrets are then left out
-   */
-  String encode(UnaryOperator<String> seal) {
-    StringBuilder out = new StringBuilder(), secrets = new StringBuilder();
-    for (Item item : items) {
-      if (item.secret()) secrets.append(escape(item.text())).append('\n');
+  /** A small line-based format: a version, the last seen key, then one item per line. */
+  String encode() {
+    StringBuilder out = new StringBuilder("clipboard-v3\n").append(escape(lastKey)).append('\n');
+    for (Item item : items)
       out.append(item.time())
           .append('\t')
           .append((item.pinned() ? PINNED : 0) + (item.secret() ? SECRET : 0))
           .append('\t')
-          .append(item.secret() ? "" : escape(item.text()))
+          .append(escape(item.text()))
           .append('\n');
-    }
-    String sealed = secrets.length() == 0 ? "" : seal.apply(secrets.toString());
-    return "clipboard-v2\n" + escape(lastKey) + "\n" + sealed + "\n" + out;
+    return out.toString();
   }
 
   /**
    * Reads {@link #encode} output; unreadable data gives an empty list rather than an error.
    *
-   * @param open undoes what {@code seal} did, or gives ""
+   * @param open decrypts the secrets of the second version, which had them apart from the list, or gives ""
    */
   static ClipboardHistory decode(String data, UnaryOperator<String> open) {
     ClipboardHistory history = new ClipboardHistory();
     if (data == null) return history;
     String[] lines = data.split("\n", -1);
-    // The first version had no secrets.
-    int first = lines[0].equals("clipboard-v2") ? 3 : lines[0].equals("clipboard-v1") ? 2 : Integer.MAX_VALUE;
-    if (lines.length < first) return history;
+    boolean apart = lines[0].equals("clipboard-v2");
+    int first = apart ? 3 : 2;
+    if (!lines[0].matches("clipboard-v[123]") || lines.length < first) return history;
     history.lastKey = unescape(lines[1]);
-    String[] secrets = first < 3 || lines[2].isEmpty() ? new String[0] : open.apply(lines[2]).split("\n");
+    String[] secrets = !apart || lines[2].isEmpty() ? new String[0] : open.apply(lines[2]).split("\n");
     int next = 0;
     List<Item> pinned = new ArrayList<>(), recent = new ArrayList<>();
     for (int i = first; i < lines.length; i++) {
@@ -132,7 +132,7 @@ final class ClipboardHistory {
       try {
         int kind = Integer.parseInt(parts[1]);
         boolean secret = (kind & SECRET) != 0;
-        String text = !secret ? unescape(parts[2]) : next < secrets.length ? unescape(secrets[next++]) : "";
+        String text = !(apart && secret) ? unescape(parts[2]) : next < secrets.length ? unescape(secrets[next++]) : "";
         if (text.isBlank() || text.length() > MAX_CHARS) continue;
         Item item = new Item(text, Long.parseLong(parts[0]), (kind & PINNED) != 0, secret || Secret.in(text));
         (item.pinned() ? pinned : recent).add(item);
