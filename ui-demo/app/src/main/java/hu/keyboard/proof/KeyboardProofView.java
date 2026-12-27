@@ -3,17 +3,20 @@ package hu.keyboard.proof;
 
 import android.content.Context;
 import android.graphics.*;
+import android.media.AudioManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
-import android.widget.Toast;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import org.json.*;
 
-/** Native Canvas keyboard. Layouts are generated from row rules; labels use the Inter font. */
+/** Draws the keys, and tells the service behind it what the fingers on them mean. */
 public final class KeyboardProofView extends View {
   private static final float W = 1179, PANEL_TOP = 1650, ROW = 162, H = PANEL_TOP + KeyboardLayoutMetrics.BOARD_UNITS;
   /** The suggestion strip above the board; it also uses the board's top margin below it. */
@@ -35,10 +38,9 @@ public final class KeyboardProofView extends View {
   private static final float LABEL_LETTER_SPACING = 0.045f;
   /** Nominal radius of the top-left and top-right continuous corners in 1179-unit design space. */
   static final float SURFACE_RADIUS = 86;
-  private static final int BOARD = Color.rgb(226, 227, 232);
   private static final Set<String> ICON_KEYS =
       Set.of("shift", "delete", "return", "space", "emoji", "globe");
-  private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+  private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Handler handler = new Handler(Looper.getMainLooper());
   private final Map<String, List<Key>> states = new HashMap<>(), pages = new HashMap<>();
   private final List<Key> numberRowKeys = new ArrayList<>();
@@ -50,31 +52,40 @@ public final class KeyboardProofView extends View {
             else post(this::invalidate);
           };
 
+  /** Carries out what the keys say. What is not overridden does nothing. */
   public interface Output {
+    /**
+     * A letter or a sign was typed.
+     *
+     * @param x where the finger was, in units of the layout: from the left edge, and {@code y} from the top of the board
+     */
     default void key(String value, int x, int y) {
       text(value);
     }
 
-    void text(String value);
+    /** The same for those who do not ask where the finger was. */
+    default void text(String value) {}
 
-    void delete();
+    /** Deletes one character: once for a tap on Backspace, then on and on while it is held. */
+    default void delete() {}
 
     /** Backspace was pressed, before the first {@link #delete} of it. */
     default void backspace() {}
 
-    void enter();
+    default void enter() {}
 
-    void emoji();
+    default void emoji() {}
 
-    void settings();
-
-    void next();
+    /** The globe was tapped: the next typing language, please. */
+    default void next() {}
 
     /** Moves the text cursor by whole characters and lines; negative is left and up. */
-    void cursor(int columns, int rows);
+    default void cursor(int columns, int rows) {}
 
-    void popup(boolean shown);
+    /** The accents of a key open or close. They may need room above the board. */
+    default void popup(boolean visible) {}
 
+    /** Backspace has been held for a while. */
     default void deleteWord() {
       delete();
     }
@@ -85,13 +96,13 @@ public final class KeyboardProofView extends View {
     /** The emoji on the right of the strip was tapped. */
     default void pickEmoji() {}
 
-    /** Re-reads the editor's capitalization after a held key that suppressed it. */
+    /** Something was typed that may be followed by a capital. */
     default void shiftCheck() {}
 
-    /** The microphone key: starts dictation, or stops the running one. */
+    /** The microphone was tapped, or the strip while it shows what dictation is at. */
     default void dictate() {}
 
-    /** Holding the emoji key lists the other keyboards, like holding the iOS globe key. */
+    /** The globe was held. */
     default void keyboardPicker() {}
 
     /** Whether a finger that slides from a letter swipes a word here. */
@@ -122,24 +133,45 @@ public final class KeyboardProofView extends View {
     }
   }
 
-  private Output output;
-  private boolean imeMode, privateEditor, numericEditor, stripShown, addressKeys, emojiSearch;
-  private String enterLabel = "";
-  // Search, Go, Send and Done draw as a blue key with a white icon, as on iOS.
-  private boolean primaryEnter;
-  // After a language switch the space bar shows the language name for a moment, as on iOS.
-  private String spaceLabel;
-  private long spaceLabelUntil;
-  private static final long SPACE_LABEL_MS = 1300, SPACE_LABEL_FADE_MS = 300;
+  /** Until somebody listens, the keys only move. */
+  private Output output = new Output() {};
+  /** What the field is: a password or a number, and whether the strip, address keys or the emoji search go with it. */
+  private boolean privateEditor, numericEditor, stripShown, addressKeys, emojiSearch;
+  private Enter enter = new Enter("", false);
+  private LanguageName languageName;
+
+  /**
+   * What the return key shows: an icon of {@link EnterKey}, the name that the app gives it, or nothing special.
+   *
+   * @param primary whether it is what one mainly does here. Such a key is blue with white on it, as on iOS.
+   */
+  private record Enter(String label, boolean primary) {
+    Enter {
+      if (label == null) label = "";
+    }
+
+    boolean blue() {
+      return primary && !label.isEmpty();
+    }
+  }
+
+  /** The typing language, whose name stands on the space bar for a moment after a change, and when it is gone again. */
+  private record LanguageName(String text, long end) {}
+
+  private static final long NAME_STAYS_MS = 1300, NAME_FADES_MS = 300;
+  /** The height that the service has given the board, or 0. */
   private float imeBoardPixels;
   private Boolean landscapeOverride;
   private CompositionSession.Suggestions suggestions = CompositionSession.Suggestions.NONE;
-  private String clipPreview, dictation;
-  // True while the window blurs what is behind it; the tint then can be lighter (frosted glass).
+  /** Not null while the strip has the clipboard button. */
+  private String clipPreview;
+  /** What dictation is at, or null. */
+  private String dictation;
   private boolean blurred;
-  private int stripSlot = -1, deleteRepeats;
+  /** The place of the strip under the finger, or -1. */
+  private int stripSlot = -1;
+  private int deleteRepeats;
 
-  /** Reserves the strip area above the keys; accent popups and key previews draw inside it. */
   public void setSuggestionStrip(boolean shown) {
     stripShown = shown;
     invalidate();
@@ -156,7 +188,7 @@ public final class KeyboardProofView extends View {
    * strip to keep vertical space compact.
    */
   public boolean stripVisible() {
-    if (!imeMode || privateEditor || emojiSearch) return false;
+    if (privateEditor || emojiSearch) return false;
     if (compactLandscape()) {
       if (numericEditor) return false;
       return dictation != null
@@ -165,6 +197,7 @@ public final class KeyboardProofView extends View {
     return dictation != null || stripShown;
   }
 
+  /** Whether Android blurs what is behind the window right now. */
   public void setBlurred(boolean value) {
     if (blurred != value) {
       blurred = value;
@@ -201,9 +234,9 @@ public final class KeyboardProofView extends View {
     return blurred ? 0xc4e0e1e5 : 0xf8e2e3e6;
   }
 
-  /** Dictation status or live text in the strip; null when not dictating. */
-  public void setDictation(String value) {
-    dictation = value;
+  /** @param text what the strip says while the microphone is on, or null */
+  public void setDictation(String text) {
+    dictation = text;
     invalidate();
   }
 
@@ -232,18 +265,12 @@ public final class KeyboardProofView extends View {
 
   /** Sets Shift as the editor wants it, unless Caps Lock, a key other than a letter or a gesture is active. */
   private void applyCapital() {
-    if (caps || !page.equals("letters") || popupKey != null || trailing) return;
+    if (caps || !page.equals("letters") || accents != null || trailing) return;
     if (pressed != null && (shifted || !letterKeys.contains(pressed))) return;
     if (upper != capital) {
       upper = capital;
       invalidate();
     }
-  }
-
-  public void setImeBoardPixels(float pixels) {
-    imeBoardPixels = pixels;
-    landscapeOverride = null;
-    invalidate();
   }
 
   public void setImeBoardPixels(float pixels, boolean landscape) {
@@ -252,7 +279,8 @@ public final class KeyboardProofView extends View {
     invalidate();
   }
 
-  private float spaceX, touchX, touchY;
+  /** Where the finger is, in units of the layout. */
+  private float touchX, touchY;
   // The letter keys of the current layout and their dynamic areas.
   private List<Key> letterKeys = List.of();
   private KeyTargets targets;
@@ -283,6 +311,7 @@ public final class KeyboardProofView extends View {
   private final LiquidGlass.Spring blank = new LiquidGlass.Spring(0, 1, 700),
       pill = new LiquidGlass.Spring(0, 0.8f, 900);
   private final LiquidGlass.Motion motion = new LiquidGlass.Motion(this::onMotion, blank, pill);
+  /** The finger that counts, or -1. */
   private int activePointer = -1;
   // When the active finger went down; a gesture's own down time belongs to its first finger.
   private long pressTime;
@@ -295,14 +324,11 @@ public final class KeyboardProofView extends View {
 
   public void setOutput(Output value) {
     output = value;
-    imeMode = value != null;
-    setContentDescription(getContext().getString(R.string.keyboard_description));
   }
 
-  /** Shows the typing language's name inside the space bar after it changes. */
+  /** Shows the name of the typing language on the space bar for a moment. */
   public void showLanguage(String name) {
-    spaceLabel = name;
-    spaceLabelUntil = android.os.SystemClock.uptimeMillis() + SPACE_LABEL_MS + SPACE_LABEL_FADE_MS;
+    languageName = new LanguageName(name, SystemClock.uptimeMillis() + NAME_STAYS_MS + NAME_FADES_MS);
     announceForAccessibility(name);
     invalidate();
   }
@@ -317,24 +343,23 @@ public final class KeyboardProofView extends View {
         primary);
   }
 
+  /** Begins anew for a field. */
   public void startEditor(
       boolean capitals,
       KeyboardLayoutMetrics.NumpadMode numpad,
       boolean sensitive,
       String action,
       boolean primary) {
-    primaryEnter = primary;
+    suggestions = CompositionSession.Suggestions.NONE;
     letGo();
     trail.clear();
     lastTrail.clear();
-    input.setLength(0);
+    privateEditor = sensitive;
     upper = capital = capitals;
     caps = unsure = shifted = false;
-    privateEditor = sensitive;
     numpadMode = numpad == null ? KeyboardLayoutMetrics.NumpadMode.NONE : numpad;
     numericEditor = numpadMode != KeyboardLayoutMetrics.NumpadMode.NONE;
-    suggestions = CompositionSession.Suggestions.NONE;
-    enterLabel = action;
+    enter = new Enter(action, primary);
     page = numericEditor ? "numpad" : "letters";
     invalidate();
   }
@@ -357,10 +382,9 @@ public final class KeyboardProofView extends View {
     stripSlot = -1;
     microphoneDown = false;
     // The window has closed the room for the accents, and a swiped word comes after another text now.
-    if (popupKey != null) output.popup(true);
+    if (accents != null) output.popup(true);
     if (swiping) output.swipeStarted();
-    primaryEnter = primary;
-    enterLabel = action;
+    enter = new Enter(action, primary);
     invalidate();
     return true;
   }
@@ -416,13 +440,16 @@ public final class KeyboardProofView extends View {
     return saved;
   }
 
+  /** Types something at the place of the finger. */
   private void emit(String value) {
-    if (imeMode) output.key(value, Math.round(touchX), Math.round(touchY - PANEL_TOP));
-    else input.append(value);
+    output.key(value, Math.round(touchX), Math.round(touchY - PANEL_TOP));
   }
 
-  private boolean drawingBoard, emojiMode, slidingText, globeDown, microphoneDown;
+  /** A finger that slides from letter to letter, and one that is on the globe or on the microphone. */
+  private boolean slidingText, globeDown, microphoneDown;
+  /** How much higher the board is drawn than it was laid out. */
   private float boardHeight = 1;
+  /** For the words in the strip and on the space bar. */
   private final Typeface font;
   /** The letters on the keys, whose strokes are about as heavy as on iOS. */
   private final Typeface keyFont;
@@ -432,15 +459,17 @@ public final class KeyboardProofView extends View {
   private final Typeface codeFont;
   /** What draws the emoji in the strip. */
   private Typeface emojiFont;
-  private final StringBuilder input = new StringBuilder();
   private KeyboardLayoutMetrics.NumpadMode numpadMode = KeyboardLayoutMetrics.NumpadMode.NONE;
-  private String page = "letters", popupKey;
+  /** The keys that are shown: letters, numbers, symbols or numpad. */
+  private String page = "letters";
+  /** The accents that are open, or null, and the one that the finger is on. */
+  private Accents accents;
+  private int chosen;
   private Key pressed;
-  private int popupSelection;
-  private boolean upper = true, caps = false, longPressed = false;
-  private float scale = 1, shiftY = 0;
+  private boolean upper = true, caps, longPressed;
+  /** From units of the layout to pixels, and how far down the board is moved for its lower edge to fit. */
+  private float scale = 1, shiftY;
   private long lastShift;
-  private static final String[] CONTROLS = {"ABC", "123", "#+=", "Á", "É", "Ő", "Ű"};
   private static final Map<String, String> NUMPAD_LETTERS =
       Map.of(
           "1", "JIM",
@@ -453,107 +482,78 @@ public final class KeyboardProofView extends View {
           "8", "TUV",
           "9", "WXYZ");
 
-  private static final class Key {
-    final String label;
-    final RectF rect;
+  /** A key as it stands on the board. */
+  record Key(String label, RectF rect) {}
 
-    Key(JSONObject obj) throws JSONException {
-      label = obj.getString("label");
-      rect = rect(obj.getJSONArray("rect"));
-    }
-
-    /** A key whose label is drawn with the font. */
-    Key(String label, RectF rect) {
-      this.label = label;
-      this.rect = rect;
-    }
-  }
-
-  private static final class Popup {
+  /**
+   * The accents over a held key, in one row.
+   *
+   * @param own the place of the key's own letter among them
+   */
+  private record Accents(RectF rect, List<Key> cells, int own) {
     /** Over the top row this height ends right under the strip's upper edge. */
     static final float HEIGHT = 126, PAD = 10, RADIUS = 44;
-    final RectF rect;
-    final List<Key> cells = new ArrayList<>();
-    final int initial;
 
-    /** Accent choices are laid out from the active key and its language definition. */
-    Popup(Key key, List<String> labels) {
-      float cellWidth = Math.min(98, (W - 40 - 2 * PAD) / labels.size());
-      float width = 2 * PAD + labels.size() * cellWidth;
-      initial = labels.indexOf(key.label);
-      float left = key.rect.centerX() - PAD - (initial + 0.5f) * cellWidth;
-      left = Math.max(20, Math.min(W - 20 - width, left));
+    static Accents over(Key key, List<String> labels) {
+      int own = Math.max(0, labels.indexOf(key.label)), many = labels.size();
+      float cell = Math.min(98, (W - 40 - 2 * PAD) / many), width = 2 * PAD + many * cell;
+      // The key's own letter stands right over the key, unless the row would leave the screen.
+      float left = Math.max(20, Math.min(key.rect.centerX() - PAD - (own + 0.5f) * cell, W - 20 - width));
       float bottom = key.rect.top - 4, top = bottom - HEIGHT;
-      rect = new RectF(left, top, left + width, bottom);
-      for (int i = 0; i < labels.size(); i++)
-        cells.add(new Key(labels.get(i), new RectF(left + PAD + i * cellWidth, top + PAD,
-            left + PAD + (i + 1) * cellWidth, bottom - PAD)));
+      List<Key> cells = new ArrayList<>();
+      for (String label : labels) {
+        float at = left + PAD + cells.size() * cell;
+        cells.add(new Key(label, new RectF(at, top + PAD, at + cell, bottom - PAD)));
+      }
+      return new Accents(new RectF(left, top, left + width, bottom), cells, own);
     }
-  }
-
-  private static RectF rect(JSONArray a) throws JSONException {
-    return new RectF(
-        (float) a.getDouble(0),
-        (float) a.getDouble(1),
-        (float) a.getDouble(2),
-        (float) a.getDouble(3));
   }
 
   public KeyboardProofView(Context context) {
     super(context);
     settings = new KeyboardSettings(context);
-    font =
-        new Typeface.Builder(context.getAssets(), "fonts/Inter.ttf")
-            .setFontVariationSettings("'wght' 460, 'opsz' 20")
-            .build();
-    keyFont =
-        new Typeface.Builder(context.getAssets(), "fonts/Inter.ttf")
-            .setFontVariationSettings("'wght' 580, 'opsz' 20")
-            .build();
-    mediumFont =
-        new Typeface.Builder(context.getAssets(), "fonts/Inter.ttf")
-            .setFontVariationSettings("'wght' 540, 'opsz' 20")
-            .build();
-    codeFont =
-        new Typeface.Builder(context.getAssets(), "fonts/Inter.ttf")
-            .setFontVariationSettings("'wght' 560, 'opsz' 24")
-            .build();
-    try {
-      String json =
-          new String(
-              context.getAssets().open("geometry.json").readAllBytes(), StandardCharsets.UTF_8);
-      JSONObject data = new JSONObject(json);
-      JSONObject layouts = data.getJSONObject("states");
-      for (String state : List.of("letters", "numbers", "symbols", "numpad")) {
-        JSONArray arr = layouts.getJSONArray(state);
-        List<Key> keys = new ArrayList<>();
-        for (int i = 0; i < arr.length(); i++) keys.add(new Key(arr.getJSONObject(i)));
-        states.put(state, keys);
+    font = inter(context, 460, 20);
+    keyFont = inter(context, 580, 20);
+    mediumFont = inter(context, 540, 20);
+    codeFont = inter(context, 560, 24);
+    try (InputStream file = context.getAssets().open("geometry.json")) {
+      JSONObject places = new JSONObject(new String(file.readAllBytes(), StandardCharsets.UTF_8));
+      numberRowKeys.addAll(read(places.getJSONArray("numberRow")));
+      JSONObject all = places.getJSONObject("states");
+      for (Iterator<String> names = all.keys(); names.hasNext(); ) {
+        String name = names.next();
+        states.put(name, read(all.getJSONArray(name)));
       }
-      JSONArray digits = data.getJSONArray("numberRow");
-      for (int i = 0; i < digits.length(); i++) numberRowKeys.add(new Key(digits.getJSONObject(i)));
-    } catch (Exception ex) {
-      throw new IllegalStateException("Invalid generated keyboard geometry", ex);
+    } catch (IOException | JSONException broken) {
+      throw new IllegalStateException("The keys cannot be read", broken);
     }
     setFocusable(true);
-    setContentDescription("Keyboard iOS, interactive keyboard preview");
+    setContentDescription(context.getString(R.string.keyboard_description));
   }
 
-  public void showPreview(String name) {
-    handler.removeCallbacksAndMessages(null);
-    popupKey = null;
-    pressed = null;
-    upper = true;
-    caps = false;
-    input.setLength(0);
-    page =
-        name != null && (name.equals("numbers") || name.equals("symbols") || name.equals("numpad"))
-            ? name
-            : "letters";
-    if (page.equals("numpad") && numpadMode == KeyboardLayoutMetrics.NumpadMode.NONE)
-      numpadMode = KeyboardLayoutMetrics.NumpadMode.PLAIN;
-    if (name != null && name.startsWith("accent-"))
-      openPopup(name.substring(7).toUpperCase(Locale.ROOT));
+  /** The font Inter in a weight, with its letters shaped for a size. */
+  private static Typeface inter(Context context, int weight, int size) {
+    return new Typeface.Builder(context.getAssets(), "fonts/Inter.ttf")
+        .setFontVariationSettings("'wght' " + weight + ", 'opsz' " + size)
+        .build();
+  }
+
+  /** Reads keys as tools/build_layout.py writes them. */
+  private static List<Key> read(JSONArray keys) throws JSONException {
+    List<Key> result = new ArrayList<>();
+    for (int i = 0; i < keys.length(); i++) {
+      JSONObject key = keys.getJSONObject(i);
+      JSONArray sides = key.getJSONArray("rect");
+      float[] side = new float[4];
+      for (int j = 0; j < side.length; j++) side[j] = (float) sides.getDouble(j);
+      result.add(new Key(key.getString("label"), new RectF(side[0], side[1], side[2], side[3])));
+    }
+    return result;
+  }
+
+  /** Turns to another page of keys. */
+  void turnTo(String name) {
+    page = name;
     invalidate();
   }
 
@@ -569,33 +569,27 @@ public final class KeyboardProofView extends View {
     boardHeight =
         Math.max(
             0.05f,
-            imeMode
+            imeBoardPixels > 0
                 ? imeBoardPixels / (units * scale)
                 : settings.heightScale());
-    if (imeMode) c.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR);
-    else c.drawColor(Color.rgb(252, 252, 252));
-    c.save();
-    c.scale(scale, scale);
-    if (!imeMode) drawHost(c);
-    c.restore();
+    c.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR);
     boardMatrix.setScale(scale, scale * boardHeight);
     boardMatrix.postTranslate(0, scale * (shiftY + bottom * (1 - boardHeight)));
-    drawingBoard = true;
-    Popup popup = popupKey == null ? null : popups().get(popupKey);
+    if (accents != null) ensureLayout();
+    Accents open = accents;
     long now = android.view.animation.AnimationUtils.currentAnimationTimeMillis();
     boolean trailed = trail.alive(now) || lastTrail.alive(now);
-    if ((popup == null && !trailed) || !c.isHardwareAccelerated()) drawStill(c, popup);
+    if ((open == null && !trailed) || !c.isHardwareAccelerated()) drawStill(c, open);
     else {
       if (!stillRecorded) {
         still.setPosition(0, 0, getWidth(), getHeight());
-        drawStill(still.beginRecording(), popup);
+        drawStill(still.beginRecording(), open);
         still.endRecording();
         stillRecorded = true;
       }
       c.drawRenderNode(still);
     }
-    if (popup != null) drawChoices(c, popup);
-    drawingBoard = false;
+    if (open != null) drawChoices(c, open);
     if (trailed) {
       if (lastTrail.alive(now)) lastTrail.draw(c, now, scale, isDark(), glass());
       if (trail.alive(now)) trail.draw(c, now, scale, isDark(), glass());
@@ -621,9 +615,9 @@ public final class KeyboardProofView extends View {
   }
 
   /** Everything but the choices of an open accent popup and the trail, which move from frame to frame. */
-  private void drawStill(Canvas c, Popup popup) {
-    Callout callout = popup == null ? callout(pressed) : null;
-    boolean keep = imeMode && c.isHardwareAccelerated() && ink() == 255;
+  private void drawStill(Canvas c, Accents open) {
+    Callout callout = open == null ? callout(pressed) : null;
+    boolean keep = c.isHardwareAccelerated() && ink() == 255;
     if (keep) drawKept(c, callout);
     c.save();
     c.concat(boardMatrix);
@@ -631,7 +625,7 @@ public final class KeyboardProofView extends View {
       if (stripVisible()) drawStrip(c, isDark());
     } else drawBoard(c, callout);
     drawTargets(c);
-    if (popup != null) drawPopup(c, popup);
+    if (open != null) drawPane(c, open);
     else if (callout != null) drawCallout(c, callout, isDark());
     c.restore();
   }
@@ -651,7 +645,7 @@ public final class KeyboardProofView extends View {
   }
 
   private void onMotion() {
-    if (popupKey != null) super.invalidate();
+    if (accents != null) super.invalidate();
     else invalidate();
   }
 
@@ -731,6 +725,7 @@ public final class KeyboardProofView extends View {
   private static final PorterDuffXfermode CUT = new PorterDuffXfermode(PorterDuff.Mode.DST_OUT),
       ADD = new PorterDuffXfermode(PorterDuff.Mode.ADD);
 
+  /** Any setting may have changed. */
   public void refreshSettings() {
     letGo();
     trail.clear();
@@ -740,113 +735,102 @@ public final class KeyboardProofView extends View {
 
   /** Forgets every finger that is still down, and ends what it has begun. */
   private void letGo() {
-    boolean swiped = swiping, opened = popupKey != null;
+    boolean swiped = swiping, opened = accents != null;
     handler.removeCallbacksAndMessages(null);
     globeDown = microphoneDown = slidingText = false;
     activePointer = stripSlot = -1;
     pressed = null;
-    popupKey = null;
+    accents = null;
     endTrackpad();
     dropSwipe();
     if (swiped) output.swipeCancelled();
-    if (opened && imeMode) output.popup(false);
+    if (opened) output.popup(false);
   }
 
   private boolean isDark() {
-    String theme = settings.text("theme", "system");
-    return theme.equals("dark")
-        || (theme.equals("system")
-            && (getResources().getConfiguration().uiMode
-                    & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-                == android.content.res.Configuration.UI_MODE_NIGHT_YES);
+    return settings.dark(getResources());
   }
 
-  private String layoutKey = "";
-  private List<Key> letters = List.of();
-  private final Map<String, Popup> languagePopups = new HashMap<>();
-
-  private static final Map<String, Map<String, String>> MOVES =
+  /** The rows of letters in each layout. The keys themselves stand in the same places. */
+  private static final Map<String, List<String>> ROWS =
       Map.of(
-          "QWERTZ", Map.of(),
-          "QWERTY", Map.of("Z", "Y", "Y", "Z"),
-          "AZERTY", Map.of("Q", "A", "W", "Z", "Z", "Y", "A", "Q", "Y", "W", "M", "'"));
+          "QWERTY", List.of("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"),
+          "QWERTZ", List.of("QWERTZUIOP", "ASDFGHJKL", "YXCVBNM"),
+          "AZERTY", List.of("AZERTYUIOP", "QSDFGHJKLM", "WXCVBN'"));
 
-  /** Applies the active language to the generated base rows and builds accent choices. */
+  /** What the places of the keys depend on. */
+  private record Wanted(
+      String language, String layout, boolean address, boolean numberRow, boolean emoji,
+      KeyboardLayoutMetrics.NumpadMode numpad, boolean landscape, boolean search) {}
+
+  /** What the keys are laid out for, and the letters among them. */
+  private Wanted laidOut;
+  private List<Key> letters = List.of();
+
+  /** Lays the keys out again if anything has changed that they depend on. */
   private void ensureLayout() {
-    Languages.Language language = settings.current();
-    boolean numberRow = extra() > 0, emoji = emojiKey(), landscape = compactLandscape();
-    boolean landscapeGlobe = landscape && !emojiSearch;
-    String layout = settings.layout(),
-        wanted =
-            language.code()
-                + layout
-                + addressKeys
-                + numberRow
-                + emoji
-                + numpadMode
-                + landscape
-                + emojiSearch;
-    if (wanted.equals(layoutKey)) return;
-    layoutKey = wanted;
-    Map<String, String> moves = MOVES.get(layout);
-    String extra = layout.equals("AZERTY") ? "M" : null;
-    List<Key> baseRows = states.get("letters"), result = new ArrayList<>(), top = new ArrayList<>();
-    List<Key> middle = new ArrayList<>();
-    for (Key k : baseRows) {
-      if (k.rect.top < 1800) top.add(k);
-      else if (k.rect.top < 1950) middle.add(k);
-    }
-    for (Key k : baseRows) {
-      if (addressKeys && k.label.equals("space")) {
-        // Keep the outside controls fixed. Drawing and hit testing share these bounds.
-        RectF r = k.rect;
-        result.add(new Key("space", new RectF(r.left, r.top, r.right - 268, r.bottom)));
-        result.add(new Key("@", new RectF(r.right - 252, r.top, r.right - 134, r.bottom)));
-        result.add(new Key(".", new RectF(r.right - 118, r.top, r.right, r.bottom)));
-        continue;
-      }
-      String label = moves.getOrDefault(k.label, k.label);
-      if (extra != null && middle.contains(k)) continue;
-      result.add(label.equals(k.label) ? k : new Key(label, k.rect));
-    }
-    if (extra != null) {
-      for (int i = 0; i < 10; i++) {
-        String label = i < middle.size()
-            ? moves.getOrDefault(middle.get(i).label, middle.get(i).label)
-            : extra;
-        RectF rect =
-            new RectF(top.get(i).rect.left, middle.get(0).rect.top, top.get(i).rect.right,
-                middle.get(0).rect.bottom);
-        result.add(new Key(label, rect));
-      }
-    }
-    result = bottomRow(result, emoji, landscapeGlobe);
-    if (numberRow) result.addAll(0, numberRowKeys);
-    letters = result;
-    buildTargets(top);
+    boolean numberRow = extra() > 0, emoji = emojiKey(), landscape = compactLandscape(), globe = landscape && !emojiSearch;
+    Wanted wanted =
+        new Wanted(
+            settings.current().code(), settings.layout(), addressKeys, numberRow, emoji,
+            numpadMode, landscape, emojiSearch);
+    if (wanted.equals(laidOut)) return;
+    laidOut = wanted;
+    letters = bottomRow(lettersIn(ROWS.get(wanted.layout)), emoji, globe);
+    if (numberRow) letters.addAll(0, numberRowKeys);
+    buildTargets();
     for (String name : List.of("numbers", "symbols")) {
-      List<Key> keys = bottomRow(states.get(name), emoji, landscapeGlobe);
+      List<Key> keys = bottomRow(states.get(name), emoji, globe);
       pages.put(name, numberRow ? stretched(keys) : keys);
     }
     pages.put("numpad", buildNumpad(numpadMode, numberRow, landscape));
-    languagePopups.clear();
-    Map<String, String> accents = language.accentMap();
-    for (Key k : letters) {
-      String variants = accents.get(k.label);
-      if (variants != null) languagePopups.put(k.label, new Popup(k, language.popupLabels(k.label, k.rect.centerX() < W / 2)));
+    if (accents == null) return;
+    // They were for the keys of before. The window hears of it later, as this may be in the middle of a frame.
+    accents = null;
+    post(
+        () -> {
+          if (accents == null) output.popup(false);
+        });
+  }
+
+  /** The letters row by row, and after them the other keys of their page. */
+  private List<Key> lettersIn(List<String> rows) {
+    List<List<RectF>> places = new ArrayList<>();
+    List<Key> result = new ArrayList<>(), others = new ArrayList<>();
+    float row = 0;
+    for (Key k : states.get("letters")) {
+      if (!writes(k)) {
+        if (addressKeys && k.label.equals("space")) others.addAll(addressBar(k.rect));
+        else others.add(k);
+        continue;
+      }
+      if (k.rect.top != row) places.add(new ArrayList<>());
+      row = k.rect.top;
+      places.get(places.size() - 1).add(k.rect);
     }
-    if (popupKey == null) return;
-    // The open accents were for the keys of before. The window hears of it later, as this may be in the middle of a frame.
-    popupKey = null;
-    if (imeMode)
-      post(
-          () -> {
-            if (popupKey == null) output.popup(false);
-          });
+    for (int i = 0; i < rows.size(); i++) {
+      List<RectF> own = places.get(i);
+      // With a tenth letter the second row stands right below the first.
+      List<RectF> columns = rows.get(i).length() > own.size() ? places.get(0) : own;
+      for (int n = 0; n < rows.get(i).length(); n++) {
+        RectF at = new RectF(columns.get(n).left, own.get(0).top, columns.get(n).right, own.get(0).bottom);
+        result.add(new Key(rows.get(i).substring(n, n + 1), at));
+      }
+    }
+    result.addAll(others);
+    return result;
+  }
+
+  /** In an address field the space bar makes room for two keys at its right end. */
+  private static List<Key> addressBar(RectF bar) {
+    return List.of(
+        new Key("space", new RectF(bar.left, bar.top, bar.right - 268, bar.bottom)),
+        new Key("@", new RectF(bar.right - 252, bar.top, bar.right - 134, bar.bottom)),
+        new Key(".", new RectF(bar.right - 118, bar.top, bar.right, bar.bottom)));
   }
 
   /** Letter keys keep their size on every layout, so one step between neighbours fits them all. */
-  private void buildTargets(List<Key> top) {
+  private void buildTargets() {
     letterKeys = new ArrayList<>();
     for (Key k : letters)
       if (k.label.length() == 1 && Character.isLetter(k.label.charAt(0))) letterKeys.add(k);
@@ -859,7 +843,7 @@ public final class KeyboardProofView extends View {
       x[i] = k.rect.centerX();
       y[i] = k.rect.centerY() - PANEL_TOP;
     }
-    float step = top.get(1).rect.centerX() - top.get(0).rect.centerX();
+    float step = x[1] - x[0];
     float spaceLeft = 0, spaceRight = 0;
     for (Key k : letters)
       if (k.label.equals("space")) {
@@ -962,114 +946,25 @@ public final class KeyboardProofView extends View {
     return result;
   }
 
-  private Map<String, Popup> popups() {
-    ensureLayout();
-    return languagePopups;
+  /** A letter as it would be written now: small, unless Shift is on. */
+  private String cased(String label) {
+    return upper || !page.equals("letters") ? label : label.toLowerCase(settings.current().locale());
   }
 
-  private Locale locale() {
-    return settings.current().locale();
-  }
-
+  /** Gets the paint ready to fill something. */
   private void fill(int color) {
     paint.reset();
-    paint.setLetterSpacing(0); // reset() keeps it, so the strip's would squeeze the key labels
     paint.setAntiAlias(true);
     paint.setSubpixelText(true);
-    if (drawingBoard && isDark()) {
-      if (color == Color.BLACK) color = Color.WHITE;
-      else if (color == Color.WHITE) color = 0xe84f4f4f;
-      else if (color == BOARD) color = boardTint(true, glass(), blurred);
-      else if (color == Color.rgb(183, 184, 190)) color = 0x77515151;
-      else if (color == Color.rgb(230, 231, 235)) color = 0xb86b6b6b;
-      else if (color == Color.rgb(211, 212, 218)) color = 0x995c5c5c;
-      else if (color == Color.rgb(230, 230, 234)) color = 0xb8656565;
-    } else if (drawingBoard && color == BOARD)
-      color = boardTint(false, glass(), blurred);
-    paint.setColor(color);
-    paint.setStyle(Paint.Style.FILL);
+    // reset() keeps these two, so the strip's words would squeeze and move the labels of the keys, and the other way round.
+    paint.setLetterSpacing(0);
     paint.setTextAlign(Paint.Align.LEFT);
+    paint.setColor(color);
   }
 
-  private void text(Canvas c, String value, float x, float baseline, float size, int color) {
-    fill(color);
-    paint.setTypeface(font);
-    paint.setTextSize(size);
-    c.drawText(value, x, baseline, paint);
-  }
-
-  private void drawHost(Canvas c) {
-    float top =
-        Math.max(
-            140,
-            getRootWindowInsets() == null
-                ? 140
-                : getRootWindowInsets().getDisplayCutout() == null
-                    ? 140
-                    : getRootWindowInsets().getDisplayCutout().getSafeInsetTop() / scale + 80);
-    text(c, "Keyboard iOS", 56, top + 35, 65, Color.BLACK);
-    text(c, getContext().getString(R.string.interactive_preview), 58, top + 102, 32, Color.rgb(112, 112, 120));
-    for (int i = 0; i < CONTROLS.length; i++) {
-      RectF r = controlRect(i);
-      boolean active =
-          (i == 0 && page.equals("letters") && popupKey == null)
-              || (i == 1 && page.equals("numbers"))
-              || (i == 2 && page.equals("symbols"))
-              || (popupKey != null
-                  && i >= 3
-                  && "AE OU".contains(popupKey)
-                  && controlPopup(i).equals(popupKey));
-      fill(active ? Color.BLACK : Color.rgb(235, 235, 239));
-      c.drawRoundRect(r, 31, 31, paint);
-      fill(active ? Color.WHITE : Color.BLACK);
-      paint.setTypeface(font);
-      paint.setTextSize(35);
-      paint.setTextAlign(Paint.Align.CENTER);
-      c.drawText(CONTROLS[i], r.centerX(), r.centerY() + 12, paint);
-    }
-    text(c, getContext().getString(R.string.preview_instruction), 58, 605, 31, Color.rgb(108, 108, 118));
-    text(
-        c,
-        "⚙ " + getContext().getString(R.string.settings) + " · "
-            + settings.language().toUpperCase(Locale.ROOT)
-            + " · "
-            + settings.layout(),
-        58,
-        710,
-        34,
-        Color.rgb(20, 95, 195));
-    float composerY = (emojiMode ? 1090 : 1320) + shiftY - extra();
-    fill(Color.WHITE);
-    c.drawRoundRect(new RectF(36, composerY, 1143, composerY + 180), 48, 48, paint);
-    fill(Color.rgb(220, 220, 226));
-    paint.setStyle(Paint.Style.STROKE);
-    paint.setStrokeWidth(1.5f);
-    c.drawRoundRect(new RectF(36, composerY, 1143, composerY + 180), 48, 48, paint);
-    String value = input.length() == 0 ? getContext().getString(R.string.type_here) : input.toString();
-    fill(input.length() == 0 ? Color.rgb(150, 150, 158) : Color.BLACK);
-    paint.setTypeface(font);
-    paint.setTextSize(43);
-    c.save();
-    c.clipRect(74, composerY + 16, 1106, composerY + 164);
-    String[] lines = value.split("\n", -1);
-    c.drawText(lines[lines.length - 1], 78, composerY + 107, paint);
-    float end = 78 + paint.measureText(lines[lines.length - 1]);
-    fill(Color.rgb(0, 174, 239));
-    c.drawRoundRect(
-        new RectF(
-            Math.min(end + 5, 1100), composerY + 57, Math.min(end + 8, 1103), composerY + 113),
-        1,
-        1,
-        paint);
-    c.restore();
-  }
-
-  private RectF controlRect(int i) {
-    return new RectF(56 + i * 154, 390, 194 + i * 154, 478);
-  }
-
-  private String controlPopup(int i) {
-    return new String[] {"A", "E", "O", "U"}[i - 3];
+  /** Gets the paint ready for what stands on the keys. */
+  private void pen() {
+    fill(bottomGlyphColor(isDark()));
   }
 
   // Coordinates use the same 1179-unit width on the keyboard, emoji and clipboard panels.
@@ -1157,18 +1052,18 @@ public final class KeyboardProofView extends View {
 
   /** Everything the picture of the resting board depends on; a new look draws it again. */
   private record Look(
-      int width, int height, float boardHeight, float top, String layout, String page,
+      int width, int height, float boardHeight, float top, Wanted layout, String page,
       boolean upper, boolean caps, boolean dark, boolean glass, boolean blurred,
-      String enterLabel, boolean primaryEnter, boolean privateEditor, boolean dictating) {}
+      Enter enter, boolean privateEditor, boolean dictating) {}
 
   private void drawKept(Canvas c, Callout callout) {
     ensureLayout();
     boolean dark = isDark();
     Look look =
         new Look(
-            getWidth(), getHeight(), boardHeight, surfaceTop(), layoutKey, page,
+            getWidth(), getHeight(), boardHeight, surfaceTop(), laidOut, page,
             upper, caps, dark, glass(), blurred,
-            enterLabel, primaryEnter, privateEditor, dictation != null);
+            enter, privateEditor, dictation != null);
     // The system drops the picture of a hidden keyboard, so a known look may still need drawing.
     if (!look.equals(restLook) || !rest.hasDisplayList() || !ground.hasDisplayList()) {
       restLook = look;
@@ -1190,7 +1085,7 @@ public final class KeyboardProofView extends View {
     c.drawRenderNode(rest);
     RectF hole = new RectF();
     for (Key k : keys(page)) {
-      boolean named = spaceLabel != null && k.label.equals("space");
+      boolean named = languageName != null && k.label.equals("space");
       boolean covered = callout != null && callout.hidesLabel(k);
       if (!isDown(k) && !named && !covered) continue;
       // Keys are see-through, so the resting key goes before the changed one is drawn. The gap
@@ -1205,7 +1100,7 @@ public final class KeyboardProofView extends View {
       c.concat(boardMatrix);
       if (callout == null || k != callout.key) drawCap(c, k, dark, isDown(k));
       if (!covered) drawFace(c, k, dark);
-      if (named) drawSpaceLabel(c, k, dark);
+      if (named) drawLanguageName(c, k, dark);
       c.restore();
     }
   }
@@ -1224,7 +1119,7 @@ public final class KeyboardProofView extends View {
     for (Key k : keys(page)) {
       if (callout != null && callout.hidesLabel(k)) continue;
       drawFace(c, k, dark);
-      if (k.label.equals("space")) drawSpaceLabel(c, k, dark);
+      if (languageName != null && k.label.equals("space")) drawLanguageName(c, k, dark);
     }
     drawBottomKeys(c);
     c.restoreToCount(saved);
@@ -1236,7 +1131,7 @@ public final class KeyboardProofView extends View {
   }
 
   private boolean isDown(Key k) {
-    return (pressed == k && !trackpad) || (popupKey != null && k.label.equals(popupKey));
+    return pressed == k && !trackpad;
   }
 
   private float surfaceTop() {
@@ -1244,8 +1139,8 @@ public final class KeyboardProofView extends View {
   }
 
   private void drawGround(Canvas c, boolean dark) {
-    fill(BOARD);
-    drawSurface(c, surfaceTop(), boardBottom(), paint.getColor(), dark, emojiSearch, boardHeight);
+    int tint = boardTint(dark, glass(), blurred);
+    drawSurface(c, surfaceTop(), boardBottom(), tint, dark, emojiSearch, boardHeight);
   }
 
   /** The key without its label. */
@@ -1256,7 +1151,7 @@ public final class KeyboardProofView extends View {
     boolean secondaryNumpad =
         numpad && !(k.label.length() == 1 && Character.isDigit(k.label.charAt(0)));
     if (secondaryNumpad && !down) return;
-    int keyColor =
+    int color =
         glass()
             ? (down ? glassFillDown(dark) : glassFill(dark))
             : dark
@@ -1270,9 +1165,9 @@ public final class KeyboardProofView extends View {
                 : blurred
                     ? 0xf0ffffff
                     : 0xffffffff);
-    boolean blue = blueEnter(k);
-    if (blue) keyColor = down ? (dark ? 0xff0a6fd6 : 0xff0062cc) : (dark ? 0xff0a84ff : 0xff007aff);
-    fill(keyColor);
+    boolean blue = enter.blue() && k.label.equals("return");
+    if (blue) color = dark ? (down ? 0xff0a6fd6 : 0xff0a84ff) : down ? 0xff0062cc : 0xff007aff;
+    fill(color);
     // A glass key replaces the board under it (SRC), so only the key's own translucency covers
     // the blurred app there; anti-aliased edges blend into the board without a seam.
     if (glass() && !blue) paint.setXfermode(REPLACE);
@@ -1299,10 +1194,6 @@ public final class KeyboardProofView extends View {
     if (!privateEditor) drawMicrophone(c);
   }
 
-  private boolean blueEnter(Key k) {
-    return imeMode && primaryEnter && !enterLabel.isEmpty() && k.label.equals("return");
-  }
-
   /** The typing language's short code (EN, VI) in the space bar's lower right corner, as on iOS. */
   private void drawLanguageCode(Canvas c, Key k, boolean dark) {
     if (emojiSearch || k.rect.width() < 300) return;
@@ -1319,63 +1210,78 @@ public final class KeyboardProofView extends View {
     c.restoreToCount(saved);
   }
 
-  /** The language name in the space bar after a switch; it fades out like the iOS label. */
-  private void drawSpaceLabel(Canvas c, Key k, boolean dark) {
-    if (spaceLabel == null) return;
-    long left = spaceLabelUntil - android.os.SystemClock.uptimeMillis();
+  /** Writes a line in the middle of a key or a cell, upright whatever the height of the board. */
+  private void write(Canvas c, String text, RectF cell) {
+    int saved = unstretch(c, cell.centerX(), cell.centerY());
+    writeAround(c, text, cell.centerX(), cell.centerY());
+    c.restoreToCount(saved);
+  }
+
+  /** Writes a line around a point, in the font, the size and the color that the paint has. */
+  private void writeAround(Canvas c, String text, float x, float y) {
+    paint.setTextAlign(Paint.Align.CENTER);
+    Paint.FontMetrics line = paint.getFontMetrics();
+    c.drawText(text, x, y - (line.ascent + line.descent) / 2, paint);
+  }
+
+  private void drawLanguageName(Canvas c, Key space, boolean dark) {
+    long left = languageName.end - SystemClock.uptimeMillis();
     if (left <= 0) {
-      spaceLabel = null;
+      languageName = null;
       return;
     }
-    float alpha = Math.min(1f, left / (float) SPACE_LABEL_FADE_MS);
-    int base = dark ? 0xd8d8dc : 0x6c6c72;
-    fill((Math.round(alpha * 255) << 24) | base);
+    fill(Math.round(255 * Math.min(1, left / (float) NAME_FADES_MS)) << 24 | (dark ? 0xd8d8dc : 0x6c6c72));
     paint.setTypeface(font);
-    paint.setTextSize(40);
     paint.setLetterSpacing(LABEL_LETTER_SPACING);
-    paint.setTextAlign(Paint.Align.CENTER);
-    String value = spaceLabel;
-    float room = k.rect.width() / glyphFactor() - 48f;
-    if (paint.measureText(value) > room && room > 0)
-      paint.setTextSize(40 * room / paint.measureText(value));
-    Paint.FontMetrics metrics = paint.getFontMetrics();
-    int saved = unstretch(c, k.rect.centerX(), k.rect.centerY());
-    c.drawText(value, k.rect.centerX(), k.rect.centerY() - (metrics.ascent + metrics.descent) / 2, paint);
-    c.restoreToCount(saved);
-    if (left > SPACE_LABEL_FADE_MS) postInvalidateDelayed(left - SPACE_LABEL_FADE_MS);
+    fit(languageName.text, 40, space.rect.width() / glyphFactor() - 48);
+    write(c, languageName.text, space.rect);
+    if (left > NAME_FADES_MS) postInvalidateDelayed(left - NAME_FADES_MS);
     else postInvalidateOnAnimation();
   }
 
-  private String[] stripSlots() {
-    if (privateEditor) return new String[3];
-    if (dictation != null) return new String[] {null, dictation, null};
-    if (suggestions.swiping()) {
-      List<String> others = suggestions.others();
-      return new String[] {
-        others.size() > 0 ? others.get(0) : null, suggestions.correction(), others.size() > 1 ? others.get(1) : null
-      };
+  /** Sets this size, or a smaller one in which the text has room. */
+  private void fit(String text, float size, float room) {
+    paint.setTextSize(size);
+    float width = paint.measureText(text);
+    if (width > room && room > 0) paint.setTextSize(size * room / width);
+  }
+
+  /** What one of the three places of the strip shows, and what a tap on it does. */
+  private record Place(Shows shows, String text, Runnable tap) {}
+
+  private enum Shows { WORD, EMOJI, CLIPBOARD, DICTATION }
+
+  /** The places of the strip from left to right, null where there is nothing. */
+  private Place[] strip() {
+    if (dictation != null) {
+      Place whole = new Place(Shows.DICTATION, dictation, output::dictate);
+      return new Place[] {whole, whole, whole};
     }
-    String emoji = suggestions.emoji();
-    if (predicting()) {
-      List<String> next = suggestions.others();
-      return new String[] {
-        next.size() > 1 ? next.get(1) : null,
-        next.isEmpty() ? null : next.get(0),
-        emoji != null ? emoji : next.size() > 2 ? next.get(2) : null
-      };
+    String typed = suggestions.typed(), correction = suggestions.correction(), emoji = suggestions.emoji();
+    List<String> others = suggestions.others();
+    if (typed.isEmpty() && !suggestions.swiping() && !predicting()) {
+      // Before typing there is only the way to the clipboard list.
+      Place clipboard = clipPreview == null ? null : new Place(Shows.CLIPBOARD, clipPreview, () -> output.pick(null));
+      return new Place[] {null, clipboard, null};
     }
-    if (suggestions.typed().isEmpty())
-      return new String[] {null, clipPreview, null};
-    List<String> rest = new ArrayList<>(suggestions.others());
-    String middle =
-        suggestions.correction() != null
-            ? suggestions.correction()
-            : rest.isEmpty() ? null : rest.remove(0);
-    return new String[] {
-      settings.current().quote(suggestions.typed()),
-      middle,
-      emoji != null ? emoji : rest.isEmpty() ? null : rest.get(0)
-    };
+    // The best word is in the middle and the next one at its left, but there stands what was typed, if anything was.
+    boolean corrects = correction != null;
+    Place middle = word(corrects ? correction : nth(others, 0)), left = word(nth(others, corrects ? 0 : 1));
+    Place right = word(nth(others, corrects ? 1 : 2));
+    if (!typed.isEmpty()) {
+      right = word(nth(others, corrects ? 0 : 1));
+      left = new Place(Shows.WORD, settings.current().quote(typed), () -> output.pick(typed));
+    }
+    if (emoji != null) right = new Place(Shows.EMOJI, emoji, output::pickEmoji);
+    return new Place[] {left, middle, right};
+  }
+
+  private static String nth(List<String> words, int n) {
+    return n < words.size() ? words.get(n) : null;
+  }
+
+  private Place word(String text) {
+    return text == null ? null : new Place(Shows.WORD, text, () -> output.pick(text));
   }
 
   /** After a word and a space: the next words the language model expects, or the word's emoji, as on iOS. */
@@ -1384,89 +1290,66 @@ public final class KeyboardProofView extends View {
   }
 
   private void drawStrip(Canvas c, boolean dark) {
-    // The strip also uses the gap above the first key row.
-    float top = stripTop() + 4, bottom = stripTop() + STRIP + 60, slot = W / 3;
-    String[] slots = stripSlots();
-    // Everything is in three equal cells, as on iOS, but the dictation status is one plain line in
-    // the middle between the keyboard's edge and the first keys.
-    boolean wide = dictation != null;
-    float middle = (stripTop() + boardTop() + TOP_GAP) / 2;
-    boolean idle = suggestions.typed().isEmpty() && !suggestions.swiping() && !predicting();
-    float cf = cornerFactor();
-    float g = glyphFactor();
-    for (int i = 0; i < 3; i++) {
-      if (slots[i] == null) continue;
-      RectF cell =
-          wide
-              ? new RectF(150, middle - 40, W - 150, middle + 40)
-              : new RectF(i * slot + 12, top + 8, (i + 1) * slot - 12, bottom - 8);
-      boolean highlight = !wide && (i == stripSlot || (i == 1 && suggestions.correction() != null));
-      if (highlight) {
-        boolean glass = glass();
-        fill(glass ? glassFill(dark) : dark ? 0xa05b5b5b : 0xe0ffffff);
-        if (i == stripSlot) fill(glass ? glassFillDown(dark) : dark ? 0xc0707070 : 0xe6d9d9dc);
+    if (dictation != null) {
+      // One plain line in the middle between the keyboard's edge and the first keys.
+      float middle = (stripTop() + boardTop() + TOP_GAP) / 2;
+      writeWord(c, dictation, new RectF(150, middle - 40, W - 150, middle + 40), dark);
+      return;
+    }
+    // Three equal cells, as on iOS, which also use the gap above the first key row.
+    float top = stripTop() + 4, bottom = stripTop() + STRIP + 60, third = W / 3, cf = cornerFactor();
+    Place[] places = strip();
+    boolean corrects = suggestions.correction() != null, glass = glass(), empty = true;
+    for (int i = 0; i < places.length; i++) {
+      Place place = places[i];
+      if (place == null) continue;
+      empty = false;
+      RectF cell = new RectF(i * third + 12, top + 8, (i + 1) * third - 12, bottom - 8);
+      boolean down = i == stripSlot;
+      if (down || i == 1 && corrects) {
+        if (glass) fill(down ? glassFillDown(dark) : glassFill(dark));
+        else if (dark) fill(down ? 0xc0707070 : 0xa05b5b5b);
+        else fill(down ? 0xe6d9d9dc : 0xe0ffffff);
         if (glass) paint.setXfermode(REPLACE);
-        c.drawRoundRect(cell, 30f * cf, 30f * cf / boardHeight, paint);
+        c.drawRoundRect(cell, 30 * cf, 30 * cf / boardHeight, paint);
         paint.setXfermode(null);
       }
-      if (idle && !wide && i == 1) {
-        // Before typing, the middle holds only the clipboard symbol; it opens the clipboard list.
-        drawClipboardGlyph(c, cell.centerX(), cell.centerY(), dark);
-        continue;
+      switch (place.shows) {
+        case CLIPBOARD -> drawClipboardGlyph(c, cell.centerX(), cell.centerY(), dark);
+        case EMOJI -> {
+          // Somewhat larger than the words, as on iOS.
+          pen();
+          paint.setTypeface(emojiFont);
+          paint.setTextSize(62);
+          write(c, place.text, cell);
+        }
+        default -> writeWord(c, place.text, cell, dark);
       }
-      if (i == 2 && !wide && suggestions.emoji() != null) {
-        drawEmoji(c, slots[i], cell.centerX(), cell.centerY());
-        continue;
-      }
-      float size = 46;
-      fill(Color.BLACK);
-      paint.setTypeface(font);
-      paint.setTextSize(size);
-      paint.setLetterSpacing(STRIP_LETTER_SPACING);
-      float room = cell.width() / g - 36f;
-      String value = slots[i];
-      while (paint.measureText(value) > room && size > 30) paint.setTextSize(size -= 2);
-      if (paint.measureText(value) > room) {
-        while (value.length() > 1 && paint.measureText(value + "…") > room) value = KeyboardService.removeLast(value);
-        value += "…";
-      }
-      float textWidth = paint.measureText(value);
-      float textLeft = cell.centerX() - textWidth / 2;
-      fill(Color.BLACK);
-      // iOS sets suggestions in a dark grey rather than black.
-      if (!dark) paint.setColor(0xff404144);
-      paint.setTypeface(font);
-      paint.setTextSize(size);
-      paint.setLetterSpacing(STRIP_LETTER_SPACING);
-      paint.setTextAlign(Paint.Align.LEFT);
-      int saved = unstretch(c, cell.centerX(), cell.centerY());
-      c.drawText(value, textLeft, cell.centerY() + size * 0.36f, paint);
-      c.restoreToCount(saved);
     }
-    boolean hasSlot = slots[0] != null || slots[1] != null || slots[2] != null;
-    if (!wide && hasSlot) {
-      float div = Math.max(0.5f, cf);
-      for (int i = 1; i < 3; i++) {
-        boolean besideHighlight =
-            (suggestions.correction() != null && (i == 1 || i == 2))
-                || stripSlot == i
-                || stripSlot == i - 1;
-        if (besideHighlight) continue;
-        fill(glass() ? (dark ? 0x30ffffff : 0x383c3c43) : dark ? 0x884f4f4f : 0xffd0d1d5);
-        c.drawRect(i * slot - div, top + 26, i * slot + div, bottom - 26, paint);
-      }
+    if (empty) return;
+    float half = Math.max(0.5f, cf);
+    for (int i = 1; i < places.length; i++) {
+      // The bright cell of a correction or under the finger has edges of its own.
+      if (corrects || stripSlot == i || stripSlot == i - 1) continue;
+      fill(glass ? (dark ? 0x30ffffff : 0x383c3c43) : dark ? 0x884f4f4f : 0xffd0d1d5);
+      c.drawRect(i * third - half, top + 26, i * third + half, bottom - 26, paint);
     }
   }
 
-  /** The emoji for the typed word, somewhat larger than the words, as on iOS. */
-  private void drawEmoji(Canvas c, String emoji, float cx, float cy) {
-    fill(Color.BLACK);
-    paint.setTypeface(emojiFont);
-    paint.setTextSize(62);
-    paint.setTextAlign(Paint.Align.CENTER);
-    Paint.FontMetrics metrics = paint.getFontMetrics();
-    int saved = unstretch(c, cx, cy);
-    c.drawText(emoji, cx, cy - (metrics.ascent + metrics.descent) / 2, paint);
+  /** Writes a suggestion. A long one gets smaller, but not too small to read: then it loses its end. */
+  private void writeWord(Canvas c, String word, RectF cell, boolean dark) {
+    fill(dark ? Color.WHITE : 0xff404144); // iOS sets suggestions in a dark grey rather than black.
+    paint.setTypeface(font);
+    paint.setLetterSpacing(STRIP_LETTER_SPACING);
+    float size = 46, room = cell.width() / glyphFactor() - 36;
+    paint.setTextSize(size);
+    while (size > 30 && paint.measureText(word) > room) paint.setTextSize(size -= 2);
+    if (paint.measureText(word) > room) {
+      while (word.length() > 1 && paint.measureText(word + "…") > room) word = KeyboardService.removeLast(word);
+      word += "…";
+    }
+    int saved = unstretch(c, cell.centerX(), cell.centerY());
+    c.drawText(word, cell.centerX() - paint.measureText(word) / 2, cell.centerY() + size * 0.36f, paint);
     c.restoreToCount(saved);
   }
 
@@ -1481,43 +1364,17 @@ public final class KeyboardProofView extends View {
     c.restoreToCount(saved);
   }
 
+  /** The place of the strip that a finger is on, or -1 where there is nothing to tap. */
   private int stripSlotAt(float x, float y) {
     if (!stripVisible() || y < stripTop() || y >= stripTop() + STRIP + 44) return -1;
-    String[] slots = stripSlots();
-    if (dictation != null) return slots[1] == null ? -1 : 1;
-    int i = Math.max(0, Math.min(2, (int) (x / (W / 3))));
-    return slots[i] == null ? -1 : i;
+    if (dictation != null) return 1; // It has the whole strip, so a finger never leaves it.
+    int third = Math.max(0, Math.min(2, (int) (3 * x / W)));
+    return strip()[third] == null ? -1 : third;
   }
 
-  /** Whether a tap on the strip writes a word, and neither opens the clipboard nor ends dictation. */
-  private boolean offersWords() {
-    return dictation == null && (predicting() || !suggestions.typed().isEmpty());
-  }
-
-  private void selectStripSlot(int i) {
+  private void tap(Place place) {
     unsure = true;
-    if (dictation != null) {
-      output.dictate();
-      return;
-    }
-    if (i == 2 && suggestions.emoji() != null) {
-      output.pickEmoji();
-      return;
-    }
-    if (predicting()) {
-      String value = stripSlots()[i];
-      if (value != null) output.pick(value);
-      return;
-    }
-    if (suggestions.typed().isEmpty()) {
-      if (i == 1) output.pick(null);
-      return;
-    }
-    if (i == 0) output.pick(suggestions.typed());
-    else {
-      String value = stripSlots()[i];
-      if (value != null) output.pick(value);
-    }
+    if (place != null) place.tap.run();
   }
 
   private boolean hasKeyPreview(Key k) {
@@ -1526,8 +1383,7 @@ public final class KeyboardProofView extends View {
         && settings.enabled("key_preview", true)
         && !page.equals("numpad")
         && !ICON_KEYS.contains(k.label)
-        && k.label.length() <= 2
-        && !List.of(CONTROLS).contains(k.label);
+        && k.label.length() <= 2;
   }
 
   /** Where the callout above a pressed key goes; the shoulders join its head to the key. */
@@ -1581,19 +1437,17 @@ public final class KeyboardProofView extends View {
     p.cubicTo(key.left, to - drop * 0.45f, left, from + drop * 0.35f, left, from);
     p.close();
     drawFloating(c, p, dark ? 0xff626262 : Color.WHITE, dark);
-    String label = callout.key.label;
-    if (page.equals("letters") && !upper) label = label.toLowerCase(locale());
-    fill(Color.BLACK);
+    String label = cased(callout.key.label);
+    pen();
     paint.setTypeface(keyFont);
     float head = from - top;
     paint.setTextSize(1.62f * letterSize(label) * Math.min(1f, Math.min(key.height(), head) / 108f));
-    paint.setTextAlign(Paint.Align.CENTER);
-    Paint.FontMetrics metrics = paint.getFontMetrics();
     // Small letters sit low in their line, so they are lifted to look centred in the head too.
-    float x = (left + right) / 2, y = top + head * (label.equals(label.toUpperCase(locale())) ? 0.6f : 0.54f);
+    boolean high = label.equals(label.toUpperCase(settings.current().locale()));
+    float x = (left + right) / 2, y = top + head * (high ? 0.6f : 0.54f);
     int saved = c.save();
     c.scale(cf, cf / boardHeight, x, y);
-    c.drawText(label, x, y - (metrics.ascent + metrics.descent) / 2f, paint);
+    writeAround(c, label, x, y);
     c.restoreToCount(saved);
   }
 
@@ -1603,135 +1457,114 @@ public final class KeyboardProofView extends View {
   }
 
   private void drawKeyLabel(Canvas c, Key k) {
-    String label = k.label;
-    if (page.equals("letters") && label.length() == 1 && !upper)
-      label = label.toLowerCase(locale());
-    if (page.equals("numpad")) {
-      boolean digit = label.length() == 1 && Character.isDigit(label.charAt(0));
-      String sub = digit ? NUMPAD_LETTERS.get(label) : null;
-      boolean showSub = sub != null && boardHeight >= 0.65f;
-      boolean topRowsPortrait = digit && !label.equals("0") && boardHeight >= 0.65f;
-      fill(Color.BLACK);
-      paint.setTypeface(keyFont);
-      paint.setTextSize(digit ? 80 : 76);
-      paint.setTextAlign(Paint.Align.CENTER);
-      Paint.FontMetrics metrics = paint.getFontMetrics();
-      float cy = topRowsPortrait ? k.rect.centerY() - 16f : k.rect.centerY();
-      int saved = unstretch(c, k.rect.centerX(), k.rect.centerY());
-      c.drawText(label, k.rect.centerX(), cy - (metrics.ascent + metrics.descent) / 2f, paint);
-      if (showSub) {
-        fill(isDark() ? 0xffdfdfdf : 0xff45464a);
-        paint.setTypeface(mediumFont);
-        paint.setTextSize(24);
-        paint.setLetterSpacing(0.14f);
-        paint.setTextAlign(Paint.Align.CENTER);
-        Paint.FontMetrics subMetrics = paint.getFontMetrics();
-        c.drawText(
-            sub,
-            k.rect.centerX(),
-            k.rect.centerY() + 42f - (subMetrics.ascent + subMetrics.descent) / 2f,
-            paint);
-      }
-      c.restoreToCount(saved);
+    String label = cased(k.label);
+    pen();
+    paint.setTypeface(keyFont);
+    if (!page.equals("numpad")) {
+      paint.setTextSize(label.length() > 2 ? 42 : numberRowKeys.contains(k) ? 50 : letterSize(label));
+      if (label.length() > 1) paint.setLetterSpacing(LABEL_LETTER_SPACING);
+      write(c, label, k.rect);
       return;
     }
-    fill(Color.BLACK);
-    paint.setTypeface(keyFont);
-    paint.setTextSize(label.length() > 2 ? 42 : numberRowKeys.contains(k) ? 50 : letterSize(label));
-    if (label.length() > 1) paint.setLetterSpacing(LABEL_LETTER_SPACING);
-    paint.setTextAlign(Paint.Align.CENTER);
-    Paint.FontMetrics metrics = paint.getFontMetrics();
-    int saved = unstretch(c, k.rect.centerX(), k.rect.centerY());
-    c.drawText(label, k.rect.centerX(), k.rect.centerY() - (metrics.ascent + metrics.descent) / 2, paint);
+    // The letters of a phone go below the digits, if the keys are high enough.
+    float x = k.rect.centerX(), y = k.rect.centerY();
+    boolean digit = writes(k) && Character.isDigit(label.charAt(0)), high = boardHeight >= 0.65f;
+    String below = digit && high ? NUMPAD_LETTERS.get(label) : null;
+    int saved = unstretch(c, x, y);
+    paint.setTextSize(digit ? 80 : 76);
+    writeAround(c, label, x, digit && high && !label.equals("0") ? y - 16 : y);
+    if (below != null) {
+      fill(isDark() ? 0xffdfdfdf : 0xff45464a);
+      paint.setTypeface(mediumFont);
+      paint.setTextSize(24);
+      paint.setLetterSpacing(0.14f);
+      writeAround(c, below, x, y + 42);
+    }
     c.restoreToCount(saved);
   }
 
+  /** Gets the paint ready for the lines of an icon. */
   private void stroke(float width) {
-    fill(Color.BLACK);
-    paint.setStyle(Paint.Style.STROKE);
-    paint.setStrokeWidth(width);
-    paint.setStrokeCap(Paint.Cap.ROUND);
-    paint.setStrokeJoin(Paint.Join.ROUND);
+    pen();
+    line(paint, width);
+  }
+
+  private static void line(Paint p, float width) {
+    roundLines(p);
+    p.setStrokeWidth(width);
+  }
+
+  /** Makes a paint draw lines with round ends and corners, as all symbols of the app have them. */
+  static void roundLines(Paint pen) {
+    pen.setStyle(Paint.Style.STROKE);
+    pen.setStrokeCap(Paint.Cap.ROUND);
+    pen.setStrokeJoin(Paint.Join.ROUND);
   }
 
   private void drawKeyIcon(Canvas c, Key k) {
     float g = glyphFactor();
-    if (page.equals("numpad") && k.label.equals("delete")) g *= 1.20f;
-    c.save();
+    if (page.equals("numpad") && k.label.equals("delete")) g *= 1.2f;
+    int saved = c.save();
     c.translate(k.rect.centerX(), k.rect.centerY());
     c.scale(g, g / boardHeight);
     switch (k.label) {
-      case "emoji":
-        drawEmojiGlyph(c, 27);
-        break;
-      case "globe":
-        fill(Color.BLACK);
-        drawGlobeGlyph(c, paint, 26f, paint.getColor(), 3.6f);
-        break;
-      case "shift":
-        {
-          // Rounded arrow as on iOS: outlined when off, filled for one capital, filled and
-          // lifted above a bar for Caps Lock.
-          float lift = caps ? -5 : 0;
-          Path p = new Path();
-          p.moveTo(0, -25 + lift);
-          p.lineTo(27, 2 + lift);
-          p.lineTo(11, 2 + lift);
-          p.lineTo(11, (caps ? 18 : 25) + lift);
-          p.lineTo(-11, (caps ? 18 : 25) + lift);
-          p.lineTo(-11, 2 + lift);
-          p.lineTo(-27, 2 + lift);
-          p.close();
-          if (upper) {
-            // Filled, with the outline drawn too so it keeps the same size as the outlined arrow.
-            fill(Color.BLACK);
-            paint.setPathEffect(new CornerPathEffect(4));
-            c.drawPath(p, paint);
-          }
-          stroke(5.5f);
-          paint.setPathEffect(new CornerPathEffect(4));
-          c.drawPath(p, paint);
-          paint.setPathEffect(null);
-          if (caps) {
-            fill(Color.BLACK);
-            c.drawRoundRect(new RectF(-13, 21, 13, 27), 2.5f, 2.5f, paint);
-          }
-          break;
-        }
-      case "delete":
-        {
-          Path p = new Path();
-          p.moveTo(-30, 0);
-          p.lineTo(-12, -22);
-          p.quadTo(-9, -25, -5, -25);
-          p.lineTo(24, -25);
-          p.quadTo(31, -25, 31, -18);
-          p.lineTo(31, 18);
-          p.quadTo(31, 25, 24, 25);
-          p.lineTo(-5, 25);
-          p.quadTo(-9, 25, -12, 22);
-          p.close();
-          stroke(5.5f);
-          paint.setPathEffect(new CornerPathEffect(5));
-          c.drawPath(p, paint);
-          paint.setPathEffect(null);
-          c.drawLine(-1, -8.5f, 15, 7.5f, paint);
-          c.drawLine(-1, 7.5f, 15, -8.5f, paint);
-          break;
-        }
-      case "return":
-        drawEnter(c, k, g);
-        break;
+      case "shift" -> drawShift(c);
+      case "delete" -> {
+        // A label that points to the left, around a cross.
+        drawRounded(c, outline(-31, -0.5f, -12, -21.5f, 30, -21.5f, 30, 20.5f, -12, 20.5f), 5);
+        c.drawLine(-1, -8.5f, 15, 7.5f, paint);
+        c.drawLine(-1, 7.5f, 15, -8.5f, paint);
+      }
+      case "return" -> drawEnter(c, k, g);
+      case "emoji" -> drawEmojiGlyph(c, 27);
+      case "globe" -> {
+        pen();
+        drawGlobeGlyph(c, paint, 26, paint.getColor(), 3.6f);
+      }
+      default -> {}
     }
-    c.restore();
+    c.restoreToCount(saved);
+  }
+
+  /** A closed line through these points, each given by its place to the right and down from the middle of the key. */
+  private static Path outline(float... points) {
+    Path p = new Path();
+    follow(p, points);
+    p.close();
+    return p;
+  }
+
+  /** Draws the edge of an icon with rounded corners, and leaves the paint ready for more lines of the same kind. */
+  private void drawRounded(Canvas c, Path shape, float radius) {
+    stroke(5.5f);
+    paint.setPathEffect(new CornerPathEffect(radius));
+    c.drawPath(shape, paint);
+    paint.setPathEffect(null);
+  }
+
+  /**
+   * Rounded arrow as on iOS: outlined when off, filled for one capital, filled and lifted above a bar for Caps Lock.
+   */
+  private void drawShift(Canvas c) {
+    float tip = caps ? -30 : -25, wing = caps ? -3 : 2, foot = caps ? 13 : 25;
+    Path arrow = outline(0, tip, 27, wing, 11, wing, 11, foot, -11, foot, -11, wing, -27, wing);
+    if (upper) {
+      pen();
+      paint.setPathEffect(new CornerPathEffect(4));
+      c.drawPath(arrow, paint);
+    }
+    drawRounded(c, arrow, 4); // Also around the filled one, so that both have the same size.
+    if (!caps) return;
+    pen();
+    c.drawRoundRect(new RectF(-13, 21, 13, 27), 2.5f, 2.5f, paint);
   }
 
   /** The return key shows with an icon what it does, unless the app has a name of its own for that. */
   private void drawEnter(Canvas c, Key k, float g) {
     stroke(6.1f);
-    if (blueEnter(k)) paint.setColor(Color.WHITE);
+    if (enter.blue()) paint.setColor(Color.WHITE);
     Path p = new Path();
-    switch (imeMode ? enterLabel : "") {
+    switch (enter.label) {
       case "":
         // Bold, clean iOS return-left arrow: straight vertical stem rounding into a horizontal
         // left shaft and symmetric chevron arrowhead.
@@ -1776,21 +1609,31 @@ public final class KeyboardProofView extends View {
         p.lineTo(-6, 20);
         break;
       default:
-        // 0xfffffffe: pure white on the blue key, outside the dark-theme colour mapping.
-        fill(blueEnter(k) ? 0xfffffffe : Color.BLACK);
+        pen();
+        if (enter.blue()) paint.setColor(Color.WHITE);
         paint.setTypeface(keyFont);
-        float size = 40f;
-        paint.setTextSize(size);
         paint.setLetterSpacing(LABEL_LETTER_SPACING);
-        float room = k.rect.width() / g - 28f;
-        float measured = paint.measureText(enterLabel);
-        if (measured > room && room > 0) paint.setTextSize(size * room / measured);
-        paint.setTextAlign(Paint.Align.CENTER);
-        Paint.FontMetrics fm = paint.getFontMetrics();
-        c.drawText(enterLabel, 0, -(fm.ascent + fm.descent) / 2f, paint);
+        fit(enter.label, 40, k.rect.width() / g - 28);
+        writeAround(c, enter.label, 0, 0);
         return;
     }
     c.drawPath(p, paint);
+  }
+
+  /** The mouth of the emoji key's face, and the part of it, and more, that lies below the teeth. */
+  private static final Path GRIN = new Path(), BELOW_TEETH = new Path();
+
+  static {
+    GRIN.moveTo(-15.5f, 3);
+    GRIN.quadTo(0, 6, 15.5f, 3);
+    GRIN.cubicTo(15, 14.5f, 8, 18.5f, 0, 18.5f);
+    GRIN.cubicTo(-8, 18.5f, -15, 14.5f, -15.5f, 3);
+    GRIN.close();
+    BELOW_TEETH.moveTo(-20, 9);
+    BELOW_TEETH.quadTo(0, 12.5f, 20, 9);
+    BELOW_TEETH.lineTo(20, 24);
+    BELOW_TEETH.lineTo(-20, 24);
+    BELOW_TEETH.close();
   }
 
   /**
@@ -1802,27 +1645,15 @@ public final class KeyboardProofView extends View {
     c.scale(radius / 27f, radius / 27f);
     stroke(5.3f);
     c.drawCircle(0, 0, 25, paint);
-    fill(Color.BLACK);
+    pen();
     c.drawOval(new RectF(-11.5f, -13.5f, -5, -2.5f), paint);
     c.drawOval(new RectF(5, -13.5f, 11.5f, -2.5f), paint);
-    Path mouth = new Path();
-    mouth.moveTo(-15.5f, 3);
-    mouth.quadTo(0, 6, 15.5f, 3);
-    mouth.cubicTo(15, 14.5f, 8, 18.5f, 0, 18.5f);
-    mouth.cubicTo(-8, 18.5f, -15, 14.5f, -15.5f, 3);
-    mouth.close();
     c.save();
-    c.clipPath(mouth);
-    Path lower = new Path();
-    lower.moveTo(-20, 9);
-    lower.quadTo(0, 12.5f, 20, 9);
-    lower.lineTo(20, 24);
-    lower.lineTo(-20, 24);
-    lower.close();
-    c.drawPath(lower, paint);
+    c.clipPath(GRIN);
+    c.drawPath(BELOW_TEETH, paint);
     c.restore();
     stroke(3.9f);
-    c.drawPath(mouth, paint);
+    c.drawPath(GRIN, paint);
     c.restore();
   }
 
@@ -1838,10 +1669,7 @@ public final class KeyboardProofView extends View {
   static void drawGlobeGlyph(Canvas c, Paint p, float r, int color, float strokeWidth) {
     float y = r * 0.5f, half = (float) Math.sqrt(r * r - y * y);
     p.setColor(color);
-    p.setStyle(Paint.Style.STROKE);
-    p.setStrokeWidth(strokeWidth);
-    p.setStrokeCap(Paint.Cap.ROUND);
-    p.setStrokeJoin(Paint.Join.ROUND);
+    line(p, strokeWidth);
     c.drawCircle(0, 0, r, p);
     c.drawOval(-r * (14.5f / 33f), -r, r * (14.5f / 33f), r, p);
     c.drawLine(0, -r, 0, r, p);
@@ -1853,10 +1681,7 @@ public final class KeyboardProofView extends View {
   /** Draws the iOS outline microphone centered at the origin in 1179-unit design scale. */
   static void drawMicrophoneOutline(Canvas c, Paint p, int color, float strokeWidth) {
     p.setColor(color);
-    p.setStyle(Paint.Style.STROKE);
-    p.setStrokeWidth(strokeWidth);
-    p.setStrokeCap(Paint.Cap.ROUND);
-    p.setStrokeJoin(Paint.Join.ROUND);
+    line(p, strokeWidth);
     c.drawRoundRect(new RectF(-11, -40, 11, 8), 11, 11, p);
     Path stand = new Path();
     stand.moveTo(-23, -10);
@@ -1887,8 +1712,7 @@ public final class KeyboardProofView extends View {
     c.translate(MICROPHONE_X, BAR_Y);
     if (dictation == null) c.scale(MICROPHONE_SCALE, MICROPHONE_SCALE);
     else {
-      fill(Color.TRANSPARENT); // It would turn white into the colour of dark keys.
-      paint.setColor(isDark() ? Color.WHITE : 0xff50555c);
+      fill(isDark() ? Color.WHITE : 0xff50555c);
       // The keys are close, so it is a little smaller, above all on a low board.
       c.drawCircle(0, -1.5f, Math.min(72, (BAR_Y - KEYS_BOTTOM) * boardHeight / glyphFactor() - 11), paint);
       color = isDark() ? 0xff28282a : 0xfff0f2f4;
@@ -1899,21 +1723,21 @@ public final class KeyboardProofView extends View {
   }
 
   /** The pane for the accent choices over the pressed key. */
-  private void drawPopup(Canvas c, Popup popup) {
+  private void drawPane(Canvas c, Accents open) {
     boolean dark = isDark();
-    drawFloating(c, rounded(pane(popup), paneRadius()), dark ? 0xff4a4a4c : Color.WHITE, dark);
+    drawFloating(c, rounded(pane(open), paneRadius()), dark ? 0xff4a4a4c : Color.WHITE, dark);
   }
 
   /** The pane in whole pixels, so that its edges are equally sharp and what lies in it keeps one distance. */
-  private RectF pane(Popup popup) {
+  private RectF pane(Accents open) {
     RectF pane = new RectF();
-    boardMatrix.mapRect(pane, popup.rect);
+    boardMatrix.mapRect(pane, open.rect);
     pane.set(Math.round(pane.left), Math.round(pane.top), Math.round(pane.right), Math.round(pane.bottom));
     return pane;
   }
 
   private float paneRadius() {
-    return Popup.RADIUS * cornerFactor() * scale;
+    return Accents.RADIUS * cornerFactor() * scale;
   }
 
   /** A rounded rectangle given in pixels, as a shape of the board. */
@@ -1926,12 +1750,12 @@ public final class KeyboardProofView extends View {
   }
 
   /** The accents, and the grey highlight that glides to the chosen one, as on iOS 26. */
-  private void drawChoices(Canvas c, Popup popup) {
+  private void drawChoices(Canvas c, Accents open) {
     // The same distance to the pane all around, also in the corners: both are round about one middle.
-    RectF inside = pane(popup);
-    float gap = Math.round(Popup.PAD * scale), radius = paneRadius() - gap;
+    RectF inside = pane(open);
+    float gap = Math.round(Accents.PAD * scale), radius = paneRadius() - gap;
     inside.inset(gap, gap);
-    float width = inside.width() / popup.cells.size(), left = inside.left + pill.value * width, right = left + width;
+    float width = inside.width() / open.cells.size(), left = inside.left + pill.value * width, right = left + width;
     if (pill.velocity == 0) {
       left = Math.round(left);
       right = Math.round(right);
@@ -1954,40 +1778,51 @@ public final class KeyboardProofView extends View {
       fill(color);
       c.drawPath(shape, paint);
     }
-    drawAccents(c, popup);
+    for (Key cell : open.cells) {
+      String label = cased(cell.label);
+      pen();
+      paint.setTypeface(keyFont);
+      paint.setTextSize(letterSize(label));
+      write(c, label, cell.rect);
+    }
     c.restore();
   }
 
-  private void drawAccents(Canvas c, Popup popup) {
-    for (Key cell : popup.cells) {
-      String value = upper ? cell.label : cell.label.toLowerCase(locale());
-      fill(Color.BLACK);
-      paint.setTypeface(keyFont);
-      paint.setTextSize(letterSize(value));
-      paint.setTextAlign(Paint.Align.CENTER);
-      Paint.FontMetrics metrics = paint.getFontMetrics();
-      int saved = unstretch(c, cell.rect.centerX(), cell.rect.centerY());
-      c.drawText(value, cell.rect.centerX(), cell.rect.centerY() - (metrics.ascent + metrics.descent) / 2, paint);
-      c.restoreToCount(saved);
-    }
+  /** Opens the accents of a key, if it has some, once it has been held for long enough. */
+  private void awaitAccents(Key key) {
+    Languages.Language language = settings.current();
+    if (!page.equals("letters") || !language.accentMap().containsKey(key.label)) return;
+    handler.postDelayed(
+        () -> {
+          if (pressed != key) return;
+          // They open towards the middle of the screen.
+          accents = Accents.over(key, language.popupLabels(key.label, key.rect.centerX() < W / 2));
+          chosen = accents.own;
+          pill.snap(chosen);
+          longPressed = true;
+          output.popup(true);
+          invalidate();
+        },
+        settings.number("long_press", 360));
   }
 
-  private void openPopup(String key) {
-    if (!popups().containsKey(key)) return;
-    popupKey = key;
-    popupSelection = popups().get(key).initial;
-    pill.snap(popupSelection);
-    longPressed = true;
-    if (imeMode) output.popup(true);
-    invalidate();
+  /** Moves the highlight to the accent that the finger is on now. */
+  private void choose(float x) {
+    float cell = accents.cells.get(0).rect.width(), from = accents.rect.left + Accents.PAD;
+    int now = Math.max(0, Math.min(accents.cells.size() - 1, (int) Math.floor((x - from) / cell)));
+    if (now == chosen) return;
+    pill.target = chosen = now;
+    motion.start();
+    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
   }
 
-  private long emojiHoldMs() {
+  /** How long the space bar or the globe is held until that is no tap any more. */
+  private long holdMs() {
     return Math.max(450, settings.number("long_press", 360));
   }
 
   private boolean opensTrackpad(Key key) {
-    return imeMode && !emojiSearch && key != null && key.label.equals("space");
+    return !emojiSearch && key != null && key.label.equals("space");
   }
 
   private void startTrackpad(boolean dragged) {
@@ -2037,27 +1872,6 @@ public final class KeyboardProofView extends View {
     return (float) Math.hypot(x - downX, (y - downY) * boardHeight);
   }
 
-  /** Cover row gaps with deterministic nearest-key targets, independently of the drawn caps. */
-  public int[][] correctionLayout() {
-    List<Integer> codes = new ArrayList<>(), rectangles = new ArrayList<>();
-    for (Key k : keys("letters")) {
-      String label = k.label;
-      if (label.equals("space")) label = " ";
-      if (label.length() != 1 || Character.isDigit(label.charAt(0))) continue;
-      codes.add((int) Character.toLowerCase(label.charAt(0)));
-      Collections.addAll(
-          rectangles,
-          Math.round(k.rect.left),
-          Math.round(k.rect.top - PANEL_TOP),
-          Math.round(k.rect.width()),
-          Math.round(k.rect.height()));
-    }
-    return new int[][] {
-      codes.stream().mapToInt(Integer::intValue).toArray(),
-      rectangles.stream().mapToInt(Integer::intValue).toArray()
-    };
-  }
-
   /** The lower edge of the last row of keys, and below it the middle of the globe and of the microphone. */
   private static final float KEYS_BOTTOM = 2346, BAR_Y = 2426, GLOBE_X = 124, MICROPHONE_X = 1051;
   /** From their middle to the edge of the screen; the emoji panel has them at the same place. */
@@ -2073,20 +1887,21 @@ public final class KeyboardProofView extends View {
     return y >= (disc ? KEYS_BOTTOM + 8 : BAR_Y - BAR_UP) && Math.abs(x - middle) <= BAR_SIDE;
   }
 
+  /** The key at a place, or the nearest one: between the keys nobody aims. Null beside them. */
   private Key hit(float x, float y) {
     boolean landscape = compactLandscape();
     // Lower down begin the gestures of the phone.
     float maxY = landscape ? boardBottom(true) : (page.equals("numpad") ? 2460 : BAR_Y);
     float minY = (page.equals("numpad") ? 1690 : 1696) - extra();
     if (x < 0 || x > W || y < minY || y >= maxY) return null;
-    List<Key> keys = keys(page);
+    List<Key> all = keys(page);
+    Key nearest = null;
     if (page.equals("numpad")) {
-      for (Key key : keys) {
+      for (Key key : all) {
         if (key.rect.contains(x, y)) return key;
       }
-      Key nearest = null;
       float bestDist = Float.MAX_VALUE;
-      for (Key key : keys) {
+      for (Key key : all) {
         float dx = Math.max(0f, Math.max(key.rect.left - x, x - key.rect.right));
         float dy = Math.max(0f, Math.max(key.rect.top - y, y - key.rect.bottom));
         if (dx > 20f || dy > 24f) continue;
@@ -2098,24 +1913,21 @@ public final class KeyboardProofView extends View {
       }
       return nearest;
     }
-    float rowY = 0, bestY = Float.MAX_VALUE;
-    for (Key key : keys) {
-      float dy = Math.abs(y - key.rect.centerY());
+    // First the row, then the key in it.
+    float row = 0, bestY = Float.MAX_VALUE, bestX = Float.MAX_VALUE;
+    for (Key key : all) {
+      float dy = Math.abs(key.rect.centerY() - y);
       if (dy < bestY) {
         bestY = dy;
-        rowY = key.rect.centerY();
+        row = key.rect.centerY();
       }
     }
-    Key nearest = null;
-    float bestEdge = Float.MAX_VALUE, bestCenter = Float.MAX_VALUE;
-    for (Key key : keys) {
-      if (Math.abs(key.rect.centerY() - rowY) > 1) continue;
-      float edge = Math.max(0, Math.max(key.rect.left - x, x - key.rect.right));
-      float center = Math.abs(x - key.rect.centerX());
-      if (edge < bestEdge || (edge == bestEdge && center < bestCenter)) {
+    for (Key key : all) {
+      if (Math.abs(key.rect.centerY() - row) > 1) continue;
+      float dx = Math.max(0, Math.max(key.rect.left - x, x - key.rect.right));
+      if (dx < bestX) {
+        bestX = dx;
         nearest = key;
-        bestEdge = edge;
-        bestCenter = center;
       }
     }
     return nearest;
@@ -2125,7 +1937,7 @@ public final class KeyboardProofView extends View {
   private Key target(float x, float y) {
     Key plain = hit(x, y);
     targeted = false;
-    if (!imeMode || plain == null || !page.equals("letters")) return plain;
+    if (plain == null || !page.equals("letters")) return plain;
     int index = letterKeys.indexOf(plain);
     if (index < 0 && !BELOW.contains(plain.label)) return plain;
     NextKeys.Odds odds = output.nextLetters();
@@ -2144,7 +1956,7 @@ public final class KeyboardProofView extends View {
   private void drawTargets(Canvas c) {
     if (!page.equals("letters") || trackpad || !settings.enabled("show_targets", false)) return;
     ensureLayout();
-    NextKeys.Odds odds = imeMode ? output.nextLetters() : null;
+    NextKeys.Odds odds = output.nextLetters();
     if (areas == null || !areas.show(targets, odds)) {
       areas = new KeyAreas(targets, odds);
       areaLines.rewind();
@@ -2153,10 +1965,7 @@ public final class KeyboardProofView extends View {
     c.save();
     c.translate(0, PANEL_TOP);
     fill(isDark() ? 0x99409cff : 0x800a7cff);
-    paint.setStyle(Paint.Style.STROKE);
-    paint.setStrokeJoin(Paint.Join.ROUND);
-    paint.setStrokeCap(Paint.Cap.ROUND);
-    paint.setStrokeWidth(3.2f);
+    line(paint, 3.2f);
     c.drawPath(areaLines, paint);
     c.restore();
   }
@@ -2167,118 +1976,72 @@ public final class KeyboardProofView extends View {
       else path.lineTo(line[i], line[i + 1]);
   }
 
-  private void scheduleAccent(Key key) {
-    if (page.equals("numpad")) return;
-    if (key != null && popups().containsKey(key.label))
-      handler.postDelayed(
-          () -> {
-            if (pressed == key && !longPressed) openPopup(key.label);
-          },
-          settings.number("long_press", 360));
+  /** Goes on deleting while Backspace is held, and after a while by whole words, at a calmer pace. */
+  private void deleteMore() {
+    if (pressed == null || !pressed.label.equals("delete")) return;
+    boolean words = !privateEditor && !page.equals("numpad") && ++deleteRepeats > 14;
+    if (words) output.deleteWord();
+    else output.delete();
+    handler.postDelayed(this::deleteMore, words ? 190 : settings.number("delete_repeat", 65));
   }
 
-  private final Runnable repeatDelete =
-      new Runnable() {
-        @Override
-        public void run() {
-          if (pressed != null && pressed.label.equals("delete")) {
-            boolean words = imeMode && !privateEditor && !page.equals("numpad") && ++deleteRepeats > 14;
-            if (words) output.deleteWord();
-            else erase();
-            int delay = settings.number("delete_repeat", 65);
-            handler.postDelayed(this, words ? Math.max(delay, 190) : delay);
-          }
-        }
-      };
-
-  private void erase() {
-    if (imeMode) {
-      output.delete();
-      return;
-    }
-    if (input.length() > 0) {
-      java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("\\X").matcher(input);
-      int start = 0;
-      while (matcher.find()) start = matcher.start();
-      input.delete(start, input.length());
-    }
-    updateDescription();
-    invalidate();
+  /** Whether a finger is still on a key, or has only rolled a little over its edge. */
+  private static boolean holds(RectF key, float beside, float above, float x, float y) {
+    return Math.abs(x - key.centerX()) <= key.width() / 2 + beside
+        && Math.abs(y - key.centerY()) <= key.height() / 2 + above;
   }
 
-  private void updateDescription() {
-    setContentDescription(
-        imeMode ? getContext().getString(R.string.keyboard_description) : getContext().getString(R.string.preview_input_description, input));
+  /** Whether a key stands for one character. A finger may slide from one of these to the next. */
+  private static boolean writes(Key key) {
+    return key != null && key.label.length() == 1;
   }
 
+  /** Does what a key says once it is let go of. */
   private void commit(Key key) {
     switch (key.label) {
-      case "shift":
-        {
-          long now = System.currentTimeMillis();
-          if (now - lastShift < settings.number("shift_double", 330)) {
-            caps = true;
-            upper = true;
-          } else {
-            upper = !upper;
-            caps = false;
-          }
-          lastShift = now;
-          shifted = true;
-          break;
-        }
-      case "delete":
-        break; // initial deletion happens on DOWN, then repeat
-      case "space":
+      case "delete", "globe" -> {} // Delete has acted when it went down, and the globe has its own way in fingerUp.
+      case "shift" -> {
+        // Two taps in a row make all letters capitals.
+        long now = SystemClock.uptimeMillis();
+        caps = now - lastShift < settings.number("shift_double", 330);
+        upper = caps || !upper;
+        lastShift = now;
+        shifted = true;
+      }
+      case "space" -> {
         emit(" ");
         unsure = true;
         shifted = false;
-        if (!numericEditor && !page.equals("letters")) page = "letters";
-        break;
-      case "return":
+        page = numericEditor ? "numpad" : "letters";
+      }
+      case "return" -> {
         unsure = true;
         shifted = false;
-        if (imeMode) output.enter(); // The editor says afterwards whether a capital comes next.
-        else {
-          emit("\n");
-          upper = true;
-        }
-        break;
-      case "123":
-        page = "numbers";
-        break;
-      case "#+=":
-        page = "symbols";
-        break;
-      case "ABC":
+        output.enter(); // The editor says afterwards whether a capital comes next.
+      }
+      case "emoji" -> output.emoji();
+      case "123" -> page = "numbers";
+      case "#+=" -> page = "symbols";
+      case "ABC" -> {
         page = "letters";
         // On the other pages nobody sees Shift, so what the editor said there counts from now on.
-        if (imeMode && !caps && !shifted) upper = capital;
-        break;
-      case "emoji":
-        if (imeMode) output.emoji();
-        else openPreviewEmoji();
-        break;
-      case "globe":
-        break; // handled at ACTION_UP via globeDown (tap = next language, hold = keyboard picker)
-      default:
+        if (!caps && !shifted) upper = capital;
+      }
+      default -> {
         askForCapital();
-        emit(
-            upper || !page.equals("letters")
-                ? key.label
-                : key.label.toLowerCase(locale()));
+        emit(cased(key.label));
         lettersGoOn();
         unsure = !page.equals("letters");
         // An apostrophe stands inside a word, "don't", so the letters come back at once, as on iOS.
         if (!page.equals("numpad") && key.label.equals("\u2019")) page = "letters";
+      }
     }
-    updateDescription();
     invalidate();
   }
 
   /** Who types fast enough lets go of a letter before the editor has said whether it is a capital. */
   private void askForCapital() {
-    if (!unsure || !imeMode || !page.equals("letters")) return;
+    if (!unsure || !page.equals("letters")) return;
     unsure = false;
     if (!caps && !shifted) output.shiftCheck();
   }
@@ -2300,7 +2063,7 @@ public final class KeyboardProofView extends View {
 
   /** Whether a finger that comes down here may swipe a word from this key. */
   private boolean swipesFrom(Key key, float y) {
-    if (!imeMode || key == null || !page.equals("letters")) return false;
+    if (key == null || !page.equals("letters")) return false;
     boolean edge = BELOW.contains(key.label) && y < key.rect.top + EDGE;
     return (edge || letterKeys.contains(key)) && output.swipes();
   }
@@ -2330,7 +2093,7 @@ public final class KeyboardProofView extends View {
     follow(e, index);
     float reach = path.reach(boardHeight) / targets.step();
     if (!trailing) {
-      if (reach < TRAILS || longPressed || popupKey != null) return;
+      if (reach < TRAILS || longPressed || accents != null) return;
       handler.removeCallbacksAndMessages(null);
       trailing = true;
       swipedFrom = pressed;
@@ -2365,7 +2128,6 @@ public final class KeyboardProofView extends View {
       askForCapital();
       output.swiped(done, boardHeight, upper, caps);
       lettersGoOn();
-      updateDescription();
     } else if (from != null) {
       touchX = downX;
       touchY = downY;
@@ -2380,341 +2142,234 @@ public final class KeyboardProofView extends View {
     swipedFrom = null;
   }
 
+  // ---- Fingers ----
+
   @Override
   public boolean onTouchEvent(MotionEvent e) {
-    int action = e.getActionMasked(), index = e.getActionIndex();
-    if (action == MotionEvent.ACTION_MOVE) {
-      index = e.findPointerIndex(activePointer);
-      if (index < 0) return true;
-    }
-    if (action == MotionEvent.ACTION_POINTER_DOWN) {
-      if (popupKey != null || trackpad) return true;
-      handler.removeCallbacksAndMessages(null);
-      if (globeDown) {
-        globeDown = false;
-        pressed = null;
-        invalidate();
-        if (imeMode) output.next();
-        else previewNextLanguage();
-        return true;
+    if (accents != null) ensureLayout(); // Another language may have come meanwhile, whose keys have other accents.
+    int action = e.getActionMasked(), finger = e.getPointerId(e.getActionIndex());
+    switch (action) {
+      case MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+        if (action == MotionEvent.ACTION_POINTER_DOWN && !takesOver()) return true;
+        activePointer = finger;
+        locate(e);
+        fingerDown(e);
       }
-      microphoneDown = false;
-      if (stripSlot >= 0) {
-        // The next key is down before the finger has left the suggestion. Whatever else the strip has takes a
-        // tap of its own.
-        int slot = stripSlot;
-        stripSlot = -1;
-        if (offersWords()) selectStripSlot(slot);
-      } else if (trailing) endSwipe();
-      else if (pressed != null && !longPressed) commit(pressed);
-      path = null;
-      pressed = null;
-      // What the editor said while the last key was down, such as Backspace, is for this one.
-      if (!shifted) applyCapital();
-      action = MotionEvent.ACTION_DOWN;
-    } else if (action == MotionEvent.ACTION_POINTER_UP) {
-      if (e.getPointerId(index) != activePointer) return true;
-      action = MotionEvent.ACTION_UP;
-    }
-    if (action == MotionEvent.ACTION_UP
-        && activePointer >= 0
-        && e.getPointerId(index) != activePointer) return true;
-    boolean landscape = compactLandscape();
-    float bottom = boardBottom(landscape);
-    float x = e.getX(index) / scale,
-        screenY = e.getY(index) / scale,
-        y = (screenY - shiftY - bottom * (1 - boardHeight)) / boardHeight;
-    touchX = x;
-    touchY = y;
-    if (action == MotionEvent.ACTION_DOWN) {
-      activePointer = e.getPointerId(index);
-      pressTime = e.getEventTime();
-      slidingText = false; // Only a finger that comes down on a letter slides on to others.
-      if (!imeMode && screenY >= 650 && screenY <= 750) {
-        getContext()
-            .startActivity(new android.content.Intent(getContext(), SettingsActivity.class));
-        return true;
+      case MotionEvent.ACTION_MOVE -> fingerMoved(e, locate(e));
+      case MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+        // Only the finger that counts can end anything.
+        if (action == MotionEvent.ACTION_UP || finger == activePointer) fingerUp(e, locate(e));
       }
-      if (!imeMode && screenY >= 390 && screenY <= 478) {
-        for (int i = 0; i < CONTROLS.length; i++)
-          if (controlRect(i).contains(x, screenY)) {
-            if (i < 3) showPreview(new String[] {"letters", "numbers", "symbols"}[i]);
-            else showPreview("accent-" + controlPopup(i).toLowerCase(Locale.ROOT));
-            performClick();
-            return true;
-          }
-      }
-
-      if (popupKey != null) {
-        updatePopupSelection(x);
-        return true;
-      }
-      stripSlot = stripSlotAt(x, y);
-      if (stripSlot >= 0) {
-        pressed = null;
-        if (settings.enabled("haptic", false))
-          performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-        invalidate();
-        return true;
-      }
-      boolean bar = !landscape && !page.equals("numpad") && !emojiSearch;
-      if (bar && !privateEditor && onBar(x, y, MICROPHONE_X)) {
-        if (imeMode) {
-          // It begins to listen on release, as the way home and other gestures of the phone start here too.
-          microphoneDown = true;
-          downX = x;
-          downY = y;
-        } else
-          Toast.makeText(
-                  getContext(), getContext().getString(R.string.preview_no_dictation), Toast.LENGTH_SHORT)
-              .show();
-        return true;
-      }
-      if (bar && onBar(x, y, GLOBE_X)) {
-        if (imeMode) {
-          // Next language on release; a hold lists the other keyboards, like the iOS globe. The
-          // choice is made at release from the touch's own timestamps, so a busy main thread
-          // that delivers the release late cannot turn a tap into a hold.
-          globeDown = true;
-          longPressed = false;
-          downX = x;
-          downY = y;
-          if (settings.enabled("haptic", false))
-            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-          handler.postDelayed(
-              () -> {
-                if (globeDown) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-              },
-              emojiHoldMs());
-        } else previewNextLanguage();
-        return true;
-      }
-      pressed = target(x, y);
-      longPressed = false;
-      trackpadDragged = false;
-      spaceX = downX = x;
-      downY = y;
-      slidingText = pressed != null && pressed.label.length() == 1;
-      path = null;
-      if (swipesFrom(pressed, y)) {
-        path = new SwipePath();
-        path.add(x, y - PANEL_TOP, e.getEventTime(), false);
-      }
-      if (pressed != null) {
-        if (settings.enabled("haptic", false))
-          performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-        if (settings.enabled("sound", false))
-          ((android.media.AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE))
-              .playSoundEffect(android.media.AudioManager.FX_KEY_CLICK, 0.3f);
-        if (pressed.label.equals("delete")) {
-          deleteRepeats = 0;
-          if (imeMode) output.backspace();
-          erase();
-          handler.postDelayed(repeatDelete, settings.number("delete_delay", 380));
-        } else if (pressed.label.equals("globe")) {
-          globeDown = true;
-          if (imeMode)
-            handler.postDelayed(
-                () -> {
-                  if (globeDown) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                },
-                emojiHoldMs());
-        } else if (opensTrackpad(hit(x, y)))
-          // Also where a tap would mean the letter above: who holds the space bar moves the cursor.
-          handler.postDelayed(
-              () -> {
-                if (pressed != null && !swiping) startTrackpad(false);
-              },
-              emojiHoldMs());
-        else scheduleAccent(pressed);
+      case MotionEvent.ACTION_CANCEL -> {
+        trail.release();
+        letGo();
         invalidate();
       }
-      return true;
-    }
-    if (action == MotionEvent.ACTION_MOVE) {
-      if (microphoneDown) {
-        // A finger that travels means something else, wherever it is lifted.
-        if (travel(x, y) > 2 * slop()) microphoneDown = false;
-        return true;
-      }
-      if (globeDown && pressed == null) {
-        // The same goes for the globe below the keys. In landscape it is a key like others.
-        if (travel(x, y) > 2 * slop()) {
-          globeDown = false;
-          handler.removeCallbacksAndMessages(null);
-        }
-        return true;
-      }
-      if (stripSlot >= 0) {
-        if (stripSlotAt(x, y) != stripSlot) {
-          stripSlot = -1;
-          invalidate();
-        }
-        return true;
-      }
-      if (trackpad) {
-        if (trackpadDragged
-            || e.getEventTime() - pressTime >= emojiHoldMs()
-            || Math.abs(x - spaceX) > 42) {
-          trackpadDragged = true;
-          dragTrackpad(x, y);
-        }
-        return true;
-      }
-      if (popupKey != null) {
-        updatePopupSelection(x);
-      } else if (path != null) {
-        followSwipe(e, index);
-      } else if (opensTrackpad(pressed) && Math.abs(x - spaceX) > 42) {
-        startTrackpad(true);
-      } else if (slidingText && !longPressed) {
-        // A letter chosen by the word starts outside its cap: only a real slide moves off it.
-        if (targeted) {
-          if (travel(x, y) < slop()) return true;
-          targeted = false;
-        }
-        // Keep slight drift on the same key; allow intentional correction to its neighbour.
-        if (pressed == null
-            || x < pressed.rect.left - 22
-            || x > pressed.rect.right + 22
-            || y < pressed.rect.top - 28
-            || y > pressed.rect.bottom + 28) {
-          Key next = hit(x, y);
-          if (next != null && next.label.length() != 1) next = null;
-          if (next != pressed) {
-            handler.removeCallbacksAndMessages(null);
-            pressed = next;
-            scheduleAccent(next);
-            invalidate();
-          }
-        }
-      } else if (pressed != null
-          && (x < pressed.rect.left - 30
-              || x > pressed.rect.right + 30
-              || y < pressed.rect.top - 35
-              || y > pressed.rect.bottom + 35)) {
-        handler.removeCallbacksAndMessages(null);
-        if (pressed.label.equals("globe")) globeDown = false;
-        pressed = null;
-        invalidate();
-      }
-      return true;
-    }
-    if (action == MotionEvent.ACTION_UP) {
-      handler.removeCallbacksAndMessages(null);
-      slidingText = false;
-      if (globeDown) {
-        boolean left = pressed == null && travel(x, y) > 2 * slop();
-        globeDown = false;
-        pressed = null;
-        activePointer = -1;
-        invalidate();
-        if (left) return true;
-        if (!imeMode) previewNextLanguage();
-        else if (e.getEventTime() - pressTime >= emojiHoldMs()) output.keyboardPicker();
-        else output.next();
-        return true;
-      }
-      if (microphoneDown) {
-        microphoneDown = false;
-        activePointer = -1;
-        if (travel(x, y) <= 2 * slop()) output.dictate();
-        return true;
-      }
-      if (stripSlot >= 0) {
-        int slot = stripSlot;
-        stripSlot = -1;
-        activePointer = -1;
-        selectStripSlot(slot);
-        invalidate();
-        return true;
-      }
-      if (trailing) {
-        follow(e, index);
-        endSwipe();
-        activePointer = -1;
-        performClick();
-        return true;
-      }
-      path = null;
-      lastTap = e.getEventTime();
-      Popup popup = popupKey == null ? null : popups().get(popupKey);
-      if (popup != null) {
-        String value = popup.cells.get(popupSelection).label;
-        emit(upper ? value : value.toLowerCase(locale()));
-        popupKey = null;
-        if (imeMode) output.popup(false);
-        lettersGoOn();
-        updateDescription();
-      } else if (pressed != null) {
-        // As with the globe, judge space taps by the touch's own timestamps: a busy main thread
-        // can deliver the release after the hold timer has fired, or before it gets to run.
-        if (opensTrackpad(pressed) || trackpad) {
-          if (!trackpadDragged && e.getEventTime() - pressTime < emojiHoldMs()) commit(pressed);
-        } else if (!longPressed) {
-          commit(pressed);
-        }
-      }
-      boolean moved = pressed != null && (pressed.label.equals("delete") || pressed.label.equals("return"));
-      pressed = null;
-      activePointer = -1;
-      endTrackpad();
-      if (imeMode && moved) output.shiftCheck();
-      performClick();
-      invalidate();
-      return true;
-    }
-    if (action == MotionEvent.ACTION_CANCEL) {
-      trail.release();
-      letGo();
-      invalidate();
-      return true;
+      default -> {}
     }
     return true;
   }
 
-  /** The in-app preview has no IME service; the globe cycles the selected languages here. */
-  private void previewNextLanguage() {
-    List<String> enabled = settings.languages();
-    String next = enabled.get((enabled.indexOf(settings.language()) + 1) % enabled.size());
-    settings.setLanguage(next);
-    showLanguage(Languages.get(next).name());
+  /** Notes where the finger that counts is, and tells its place in the event. */
+  private int locate(MotionEvent e) {
+    int index = Math.max(0, e.findPointerIndex(activePointer));
+    touchX = e.getX(index) / scale;
+    touchY = boardY(e.getY(index) / scale);
+    return index;
   }
 
-  private void openPreviewEmoji() {
-    emojiMode = true;
-    invalidate();
-    EmojiPanel.show(
-        getContext(),
-        settings,
-        value -> {
-          input.append(value);
-          updateDescription();
-          invalidate();
-        },
-        this::erase,
-        () -> {
-          emojiMode = false;
-          invalidate();
-        });
-  }
-
-  private void updatePopupSelection(float x) {
-    Popup popup = popups().get(popupKey);
-    if (popup == null) return; // Another language has come meanwhile, without accents for this key.
-    int before = popupSelection;
-    float best = Float.MAX_VALUE;
-    for (int i = 0; i < popup.cells.size(); i++) {
-      float distance = Math.abs(popup.cells.get(i).rect.centerX() - x);
-      if (distance < best) {
-        best = distance;
-        popupSelection = i;
-      }
+  /**
+   * Another finger comes down before the last one is lifted, as in fast typing: what the last one was on is done now.
+   *
+   * @return whether the new finger counts from here on, as if it were the first
+   */
+  private boolean takesOver() {
+    if (accents != null || trackpad) return false;
+    handler.removeCallbacksAndMessages(null);
+    if (globeDown) {
+      globeDown = false;
+      pressed = null;
+      invalidate();
+      output.next();
+      return false;
     }
-    if (popupSelection == before) return;
-    pill.target = popupSelection;
-    motion.start();
-    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+    microphoneDown = false;
+    if (stripSlot >= 0) {
+      // The next key is down before the finger has left the suggestion. Whatever else the strip has takes a
+      // tap of its own.
+      Place place = strip()[stripSlot];
+      stripSlot = -1;
+      if (place != null && (place.shows == Shows.WORD || place.shows == Shows.EMOJI)) tap(place);
+    } else if (trailing) endSwipe();
+    else if (pressed != null && !longPressed) commit(pressed);
+    path = null;
+    pressed = null;
+    // What the editor said while the last key was down, such as Backspace, is for this one.
+    if (!shifted) applyCapital();
+    return true;
+  }
+
+  private void fingerDown(MotionEvent e) {
+    float x = touchX, y = touchY;
+    downX = x;
+    downY = y;
+    pressTime = e.getEventTime();
+    longPressed = false;
+    slidingText = false; // Only a finger that comes down on a letter slides on to others.
+    stripSlot = stripSlotAt(x, y);
+    if (stripSlot >= 0) {
+      tick();
+      invalidate();
+      return;
+    }
+    boolean bar = !compactLandscape() && !page.equals("numpad") && !emojiSearch;
+    if (bar && !privateEditor && onBar(x, y, MICROPHONE_X)) {
+      // It begins to listen on release, as the way home and other gestures of the phone start here too.
+      microphoneDown = true;
+      return;
+    }
+    if (bar && onBar(x, y, GLOBE_X)) {
+      pressed = null;
+      tick();
+      holdGlobe();
+      return;
+    }
+    pressed = target(x, y);
+    deleteRepeats = 0;
+    trackpadDragged = false;
+    slidingText = writes(pressed);
+    path = null;
+    if (swipesFrom(pressed, y)) {
+      path = new SwipePath();
+      path.add(x, y - PANEL_TOP, e.getEventTime(), false);
+    }
+    if (pressed == null) return;
+    tick();
+    if (settings.enabled("sound", false))
+      getContext().getSystemService(AudioManager.class).playSoundEffect(AudioManager.FX_KEY_CLICK, 0.3f);
+    if (pressed.label.equals("delete")) {
+      output.backspace();
+      output.delete();
+      handler.postDelayed(this::deleteMore, settings.number("delete_delay", 380));
+    } else if (pressed.label.equals("globe")) holdGlobe();
+    else if (opensTrackpad(hit(x, y)))
+      // Also where a tap would mean the letter above: who holds the space bar moves the cursor.
+      handler.postDelayed(
+          () -> {
+            if (pressed != null && !swiping) startTrackpad(false);
+          },
+          holdMs());
+    else awaitAccents(pressed);
+    invalidate();
+  }
+
+  /** Lets a key be felt, if the user wants that. */
+  private void tick() {
+    if (settings.enabled("haptic", false)) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+  }
+
+  /**
+   * Next language on release; a hold lists the other keyboards, like the iOS globe. The choice is made at release from
+   * the touch's own timestamps, so a busy main thread that delivers the release late cannot turn a tap into a hold.
+   */
+  private void holdGlobe() {
+    globeDown = true;
+    handler.postDelayed(
+        () -> {
+          if (globeDown) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        },
+        holdMs());
+  }
+
+  private void fingerMoved(MotionEvent e, int index) {
+    float x = touchX, y = touchY;
+    if (microphoneDown || globeDown && pressed == null) {
+      // A finger that travels means something else, wherever it is lifted. In landscape the globe is a key like others.
+      if (travel(x, y) <= 2 * slop()) return;
+      microphoneDown = globeDown = false;
+      handler.removeCallbacksAndMessages(null);
+    } else if (stripSlot >= 0) {
+      if (stripSlotAt(x, y) == stripSlot) return;
+      stripSlot = -1;
+      invalidate();
+    } else if (trackpad) {
+      trackpadDragged |= e.getEventTime() - pressTime >= holdMs() || Math.abs(x - downX) > 42;
+      if (trackpadDragged) dragTrackpad(x, y);
+    } else if (accents != null) choose(x);
+    else if (path != null) followSwipe(e, index);
+    else if (opensTrackpad(pressed) && Math.abs(x - downX) > 42) startTrackpad(true);
+    else if (!longPressed) slide(x, y);
+  }
+
+  /** A finger that came down on a letter or a sign slides to the next one; one on another key slides off it. */
+  private void slide(float x, float y) {
+    if (targeted) {
+      // A letter chosen by the word starts outside its cap: only a real slide moves off it.
+      if (travel(x, y) < slop()) return;
+      targeted = false;
+    }
+    if (pressed != null && (slidingText ? holds(pressed.rect, 22, 28, x, y) : holds(pressed.rect, 30, 35, x, y))) return;
+    Key over = slidingText ? hit(x, y) : null;
+    if (!writes(over)) over = null;
+    if (over == pressed) return;
+    handler.removeCallbacksAndMessages(null);
+    globeDown = false;
+    pressed = over;
+    if (over != null) awaitAccents(over);
+    invalidate();
+  }
+
+  private void fingerUp(MotionEvent e, int index) {
+    boolean stayed = travel(touchX, touchY) <= 2 * slop(), held = e.getEventTime() - pressTime >= holdMs();
+    handler.removeCallbacksAndMessages(null);
+    slidingText = false;
+    if (globeDown) {
+      boolean tapped = pressed != null || stayed;
+      globeDown = false;
+      pressed = null;
+      activePointer = -1;
+      invalidate();
+      if (tapped && held) output.keyboardPicker();
+      else if (tapped) output.next();
+    } else if (microphoneDown) {
+      microphoneDown = false;
+      activePointer = -1;
+      if (stayed) output.dictate();
+    } else if (stripSlot >= 0) {
+      Place place = strip()[stripSlot];
+      stripSlot = activePointer = -1;
+      tap(place);
+      invalidate();
+    } else if (trailing) {
+      follow(e, index);
+      endSwipe();
+      activePointer = -1;
+      performClick();
+    } else liftKey(e, held);
+  }
+
+  /** The finger leaves a key or the open accents, or whatever it was on is over already. */
+  private void liftKey(MotionEvent e, boolean held) {
+    path = null;
+    lastTap = e.getEventTime();
+    if (accents != null) {
+      emit(cased(accents.cells.get(chosen).label));
+      lettersGoOn();
+      output.popup(false);
+    } else if (pressed != null) {
+      // As with the globe, judge space taps by the touch's own timestamps: a busy main thread
+      // can deliver the release after the hold timer has fired, or before it gets to run.
+      boolean tapped = opensTrackpad(pressed) || trackpad ? !trackpadDragged && !held : !longPressed;
+      if (tapped) commit(pressed);
+    }
+    boolean moved = pressed != null && (pressed.label.equals("delete") || pressed.label.equals("return"));
+    pressed = null;
+    accents = null;
+    activePointer = -1;
+    endTrackpad();
+    if (moved) output.shiftCheck();
+    performClick();
+    invalidate();
   }
 
   @Override
@@ -2732,7 +2387,7 @@ public final class KeyboardProofView extends View {
   @Override
   protected void onDetachedFromWindow() {
     settings.prefs.unregisterOnSharedPreferenceChangeListener(settingsListener);
-    popupKey = null; // The window that made room for the accents goes too, or has been told already.
+    accents = null; // The window that made room for them goes too, or has been told already.
     letGo();
     trail.clear();
     lastTrail.clear();

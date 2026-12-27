@@ -4,7 +4,6 @@ package hu.keyboard.proof;
 import static org.junit.Assert.*;
 
 import android.content.Context;
-import android.content.ContextWrapper;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -32,46 +31,43 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 @RunWith(AndroidJUnit4.class)
-public final class KeyboardRenderingTest {
-  private Context fixture() {
-    Context target = InstrumentationRegistry.getInstrumentation().getTargetContext();
-    SharedPreferences prefs = target.getSharedPreferences("render-test-" + System.nanoTime(), 0);
-    return new ContextWrapper(target) {
-      @Override
-      public SharedPreferences getSharedPreferences(String name, int mode) {
-        return prefs;
-      }
-    };
+public class KeyboardRenderingTest {
+  private static Context fixture() {
+    Context app = InstrumentationRegistry.getInstrumentation().getTargetContext();
+    return new OwnSettings(app, app.getSharedPreferences("render-" + UUID.randomUUID(), Context.MODE_PRIVATE));
   }
 
-  private static final KeyboardProofView.Output OUTPUT = new KeyboardProofView.Output() {
-    public void text(String value) {}
-    public void delete() {}
-    public void enter() {}
-    public void emoji() {}
-    public void settings() {}
-    public void next() {}
-    public void cursor(int columns, int rows) {}
-    public void popup(boolean shown) {}
-  };
+  private static void layout(View view, int width, int height) {
+    int exact = View.MeasureSpec.EXACTLY;
+    view.measure(View.MeasureSpec.makeMeasureSpec(width, exact), View.MeasureSpec.makeMeasureSpec(height, exact));
+    view.layout(0, 0, width, height);
+  }
+
+  private static void drawOnce(View view) {
+    Bitmap frame = Bitmap.createBitmap(view.getWidth(), view.getHeight(), Bitmap.Config.ARGB_8888);
+    try {
+      view.draw(new Canvas(frame));
+    } finally {
+      frame.recycle();
+    }
+  }
 
   @Test
-  public void rendersAllLanguagesAcrossPhoneLandscapeAndTabletSizes() {
-    var instrumentation = InstrumentationRegistry.getInstrumentation();
-    instrumentation.runOnMainSync(() -> {
+  public void eachLayoutHasAllLetterTargetsAndDrawsOnPhonesAndTablets() {
+    onMain(() -> {
       Context context = fixture();
-      KeyboardSettings settings = new KeyboardSettings(context);
-      KeyboardProofView view = new KeyboardProofView(context);
-      view.setOutput(OUTPUT);
-      for (Languages.Language language : Languages.ALL) {
+      var settings = new KeyboardSettings(context);
+      var view = new KeyboardProofView(context);
+      for (var language : Languages.ALL) {
+        settings.setLanguage(language.code());
         for (String layout : language.layouts()) {
-          settings.prefs.edit().putString("language", language.code())
-              .putString("layout_" + language.code(), layout).commit();
+          settings.prefs.edit().putString("layout_" + language.code(), layout).apply();
           view.refreshSettings();
-          Set<Integer> letters = new HashSet<>();
-          for (int cp : view.correctionLayout()[0]) letters.add(cp);
-          for (int cp = 'a'; cp <= 'z'; cp++)
-            assertTrue(language.code() + "/" + layout + " missing " + (char) cp, letters.contains(cp));
+          var targets = view.targets();
+          for (char letter = 'a'; letter <= 'z'; ++letter) {
+            float[] point = targets.middle(letter);
+            assertEquals(layout, letter, targets.nearest(point[0], point[1]));
+          }
           for (int[] screen :
               // Width, height and smallest width in dp; the last two are one tablet, both ways up.
               new int[][] {
@@ -83,20 +79,19 @@ public final class KeyboardRenderingTest {
             int height =
                 KeyboardLayoutMetrics.boardPixels(screen[0], screen[1], settings, compact);
             view.setImeBoardPixels(height, compact);
-            view.measure(View.MeasureSpec.makeMeasureSpec(screen[0], View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
-            view.layout(0, 0, screen[0], height);
-            Bitmap bitmap = Bitmap.createBitmap(screen[0], height, Bitmap.Config.ARGB_8888);
+            layout(view, screen[0], height);
+            Bitmap frame = Bitmap.createBitmap(screen[0], height, Bitmap.Config.ARGB_8888);
             try {
-              for (String theme : new String[] {"light", "dark"}) {
-                settings.prefs.edit().putString("theme", theme).commit();
-                for (String page : new String[] {"letters", "numbers", "symbols", "numpad"}) {
-                  view.showPreview(page);
-                  view.draw(new Canvas(bitmap));
+              Canvas canvas = new Canvas(frame);
+              for (String style : List.of("light", "dark")) {
+                settings.prefs.edit().putString("theme", style).apply();
+                for (String page : List.of("letters", "numbers", "symbols", "numpad")) {
+                  view.turnTo(page);
+                  view.draw(canvas);
                 }
               }
             } finally {
-              bitmap.recycle();
+              frame.recycle();
             }
           }
         }
@@ -147,13 +142,10 @@ public final class KeyboardRenderingTest {
   }
 
   private static KeyboardProofView sized(Context context, int width, int height, boolean compact) {
-    KeyboardProofView view = new KeyboardProofView(context);
-    view.setOutput(OUTPUT);
+    var view = new KeyboardProofView(context);
     view.setSuggestionStrip(true);
     view.setImeBoardPixels(height, compact);
-    view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-        View.MeasureSpec.makeMeasureSpec(height + 200, View.MeasureSpec.EXACTLY));
-    view.layout(0, 0, width, height + 200);
+    layout(view, width, height + 200);
     return view;
   }
 
@@ -180,8 +172,8 @@ public final class KeyboardRenderingTest {
     looks.put("a name", (v, p) -> v.startEditor(true, false, false, "Post", true));
     looks.put("password", (v, p) -> v.startEditor(true, false, true, "", false));
     looks.put("numpad", (v, p) -> v.startEditor(true, true, false, "", false));
-    looks.put("numbers", (v, p) -> v.showPreview("numbers"));
-    looks.put("symbols", (v, p) -> v.showPreview("symbols"));
+    looks.put("numbers", (v, p) -> v.turnTo("numbers"));
+    looks.put("symbols", (v, p) -> v.turnTo("symbols"));
     looks.put("address", (v, p) -> v.setFieldLayout(true, false));
     looks.put("emoji search", (v, p) -> v.setFieldLayout(false, true));
     looks.put("no strip", (v, p) -> v.setSuggestionStrip(false));
@@ -196,7 +188,7 @@ public final class KeyboardRenderingTest {
     looks.put("no emoji key", (v, p) -> p.edit().putBoolean("emoji", false).commit());
     looks.put("Vietnamese", (v, p) -> p.edit().putString("language", "vi").commit());
     looks.put("AZERTY", (v, p) -> p.edit().putString("layout_en", "AZERTY").commit());
-    InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+    onMain(() -> {
       for (int[] screen : new int[][] {{1080, 2400, 411}, {1200, 800, 400}}) {
         Context context = fixture();
         SharedPreferences prefs = new KeyboardSettings(context).prefs;
@@ -237,28 +229,25 @@ public final class KeyboardRenderingTest {
   }
 
   @Test
-  public void privateEditorSuppressesSuggestionAndClipboardStrip() {
-    InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
-      KeyboardProofView view = new KeyboardProofView(fixture());
-      view.setOutput(OUTPUT);
+  public void privateFieldsHideBothClipboardAndWords() {
+    onMain(() -> {
+      var view = new KeyboardProofView(fixture());
       view.setSuggestionStrip(true);
-      view.startEditor(false, false, false, "", false);
-      // The strip keeps its room for the whole field, typed word or not.
-      assertTrue(view.stripVisible());
-      view.showSuggestions(new CompositionSession.Suggestions("hi", null, List.of()), null);
-      assertTrue(view.stripVisible());
-      view.showSuggestions(CompositionSession.Suggestions.NONE, null);
-      assertTrue(view.stripVisible());
-      view.startEditor(false, false, true, "", false);
-      view.showSuggestions(new CompositionSession.Suggestions("synthetic", "example", List.of()),
-          "SYNTHETIC_CLIPBOARD");
-      assertFalse(view.stripVisible());
+      var words = new CompositionSession.Suggestions("ni", "hi", List.of("no"));
+      for (boolean password : new boolean[] {false, true, false}) {
+        view.startEditor(false, false, password, "", false);
+        assertEquals(!password, view.stripVisible());
+        view.showSuggestions(words, "SYNTHETIC_CLIPBOARD");
+        assertEquals(!password, view.stripVisible());
+        view.showSuggestions(CompositionSession.Suggestions.NONE, null);
+        assertEquals(!password, view.stripVisible());
+      }
     });
   }
 
   @Test
   public void liquidGlassCutsThroughBoardOnClipboardAndSuggestionStrip() {
-    InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+    onMain(() -> {
       Context context = fixture();
       float density = context.getResources().getDisplayMetrics().density;
       int w = 1080, h = 900;
@@ -322,10 +311,9 @@ public final class KeyboardRenderingTest {
       }
 
       // KeyboardProofView: Liquid Glass suggestion strip highlight cuts through the board tint.
-      KeyboardSettings settings = new KeyboardSettings(context);
+      var settings = new KeyboardSettings(context);
       settings.prefs.edit().putString("style", "glass").commit();
-      KeyboardProofView view = new KeyboardProofView(context);
-      view.setOutput(OUTPUT);
+      var view = new KeyboardProofView(context);
       view.setBlurred(true);
       view.setSuggestionStrip(true);
       view.startEditor(false, false, false, "", false);
@@ -379,32 +367,21 @@ public final class KeyboardRenderingTest {
   /** Gestures of the phone begin at the bottom edge too, so only a tap that ends on the microphone counts. */
   @Test
   public void theMicrophoneListensOnlyAfterATap() {
-    InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+    onMain(() -> {
       Context context = fixture();
-      KeyboardSettings settings = new KeyboardSettings(context);
+      var settings = new KeyboardSettings(context);
       StringBuilder typed = new StringBuilder();
       int[] asked = {0};
-      KeyboardProofView view = new KeyboardProofView(context);
+      var view = new KeyboardProofView(context);
       view.setOutput(new KeyboardProofView.Output() {
         public void text(String value) { typed.append(value); }
-        public void delete() {}
-        public void enter() {}
-        public void emoji() {}
-        public void settings() {}
-        public void next() {}
-        public void cursor(int columns, int rows) {}
-        public void popup(boolean shown) {}
         public void dictate() { asked[0]++; }
       });
       view.startEditor(false, false, false, "", false);
       int w = 1080, board = KeyboardLayoutMetrics.boardPixels(w, 2400, settings, false);
       view.setImeBoardPixels(board, false);
-      view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
-          View.MeasureSpec.makeMeasureSpec(board, View.MeasureSpec.EXACTLY));
-      view.layout(0, 0, w, board);
-      Bitmap bitmap = Bitmap.createBitmap(w, board, Bitmap.Config.ARGB_8888);
-      view.draw(new Canvas(bitmap));
-      bitmap.recycle();
+      layout(view, w, board);
+      drawOnce(view);
       float unit = board / KeyboardProofView.boardUnits(settings, false);
       float bottom = KeyboardProofView.boardBottom(false);
       float[] microphone = {1051f * w / 1179f, board - (bottom - 2436f) * unit};
@@ -448,31 +425,22 @@ public final class KeyboardRenderingTest {
   /** Touches arrive back to back on the main thread, so the hold's timer never gets to run. */
   @Test
   public void spaceHoldIsJudgedByTouchTimesWhenItsTimerIsLate() {
-    InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+    onMain(() -> {
       Context context = fixture();
-      KeyboardSettings settings = new KeyboardSettings(context);
+      var settings = new KeyboardSettings(context);
       StringBuilder typed = new StringBuilder();
       int[] switches = {0}, moved = {0, 0};
-      KeyboardProofView view = new KeyboardProofView(context);
+      var view = new KeyboardProofView(context);
       view.setOutput(new KeyboardProofView.Output() {
         public void text(String value) { typed.append(value); }
-        public void delete() {}
-        public void enter() {}
-        public void emoji() {}
-        public void settings() {}
         public void next() { switches[0]++; }
         public void cursor(int columns, int rows) { moved[0] += columns; moved[1] += rows; }
-        public void popup(boolean shown) {}
       });
       view.startEditor(false, false, false, "", false);
       int w = 1080, board = KeyboardLayoutMetrics.boardPixels(w, 2400, settings, false);
       view.setImeBoardPixels(board, false);
-      view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
-          View.MeasureSpec.makeMeasureSpec(board, View.MeasureSpec.EXACTLY));
-      view.layout(0, 0, w, board);
-      Bitmap bitmap = Bitmap.createBitmap(w, board, Bitmap.Config.ARGB_8888);
-      view.draw(new Canvas(bitmap));
-      bitmap.recycle();
+      layout(view, w, board);
+      drawOnce(view);
       float unit = board / KeyboardProofView.boardUnits(settings, false);
       float bottom = KeyboardProofView.boardBottom(false);
       float[] space = {589f * w / 1179f, board - (bottom - 2280f) * unit};
@@ -523,34 +491,22 @@ public final class KeyboardRenderingTest {
   /** A quick space tap whose release arrives after the trackpad timer still types a space. */
   @Test
   public void lateDeliveredSpaceTapStillTypesASpace() {
-    var instrumentation = InstrumentationRegistry.getInstrumentation();
     StringBuilder typed = new StringBuilder();
     KeyboardProofView[] holder = new KeyboardProofView[1];
     float[][] space = new float[1][];
     long[] down = new long[1];
-    instrumentation.runOnMainSync(() -> {
+    onMain(() -> {
       Context context = fixture();
-      KeyboardSettings settings = new KeyboardSettings(context);
-      KeyboardProofView view = new KeyboardProofView(context);
+      var settings = new KeyboardSettings(context);
+      var view = new KeyboardProofView(context);
       view.setOutput(new KeyboardProofView.Output() {
         public void text(String value) { typed.append(value); }
-        public void delete() {}
-        public void enter() {}
-        public void emoji() {}
-        public void settings() {}
-        public void next() {}
-        public void cursor(int columns, int rows) {}
-        public void popup(boolean shown) {}
       });
       view.startEditor(false, false, false, "", false);
       int w = 1080, board = KeyboardLayoutMetrics.boardPixels(w, 2400, settings, false);
       view.setImeBoardPixels(board, false);
-      view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
-          View.MeasureSpec.makeMeasureSpec(board, View.MeasureSpec.EXACTLY));
-      view.layout(0, 0, w, board);
-      Bitmap bitmap = Bitmap.createBitmap(w, board, Bitmap.Config.ARGB_8888);
-      view.draw(new Canvas(bitmap));
-      bitmap.recycle();
+      layout(view, w, board);
+      drawOnce(view);
       float unit = board / KeyboardProofView.boardUnits(settings, false);
       float bottom = KeyboardProofView.boardBottom(false);
       holder[0] = view;
@@ -560,7 +516,7 @@ public final class KeyboardRenderingTest {
     });
     // Let the hold timer fire on the main looper before delivering the 30 ms tap release.
     SystemClock.sleep(550);
-    instrumentation.runOnMainSync(() -> {
+    onMain(() -> {
       touch(holder[0], down[0], down[0] + 30, MotionEvent.ACTION_UP, space[0]);
       assertEquals(" ", typed.toString());
     });
@@ -573,32 +529,22 @@ public final class KeyboardRenderingTest {
     Phrases phrases = Phrases.load(assets.open("phrases/en.bin"));
     EnglishWords words = new EnglishWords(assets.open("letters/en_words.tsv"), phrases);
     NextKeys english = new NextKeys(LetterModel.load(assets.open("letters/en.txt")), words.words.tree);
-    InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+    onMain(() -> {
       Context context = fixture();
-      KeyboardSettings settings = new KeyboardSettings(context);
+      var settings = new KeyboardSettings(context);
       settings.prefs.edit().putString("language", "en").putBoolean("show_targets", true).commit();
       StringBuilder typed = new StringBuilder();
       NextKeys.Odds[] odds = {null};
-      KeyboardProofView view = new KeyboardProofView(context);
+      var view = new KeyboardProofView(context);
       view.setOutput(new KeyboardProofView.Output() {
         public void text(String value) { typed.append(value); }
-        public void delete() {}
-        public void enter() {}
-        public void emoji() {}
-        public void settings() {}
-        public void next() {}
-        public void cursor(int columns, int rows) {}
-        public void popup(boolean shown) {}
         public NextKeys.Odds nextLetters() { return odds[0]; }
       });
       view.startEditor(false, false, false, "", false);
       int w = 1080, board = KeyboardLayoutMetrics.boardPixels(w, 2400, settings, false);
       view.setImeBoardPixels(board, false);
-      view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
-          View.MeasureSpec.makeMeasureSpec(board, View.MeasureSpec.EXACTLY));
-      view.layout(0, 0, w, board);
-      Bitmap bitmap = Bitmap.createBitmap(w, board, Bitmap.Config.ARGB_8888);
-      view.draw(new Canvas(bitmap));
+      layout(view, w, board);
+      drawOnce(view);
       float unit = board / KeyboardProofView.boardUnits(settings, false);
       float y = board - (KeyboardProofView.boardBottom(false) - 1794f) * unit, edge = w / 1179f;
       float[] gap = {237f * edge, y}, middle = {190f * edge, y}, jitter = {234f * edge, y};
@@ -607,8 +553,7 @@ public final class KeyboardRenderingTest {
       touch(view, now, now, MotionEvent.ACTION_DOWN, gap);
       touch(view, now, now + 50, MotionEvent.ACTION_UP, gap);
       odds[0] = english.after("ther", NextKeys.Expected.NOTHING, List.of());
-      view.draw(new Canvas(bitmap));
-      bitmap.recycle();
+      drawOnce(view);
       touch(view, now, now + 100, MotionEvent.ACTION_DOWN, gap);
       touch(view, now, now + 120, MotionEvent.ACTION_MOVE, jitter);
       touch(view, now, now + 150, MotionEvent.ACTION_UP, jitter);
@@ -619,7 +564,7 @@ public final class KeyboardRenderingTest {
   }
 
   @Test
-  public void runnerMatchesRequestedProcessArchitecture() {
+  public void instrumentationUsesTheSelectedBitness() {
     String expected = InstrumentationRegistry.getArguments().getString("expectedProcess64");
     if (expected != null) assertEquals(Boolean.parseBoolean(expected), Process.is64Bit());
   }
@@ -643,7 +588,7 @@ public final class KeyboardRenderingTest {
         public void delete() { told.add("delete"); }
         public void enter() { told.add("enter"); }
         public void emoji() { told.add("emoji"); }
-        public void settings() {}
+        public void backspace() { told.add("backspace"); }
         public void next() { told.add("next"); }
         public void keyboardPicker() { told.add("picker"); }
         public void cursor(int columns, int rows) {}
@@ -661,17 +606,13 @@ public final class KeyboardRenderingTest {
       view.startEditor(false, false, false, "", false);
       view.setImeBoardPixels(board, false);
       int strip = Math.round(KeyboardProofView.STRIP * unit);
-      view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-          View.MeasureSpec.makeMeasureSpec(board + strip, View.MeasureSpec.EXACTLY));
-      view.layout(0, 0, width, board + strip);
+      layout(view, width, board + strip);
       draw();
       told.clear();
     }
 
     void draw() {
-      Bitmap bitmap = Bitmap.createBitmap(width, view.getHeight(), Bitmap.Config.ARGB_8888);
-      view.draw(new Canvas(bitmap));
-      bitmap.recycle();
+      drawOnce(view);
     }
 
     /** From a place in the layout to one in the view. */

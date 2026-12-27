@@ -1,22 +1,24 @@
 # Build and test
 
-## Toolchain
+The versions are fixed, so that everyone builds the same app:
 
 - JDK 21
 - Android SDK platform 36 and build-tools 36.0.0
 - Android NDK 27.2.12479018 (r27c)
 - Python 3, for the source checks and generated data
 
-```sh
+`sdkmanager`, which comes with the Android SDK, gets the parts of it:
+
+```bash
 sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018'
 ```
 
 Set `ANDROID_HOME`, or put `sdk.dir=/absolute/path/to/sdk` in the untracked
-`ui-demo/local.properties`. For an NDK outside the SDK, pass `-PlatinimeNdkPath=/path/to/ndk`.
+`ui-demo/local.properties`. For an NDK outside the SDK, pass `-PengineNdkPath=/path/to/ndk`.
 
 ## Build and unit tests
 
-```sh
+```bash
 cd ui-demo
 ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease :app:testDebugUnitTest :app:lintDebug :app:lintRelease
 ```
@@ -42,7 +44,7 @@ every build and test command.
 These switch the system keyboard, so run them on an emulator with nothing of yours in it. The script
 refuses a physical phone:
 
-```sh
+```bash
 ANDROID_SERIAL=emulator-5554 tools/run_emulator_checks.sh \
   -Pandroid.testInstrumentationRunnerArguments.allowImeSwitch=true \
   :engine:connectedDebugAndroidTest :app:connectedDebugAndroidTest
@@ -55,20 +57,24 @@ GitHub runs the build and these tests for every push to `main` and every pull re
 Android 13 to 16, among them a tablet and a phone with 16 KB pages; see
 [android.yml](../.github/workflows/android.yml). On a Mac with Apple silicon, `tools/mac_device_checks.sh pixel_7`
 runs them on a new Android 16 emulator, which it deletes afterwards.
+On GitHub the engine is also tested with 32 bits, on Android TV, as emulators of phones have had none since Android 12.
 
 ## Source and generated data
 
-```sh
-python3 tools/verify_engine_sources.py
+```bash
 python3 tools/verify_public_release.py
 python3 tools/verify_translations.py
 python3 tools/verify_apk_compatibility.py ui-demo/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-They check the vendored sources and licenses, both interface languages, and the libraries inside
-the APK. After changing a wordlist, the emoji data or the layout, regenerate the assets and commit them:
+The first checks the licenses, that the data of others is still what its `SOURCE.json` names, the key layout, and that
+no backup takes anything from the phone. The second compares both interface languages. The third verifies the notice inside an APK,
+its permissions, minimum Android version, supported processors and native library alignment. Give it `--abis x86_64` for
+a build with `-PengineAbis=x86_64`.
 
-```sh
+After changing a wordlist, the emoji data or the layout, regenerate the assets and commit them:
+
+```bash
 python3 tools/build_layout.py
 python3 tools/build_emoji_catalog.py
 python3 tools/build_emoji_words.py

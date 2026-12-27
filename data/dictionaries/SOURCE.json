@@ -1,0 +1,12 @@
+{
+  "title": "English wordlist of OpenBoard 1.4.5",
+  "repository": "https://github.com/openboard-team/openboard/tree/6c7582aae8577f2953a597a547924bbea3d832f4",
+  "license": "GPL-3.0, as declared by that repository; the text is in LICENSE",
+  "files": {
+    "en_wordlist.combined.gz": {
+      "bytes": 1400231,
+      "sha256": "3a9d7c4dca624ea70ea70c8fccf717a195675f48f194bbb175cd39d180d6c9d4"
+    }
+  },
+  "app_assets": "Not bundled itself. tools/build_letter_model.py and tools/auto_correct/ make the English files in assets/letters/ from it and other sources."
+}

@@ -131,7 +131,6 @@ public final class EmojiCatalogTest {
         new EmojiCatalog.Entry("🐱", "cat face", Map.of("vi", "mặt mèo | miu", "en", "kitten | pet"), 2);
     assertEquals("mặt mèo | miu | kitten | pet | cat face", cat.keywords("vi-VN"));
     assertEquals("kitten | pet | cat face", cat.keywords("en"));
-    assertEquals("kitten | pet | cat face", cat.keywords);
     assertEquals(2, cat.group);
   }
 

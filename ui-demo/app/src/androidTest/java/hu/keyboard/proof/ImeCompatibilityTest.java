@@ -7,14 +7,13 @@ import static org.junit.Assume.assumeTrue;
 import android.app.Instrumentation;
 import android.content.*;
 import android.graphics.Rect;
-import android.os.*;
 import android.text.InputType;
+import android.os.*;
 import android.view.*;
 import android.view.accessibility.*;
 import android.view.inputmethod.*;
 import android.widget.EditText;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
-import androidx.test.platform.app.InstrumentationRegistry;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -23,304 +22,8 @@ import org.json.*;
 import org.junit.*;
 import org.junit.runner.RunWith;
 
-/** Exercises the actual IME/editor connection; requires opt-in and refuses physical devices. */
 @RunWith(AndroidJUnit4.class)
-public final class ImeCompatibilityTest {
-  private Instrumentation instrumentation;
-  private Context context;
-  private TypingActivity activity;
-  private String originalIme, component, originalErrorDialogs;
-  private boolean originallyEnabled;
-  private SharedPreferences prefs;
-  private Map<String, ?> originalPrefs;
-  private JSONArray letterKeys, numpadKeys;
-
-  @Before
-  public void start() throws Exception {
-    assumeTrue("IME switching must be explicitly enabled for a disposable emulator",
-        "true".equals(InstrumentationRegistry.getArguments().getString("allowImeSwitch")));
-    assumeTrue("Refusing to change a physical device keyboard",
-        Build.HARDWARE.equals("ranchu") || Build.HARDWARE.equals("goldfish"));
-    instrumentation = InstrumentationRegistry.getInstrumentation();
-    context = instrumentation.getTargetContext();
-    var automation = instrumentation.getUiAutomation();
-    var info = automation.getServiceInfo();
-    info.flags |= android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
-    automation.setServiceInfo(info);
-    component = new ComponentName(context, KeyboardService.class).flattenToShortString();
-    originalIme = shell("settings get secure default_input_method").trim();
-    originallyEnabled = shell("settings get secure enabled_input_methods").contains(component);
-    // Slow CI emulators show system "isn't responding" dialogs (Pixel Launcher) that take the
-    // window and keyboard focus mid-test. This disposable emulator hides them while we run.
-    originalErrorDialogs = shell("settings get global hide_error_dialogs").trim();
-    shell("settings put global hide_error_dialogs 1");
-    prefs = new KeyboardSettings(context).prefs;
-    originalPrefs = new HashMap<>(prefs.getAll());
-    prefs.edit().clear().putString("language", "en").putString("layout_en", "QWERTY")
-        .putBoolean("autocorrect", false).putBoolean("suggestions", false)
-        .putBoolean("clipboard_suggest", false)
-        .putBoolean("auto_caps", false).putBoolean("double_space", false)
-        .putBoolean("key_preview", false).commit();
-    try (var input = context.getAssets().open("geometry.json")) {
-      JSONObject states = new JSONObject(new String(input.readAllBytes(), StandardCharsets.UTF_8))
-          .getJSONObject("states");
-      letterKeys = states.getJSONArray("letters");
-      numpadKeys = states.getJSONArray("numpad");
-    }
-    activity = (TypingActivity) instrumentation.startActivitySync(
-        new Intent(context, TypingActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-    String enabled = shell("ime enable " + quote(component));
-    String selected = shell("ime set " + quote(component));
-    long deadline = SystemClock.uptimeMillis() + 5000;
-    String current;
-    do {
-      current = shell("settings get secure default_input_method").trim();
-      if (component.equals(current)) break;
-      SystemClock.sleep(50);
-    } while (SystemClock.uptimeMillis() < deadline);
-    assertEquals("Enable: " + enabled + "; select: " + selected, component, current);
-  }
-
-  @After
-  public void restore() throws Exception {
-    if (instrumentation == null) return;
-    if (activity != null) instrumentation.runOnMainSync(activity::finish);
-    try {
-      if (originalIme != null && !originalIme.isEmpty() && !originalIme.equals("null"))
-        shell("ime set " + quote(originalIme));
-      if (!originallyEnabled && component != null) shell("ime disable " + quote(component));
-      if (originalErrorDialogs != null) {
-        if (originalErrorDialogs.equals("null") || originalErrorDialogs.isEmpty())
-          shell("settings delete global hide_error_dialogs");
-        else if (originalErrorDialogs.matches("[0-9]+"))
-          shell("settings put global hide_error_dialogs " + originalErrorDialogs);
-      }
-    } finally {
-      if (prefs != null && originalPrefs != null) {
-        SharedPreferences.Editor edit = prefs.edit().clear();
-        for (var entry : originalPrefs.entrySet()) {
-          Object value = entry.getValue();
-          if (value instanceof String) edit.putString(entry.getKey(), (String) value);
-          else if (value instanceof Boolean) edit.putBoolean(entry.getKey(), (Boolean) value);
-          else if (value instanceof Integer) edit.putInt(entry.getKey(), (Integer) value);
-          else if (value instanceof Long) edit.putLong(entry.getKey(), (Long) value);
-          else if (value instanceof Float) edit.putFloat(entry.getKey(), (Float) value);
-          else if (value instanceof Set) edit.putStringSet(entry.getKey(), (Set<String>) value);
-        }
-        edit.commit();
-      }
-    }
-  }
-
-  // UiAutomation executes argv directly, without a shell interpreting quote characters.
-  private static String quote(String value) {
-    if (!value.matches("[A-Za-z0-9_.$/]+")) throw new IllegalArgumentException("Invalid component");
-    return value;
-  }
-
-  private String shell(String command) throws IOException {
-    try (var input = new ParcelFileDescriptor.AutoCloseInputStream(
-        instrumentation.getUiAutomation().executeShellCommand(command))) {
-      return new String(input.readAllBytes(), StandardCharsets.UTF_8);
-    }
-  }
-
-  private EditText find(View view, String description) {
-    if (view instanceof EditText && description.contentEquals(view.getContentDescription()))
-      return (EditText) view;
-    if (view instanceof ViewGroup) {
-      ViewGroup group = (ViewGroup) view;
-      for (int i = 0; i < group.getChildCount(); i++) {
-        EditText found = find(group.getChildAt(i), description);
-        if (found != null) return found;
-      }
-    }
-    return null;
-  }
-
-  private EditText focus(int id) {
-    AtomicReference<EditText> result = new AtomicReference<>();
-    instrumentation.runOnMainSync(() -> {
-      EditText field = activity.findViewById(id);
-      assertNotNull("Missing editor " + id, field);
-      field.requestFocus();
-      result.set(field);
-    });
-    // Android 14 may deliver focus before this editor is served by the input method.
-    // A premature showSoftInput is ignored, so wait for the real window/editor connection.
-    instrumentation.waitForIdleSync();
-    AtomicBoolean served = new AtomicBoolean();
-    long serveStart = SystemClock.uptimeMillis(), serveDeadline = serveStart + 10000;
-    long nextDialogCheck = serveStart + 2000;
-    do {
-      instrumentation.runOnMainSync(() -> {
-        EditText field = result.get();
-        InputMethodManager manager = context.getSystemService(InputMethodManager.class);
-        boolean ready = field.hasWindowFocus() && field.hasFocus() && manager.isActive(field);
-        served.set(ready);
-        if (ready) manager.showSoftInput(field, 0);
-      });
-      if (served.get()) break;
-      // Walking every window's tree is heavy on slow emulators: only after 2 s, twice a second.
-      if (SystemClock.uptimeMillis() >= nextDialogCheck) {
-        dismissNotRespondingDialogs();
-        nextDialogCheck = SystemClock.uptimeMillis() + 500;
-      }
-      SystemClock.sleep(30);
-    } while (SystemClock.uptimeMillis() < serveDeadline);
-    if (!served.get()) {
-      AtomicReference<String> state = new AtomicReference<>();
-      instrumentation.runOnMainSync(() -> {
-        EditText field = result.get();
-        state.set("windowFocus=" + field.hasWindowFocus() + ", editorFocus=" + field.hasFocus()
-            + ", active=" + context.getSystemService(InputMethodManager.class).isActive(field));
-      });
-      System.out.println("Editor connection timeout: " + state.get());
-      printScreen("editor-connect-failed");
-      fail("Editor did not connect to the input method: " + state.get());
-    }
-    waitForSteadyKeyboard();
-    return result.get();
-  }
-
-  /**
-   * The window can be accessible while the IME/scroll animation is still moving it (also after
-   * switching to emoji search on a tablet). Send touches only after the on-screen bounds have
-   * remained stable.
-   */
-  private void waitForSteadyKeyboard() {
-    Rect previous = keyboardBounds();
-    long stableSince = SystemClock.uptimeMillis();
-    long deadline = stableSince + 6000;
-    while (SystemClock.uptimeMillis() < deadline) {
-      SystemClock.sleep(50);
-      Rect current = keyboardBounds();
-      if (!current.equals(previous)) {
-        previous = current;
-        stableSince = SystemClock.uptimeMillis();
-      }
-      if (SystemClock.uptimeMillis() - stableSince >= 350) return;
-    }
-    fail("IME bounds did not settle before typing");
-  }
-
-  /**
-   * CI emulators sometimes show a system "Pixel Launcher isn't responding" dialog, which takes
-   * the window focus from the test editor. Answer it with Wait, as a person would; it belongs
-   * to the system, never to this keyboard.
-   */
-  private void dismissNotRespondingDialogs() {
-    for (AccessibilityWindowInfo window : instrumentation.getUiAutomation().getWindows()) {
-      AccessibilityNodeInfo root = window.getRoot();
-      if (root == null || context.getPackageName().contentEquals(String.valueOf(root.getPackageName())))
-        continue;
-      for (AccessibilityNodeInfo wait : root.findAccessibilityNodeInfosByViewId("android:id/aerr_wait")) {
-        System.out.println("Dismissing a system not-responding dialog: " + root.getPackageName());
-        wait.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-      }
-    }
-  }
-
-  private static void collectTexts(AccessibilityNodeInfo node, StringBuilder out) {
-    if (node == null || out.length() > 600) return;
-    CharSequence text = node.getText();
-    if (text != null && text.length() > 0) out.append('[').append(text).append(']');
-    for (int i = 0; i < node.getChildCount(); i++) collectTexts(node.getChild(i), out);
-  }
-
-  private AccessibilityNodeInfo findNode(AccessibilityNodeInfo node, String text) {
-    if (node == null) return null;
-    if (text.equals(String.valueOf(node.getContentDescription())) || text.equals(String.valueOf(node.getText()))) return node;
-    for (int i = 0; i < node.getChildCount(); i++) {
-      AccessibilityNodeInfo found = findNode(node.getChild(i), text);
-      if (found != null) return found;
-    }
-    return null;
-  }
-
-  private AccessibilityNodeInfo imeNode(String text) {
-    return node(AccessibilityWindowInfo.TYPE_INPUT_METHOD, "IME", text);
-  }
-
-  private AccessibilityNodeInfo appNode(String text) {
-    return node(AccessibilityWindowInfo.TYPE_APPLICATION, "Application", text);
-  }
-
-  private AccessibilityNodeInfo node(int type, String owner, String text) {
-    long start = SystemClock.uptimeMillis(), renew = start + 2000;
-    do {
-      for (AccessibilityWindowInfo window : instrumentation.getUiAutomation().getWindows()) {
-        if (window.getType() != type) continue;
-        AccessibilityNodeInfo node = findNode(window.getRoot(), text);
-        if (node != null) return node;
-      }
-      if (Build.VERSION.SDK_INT >= 34 && SystemClock.uptimeMillis() >= renew) {
-        // What a test knows of the windows is a copy, which may have missed the last change.
-        instrumentation.getUiAutomation().clearCache();
-        renew += 2000;
-      }
-      SystemClock.sleep(50);
-    } while (SystemClock.uptimeMillis() < start + 8000);
-    printScreen("node-not-found");
-    throw new AssertionError(owner + " node not found: " + text);
-  }
-
-  /** For the report of a test that fails: what is on the screen, and what Android thinks is there. */
-  private void printScreen(String name) {
-    System.out.println("Windows of the test: " + instrumentation.getUiAutomation().getWindows());
-    try {
-      System.out.println(shell("dumpsys input_method"));
-      System.out.println(shell("dumpsys window windows"));
-      shell("mkdir -p /sdcard/Download/ime-compat");
-      shell("screencap -p /sdcard/Download/ime-compat/" + name + ".png");
-    } catch (IOException failed) {
-      System.out.println("Could not capture diagnostics: " + failed);
-    }
-  }
-
-  private Rect keyboardBounds() {
-    Rect rect = new Rect();
-    imeNode(context.getString(R.string.keyboard_description)).getBoundsInScreen(rect);
-    assertTrue("Keyboard width", rect.width() > 0);
-    assertTrue("Keyboard height", rect.height() > 0);
-    return rect;
-  }
-
-  /** The board is anchored to the view's bottom edge; the strip above it is part of the view. */
-  private float designToScreenY(Rect rect, float designY) {
-    KeyboardSettings settings = new KeyboardSettings(context);
-    float scale = rect.width() / 1179f;
-    boolean landscape = KeyboardLayoutMetrics.compactLandscape(context.getResources());
-    float units = KeyboardProofView.boardUnits(settings, landscape);
-    int boardPixels =
-        KeyboardLayoutMetrics.boardPixels(
-            rect.width(),
-            context.getResources().getDisplayMetrics().heightPixels,
-            settings,
-            landscape);
-    float boardScale = boardPixels / (units * scale);
-    return rect.bottom - (KeyboardProofView.boardBottom(landscape) - designY) * scale * boardScale;
-  }
-
-  private void tap(float designX, float designY) {
-    Rect rect = keyboardBounds();
-    float x = rect.left + designX * rect.width() / 1179f;
-    float y = designToScreenY(rect, designY);
-    long down = SystemClock.uptimeMillis();
-    // Keep the release timestamp 20 ms after down: sync injection on a slow emulator can block
-    // past the hold threshold, which would otherwise synthesize a long press instead of a tap.
-    MotionEvent press = MotionEvent.obtain(down, down, MotionEvent.ACTION_DOWN, x, y, 0);
-    MotionEvent release = MotionEvent.obtain(down, down + 20, MotionEvent.ACTION_UP, x, y, 0);
-    for (MotionEvent event : new MotionEvent[] {press, release}) {
-      event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-      assertTrue("Touch injection rejected", instrumentation.getUiAutomation().injectInputEvent(event, true));
-      event.recycle();
-      if (event == press) SystemClock.sleep(20);
-    }
-    instrumentation.waitForIdleSync();
-  }
-
-  /** Holds the space bar, then drags by these characters and lines and lets go. */
+public class ImeCompatibilityTest extends ImeFixture {
   private void holdSpaceAndDrag(float columns, float rows) {
     Rect rect = keyboardBounds();
     float dp = context.getResources().getDisplayMetrics().density;
@@ -333,23 +36,14 @@ public final class ImeCompatibilityTest {
       float part = Math.min(i, steps) / (float) steps;
       MotionEvent event = MotionEvent.obtain(
           down, SystemClock.uptimeMillis(), action, x + dx * part, y + dy * part, 0);
-      event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-      assertTrue("Touch injection rejected", instrumentation.getUiAutomation().injectInputEvent(event, true));
-      event.recycle();
+      inject(event);
       SystemClock.sleep(i == 0 ? 800 : 20);
     }
     instrumentation.waitForIdleSync();
   }
 
   private void expectCursor(EditText field, int expected) {
-    AtomicReference<Integer> actual = new AtomicReference<>();
-    long deadline = SystemClock.uptimeMillis() + 2000;
-    do {
-      instrumentation.runOnMainSync(() -> actual.set(field.getSelectionStart()));
-      if (actual.get() == expected) return;
-      SystemClock.sleep(30);
-    } while (SystemClock.uptimeMillis() < deadline);
-    assertEquals(expected, (int) actual.get());
+    await("cursor at " + expected, () -> onUi(field::getSelectionStart) == expected);
   }
 
   @Test
@@ -382,62 +76,18 @@ public final class ImeCompatibilityTest {
     tap(130f, 2440f);
   }
 
-  private void screenshot(String name) throws IOException {
-    shell("mkdir -p /sdcard/Download/ime-compat");
-    shell("screencap -p /sdcard/Download/ime-compat/" + name + ".png");
-    System.out.println("IME diagnostics " + name + ": " + keyboardBounds()
-        + "; windows=" + instrumentation.getUiAutomation().getWindows());
-  }
-
-  private void key(String label, boolean numpad) throws Exception {
-    if (!numpad) {
-      if (label.equals("Y")) label = "Z";
-      else if (label.equals("Z")) label = "Y";
-    }
-    JSONArray keys = numpad ? numpadKeys : letterKeys;
-    for (int i = 0; i < keys.length(); i++) {
-      JSONObject key = keys.getJSONObject(i);
-      if (!key.getString("label").equals(label)) continue;
-      JSONArray r = key.getJSONArray("rect");
-      tap((float) (r.getDouble(0) + r.getDouble(2)) / 2,
-          (float) (r.getDouble(1) + r.getDouble(3)) / 2);
-      return;
-    }
-    throw new AssertionError("Unknown key " + label);
-  }
-
-  private void expect(EditText field, String expected) {
-    AtomicReference<String> actual = new AtomicReference<>();
-    long deadline = SystemClock.uptimeMillis() + 3000;
-    do {
-      instrumentation.runOnMainSync(() -> actual.set(field.getText().toString()));
-      if (expected.equals(actual.get())) return;
-      SystemClock.sleep(30);
-    } while (SystemClock.uptimeMillis() < deadline);
-    assertEquals(expected, actual.get());
-  }
-
   @Test
-  public void globeCyclesAllLanguagesAndPreservesPerLanguageLayouts() {
+  public void globeRestoresTheEnglishLayoutAfterVietnamese() {
     EditText field = focus(R.id.test_message);
-    KeyboardSettings settings = new KeyboardSettings(context);
-    instrumentation.runOnMainSync(() -> {
-      settings.prefs.edit().putString("language", "en")
-          .putString("layout_hu", "QWERTY").putString("layout_fr", "AZERTY").commit();
-      java.util.List<String> codes = new java.util.ArrayList<>();
-      for (Languages.Language language : Languages.ALL) codes.add(language.code());
-      settings.setLanguages(codes);
-    });
+    var options = new KeyboardSettings(context);
+    options.setLanguages(List.of("en", "vi"));
+    options.setLanguage("en");
+    prefs.edit().putString("layout_en", "AZERTY").commit();
     instrumentation.waitForIdleSync();
-    int start = Languages.ALL.indexOf(Languages.get("en"));
-    for (int i = 1; i <= Languages.ALL.size(); i++) {
-      focus(R.id.test_message);
+    for (String language : List.of("vi", "en")) {
       tapGlobe();
-      String expected = Languages.ALL.get((start + i) % Languages.ALL.size()).code();
-      long deadline = SystemClock.uptimeMillis() + 2000;
-      while (!expected.equals(settings.language()) && SystemClock.uptimeMillis() < deadline)
-        SystemClock.sleep(20);
-      assertEquals(expected, settings.language());
+      await("language " + language, () -> options.language().equals(language));
+      assertEquals("en".equals(language) ? "AZERTY" : "QWERTY", options.layout());
     }
     expect(field, "");
   }
@@ -453,13 +103,20 @@ public final class ImeCompatibilityTest {
         - KeyboardProofView.STRIP / 2;
   }
 
-  /** Browsers ask for this in private windows: words, emoji and the microphone work, but nothing is kept. */
+  private void restoreClipboard(ClipboardManager clipboard, ClipData previous) {
+    prefs.edit().putBoolean("clipboard_suggest", false).commit();
+    instrumentation.runOnMainSync(() -> {
+      if (previous != null) clipboard.setPrimaryClip(previous);
+      else clipboard.clearPrimaryClip();
+    });
+  }
+
+  /** Browsers ask for this in private windows. */
   @Test
   public void aFieldThatAsksNotToLearnKeepsItsSuggestionsAndForgets() throws Exception {
     EditText message = focus(R.id.test_message);
     ClipboardManager clipboard = context.getSystemService(ClipboardManager.class);
-    AtomicReference<ClipData> previous = new AtomicReference<>();
-    instrumentation.runOnMainSync(() -> previous.set(clipboard.getPrimaryClip()));
+    ClipData previous = onUi(clipboard::getPrimaryClip);
     prefs.edit().putBoolean("suggestions", true).putBoolean("clipboard_suggest", true).putBoolean("autocorrect", true)
         .commit();
     try {
@@ -476,9 +133,8 @@ public final class ImeCompatibilityTest {
       SystemClock.sleep(300);
       tapStrip(1); // Where the clipboard list opens in other fields.
       SystemClock.sleep(300);
-      keyboardBounds();
+      assertEquals(offeredHeight, keyboardBounds().height());
       typeUntil(message, "teh ", "the ");
-      screenshot("no-learning-field");
       type("zorblax zorblax zorblax ");
       expect(message, "the zorblax zorblax zorblax ");
       key("emoji", false);
@@ -494,11 +150,7 @@ public final class ImeCompatibilityTest {
         assertFalse("No word", new String(java.nio.file.Files.readAllBytes(learned.toPath()), StandardCharsets.UTF_8)
             .contains("zorblax"));
     } finally {
-      prefs.edit().putBoolean("clipboard_suggest", false).commit();
-      instrumentation.runOnMainSync(() -> {
-        if (previous.get() == null) clipboard.clearPrimaryClip();
-        else clipboard.setPrimaryClip(previous.get());
-      });
+      restoreClipboard(clipboard, previous);
     }
   }
 
@@ -506,13 +158,13 @@ public final class ImeCompatibilityTest {
   @Test
   public void aCopiedPasswordIsInTheListButNotReadableInItsFile() throws Exception {
     ClipboardManager clipboard = context.getSystemService(ClipboardManager.class);
-    AtomicReference<ClipData> previous = new AtomicReference<>();
+    EditText field = focus(R.id.test_message);
+    ClipData previous = onUi(clipboard::getPrimaryClip);
     String password = "SYNTHETIC_PASSWORD", unmarked = "SYNTHETIC_UNMARKED";
     prefs.edit().putBoolean("clipboard_suggest", true).commit();
     try {
-      EditText field = focus(R.id.test_message);
+      focus(R.id.test_message);
       instrumentation.runOnMainSync(() -> {
-        previous.set(clipboard.getPrimaryClip());
         clipboard.setPrimaryClip(ClipData.newPlainText("synthetic test", unmarked));
       });
       SystemClock.sleep(300);
@@ -536,11 +188,7 @@ public final class ImeCompatibilityTest {
       assertTrue(item.performAction(AccessibilityNodeInfo.ACTION_CLICK));
       expect(field, password);
     } finally {
-      prefs.edit().putBoolean("clipboard_suggest", false).commit(); // Which deletes the list.
-      instrumentation.runOnMainSync(() -> {
-        if (previous.get() == null) clipboard.clearPrimaryClip();
-        else clipboard.setPrimaryClip(previous.get());
-      });
+      restoreClipboard(clipboard, previous);
     }
   }
 
@@ -561,9 +209,8 @@ public final class ImeCompatibilityTest {
       shell("input keyevent KEYCODE_WAKEUP");
       focus(R.id.test_message);
       assertTrue(keyguard.isDeviceLocked());
-      screenshot("locked-phone");
       assertEquals("A locked phone hides suggestions and the clipboard", bare, keyboardBounds().height());
-      key("A", false);
+      type("a");
       expect(message, "a");
       // The owner enters the PIN, and everything is there again.
       for (int i = 0; i < 4 && keyguard.isDeviceLocked(); i++) {
@@ -582,29 +229,25 @@ public final class ImeCompatibilityTest {
     }
   }
 
-  private static void await(String what, java.util.function.BooleanSupplier done) {
-    long deadline = SystemClock.uptimeMillis() + 10000;
-    while (!done.getAsBoolean()) {
-      assertTrue("Timed out: " + what, SystemClock.uptimeMillis() < deadline);
-      SystemClock.sleep(50);
-    }
+  private void microphone() {
+    tap(1072, 2436);
   }
 
   @Test
-  public void decliningSpeechApprovalKeepsTypingLocal() throws Exception {
+  public void decliningDictationLeavesPermissionAndTypingAlone() throws Exception {
     EditText field = focus(R.id.test_message);
-    int microphoneBefore = context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO);
-    tap(1072, 2436);
-    appNode(context.getString(R.string.speech_consent_title));
-    assertTrue(String.valueOf(appNode(context.getString(R.string.speech_consent_message)).getText())
-        .contains("sends your voice and the dictated text to Google"));
-    assertTrue(appNode(context.getString(R.string.speech_consent_decline))
-        .performAction(AccessibilityNodeInfo.ACTION_CLICK));
+    String permission = android.Manifest.permission.RECORD_AUDIO;
+    int before = context.checkSelfPermission(permission);
+    microphone();
+    appNode(R.string.speech_consent_title);
+    var disclosure = appNode(R.string.speech_consent_message);
+    assertTrue(disclosure.getText().toString().contains("sends your voice and the dictated text to Google"));
+    click(appNode(R.string.speech_consent_decline));
     instrumentation.waitForIdleSync();
-    assertFalse(new KeyboardSettings(context).enabled(MicPermissionActivity.CONSENT_KEY, false));
-    assertEquals(microphoneBefore, context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO));
+    assertFalse(prefs.getBoolean(MicPermissionActivity.CONSENT_KEY, false));
+    assertEquals(before, context.checkSelfPermission(permission));
     focus(R.id.test_message);
-    key("A", false);
+    type("a");
     expect(field, "a");
   }
 
@@ -616,16 +259,14 @@ public final class ImeCompatibilityTest {
     EditText field = focus(R.id.test_message);
     int base = keyboardBounds().height();
     assertTrue("A normal field reserves the strip before typing", base > sensitive);
-    key("H", false);
+    type("h");
     expect(field, "h");
     assertEquals(base, keyboardBounds().height());
-    key("space", false);
+    type(" ");
     expect(field, "h ");
     SystemClock.sleep(2300);
     assertEquals(base, keyboardBounds().height());
-    instrumentation.runOnMainSync(() -> field.getText().clear());
-    instrumentation.waitForIdleSync();
-    SystemClock.sleep(300);
+    write(field, "");
     assertEquals(base, keyboardBounds().height());
   }
 
@@ -637,10 +278,9 @@ public final class ImeCompatibilityTest {
     EditText field = focus(R.id.test_message);
     int strip = keyboardBounds().height();
     assertTrue("The clipboard alone keeps the strip", strip > bare);
-    for (char ch : "HELLO".toCharArray()) key(String.valueOf(ch), false);
+    type("hello");
     expect(field, "hello");
     assertEquals("Typing must not hide the clipboard strip", strip, keyboardBounds().height());
-    screenshot("clipboard-only-strip");
     tap(589, KeyboardProofView.boardBottom(false)
         - KeyboardProofView.boardUnits(new KeyboardSettings(context), false)
         - KeyboardProofView.STRIP / 2);
@@ -649,46 +289,39 @@ public final class ImeCompatibilityTest {
   }
 
   @Test
-  public void literalTypingDeleteAndSelectionReplacement() throws Exception {
+  public void typingReplacesOnlyTheSelectedRange() throws Exception {
     EditText field = focus(R.id.test_message);
-    for (char ch : "HELLO".toCharArray()) key(String.valueOf(ch), false);
-    key("space", false);
+    type("hello ");
     expect(field, "hello ");
     key("delete", false);
     expect(field, "hello");
     instrumentation.runOnMainSync(() -> field.setSelection(1, 4));
-    key("A", false);
+    type("a");
     expect(field, "hao");
   }
 
   @Test
-  public void numericSearchActionAndEmojiInsertion() throws Exception {
+  public void changingFieldSwitchesBetweenNumpadSearchAndEmoji() throws Exception {
     EditText numeric = focus(R.id.test_number);
     key("1", true); key("2", true); key("3", true); key(".", true); key("0", true); key("delete", true);
     expect(numeric, "123.");
     EditText search = focus(R.id.test_search);
-    AtomicBoolean submitted = new AtomicBoolean();
-    instrumentation.runOnMainSync(() -> search.setOnEditorActionListener((view, action, event) -> {
-      submitted.set(action == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+    AtomicInteger action = new AtomicInteger();
+    instrumentation.runOnMainSync(() -> search.setOnEditorActionListener((view, id, event) -> {
+      action.set(id);
       return true;
     }));
     key("return", false);
-    long deadline = SystemClock.uptimeMillis() + 3000;
-    while (!submitted.get() && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(30);
-    assertTrue("Search editor action was not delivered", submitted.get());
+    await("search action", () -> action.get() == EditorInfo.IME_ACTION_SEARCH);
     EditText message = focus(R.id.test_message);
     key("emoji", false);
-    AccessibilityNodeInfo emoji = imeNode("😀");
-    assertTrue(emoji.performAction(AccessibilityNodeInfo.ACTION_CLICK));
+    click(imeNode("😀"));
     expect(message, "😀");
   }
 
   private void openEmojiSearch() throws Exception {
     key("emoji", false);
-    assertTrue(imeNode(context.getString(R.string.search_emoji))
-        .performAction(AccessibilityNodeInfo.ACTION_CLICK));
-    instrumentation.waitForIdleSync();
-    imeNode(context.getString(R.string.keyboard_description));
+    click(imeNode(context.getString(R.string.search_emoji)));
     waitForSteadyKeyboard();
   }
 
@@ -697,7 +330,7 @@ public final class ImeCompatibilityTest {
    * letters, and a tap on one may get the next one that comes into its place.
    */
   private boolean searchShows(String keys) {
-    KeyboardSettings settings = new KeyboardSettings(context);
+    var settings = new KeyboardSettings(context);
     EmojiQuery query = new EmojiQuery();
     for (char key : keys.toCharArray()) query.type(String.valueOf(key), settings.language().equals("vi"));
     EmojiCatalog.Found found = EmojiCatalog.get(context).find(context, settings, query.text(), query.typed());
@@ -705,15 +338,13 @@ public final class ImeCompatibilityTest {
     for (EmojiCatalog.Entry entry : found.emoji().subList(0, Math.min(5, found.emoji().size())))
       wanted.append('[').append(entry.emoji).append(']');
     long deadline = SystemClock.uptimeMillis() + 10000;
-    StringBuilder shown = new StringBuilder();
+    String shown;
     do {
-      shown.setLength(0);
-      for (AccessibilityWindowInfo window : instrumentation.getUiAutomation().getWindows())
-        if (window.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD) collectTexts(window.getRoot(), shown);
-      if (shown.indexOf(wanted.toString()) >= 0) return true;
-      SystemClock.sleep(50);
+      shown = imeLabels();
+      if (shown.contains(wanted)) return true;
+      SystemClock.sleep(40);
     } while (SystemClock.uptimeMillis() < deadline);
-    System.out.println("The emoji search shows " + shown + " and not " + wanted);
+    System.out.println("Expected " + wanted + " in " + shown);
     return false;
   }
 
@@ -721,47 +352,33 @@ public final class ImeCompatibilityTest {
   private void searchEmoji(String keys) throws Exception {
     type(keys);
     if (searchShows(keys)) return;
-    screenshot("emoji-search-failed");
+    instrumentation.waitForIdleSync();
     for (int i = 0; i < keys.length(); i++) key("delete", false);
     type(keys);
     assertTrue("Nothing found for " + keys, searchShows(keys));
   }
 
   @Test
-  public void emojiSearchShowsMatchingResultsAndInsertsSelection() throws Exception {
-    EditText message = focus(R.id.test_message);
+  public void choosingAHeartReplacesTheSearchWithOneEmoji() throws Exception {
+    EditText field = focus(R.id.test_message);
     openEmojiSearch();
     searchEmoji("heart");
     assertTrue(imeNode("❤️").performAction(AccessibilityNodeInfo.ACTION_CLICK));
-    expect(message, "❤️");
+    expect(field, "❤️");
   }
 
   @Test
   public void lateDeliveredGlobeTapSwitchesLanguageNotTheKeyboardPicker() throws Exception {
-    KeyboardSettings settings = new KeyboardSettings(context);
+    var settings = new KeyboardSettings(context);
     String previousLanguage = settings.language(), previousCycle = prefs.getString("languages", "");
     settings.setLanguages(List.of("en", "vi"));
     settings.setLanguage("en");
     try {
-      focus(R.id.test_message);
-      Rect rect = keyboardBounds();
-      float x = rect.left + 127.5f * rect.width() / 1179f;
-      float y = designToScreenY(rect, 2436f);
-      long down = SystemClock.uptimeMillis();
-      // A 30 ms tap whose release reaches the keyboard 700 ms late, as on a busy device.
-      MotionEvent press = MotionEvent.obtain(down, down, MotionEvent.ACTION_DOWN, x, y, 0);
-      MotionEvent release = MotionEvent.obtain(down, down + 30, MotionEvent.ACTION_UP, x, y, 0);
-      for (MotionEvent event : new MotionEvent[] {press, release}) {
-        event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-        if (event == release) SystemClock.sleep(700);
-        assertTrue("Touch injection rejected", instrumentation.getUiAutomation().injectInputEvent(event, true));
-        event.recycle();
-      }
-      instrumentation.waitForIdleSync();
-      assertEquals("vi", new KeyboardSettings(context).language());
-      AtomicBoolean focused = new AtomicBoolean();
-      instrumentation.runOnMainSync(() -> focused.set(activity.hasWindowFocus()));
-      assertTrue("A keyboard picker took the window focus", focused.get());
+      EditText field = focus(R.id.test_message);
+      press(127.5f, 2436, 30, 700);
+      await("Vietnamese", () -> "vi".equals(settings.language()));
+      assertTrue("The keyboard picker took focus", onUi(field::hasWindowFocus));
+      expect(field, "");
     } finally {
       prefs.edit().putString("languages", previousCycle).putString("language", previousLanguage).commit();
     }
@@ -769,19 +386,17 @@ public final class ImeCompatibilityTest {
 
   @Test
   public void emojiStripScrollsBothWaysWithoutInserting() throws Exception {
-    EditText message = focus(R.id.test_message);
+    EditText field = focus(R.id.test_message);
     key("emoji", false);
-    assertTrue(imeNode(context.getString(R.string.emoji_people))
-        .performAction(AccessibilityNodeInfo.ACTION_CLICK));
+    click(imeNode(context.getString(R.string.emoji_people)));
     Rect first = new Rect();
     imeNode("😀").getBoundsInScreen(first);
     // One strip for every category: a swipe glides past the first faces without paging.
     swipeEmoji(first.centerY(), true);
     imeNodeGone("😀");
-    swipeEmoji(first.centerY(), false);
-    swipeEmoji(first.centerY(), false);
+    for (int attempt = 0; attempt < 2; attempt++) swipeEmoji(first.centerY(), false);
     assertNotNull(imeNode("😀"));
-    expect(message, "");
+    expect(field, "");
   }
 
   /** Swipes over the middles of these letter keys, about as fast as a practised thumb. */
@@ -798,17 +413,10 @@ public final class ImeCompatibilityTest {
   private void swipe(String keys, float low, Runnable halfway) throws Exception {
     float[] x = new float[keys.length()], y = new float[keys.length()];
     Rect rect = keyboardBounds();
-    for (int i = 0; i < keys.length(); i++) {
-      // The generated rows have Y and Z where a Hungarian keyboard has them.
-      char c = keys.charAt(i);
-      String label = c == 'y' ? "Z" : c == 'z' ? "Y" : String.valueOf(Character.toUpperCase(c));
-      for (int k = 0; k < letterKeys.length(); k++) {
-        JSONObject key = letterKeys.getJSONObject(k);
-        if (!key.getString("label").equals(label)) continue;
-        JSONArray r = key.getJSONArray("rect");
-        x[i] = rect.left + (float) (r.getDouble(0) + r.getDouble(2)) / 2 * rect.width() / 1179f;
-        y[i] = designToScreenY(rect, (float) (r.getDouble(1) + r.getDouble(3)) / 2 + (i == 0 ? low : 0));
-      }
+    for (int i = 0; i < keys.length(); ++i) {
+      float[] point = middle(String.valueOf(Character.toUpperCase(keys.charAt(i))));
+      x[i] = rect.left + point[0] * rect.width() / 1179f;
+      y[i] = designToScreenY(rect, point[1] + (i == 0 ? low : 0));
     }
     long down = SystemClock.uptimeMillis();
     int steps = 14 * (keys.length() - 1);
@@ -821,9 +429,7 @@ public final class ImeCompatibilityTest {
       // The time in the events is the swipe's own, however late a busy emulator delivers them.
       MotionEvent event = MotionEvent.obtain(down, down + 10L * i, action,
           x[from] + (x[from + 1] - x[from]) * part, y[from] + (y[from + 1] - y[from]) * part, 0);
-      event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-      assertTrue("Touch injection rejected", instrumentation.getUiAutomation().injectInputEvent(event, true));
-      event.recycle();
+      inject(event);
       if (i == steps / 2) halfway.run();
       SystemClock.sleep(Math.max(0, down + 10L * i - SystemClock.uptimeMillis()));
     }
@@ -845,18 +451,9 @@ public final class ImeCompatibilityTest {
     }
     MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, fingers.length, properties, coords,
         0, 0, 1, 1, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
-    assertTrue("Touch injection rejected", instrumentation.getUiAutomation().injectInputEvent(event, true));
-    event.recycle();
+    inject(event);
   }
 
-  private float[] middle(String label) throws Exception {
-    for (int i = 0; i < letterKeys.length(); i++) {
-      if (!letterKeys.getJSONObject(i).getString("label").equals(label)) continue;
-      JSONArray r = letterKeys.getJSONObject(i).getJSONArray("rect");
-      return new float[] {(float) (r.getDouble(0) + r.getDouble(2)) / 2, (float) (r.getDouble(1) + r.getDouble(3)) / 2};
-    }
-    throw new AssertionError("Unknown key " + label);
-  }
 
   /** Two thumbs in fast typing: the second one is down before the first is let go of. Places are in the layout. */
   private void overlap(float[] first, float[] second) {
@@ -935,7 +532,7 @@ public final class ImeCompatibilityTest {
     key(numbers, "1");
     key(numbers, "return");
     key(numbers, "ABC");
-    key("A", false);
+    type("a");
     expect(field, "Hi1\nA");
     key("123", false);
     key(numbers, "2");
@@ -1011,7 +608,6 @@ public final class ImeCompatibilityTest {
       });
     });
     focus(R.id.test_search);
-    screenshot("return-label");
     key("return", false);
     await("the action", () -> asked.get() >= 0);
     assertEquals(4242, asked.get());
@@ -1037,12 +633,10 @@ public final class ImeCompatibilityTest {
     write(field, "anh ");
     type("tim");
     SystemClock.sleep(400);
-    screenshot("emoji-suggestion");
     tapStrip(2);
     expect(field, "anh ❤️ ");
     type("tim ");
     SystemClock.sleep(400);
-    screenshot("emoji-after-the-word");
     tapStrip(2);
     expect(field, "anh ❤️ tim ❤️ ");
     write(field, "");
@@ -1070,7 +664,7 @@ public final class ImeCompatibilityTest {
     swipe("keyboard");
     expect(field, "hello keyboard");
     // A letter that is only tapped starts the next word.
-    key("A", false);
+    type("a");
     expect(field, "hello keyboard a");
   }
 
@@ -1093,9 +687,9 @@ public final class ImeCompatibilityTest {
     focusInVietnamese();
     // Android files its own language on the way back, but tells the keyboard only some of the time.
     for (int i = 0; i < 6; i++) {
-      shell("ime set " + quote(other));
+      shell("ime set " + argument(other));
       SystemClock.sleep(300);
-      shell("ime set " + quote(component));
+      shell("ime set " + argument(component));
       SystemClock.sleep(600);
       assertEquals("After visit " + (i + 1), "vi", prefs.getString("language", null));
     }
@@ -1114,7 +708,7 @@ public final class ImeCompatibilityTest {
     expect(field, "chào không được");
     swipe("vcl");
     expect(field, "chào không được vcl");
-    key("space", false);
+    type(" ");
     expect(field, "chào không được vcl ");
   }
 
@@ -1136,13 +730,13 @@ public final class ImeCompatibilityTest {
     String other = java.util.Arrays.stream(shell("ime list -s").split("\\s+"))
         .filter(ime -> ime.contains("LatinIME")).findFirst().orElse(null);
     org.junit.Assume.assumeNotNull(other);
-    for (int i = 0; i < 3; i++) {
+    for (int turn = 0; turn < 3; ++turn) {
       EditText field = focusInVietnamese();
       write(field, "");
       type("zorblax");
-      shell("ime set " + quote(other));
+      shell("ime set " + argument(other));
       SystemClock.sleep(700);
-      shell("ime set " + quote(component));
+      shell("ime set " + argument(component));
       SystemClock.sleep(700);
     }
     EditText field = focus(R.id.test_message);
@@ -1279,28 +873,7 @@ public final class ImeCompatibilityTest {
   }
 
   private void hold(float designX, float designY) {
-    Rect rect = keyboardBounds();
-    float x = rect.left + designX * rect.width() / 1179f, y = designToScreenY(rect, designY);
-    long down = SystemClock.uptimeMillis();
-    for (int action : new int[] {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
-      MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0);
-      event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-      assertTrue("Touch injection rejected", instrumentation.getUiAutomation().injectInputEvent(event, true));
-      event.recycle();
-      SystemClock.sleep(action == MotionEvent.ACTION_DOWN ? 800 : 50);
-    }
-    instrumentation.waitForIdleSync();
-  }
-
-  /** A key of another page than the letters. */
-  private void key(JSONArray keys, String label) throws Exception {
-    for (int i = 0; i < keys.length(); i++) {
-      JSONArray r = keys.getJSONObject(i).getJSONArray("rect");
-      if (!keys.getJSONObject(i).getString("label").equals(label)) continue;
-      tap((float) (r.getDouble(0) + r.getDouble(2)) / 2, (float) (r.getDouble(1) + r.getDouble(3)) / 2);
-      return;
-    }
-    throw new AssertionError("Unknown key " + label);
+    press(designX, designY, 800, 0);
   }
 
   @Test
@@ -1342,9 +915,7 @@ public final class ImeCompatibilityTest {
     for (int action : new int[] {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
       MotionEvent event =
           MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, delete.exactCenterX(), delete.exactCenterY(), 0);
-      event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-      assertTrue(instrumentation.getUiAutomation().injectInputEvent(event, true));
-      event.recycle();
+      inject(event);
       if (action == MotionEvent.ACTION_DOWN) SystemClock.sleep(1000);
     }
     instrumentation.waitForIdleSync();
@@ -1378,7 +949,6 @@ public final class ImeCompatibilityTest {
     instrumentation.runOnMainSync(() -> assertEquals("Until the next word", 0, lines(field)));
     instrumentation.runOnMainSync(() -> field.setSelection(2));
     SystemClock.sleep(500);
-    screenshot("changed-word-touched");
     tap(196, KeyboardProofView.boardBottom(false)
         - KeyboardProofView.boardUnits(new KeyboardSettings(context), false)
         - KeyboardProofView.STRIP / 2);
@@ -1398,11 +968,11 @@ public final class ImeCompatibilityTest {
       instrumentation.runOnMainSync(() -> field.setText(""));
       SystemClock.sleep(500);
       for (char ch : "THEIR".toCharArray()) key(String.valueOf(ch), false);
-      key("space", false);
+      type(" ");
       SystemClock.sleep(100);
       for (char ch : "IS".toCharArray()) key(String.valueOf(ch), false);
       SystemClock.sleep(300);
-      key("space", false);
+      type(" ");
       SystemClock.sleep(200);
       AtomicReference<String> now = new AtomicReference<>();
       instrumentation.runOnMainSync(() -> now.set(field.getText().toString()));
@@ -1411,9 +981,9 @@ public final class ImeCompatibilityTest {
     assertEquals("there is ", typed);
     key("delete", false);
     expect(field, "their is");
-    key("space", false);
+    type(" ");
     expect(field, "their is ");
-    key("A", false);
+    type("a");
     expect(field, "their is a");
   }
 
@@ -1430,7 +1000,6 @@ public final class ImeCompatibilityTest {
     instrumentation.runOnMainSync(() -> visible.set(message.isCursorVisible()));
     assertFalse("The app's cursor is hidden while its field gets nothing", visible.get());
     type("vui");
-    screenshot("emoji-search-cursor");
     imeNode(context.getString(R.string.cancel)).performAction(AccessibilityNodeInfo.ACTION_CLICK);
     SystemClock.sleep(400);
     instrumentation.runOnMainSync(() -> visible.set(message.isCursorVisible()));
@@ -1451,7 +1020,6 @@ public final class ImeCompatibilityTest {
     searchEmoji("cuwowif");
     imeNode("cười");
     AccessibilityNodeInfo laughing = imeNode("😂");
-    screenshot("emoji-search-vietnamese");
     assertTrue(laughing.performAction(AccessibilityNodeInfo.ACTION_CLICK));
     expect(message, "😂");
   }
@@ -1469,50 +1037,36 @@ public final class ImeCompatibilityTest {
   }
 
   private void imeNodeGone(String text) {
-    long deadline = SystemClock.uptimeMillis() + 4000;
-    do {
-      boolean found = false;
-      for (AccessibilityWindowInfo window : instrumentation.getUiAutomation().getWindows())
-        if (window.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD
-            && findNode(window.getRoot(), text) != null) found = true;
-      if (!found) return;
-      SystemClock.sleep(50);
-    } while (SystemClock.uptimeMillis() < deadline);
-    throw new AssertionError("IME node still shown: " + text);
+    await("dismissal of " + text, () -> visible(AccessibilityWindowInfo.TYPE_INPUT_METHOD, text) == null);
   }
 
-  private void swipeEmoji(float y, boolean left) {
-    float width = context.getResources().getDisplayMetrics().widthPixels;
+  private void swipeEmoji(int y, boolean left) {
+    int width = context.getResources().getDisplayMetrics().widthPixels;
+    float start = width * (left ? .8f : .2f), delta = width - 2 * start;
     long down = SystemClock.uptimeMillis();
-    for (int i = 0; i <= 12; i++) {
-      float progress = i / 12f;
-      float x = width * (left ? .8f - .6f * progress : .2f + .6f * progress);
-      int action = i == 0 ? MotionEvent.ACTION_DOWN : i == 12 ? MotionEvent.ACTION_UP : MotionEvent.ACTION_MOVE;
-      MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0);
-      event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-      assertTrue(instrumentation.getUiAutomation().injectInputEvent(event, true));
-      event.recycle();
+    for (int frame = 0; frame <= 12; ++frame) {
+      int action = frame == 0 ? MotionEvent.ACTION_DOWN : frame == 12 ? MotionEvent.ACTION_UP : MotionEvent.ACTION_MOVE;
+      inject(MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, start + delta * frame / 12, y, 0));
       SystemClock.sleep(15);
     }
     instrumentation.waitForIdleSync();
   }
 
   @Test
-  public void heartCategoryStartsWithHearts() throws Exception {
+  public void symbolsOpenAtTheHeartGroup() throws Exception {
     focus(R.id.test_message);
     key("emoji", false);
-    assertTrue(imeNode(context.getString(R.string.emoji_symbols))
-        .performAction(AccessibilityNodeInfo.ACTION_CLICK));
-    assertNotNull(imeNode("💘"));
-    assertNotNull(imeNode("❤️"));
+    click(imeNode(context.getString(R.string.emoji_symbols)));
+    imeNode("💘");
+    imeNode("❤️");
   }
 
   /** The recognizer fails once, hears a sentence and then nothing: see the fixture's sessions. */
   @Test
-  public void dictationStreamsIntoTheEditorBeforeFinalResultWithoutDuplicatingText() throws Exception {
+  public void finalTranscriptReplacesTheComposingPartial() throws Exception {
     withSyntheticSpeech(() -> {
       EditText field = focus(R.id.test_message);
-      tap(1072, 2436);
+      microphone();
       expect(field, "próba");
       assertEquals("Partial recognition must already be composing in the real editor", 0,
           composingStart(field));
@@ -1523,7 +1077,7 @@ public final class ImeCompatibilityTest {
       // the tap would only stop the first. Slow emulators need their time for it.
       SystemClock.sleep(1800);
       expect(field, "próba beszéd");
-      tap(1072, 2436);
+      microphone();
       expect(field, "próba beszéd próba");
     });
   }
@@ -1554,7 +1108,7 @@ public final class ImeCompatibilityTest {
   public void sendingOrMovingTheCursorEndsDictation() throws Exception {
     withSyntheticSpeech(() -> {
       EditText field = focus(R.id.test_message);
-      tap(1072, 2436);
+      microphone();
       expect(field, "próba");
       // An app takes the text when its own Send button is tapped and empties the field.
       instrumentation.runOnMainSync(() -> field.setText(""));
@@ -1565,7 +1119,7 @@ public final class ImeCompatibilityTest {
     });
     withSyntheticSpeech(() -> {
       EditText field = focus(R.id.test_message);
-      tap(1072, 2436);
+      microphone();
       expect(field, "próba");
       instrumentation.runOnMainSync(() -> field.setSelection(2));
       SystemClock.sleep(400);
@@ -1580,25 +1134,25 @@ public final class ImeCompatibilityTest {
   }
 
   private void withSyntheticSpeech(Check check) throws Exception {
-    String previousEngine = shell("settings get secure voice_recognition_service").trim();
+    String original = secure("voice_recognition_service");
     String testPackage = instrumentation.getContext().getPackageName();
-    String engine = new ComponentName(testPackage, SyntheticRecognitionService.class.getName())
-        .flattenToShortString();
+    String engine = new ComponentName(testPackage, SyntheticRecognitionService.class.getName()).flattenToShortString();
+    String useFixture = "settings put secure voice_recognition_service " + argument(engine);
     String key = Secret.GOOGLE.read(context);
     try {
       Secret.GOOGLE.forget(context);
-      shell("settings put secure voice_recognition_service " + quote(engine));
+      shell(useFixture);
       // After the fixture was stopped Android may go back to a recognizer of its own a moment later.
       long deadline = SystemClock.uptimeMillis() + 5000;
       for (int kept = 0; kept < 8 && SystemClock.uptimeMillis() < deadline; kept++, SystemClock.sleep(100))
         if (!engine.equals(shell("settings get secure voice_recognition_service").trim())) {
-          shell("settings put secure voice_recognition_service " + quote(engine));
+          shell(useFixture);
           kept = 0;
         }
-      instrumentation.getUiAutomation().grantRuntimePermission(context.getPackageName(),
-          android.Manifest.permission.RECORD_AUDIO);
-      instrumentation.getUiAutomation().grantRuntimePermission(testPackage,
-          android.Manifest.permission.RECORD_AUDIO);
+      assertEquals(engine, secure("voice_recognition_service"));
+      for (String client : List.of(context.getPackageName(), testPackage)) {
+        instrumentation.getUiAutomation().grantRuntimePermission(client, android.Manifest.permission.RECORD_AUDIO);
+      }
       // Without a key for the online model, dictation is the phone's own.
       prefs.edit().putBoolean(MicPermissionActivity.CONSENT_KEY, true).putBoolean("online_asked", true).commit();
       check.run();
@@ -1606,11 +1160,8 @@ public final class ImeCompatibilityTest {
       if (!key.isEmpty()) Secret.GOOGLE.save(context, key);
       // The fixture runs in a process of its own, which starts its sessions anew.
       shell("am force-stop " + testPackage);
-      if (previousEngine.isEmpty() || previousEngine.equals("null"))
-        shell("settings delete secure voice_recognition_service");
-      else shell("settings put secure voice_recognition_service " + quote(previousEngine));
-      // Revoking a runtime permission would kill this instrumentation process.
-      // The disposable test target is uninstalled by the connected-test runner.
+      shell(original.isEmpty() || original.equals("null") ? "settings delete secure voice_recognition_service"
+          : "settings put secure voice_recognition_service " + argument(original));
     }
   }
 
@@ -1620,34 +1171,25 @@ public final class ImeCompatibilityTest {
   }
 
   private int composingStart(EditText field) {
-    AtomicInteger composing = new AtomicInteger(-1);
-    instrumentation.runOnMainSync(() -> composing.set(
-        android.view.inputmethod.BaseInputConnection.getComposingSpanStart(field.getText())));
-    return composing.get();
+    return onUi(() -> BaseInputConnection.getComposingSpanStart(field.getText()));
   }
 
   @Test
-  public void passwordStaysLiteralAndDoesNotOpenSpeechConsent() throws Exception {
-    prefs.edit().putBoolean("autocorrect", true).putBoolean("suggestions", true).commit();
-    EditText field = focus(R.id.test_password);
-    for (char ch : "HOGZ".toCharArray()) key(String.valueOf(ch), false);
-    key("space", false);
-    expect(field, "hogz ");
-    screenshot("password-before-mic");
-    tap(1072, 2436);
+  public void passwordRejectsCorrectionsAndTheMicrophone() throws Exception {
+    prefs.edit().putBoolean("suggestions", true).putBoolean("autocorrect", true).commit();
+    EditText password = focus(R.id.test_password);
+    type("hogz ");
+    expect(password, "hogz ");
+    microphone();
     instrumentation.getUiAutomation().waitForIdle(200, 3000);
-    assertFalse(new KeyboardSettings(context).enabled(MicPermissionActivity.CONSENT_KEY, false));
-    for (AccessibilityWindowInfo window : instrumentation.getUiAutomation().getWindows())
-      if (window.getType() == AccessibilityWindowInfo.TYPE_APPLICATION)
-        assertNull("Password field opened external speech approval",
-            findNode(window.getRoot(), context.getString(R.string.speech_consent_title)));
-    screenshot("password-after-mic");
-    expect(field, "hogz ");
+    assertFalse(prefs.getBoolean(MicPermissionActivity.CONSENT_KEY, false));
+    assertNull(visible(AccessibilityWindowInfo.TYPE_APPLICATION, context.getString(R.string.speech_consent_title)));
+    expect(password, "hogz ");
     keyboardBounds();
   }
 
   private void write(EditText field, String text) {
-    instrumentation.runOnMainSync(
+      instrumentation.runOnMainSync(
         () -> {
           field.setText(text);
           field.setSelection(field.length());
@@ -1751,24 +1293,24 @@ public final class ImeCompatibilityTest {
     String[] others = {"com.google.android.as", "com.google.android.tts"};
     var asked = new Instrumentation.ActivityMonitor(MicPermissionActivity.class.getName(), null, false);
     try {
-      for (String other : others) shell("pm disable-user --user 0 " + quote(other));
+      for (String other : others) shell("pm disable-user --user 0 " + argument(other));
       withSyntheticSpeech(() -> {
-        shell("settings put global " + quote(SyntheticRecognitionService.REFUSES) + " 1");
+        shell("settings put global " + argument(SyntheticRecognitionService.REFUSES) + " 1");
         instrumentation.addMonitor(asked);
         EditText field = focus(R.id.test_message);
-        tap(1072, 2436);
+        microphone();
         SystemClock.sleep(3000);
         assertEquals("The question about the microphone came up", 0, asked.getHits());
         type("ok");
         expect(field, "ok");
-        shell("settings put global " + quote(SyntheticRecognitionService.REFUSES) + " 0");
-        tap(1072, 2436);
+        shell("settings put global " + argument(SyntheticRecognitionService.REFUSES) + " 0");
+        microphone();
         expect(field, "ok próba");
       });
     } finally {
       instrumentation.removeMonitor(asked);
-      shell("settings delete global " + quote(SyntheticRecognitionService.REFUSES));
-      for (String other : others) shell("pm enable --user 0 " + quote(other));
+      shell("settings delete global " + argument(SyntheticRecognitionService.REFUSES));
+      for (String other : others) shell("pm enable --user 0 " + argument(other));
     }
   }
 
@@ -1882,11 +1424,9 @@ public final class ImeCompatibilityTest {
     imeNode(context.getString(R.string.emoji_food));
     assertNotNull("The panel shows what was found", imeNode("❤️"));
     imeNode("heart");
-    shell("screencap -p /sdcard/Download/ime-compat/emoji-search-in-the-panel.png");
     assertTrue(imeNode(context.getString(R.string.emoji_food)).performAction(AccessibilityNodeInfo.ACTION_CLICK));
     imeNodeGone("heart");
     assertTrue(imeNode(context.getString(R.string.search_emoji)).performAction(AccessibilityNodeInfo.ACTION_CLICK));
-    imeNode(context.getString(R.string.keyboard_description));
     waitForSteadyKeyboard();
     imeNodeGone("heart");
     searchEmoji("dog");
@@ -1900,7 +1440,7 @@ public final class ImeCompatibilityTest {
     withSyntheticSpeech(() -> {
       prefs.edit().putString("languages", "en,vi").commit();
       EditText field = focus(R.id.test_message);
-      tap(1072, 2436);
+      microphone();
       expect(field, "próba");
       assertEquals(0, composingStart(field));
       tapGlobe();

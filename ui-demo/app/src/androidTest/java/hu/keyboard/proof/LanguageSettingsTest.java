@@ -3,7 +3,8 @@ package hu.keyboard.proof;
 
 import static org.junit.Assert.*;
 
-import android.app.LocaleManager;
+import android.app.Instrumentation;
+import android.app.LocaleConfig;
 import android.content.*;
 import android.content.res.Configuration;
 import android.os.LocaleList;
@@ -11,75 +12,85 @@ import android.view.View;
 import android.view.inputmethod.*;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
+import java.lang.reflect.Field;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
+/** The languages of the interface and those to type in, and how the pages of the settings come and go. */
 @RunWith(AndroidJUnit4.class)
 public final class LanguageSettingsTest {
-  private final Context target = InstrumentationRegistry.getInstrumentation().getTargetContext();
+  private final Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
+  private final Context target = instrumentation.getTargetContext();
+
+  /** What is to be filled into a text, such as "%1$s", in the order of the alphabet. */
+  private static List<String> gaps(String text) {
+    List<String> gaps = new ArrayList<>();
+    for (Matcher gap = Pattern.compile("%(\\d+\\$)?[a-z%]").matcher(text); gap.find(); ) gaps.add(gap.group());
+    Collections.sort(gaps);
+    return gaps;
+  }
 
   @Test
-  public void everyInterfaceLocaleLoadsItsOwnResourcesAndFormatsArguments() {
+  public void theInterfaceHasItsTextsInEachLanguage() throws Exception {
     String[] titles = {"Settings", "Cài đặt"};
     List<Languages.Language> translated = Languages.interfaceLanguages();
     assertEquals(titles.length, translated.size());
+    Context english = null;
     for (int i = 0; i < translated.size(); i++) {
       Configuration config = new Configuration(target.getResources().getConfiguration());
       config.setLocales(LocaleList.forLanguageTags(translated.get(i).speech()));
       Context localized = target.createConfigurationContext(config);
+      if (i == 0) english = localized;
       assertEquals(translated.get(i).code(), titles[i], localized.getString(R.string.settings));
       String height = localized.getString(R.string.default_accessibility, "Height", 100, "percent");
       assertTrue(height, height.contains("Height") && height.contains("100") && height.contains("percent"));
       assertFalse(height, height.contains("%"));
       assertEquals("No stray resource quotes", height, height.replace("\"", ""));
-      assertTrue(localized.getString(R.string.privacy_summary).contains("GitHub"));
-      assertTrue(localized.getString(R.string.speech_consent_message).contains("Google"));
-      if (i != 0) {
-        Configuration english = new Configuration(config);
-        english.setLocales(LocaleList.forLanguageTags("en-US"));
-        assertNotEquals(target.createConfigurationContext(english).getString(R.string.speech_consent_message),
-            localized.getString(R.string.speech_consent_message));
+      for (Field text : R.string.class.getFields()) {
+        String here = localized.getString(text.getInt(null)), there = english.getString(text.getInt(null));
+        assertFalse(text.getName() + " is empty", here.isBlank());
+        assertEquals(text.getName(), gaps(there), gaps(here));
       }
+      String privacy = localized.getString(R.string.privacy_summary);
+      for (String receiver : List.of("Google", "GitHub")) assertTrue(privacy, privacy.contains(receiver));
+      if (localized == english) continue;
+      for (int text : new int[] {R.string.privacy_summary, R.string.speech_consent_message})
+        assertNotEquals("Only in English", english.getString(text), localized.getString(text));
     }
   }
 
   @Test
   public void androidExposesExactlyTheTypingSubtypes() {
-    String component = new ComponentName(target, KeyboardService.class).flattenToShortString();
-    InputMethodInfo keyboard = target.getSystemService(InputMethodManager.class).getInputMethodList()
-        .stream().filter(info -> info.getId().equals(component)).findFirst().orElseThrow();
+    String id = new ComponentName(target, KeyboardService.class).flattenToShortString();
+    InputMethodInfo keyboard = null;
+    for (InputMethodInfo one : target.getSystemService(InputMethodManager.class).getInputMethodList())
+      if (one.getId().equals(id)) keyboard = one;
+    assertNotNull("Android does not know the keyboard", keyboard);
     assertEquals(Languages.ALL.size(), keyboard.getSubtypeCount());
-    Set<String> actual = new HashSet<>();
     for (int i = 0; i < keyboard.getSubtypeCount(); i++) {
-      InputMethodSubtype subtype = keyboard.getSubtypeAt(i);
-      assertTrue(subtype.isAsciiCapable());
-      actual.add(subtype.getLanguageTag());
+      InputMethodSubtype offered = keyboard.getSubtypeAt(i);
+      assertEquals("In the order of the settings", Languages.ALL.get(i).speech(), offered.getLanguageTag());
+      assertTrue(offered.getLanguageTag(), offered.isAsciiCapable());
     }
-    Set<String> expected = new HashSet<>();
-    for (Languages.Language language : Languages.ALL) expected.add(language.speech());
-    assertEquals(expected, actual);
-    LocaleList interfaces = new android.app.LocaleConfig(target).getSupportedLocales();
-    assertNotNull(interfaces);
+
+    // The languages that Android's settings offer for the texts of the app.
+    LocaleList choice = new LocaleConfig(target).getSupportedLocales();
+    Set<String> interfaces = new HashSet<>(), typingCodes = new HashSet<>();
+    for (int i = 0; i < choice.size(); i++) interfaces.add(choice.get(i).getLanguage());
     assertEquals(2, interfaces.size());
-    Set<String> interfaceCodes = new HashSet<>();
-    for (int i = 0; i < interfaces.size(); i++) interfaceCodes.add(interfaces.get(i).getLanguage());
-    Set<String> typingCodes = new HashSet<>();
     for (Languages.Language language : Languages.interfaceLanguages()) typingCodes.add(language.code());
-    assertEquals(typingCodes, interfaceCodes);
+    assertEquals(typingCodes, interfaces);
   }
 
   @Test
-  public void globeSelectionNormalizesAndRejectsAnEmptyCycleWithoutLosingSettings() {
+  public void theGlobeKeepsToRealLanguagesAndAlwaysHasOne() {
     String name = "language-test-" + System.nanoTime();
-    var prefs = target.getSharedPreferences(name, 0);
-    Context isolated = new ContextWrapper(target) {
-      @Override public android.content.SharedPreferences getSharedPreferences(String key, int mode) {
-        return prefs;
-      }
-    };
+    SharedPreferences prefs = target.getSharedPreferences(name, Context.MODE_PRIVATE);
     try {
-      KeyboardSettings settings = new KeyboardSettings(isolated);
+      KeyboardSettings settings = new KeyboardSettings(new OwnSettings(target, prefs));
       if (!List.of("en", "vi").contains(settings.language()))
         prefs.edit().putString("language", "en").commit();
       assertEquals("English leads, Vietnamese follows", List.of("en", "vi"), settings.languages());
@@ -90,33 +101,28 @@ public final class LanguageSettingsTest {
       settings.setLanguages(Arrays.asList("vi", "en", "vi", "unsupported"));
       assertEquals("The cycle follows the order Settings shows", List.of("en", "vi"), settings.languages());
       settings.setLanguage("en");
-      assertEquals("AZERTY", settings.layout());
+      assertEquals("English has kept its own", "AZERTY", settings.layout());
       settings.setLanguages(List.of("vi"));
       assertEquals("vi", settings.language());
       assertEquals("QWERTY", settings.layout());
       settings.setLanguage("en");
       assertEquals(List.of("en", "vi"), settings.languages());
-      try {
-        settings.setLanguages(List.of("unsupported"));
-        fail("An empty cycle was accepted");
-      } catch (IllegalArgumentException expected) {
+      for (List<String> none : List.of(List.<String>of(), List.of("unsupported"))) {
+        assertThrows("None at all", IllegalArgumentException.class, () -> settings.setLanguages(none));
         assertEquals(List.of("en", "vi"), settings.languages());
         assertEquals("en", settings.language());
       }
-    } finally { target.deleteSharedPreferences(name); }
+    } finally {
+      target.deleteSharedPreferences(name);
+    }
   }
 
   @Test
   public void androidChangesTheLanguageOnlyWhenItNamesAnotherOneThanBefore() {
     String name = "android-language-test-" + System.nanoTime();
-    var prefs = target.getSharedPreferences(name, 0);
-    Context isolated = new ContextWrapper(target) {
-      @Override public android.content.SharedPreferences getSharedPreferences(String key, int mode) {
-        return prefs;
-      }
-    };
+    SharedPreferences prefs = target.getSharedPreferences(name, Context.MODE_PRIVATE);
     try {
-      KeyboardSettings settings = new KeyboardSettings(isolated);
+      KeyboardSettings settings = new KeyboardSettings(new OwnSettings(target, prefs));
       settings.followAndroid("vi-VN");
       assertEquals("Nothing was chosen here before", "vi", settings.language());
 
@@ -143,18 +149,16 @@ public final class LanguageSettingsTest {
 
       for (String unknown : new String[] {null, "", "hu-HU"}) assertFalse(settings.followAndroid(unknown));
       assertFalse("Still English", settings.followAndroid("en-GB"));
-    } finally { target.deleteSharedPreferences(name); }
+    } finally {
+      target.deleteSharedPreferences(name);
+    }
   }
 
   @Test
   public void newInstallsBeginInLiquidGlassAndOthersKeepTheirLook() {
     String name = "style-test-" + System.nanoTime();
-    var prefs = target.getSharedPreferences(name, 0);
-    Context isolated = new ContextWrapper(target) {
-      @Override public android.content.SharedPreferences getSharedPreferences(String key, int mode) {
-        return prefs;
-      }
-    };
+    SharedPreferences prefs = target.getSharedPreferences(name, Context.MODE_PRIVATE);
+    Context isolated = new OwnSettings(target, prefs);
     try {
       assertTrue("A new install", new KeyboardSettings(isolated).liquidGlass());
       assertTrue("The next start", new KeyboardSettings(isolated).liquidGlass());
@@ -163,30 +167,30 @@ public final class LanguageSettingsTest {
       assertFalse("The start after it", new KeyboardSettings(isolated).liquidGlass());
       prefs.edit().clear().putBoolean("height_v2", true).putString("style", "glass").commit();
       assertTrue("Whoever chose it keeps it", new KeyboardSettings(isolated).liquidGlass());
-    } finally { target.deleteSharedPreferences(name); }
+    } finally {
+      target.deleteSharedPreferences(name);
+    }
   }
 
   @Test
   public void everyLanguageHasItsLayoutAndEmojiKeywords() {
     String name = "language-assets-test-" + System.nanoTime();
-    var prefs = target.getSharedPreferences(name, 0);
-    Context isolated = new ContextWrapper(target) {
-      @Override public android.content.SharedPreferences getSharedPreferences(String key, int mode) {
-        return prefs;
-      }
-    };
+    SharedPreferences prefs = target.getSharedPreferences(name, Context.MODE_PRIVATE);
+    KeyboardSettings settings = new KeyboardSettings(new OwnSettings(target, prefs));
     // Vietnamese has no CLDR keywords bundled yet; English ones apply.
     String[] queries = {"smile", "smile"};
     try {
-      KeyboardSettings settings = new KeyboardSettings(isolated);
-      for (int i = 0; i < Languages.ALL.size(); i++) {
+      assertEquals(Languages.ALL.size(), queries.length);
+      for (int i = 0; i < queries.length; i++) {
         Languages.Language language = Languages.ALL.get(i);
         prefs.edit().putString("language", language.code()).commit();
-        assertEquals(language.layouts().get(0), settings.layout());
-        assertFalse(language.code() + ": " + queries[i],
-            EmojiCatalog.get(target).filter(settings, 1, queries[i]).isEmpty());
+        assertEquals(language.name(), language.layouts().get(0), settings.layout());
+        List<EmojiCatalog.Entry> found = EmojiCatalog.get(target).filter(settings, 1, queries[i], language.code());
+        assertFalse(language.name() + " has no emoji for " + queries[i], found.isEmpty());
       }
-    } finally { target.deleteSharedPreferences(name); }
+    } finally {
+      target.deleteSharedPreferences(name);
+    }
   }
 
   private static boolean hasText(SettingsActivity activity, String label) {
@@ -219,7 +223,6 @@ public final class LanguageSettingsTest {
   @android.annotation.TargetApi(34)
   public void aPageThatChangesDuringABackSwipeStays() {
     org.junit.Assume.assumeTrue("A back swipe is not reported before", android.os.Build.VERSION.SDK_INT >= 34);
-    var instrumentation = InstrumentationRegistry.getInstrumentation();
     new KeyboardSettings(target).prefs.edit()
         .putBoolean("donate_prompt_shown", true).putBoolean("update_auto", false).commit();
     Intent intent = new Intent(target, SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -276,7 +279,6 @@ public final class LanguageSettingsTest {
   @Test
   @SuppressWarnings("deprecation")
   public void settingsSubpagesPopOnLegacyOnBackPressedAndFinishOnlyAtRoot() throws Exception {
-    var instrumentation = InstrumentationRegistry.getInstrumentation();
     new KeyboardSettings(target).prefs.edit()
         .putBoolean("donate_prompt_shown", true).putBoolean("update_auto", false).commit();
     Intent intent = new Intent(target, SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

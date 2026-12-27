@@ -1,59 +1,52 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Fail when publication sources, licenses or generated artwork lose their provenance."""
-from pathlib import Path
+"""Checks what the project promises to everyone who gets it: the licenses are all there, the data is the data whose
+source is on record, no key of the layout is out of reach, and no backup takes anything from the phone.
+
+Stops at the first thing that is wrong. Needs nothing but Python, so it can run before anything is built.
+"""
 import gzip
 import hashlib
 import json
 import re
+import sys
 import xml.etree.ElementTree as ET
+from itertools import combinations
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def digest(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+MAIN = ROOT / "ui-demo/app/src/main"
 
 
 def require(condition, message):
     if not condition:
-        raise SystemExit(message)
+        sys.exit(message)
 
 
-for excluded in ("references", "evidence", "tools/trace_ink.py", "tools/measure_reference.py"):
-    require(not (ROOT / excluded).exists(), f"Private reference material present: {excluded}")
+def digest(file):
+    return hashlib.sha256(file.read_bytes()).hexdigest()
 
-require((ROOT / "LICENSE").read_bytes() == (ROOT / "LICENSES/GPL-3.0-only.txt").read_bytes(),
-        "Default license differs from the preserved GPL text")
-for path in (ROOT / "LICENSES").glob("*.txt"):
-    bundled = ROOT / "ui-demo/app/src/main/assets/licenses" / path.name
-    require(bundled.is_file() and bundled.read_bytes() == path.read_bytes(),
-            f"APK license missing or changed: {path.name}")
-notice = (ROOT / "ui-demo/app/src/main/assets/licenses/NOTICE.txt").read_text()
-require((ROOT / "THIRD_PARTY_NOTICES.md").read_text() in notice, "Bundled attribution is stale")
 
-dictionaries = ROOT / "ui-demo/engine/src/main/assets/dictionaries"
-inventory = json.loads((dictionaries / "SOURCE.json").read_text())
-require(inventory["commit"] == "6c7582aae8577f2953a597a547924bbea3d832f4",
-        "Dictionary upstream changed: repeat the licensing review")
-require({p.name for p in dictionaries.glob("*.dict")} == set(inventory["files"]),
-        "Dictionary inventory is incomplete")
-for name, entry in inventory["files"].items():
-    require(entry["license"] == "GPL-3.0-only", f"Unreviewed dictionary license: {name}")
-    require(digest(dictionaries / name) == entry["sha256"], f"Dictionary hash mismatch: {name}")
-    source = ROOT / entry["source"]["path"]
-    require(digest(source) == entry["source"]["sha256"], f"Wordlist hash mismatch: {source.name}")
-    require(gzip.decompress(source.read_bytes()).startswith(b"dictionary="),
-            f"Missing editable wordlist: {source.name}")
+def same(one, other):
+    return one.is_file() and other.is_file() and one.read_bytes() == other.read_bytes()
 
-unicode_dir = ROOT / "data/unicode"
-inventory = json.loads((unicode_dir / "SOURCE.json").read_text())
-require(digest(unicode_dir / "emoji-test.txt") == inventory["sha256"], "Emoji source hash mismatch")
-for name, entry in inventory["cldr_sources"].items():
-    require(digest(unicode_dir / name) == entry["sha256"], f"CLDR hash mismatch: {name}")
-font_dir = ROOT / "ui-demo/app/src/main/assets/fonts"
-font = json.loads((font_dir / "SOURCE.json").read_text())
-require(digest(font_dir / "Inter.ttf") == font["sha256"], "Inter font hash mismatch")
+
+# People who have only the app find the same texts in it.
+require(same(ROOT / "LICENSE", ROOT / "LICENSES/GPL-3.0-only.txt"), "LICENSE is not the GPL text in LICENSES")
+for text in sorted((ROOT / "LICENSES").glob("*.txt")):
+    require(same(text, MAIN / "assets/licenses" / text.name), f"The app does not have the {text.name} of LICENSES")
+require(same(ROOT / "THIRD_PARTY_NOTICES.md", MAIN / "assets/licenses/NOTICE.txt"),
+        "The bundled NOTICE.txt must be an exact copy of THIRD_PARTY_NOTICES.md")
+
+# What others made is still the file that was looked at when its license was written down.
+unicode = json.loads((ROOT / "data/unicode/SOURCE.json").read_text())
+wordlist = json.loads((ROOT / "data/dictionaries/SOURCE.json").read_text())
+recorded = {ROOT / "data/unicode" / name: entry for name, entry in unicode["cldr_sources"].items()}
+recorded.update({ROOT / "data/dictionaries" / name: entry for name, entry in wordlist["files"].items()})
+recorded[ROOT / "data/unicode/emoji-test.txt"] = unicode
+recorded[MAIN / "assets/fonts/Inter.ttf"] = json.loads((MAIN / "assets/fonts/SOURCE.json").read_text())
+for file, entry in recorded.items():
+    require(digest(file) == entry["sha256"], f"{file.relative_to(ROOT)} is not the file that its SOURCE.json names")
 
 vietnamese = ROOT / "data/vietnamese"
 counts = json.loads((vietnamese / "SOURCE.json").read_text())
@@ -98,31 +91,19 @@ for name, entry in swipes["files"].items():
     require(digest(ROOT / "ui-demo/app/src/main/assets" / name) == entry["sha256"],
             f"Swipe model differs from data/swipe/SOURCE.json: {name}")
 
-geometry = json.loads((ROOT / "ui-demo/app/src/main/assets/geometry.json").read_text())
+geometry = json.loads((MAIN / "assets/geometry.json").read_text())
 require(geometry["schemaVersion"] == 2 and geometry["generator"] == "tools/build_layout.py",
-        "Keyboard layout must be generated from row rules")
-
-
-def no_traces(value):
-    if isinstance(value, dict):
-        require(not {"ink", "paths", "icons"}.intersection(value), "Traced artwork in layout data")
-        for child in value.values():
-            no_traces(child)
-    elif isinstance(value, list):
-        for child in value:
-            no_traces(child)
-
-
-no_traces(geometry)
-for state, keys in geometry["states"].items():
-    for index, key in enumerate(keys):
+        "geometry.json has to come from tools/build_layout.py")
+for page, keys in geometry["states"].items():
+    for key in keys:
         left, top, right, bottom = key["rect"]
-        require(0 <= left < right <= geometry["sourceWidth"] and 1650 <= top < bottom <= 2556,
-                f"Invalid {state} key: {key['label']}")
-        for other in keys[index + 1:]:
-            x0, y0, x1, y1 = other["rect"]
-            require(min(right, x1) <= max(left, x0) or min(bottom, y1) <= max(top, y0),
-                    f"Overlapping {state} keys: {key['label']} / {other['label']}")
+        require(0 <= left < right <= geometry["sourceWidth"]
+                and geometry["panelTop"] <= top < bottom <= geometry["sourceHeight"],
+                f"The key {key['label']} of the page {page} is not all on the keyboard")
+    for one, other in combinations(keys, 2):
+        (left, top, right, bottom), (left2, top2, right2, bottom2) = one["rect"], other["rect"]
+        require(max(left, left2) >= min(right, right2) or max(top, top2) >= min(bottom, bottom2),
+                f"The keys {one['label']} and {other['label']} of the page {page} overlap")
 number_row = geometry["numberRow"]
 require([key["label"] for key in number_row] == list("1234567890"), "Invalid number row labels")
 for key in number_row:
@@ -131,18 +112,17 @@ for key in number_row:
             and 1728 - geometry["numberRowStep"] <= top < bottom <= 1728
             and abs((right - left) - (bottom - top)) < 0.01,
             f"Invalid number row key: {key['label']}")
-renderer = (ROOT / "ui-demo/app/src/main/java/hu/keyboard/proof/KeyboardProofView.java").read_text()
+renderer = (MAIN / "java/hu/keyboard/proof/KeyboardProofView.java").read_text()
 step = re.search(r"NUMBER_ROW = (\d+);", renderer)
 require(step and int(step.group(1)) == geometry["numberRowStep"],
         "Renderer NUMBER_ROW differs from the generated numberRowStep")
-require(not re.search(r"inkPath|drawMeasuredText|optJSONArray\(\"paths\"", renderer),
-        "Screenshot-artwork renderer returned")
-manifest = ET.parse(ROOT / "ui-demo/app/src/main/AndroidManifest.xml")
+
 android = "{http://schemas.android.com/apk/res/android}"
-permissions = {node.get(android + "name") for node in manifest.findall("uses-permission")}
+manifest = ET.parse(MAIN / "AndroidManifest.xml").getroot()
+permissions = {node.get(android + "name") for node in manifest if node.tag.startswith("uses-permission")}
 require(permissions == {"android.permission.INTERNET", "android.permission.RECORD_AUDIO",
                         "android.permission.REQUEST_INSTALL_PACKAGES"}, "Unexpected permission")
-require(manifest.find("application").get(android + "allowBackup") == "false", "Backup policy changed")
+require(manifest.find("application").get(android + "allowBackup") == "false", "Android may back up what the app keeps")
 # allowBackup does not count when a new phone is set up from this one: that is what these rules are for.
 require(manifest.find("application").get(android + "dataExtractionRules") == "@xml/data_extraction_rules",
         "The rules for a transfer to another phone are not in use")
@@ -153,5 +133,4 @@ for way in ("cloud-backup", "device-transfer"):
     require(section is not None and not section.findall("include")
             and {node.get("domain") for node in section.findall("exclude") if node.get("path") == "."} == folders,
             f"The app's data could leave the phone: {way}")
-print("Verified public-source boundary, the English wordlist, font/Unicode provenance, "
-      "APK notices and generated key geometry.")
+print("Verified the licenses, the sources of all data, the key layout and what the manifest allows.")

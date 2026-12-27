@@ -2,8 +2,11 @@
 package hu.keyboard.proof;
 
 import android.content.Context;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.util.*;
@@ -14,9 +17,14 @@ import org.json.*;
  * whole words first: of the typing language with their marks, then without them, then of English.
  */
 public final class EmojiCatalog {
+  /** An emoji. With a skin tone it is one of its own. */
   public static final class Entry {
-    public final String emoji, name, keywords, key;
+    public final String emoji, name;
+    /** The emoji without skin tones, by which its variants belong together. */
+    public final String key;
+    /** The category of the panel that it is in, from 1 on. */
     public final int group;
+    /** For each language "one | two words". */
     private final Map<String, String> kw;
     /** The code of a flag's country, "us", and a short name that people use for it, "usa"; else "". */
     private final String country, nickname;
@@ -26,26 +34,19 @@ public final class EmojiCatalog {
      */
     private String english, englishPlain, ownLanguage, own, ownPlain;
 
-    Entry(JSONObject value) {
-      this(
-          value.optString("emoji"),
-          value.optString("name"),
-          languages(value.optJSONObject("kw")),
-          value.optInt("group"), value.optString("subgroup"));
+    /** Unicode has the hearts among the smileys. On a phone people look for them with the symbols. */
+    Entry(String emoji, String name, Map<String, String> kw, int group, String subgroup) {
+      this(emoji, name, kw, subgroup.equals("heart") ? SYMBOLS : group);
     }
 
     Entry(String emoji, String name, Map<String, String> kw, int group) {
-      this(emoji, name, kw, group, "");
-    }
-
-    Entry(String emoji, String name, Map<String, String> kw, int group, String subgroup) {
       this.emoji = emoji;
       this.name = name;
       this.kw = kw;
-      keywords = keywords("en");
-      this.group = "heart".equals(subgroup) ? 7 : group;
-      String base = emoji.replaceAll("[\\x{1F3FB}-\\x{1F3FF}]", "");
-      key = base.isEmpty() ? emoji : base;
+      this.group = group;
+      StringBuilder plain = new StringBuilder();
+      emoji.codePoints().filter(cp -> !isTone(cp)).forEach(plain::appendCodePoint);
+      key = plain.toString();
       country = country(emoji);
       nickname = NICKNAMES.getOrDefault(country, "");
     }
@@ -64,13 +65,18 @@ public final class EmojiCatalog {
           .replace("|flag: ", "|").replace("|cờ: ", "|");
     }
 
-    /** Active language keywords, then English ones, then the Unicode name. */
+    /** Whether everyone in the emoji has this skin tone, of those who have any. */
+    private boolean allIn(String tone) {
+      return emoji.contains(tone) && emoji.codePoints().filter(EmojiCatalog::isTone).allMatch(cp -> cp == tone.codePointAt(0));
+    }
+
+    /** All words for the emoji, "one | two words": those of a language, the English ones and its name. */
     public String keywords(String language) {
-      language = language.split("[-_]")[0].toLowerCase(Locale.ROOT);
-      String own = kw.getOrDefault(language, ""), en = kw.getOrDefault("en", "");
-      return (own.isEmpty() || language.equals("en") ? "" : own + " | ")
-          + (en.isEmpty() ? "" : en + " | ")
-          + name;
+      String code = language.split("[-_]")[0];
+      StringJoiner all = new StringJoiner(" | ");
+      if (!code.equals("en") && kw.containsKey(code)) all.add(kw.get(code));
+      if (kw.containsKey("en")) all.add(kw.get("en"));
+      return all.add(name).toString();
     }
 
     /** How well the keywords fit a search, 0 best, or {@link #NO}. */
@@ -123,16 +129,6 @@ public final class EmojiCatalog {
       }
       return best;
     }
-
-    private static Map<String, String> languages(JSONObject value) {
-      Map<String, String> result = new HashMap<>();
-      if (value != null)
-        for (Iterator<String> it = value.keys(); it.hasNext(); ) {
-          String lang = it.next();
-          result.put(lang, value.optString(lang));
-        }
-      return result;
-    }
   }
 
   /** Countries that go by other letters than those of their flags. */
@@ -164,39 +160,60 @@ public final class EmojiCatalog {
     }
   }
 
+  /** Where the settings keep the recent emoji, the last one first and with bars between them, and how many. */
+  private static final String RECENT = "emoji_recent";
+  private static final int RECENTS = 60;
+  /** The group of the symbols, and of skin tones and hair on their own: parts of emoji that nobody picks. */
+  private static final int SYMBOLS = 7, PARTS = 9;
+
   private static EmojiCatalog instance;
-  private final List<Entry> all = new ArrayList<>();
-  private final LinkedHashMap<String, List<Entry>> families = new LinkedHashMap<>();
-  private final Map<String, Entry> byEmoji = new HashMap<>();
+
+  /** The version of Unicode's emoji. */
   public final String version;
+  private final Map<String, Entry> byEmoji = new HashMap<>();
+  /** An emoji and its skin tones, by {@link Entry#key} and in the order of Unicode. */
+  private final Map<String, List<Entry>> families = new LinkedHashMap<>();
+  private final Glyphs glyphs = new Glyphs();
 
   private EmojiCatalog(Context context) {
-    try {
-      JSONObject data =
-          new JSONObject(
-              new String(
-                  context.getAssets().open("emoji/catalog.json").readAllBytes(),
-                  StandardCharsets.UTF_8));
-      version = data.getString("version");
-      JSONArray entries = data.getJSONArray("entries");
+    try (InputStream file = context.getAssets().open("emoji/catalog.json")) {
+      JSONObject catalog = new JSONObject(new String(file.readAllBytes(), StandardCharsets.UTF_8));
+      version = catalog.getString("version");
+      JSONArray entries = catalog.getJSONArray("entries");
       for (int i = 0; i < entries.length(); i++) {
-        Entry item = new Entry(entries.getJSONObject(i));
-        all.add(item);
-        byEmoji.put(item.emoji, item);
-        families.computeIfAbsent(item.key, key -> new ArrayList<>()).add(item);
+        Entry entry = read(entries.getJSONObject(i));
+        byEmoji.put(entry.emoji, entry);
+        if (entry.group != PARTS) families.computeIfAbsent(entry.key, key -> new ArrayList<>()).add(entry);
       }
-    } catch (Exception ex) {
-      throw new IllegalStateException("Invalid emoji catalog", ex);
+    } catch (IOException | JSONException broken) {
+      throw new IllegalStateException("No emoji catalog", broken);
     }
   }
 
+  private static Entry read(JSONObject item) throws JSONException {
+    JSONObject keywords = item.getJSONObject("kw");
+    Map<String, String> byLanguage = new HashMap<>();
+    for (Iterator<String> languages = keywords.keys(); languages.hasNext(); ) {
+      String language = languages.next();
+      byLanguage.put(language, keywords.getString(language));
+    }
+    return new Entry(
+        item.getString("emoji"), item.getString("name"), byLanguage, item.getInt("group"), item.getString("subgroup"));
+  }
+
+  /** Reads the catalog the first time, which takes a while. */
   public static synchronized EmojiCatalog get(Context context) {
     if (instance == null) instance = new EmojiCatalog(context);
     return instance;
   }
 
+  private static boolean isTone(int codePoint) {
+    return codePoint >= 0x1f3fb && codePoint <= 0x1f3ff;
+  }
+
+  /** How many emoji there are, each skin tone counted. */
   public int count() {
-    return all.size();
+    return byEmoji.size();
   }
 
   /** One emoji of each family, in the skin tone last asked for. */
@@ -206,30 +223,19 @@ public final class EmojiCatalog {
   public synchronized List<Entry> display(KeyboardSettings settings) {
     String skin = settings.text("skin", "");
     if (skin.equals(displayedSkin)) return displayed;
-    List<Entry> result = new ArrayList<>();
-    for (List<Entry> variants : families.values()) {
-      Entry selected = variants.get(0);
-      // Skin modifiers are components, not standalone emoji.
-      if (selected.group == 9) continue;
-      if (!skin.isEmpty()) {
-        for (Entry item : variants)
-          if (item.emoji.contains(skin)
-              && item.emoji
-                  .codePoints()
-                  .filter(cp -> cp >= 0x1f3fb && cp <= 0x1f3ff)
-                  .allMatch(cp -> cp == skin.codePointAt(0))) {
-            selected = item;
-            break;
-          }
-      }
-      result.add(selected);
+    List<Entry> result = new ArrayList<>(families.size());
+    for (List<Entry> family : families.values()) {
+      Entry shown = family.get(0);
+      if (!skin.isEmpty()) shown = family.stream().filter(entry -> entry.allIn(skin)).findFirst().orElse(shown);
+      result.add(shown);
     }
     displayedSkin = skin;
     return displayed = Collections.unmodifiableList(result);
   }
 
-  public List<Entry> variants(Entry item) {
-    return families.get(item.key);
+  /** An emoji in all its skin tones, first without any. */
+  public List<Entry> variants(Entry entry) {
+    return families.getOrDefault(entry.key, List.of(entry));
   }
 
   public List<Entry> filter(KeyboardSettings settings, int group, String query) {
@@ -257,12 +263,12 @@ public final class EmojiCatalog {
     for (String language : settings.languages()) search(display(settings), "a", language);
   }
 
+  /** What a search finds, or without one the emoji of a group, where 0 is for the recent ones. */
   public synchronized List<Entry> filter(KeyboardSettings settings, int group, String query, String language) {
     if (!query.isBlank()) return search(display(settings), query, language, settings.languages());
     List<Entry> result = new ArrayList<>();
     if (group == 0) {
-      for (String recent : settings.text("emoji_recent", "").split("\\|"))
-        if (byEmoji.containsKey(recent)) result.add(byEmoji.get(recent));
+      for (String recent : recent(settings)) if (byEmoji.containsKey(recent)) result.add(byEmoji.get(recent));
       return result;
     }
     for (Entry item : display(settings)) if (item.group == group) result.add(item);
@@ -296,27 +302,18 @@ public final class EmojiCatalog {
     return found;
   }
 
-  public void remember(KeyboardSettings settings, String emoji) {
-    LinkedHashSet<String> recent = new LinkedHashSet<>();
-    recent.add(emoji);
-    recent.addAll(Arrays.asList(settings.text("emoji_recent", "").split("\\|")));
-    recent.remove("");
-    List<String> list = new ArrayList<>(recent);
-    settings
-        .prefs
-        .edit()
-        .putString("emoji_recent", String.join("|", list.subList(0, Math.min(60, list.size()))))
-        .apply();
+  private static List<String> recent(KeyboardSettings settings) {
+    String kept = settings.text(RECENT, "");
+    return kept.isEmpty() ? List.of() : List.of(kept.split("\\|"));
   }
 
-  public String[][] legacy(KeyboardSettings settings) {
-    List<Entry> entries = display(settings);
-    String[][] values = new String[entries.size()][];
-    for (int i = 0; i < entries.size(); i++) {
-      Entry e = entries.get(i);
-      values[i] = new String[] {e.emoji, e.keywords(settings.language()), String.valueOf(e.group)};
-    }
-    return values;
+  /** Puts an emoji in front of the recent ones. */
+  public void remember(KeyboardSettings settings, String emoji) {
+    List<String> recent = new ArrayList<>(recent(settings));
+    recent.remove(emoji);
+    recent.add(0, emoji);
+    if (recent.size() > RECENTS) recent = recent.subList(0, RECENTS);
+    settings.prefs.edit().putString(RECENT, String.join("|", recent)).apply();
   }
 
   /** Small letters without marks, and đ as d. */
@@ -327,51 +324,53 @@ public final class EmojiCatalog {
     return plain == small.length() ? small : VietnameseModel.fold(small);
   }
 
-  // Keep the full catalog for other devices and imported fonts. Avoid empty boxes in the IME.
-  private final android.graphics.Paint glyphPaint = new android.graphics.Paint();
-  private final Map<String, Boolean> supported = new HashMap<>();
-
+  /** Those of the emoji that this phone can draw: an older one lacks the newest. */
   synchronized List<Entry> renderable(Context context, List<Entry> entries) {
-    Typeface face = font(context);
-    if (glyphPaint.getTypeface() != face) {
-      supported.clear();
-      glyphPaint.setTypeface(face);
+    Typeface font = font(context);
+    List<Entry> drawn = new ArrayList<>(entries.size());
+    for (Entry entry : entries) if (glyphs.has(font, entry.emoji)) drawn.add(entry);
+    return drawn;
+  }
+
+  /** Which emoji a font can draw. Android takes its time to say so, and is asked only once about each. */
+  private static final class Glyphs {
+    private final Paint paint = new Paint();
+    private final Map<String, Boolean> known = new HashMap<>();
+
+    boolean has(Typeface font, String emoji) {
+      if (paint.getTypeface() != font) {
+        known.clear();
+        paint.setTypeface(font);
+      }
+      return known.computeIfAbsent(emoji, paint::hasGlyph);
     }
-    List<Entry> visible = new ArrayList<>();
-    for (Entry entry : entries)
-      if (supported.computeIfAbsent(entry.emoji, glyphPaint::hasGlyph)) visible.add(entry);
-    return visible;
   }
 
   static boolean isFont(File file) {
     return new Typeface.Builder(file).build() != null;
   }
 
+  /** Where the settings put the font that the user imports, in the app's own files. */
+  private static final String IMPORTED = "emoji-font.ttf";
   /** Guards the font on its own: the keyboard asks for it while the catalog may still be loading. */
   private static final Object FONT = new Object();
-  private static Typeface cachedFont;
+  /** The font in use, and when its file was written, or 0 for the one of the phone. */
+  private static Typeface font;
   private static long fontStamp;
-  /** Which of the emoji in the strip can be drawn, and with which font. */
-  private static final android.graphics.Paint STRIP = new android.graphics.Paint();
-  private static final Map<String, Boolean> DRAWN = new HashMap<>();
+  /** For the emoji in the strip. */
+  private static final Glyphs STRIP = new Glyphs();
 
+  /** The font for emoji: the one that the user imported, or else the one of the phone. */
   public static Typeface font(Context context) {
-    File file = new File(context.getFilesDir(), "emoji-font.ttf");
+    File imported = new File(context.getFilesDir(), IMPORTED);
     synchronized (FONT) {
-      if (!file.exists()) {
-        cachedFont = null;
-        fontStamp = 0;
-        return Typeface.DEFAULT;
+      long stamp = imported.lastModified();
+      if (font == null || stamp != fontStamp) {
+        font = stamp == 0 ? null : new Typeface.Builder(imported).build();
+        if (font == null) font = Typeface.DEFAULT; // Nothing was imported, or it is broken.
+        fontStamp = stamp;
       }
-      try {
-        if (cachedFont == null || fontStamp != file.lastModified()) {
-          cachedFont = new Typeface.Builder(file).setFallback("sans-serif").build();
-          fontStamp = file.lastModified();
-        }
-        return cachedFont;
-      } catch (Exception ex) {
-        return Typeface.DEFAULT;
-      }
+      return font;
     }
   }
 
@@ -379,11 +378,7 @@ public final class EmojiCatalog {
   static boolean draws(Context context, String emoji) {
     Typeface face = font(context);
     synchronized (FONT) {
-      if (STRIP.getTypeface() != face) {
-        DRAWN.clear();
-        STRIP.setTypeface(face);
-      }
-      return DRAWN.computeIfAbsent(emoji, STRIP::hasGlyph);
+      return STRIP.has(face, emoji);
     }
   }
 }

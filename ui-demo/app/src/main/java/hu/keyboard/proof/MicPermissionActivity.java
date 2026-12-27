@@ -4,34 +4,41 @@ package hu.keyboard.proof;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.pm.PackageManager;
-import android.content.res.Configuration;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.widget.Toast;
 
-/** Explicitly disclose the external recognizer before requesting microphone access. */
+/**
+ * Asks for the two things that dictation needs, as a keyboard has no window for that: that the user agrees to a
+ * speech service, which may send the sound away, and then the microphone.
+ */
 public final class MicPermissionActivity extends Activity {
+  /** The setting that says that the user has agreed. */
   static final String CONSENT_KEY = "external_speech_consent_v1";
 
   private AlertDialog consent;
 
   @Override
-  protected void onCreate(Bundle state) {
-    super.onCreate(state);
-    KeyboardSettings settings = new KeyboardSettings(this);
-    if (!settings.enabled(CONSENT_KEY, false)) {
-      consent = new AlertDialog.Builder(this, dialogTheme())
-          .setTitle(R.string.speech_consent_title)
-          .setMessage(R.string.speech_consent_message)
-          .setPositiveButton(R.string.speech_consent_allow, (dialog, which) -> {
-            settings.prefs.edit().putBoolean(CONSENT_KEY, true).apply();
-            askPermission();
-          })
-          .setNegativeButton(R.string.speech_consent_decline, (dialog, which) -> finish())
-          .setOnCancelListener(dialog -> finish())
-          .show();
-    } else if (state == null) askPermission();
+  protected void onCreate(Bundle saved) {
+    super.onCreate(saved);
+    KeyboardSettings kept = new KeyboardSettings(this);
+    if (kept.enabled(CONSENT_KEY, false)) {
+      askForMicrophone();
+      return;
+    }
+    AlertDialog.Builder question = new AlertDialog.Builder(this, dialogTheme());
+    question.setTitle(R.string.speech_consent_title).setMessage(R.string.speech_consent_message);
+    question.setNegativeButton(R.string.speech_consent_decline, (dialog, button) -> finish());
+    question.setOnCancelListener(dialog -> finish());
+    question.setPositiveButton(
+        R.string.speech_consent_allow,
+        (dialog, button) -> {
+          kept.prefs.edit().putBoolean(CONSENT_KEY, true).apply();
+          askForMicrophone();
+        });
+    consent = question.show();
   }
 
   /** A dialog must not outlive its activity, as when the phone is turned. The next one asks again. */
@@ -41,19 +48,22 @@ public final class MicPermissionActivity extends Activity {
     super.onDestroy();
   }
 
-  /** The phone's own dialog style; the translucent host activity would otherwise give a legacy look. */
+  /** The activity itself is see-through and has no light or dark of its own. */
   private int dialogTheme() {
-    boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
-        == Configuration.UI_MODE_NIGHT_YES;
-    return night
-        ? android.R.style.Theme_DeviceDefault_Dialog_Alert
-        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
+    if (getResources().getConfiguration().isNightModeActive()) return android.R.style.Theme_DeviceDefault_Dialog_Alert;
+    return android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
   }
 
-  private void askPermission() {
-    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
-      ready();
-    else requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, 1);
+  /** Throws unless the user has agreed. The keyboard asks before it listens, so this only finds mistakes in the app. */
+  static void requireConsent(Context context) {
+    boolean agreed = new KeyboardSettings(context).enabled(CONSENT_KEY, false);
+    if (!agreed) throw new IllegalStateException("The user has not agreed to speech recognition");
+  }
+
+  private void askForMicrophone() {
+    String microphone = Manifest.permission.RECORD_AUDIO;
+    if (checkSelfPermission(microphone) == PackageManager.PERMISSION_GRANTED) ready();
+    else requestPermissions(new String[] {microphone}, 1);
   }
 
   private static long allowedAt;
@@ -71,8 +81,8 @@ public final class MicPermissionActivity extends Activity {
   }
 
   @Override
-  public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
-    super.onRequestPermissionsResult(code, permissions, results);
+  public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+    super.onRequestPermissionsResult(request, permissions, results);
     if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
       ready();
       return;

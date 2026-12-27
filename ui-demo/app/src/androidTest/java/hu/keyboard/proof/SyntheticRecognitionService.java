@@ -16,73 +16,100 @@ import java.util.List;
  * global setting {@link #REFUSES} is 1, it says that it may not listen itself.
  */
 public final class SyntheticRecognitionService extends RecognitionService {
-  static final String FINISH = "hu.keyboard.proof.test.FINISH_SPEECH";
+  private static final String FIRST_WORD = "próba", SENTENCE = FIRST_WORD + " beszéd";
+  /** The broadcast that ends the sentence. */
+  static final String FINISH = "hu.keyboard.proof.test.THE_SENTENCE_ENDS";
   static final String REFUSES = "keyboard_synthetic_speech_refuses";
   private static int session;
-  private Callback callback;
-  private final BroadcastReceiver finish = new BroadcastReceiver() {
-    @Override public void onReceive(Context context, Intent intent) {
-      if (callback == null) return;
-      try { callback.results(result("próba beszéd")); }
-      catch (android.os.RemoteException disconnected) { /* Test already closed its editor. */ }
-      callback = null;
+
+  /** Who has asked last and still waits for the sentence, or null. */
+  private Callback waiting;
+  private final BroadcastReceiver end = new BroadcastReceiver() {
+    @Override
+    public void onReceive(Context context, Intent finish) {
+      Callback listener = waiting;
+      waiting = null;
+      if (listener == null) return;
+      try {
+        listener.results(result(SENTENCE));
+      } catch (android.os.RemoteException disconnected) {
+        // Dictation is over already.
+      }
     }
   };
 
-  private static Bundle result(String text) {
-    Bundle result = new Bundle();
-    result.putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, new ArrayList<>(List.of(text)));
-    return result;
+  @Override
+  public void onCreate() {
+    // The tests send it from the keyboard's process, which belongs to another app than this one.
+    registerReceiver(end, new IntentFilter(FINISH), Context.RECEIVER_EXPORTED);
+    super.onCreate();
   }
 
-  @Override public void onCreate() {
-    super.onCreate();
-    registerReceiver(finish, new IntentFilter(FINISH), Context.RECEIVER_EXPORTED);
+  /** A receiver must not outlive its service. */
+  @Override
+  public void onDestroy() {
+    unregisterReceiver(end);
+    super.onDestroy();
   }
 
   /** Counts the pieces of a tenth of a second until the sound ends. */
   private static void hear(ParcelFileDescriptor sound, Callback listener) {
     try (var in = new ParcelFileDescriptor.AutoCloseInputStream(sound)) {
-      listener.readyForSpeech(new Bundle());
+      listener.readyForSpeech(Bundle.EMPTY);
       listener.segmentResults(result("Heard " + in.readAllBytes().length / Microphone.CHUNK));
       listener.endOfSegmentedSession();
     } catch (IOException | android.os.RemoteException disconnected) { /* Nobody waits any more. */ }
   }
 
-  @Override protected void onStartListening(Intent intent, Callback listener) {
+  @Override
+  protected void onStartListening(Intent intent, Callback listener) {
     ParcelFileDescriptor sound =
         intent.getParcelableExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, ParcelFileDescriptor.class);
     if (sound != null) {
       new Thread(() -> hear(sound, listener)).start();
       return;
     }
-    callback = listener;
+    waiting = listener;
     try {
       if (android.provider.Settings.Global.getInt(getContentResolver(), REFUSES, 0) == 1) {
         listener.error(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS);
         return;
       }
-      if (!intent.getBooleanExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)) {
-        listener.error(SpeechRecognizer.ERROR_CLIENT);
+      boolean live = intent.getBooleanExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
+      if (!live) {
+        listener.error(SpeechRecognizer.ERROR_CLIENT); // The words have to show while they are spoken.
         return;
       }
       switch (session++ % 3) {
         case 0 -> listener.error(SpeechRecognizer.ERROR_NETWORK);
         case 1 -> {
-          listener.readyForSpeech(new Bundle());
+          listener.readyForSpeech(Bundle.EMPTY);
           listener.beginningOfSpeech();
-          listener.partialResults(result("próba"));
+          listener.partialResults(result(FIRST_WORD));
           listener.partialResults(result("")); // Some recognizers send these; nothing may go.
         }
         default -> {
-          listener.readyForSpeech(new Bundle());
+          listener.readyForSpeech(Bundle.EMPTY);
           listener.error(SpeechRecognizer.ERROR_SPEECH_TIMEOUT);
         }
       }
-    } catch (android.os.RemoteException disconnected) { callback = null; }
+    } catch (android.os.RemoteException disconnected) {
+      // Dictation has let go of this recognizer meanwhile.
+    }
   }
 
-  @Override protected void onStopListening(Callback listener) {}
-  @Override protected void onCancel(Callback listener) { callback = null; }
-  @Override public void onDestroy() { unregisterReceiver(finish); super.onDestroy(); }
+  /** Nothing: only {@link #FINISH} ends the sentence, so that a test decides when. */
+  @Override
+  protected void onStopListening(Callback listener) {}
+
+  @Override
+  protected void onCancel(Callback listener) {
+    waiting = null;
+  }
+
+  private static Bundle result(String text) {
+    Bundle heard = new Bundle();
+    heard.putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, new ArrayList<>(List.of(text)));
+    return heard;
+  }
 }

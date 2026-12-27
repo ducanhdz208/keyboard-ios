@@ -36,7 +36,6 @@ changes="$(awk -v v="$version" '/^## /{on = ($2 == v); next} on' CHANGELOG.md)"
 grep -q "Keyboard-iOS-$version.apk" README.md || stop "README.md still names another APK version"
 [[ "$(cat docs/images/VERSION)" == "$version" ]] ||
   stop "the pictures of the README show version $(cat docs/images/VERSION); see docs/RELEASE.md, step 3"
-python3 tools/verify_engine_sources.py
 python3 tools/verify_public_release.py
 python3 tools/verify_translations.py
 news="$(python3 tools/whats_new.py)"

@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package hu.keyboard.proof;
 
+import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.res.Resources;
 import android.media.AudioFormat;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
+import android.provider.Settings;
 import android.speech.RecognitionListener;
 import android.speech.RecognitionService;
 import android.speech.RecognizerIntent;
@@ -34,10 +40,13 @@ import java.util.function.Predicate;
  * not know how to take sound from an app, so they use theirs.
  */
 final class Dictation implements Speech {
+  /** Hears how dictation goes, on the main thread. */
   interface Listener {
+    /** Listening has begun, for the first time since the user asked for it. */
     default void ready() {}
 
-    void status(String value);
+    /** What is going on, in words for the user. */
+    void status(String text);
 
     /** What is heard of the current piece so far; replaces the last partial text. */
     void partial(String text);
@@ -67,6 +76,7 @@ final class Dictation implements Speech {
   private final Predicate<ComponentName> takesSound;
   private final Handler handler = new Handler(Looper.getMainLooper());
   private final Runnable late = () -> trouble(SpeechRecognizer.ERROR_SERVER_DISCONNECTED);
+  /** Null while nothing listens. */
   private SpeechRecognizer recognizer;
   private boolean active, stopping, wrote, retried, notified, feeding;
   private int unclear, engine;
@@ -104,10 +114,9 @@ final class Dictation implements Speech {
 
   /** The installed recognizers to try, best first. */
   private static List<ComponentName> services(Context context) {
-    List<ResolveInfo> services =
-        context
-            .getPackageManager()
-            .queryIntentServices(new Intent(RecognitionService.SERVICE_INTERFACE), 0);
+    PackageManager phone = context.getPackageManager();
+    Intent wanted = new Intent(RecognitionService.SERVICE_INTERFACE);
+    List<ResolveInfo> services = phone.queryIntentServices(wanted, PackageManager.ResolveInfoFlags.of(0));
     String configured = configured(context);
     List<String> available = new ArrayList<>();
     for (ResolveInfo info : services) {
@@ -129,11 +138,12 @@ final class Dictation implements Speech {
     return all.isEmpty() ? null : all.get(0);
   }
 
+  /** The recognizer that is set in Android, with its name in full, or null. */
   private static String configured(Context context) {
-    String value = android.provider.Settings.Secure.getString(
-        context.getContentResolver(), "voice_recognition_service");
-    ComponentName component = value == null ? null : ComponentName.unflattenFromString(value);
-    return component == null ? null : component.flattenToString();
+    // The setting has no constant in the SDK.
+    String set = Settings.Secure.getString(context.getContentResolver(), "voice_recognition_service");
+    ComponentName service = set == null ? null : ComponentName.unflattenFromString(set);
+    return service == null ? null : service.flattenToString();
   }
 
   /** Whether the user installed the configured recognizer; one that came with the phone is no choice. */
@@ -141,7 +151,7 @@ final class Dictation implements Speech {
     String value = configured(context);
     try {
       return value != null && !system(context, ComponentName.unflattenFromString(value));
-    } catch (android.content.pm.PackageManager.NameNotFoundException missing) {
+    } catch (PackageManager.NameNotFoundException removed) {
       return false;
     }
   }
@@ -154,7 +164,8 @@ final class Dictation implements Speech {
   private static boolean system(Context context, String name)
       throws android.content.pm.PackageManager.NameNotFoundException {
     return (context.getPackageManager().getApplicationInfo(name, 0).flags
-        & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0;
+            & ApplicationInfo.FLAG_SYSTEM)
+        != 0;
   }
 
   /**
@@ -173,8 +184,9 @@ final class Dictation implements Speech {
     return false;
   }
 
+  /** Whether the user must first choose the recognizer in Android's settings, as it would hear nothing. */
   static boolean needsSetup(Context context) {
-    ComponentName selected = service(context);
+    ComponentName selected = service(context); // One that can hear, unless there is none.
     return selected != null && needsSetup(context, selected);
   }
 
@@ -183,45 +195,45 @@ final class Dictation implements Speech {
     try {
       boolean systemChoice = selected.flattenToString().equals(configured(context));
       if (systemChoice || system(context, selected)) return false;
-      return SpeechEnginePolicy.needsSetup(android.os.Build.VERSION.SDK_INT, false, false,
-          selected.equals(onDeviceService()));
-    } catch (android.content.pm.PackageManager.NameNotFoundException missing) {
+      return SpeechEnginePolicy.needsSetup(Build.VERSION.SDK_INT, selected.equals(offlineChoice()));
+    } catch (PackageManager.NameNotFoundException removed) {
       return false;
     }
   }
 
-  private static ComponentName onDeviceService() {
-    // Mirrors the framework's privileged-provider check. Missing OEM configuration
-    // is handled conservatively; availability alone does not identify this provider.
-    android.content.res.Resources resources = android.content.res.Resources.getSystem();
-    int id = resources.getIdentifier("config_defaultOnDeviceSpeechRecognitionService", "string", "android");
-    if (id == 0) return null;
-    String value = resources.getString(id);
-    return value.isEmpty() ? null : ComponentName.unflattenFromString(value);
+  /** The recognizer that the maker of the phone has set for recognition without a server, or null. */
+  private static ComponentName offlineChoice() {
+    Resources phone = Resources.getSystem();
+    int id = phone.getIdentifier("config_defaultOnDeviceSpeechRecognitionService", "string", "android");
+    String name = id == 0 ? "" : phone.getString(id);
+    return name.isEmpty() ? null : ComponentName.unflattenFromString(name);
   }
 
+  /** Opens the page of Android's settings that lists the speech apps. */
   static void openSettings(Context context) {
     try {
-      context.startActivity(new Intent(android.provider.Settings.ACTION_VOICE_INPUT_SETTINGS)
-          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-    } catch (android.content.ActivityNotFoundException unavailable) {
+      context.startActivity(
+          new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    } catch (ActivityNotFoundException missing) {
       android.util.Log.w(TAG, "System voice input settings are unavailable");
     }
   }
 
+  /** The name of the app that dictation begins with. */
   static String providerName(Context context) {
-    ComponentName selected = service(context);
-    if (selected == null) return context.getString(R.string.system_default);
+    ComponentName used = service(context);
+    if (used == null) return context.getString(R.string.system_default);
     try {
-      return context.getPackageManager().getApplicationLabel(
-          context.getPackageManager().getApplicationInfo(selected.getPackageName(), 0)).toString();
-    } catch (android.content.pm.PackageManager.NameNotFoundException missing) {
-      return selected.getPackageName();
+      PackageManager apps = context.getPackageManager();
+      return apps.getApplicationLabel(apps.getApplicationInfo(used.getPackageName(), 0)).toString();
+    } catch (PackageManager.NameNotFoundException removed) {
+      return used.getPackageName();
     }
   }
 
+  /** Whether there is a recognizer at all, be it one that only the system can see. */
   static boolean available(Context context) {
-    return service(context) != null || SpeechRecognizer.isRecognitionAvailable(context);
+    return !services(context).isEmpty() || SpeechRecognizer.isRecognitionAvailable(context);
   }
 
   /**
@@ -259,12 +271,11 @@ final class Dictation implements Speech {
     for (ComponentName one : services(context)) if (takesSound.test(one) && !unfed.contains(one)) able.add(one);
     if (said.isEmpty() || able.isEmpty()) return false;
     go(language, said, able, true);
-    return active;
+    return active; // It is over already if the sound could not be handed over.
   }
 
   private void begin() {
-    if (!new KeyboardSettings(context).enabled(MicPermissionActivity.CONSENT_KEY, false))
-      throw new IllegalStateException("External speech recognition has not been approved");
+    MicPermissionActivity.requireConsent(context);
     cancel();
   }
 
@@ -285,19 +296,18 @@ final class Dictation implements Speech {
     partial = "";
     ComponentName component = engines.get(engine);
     if (recognizer == null) {
-      recognizer =
-          component == null
-              ? SpeechRecognizer.createSpeechRecognizer(context)
-              : SpeechRecognizer.createSpeechRecognizer(context, component);
-      recognizer.setRecognitionListener(new Callbacks(recognizer));
+      if (component == null) recognizer = SpeechRecognizer.createSpeechRecognizer(context);
+      else recognizer = SpeechRecognizer.createSpeechRecognizer(context, component);
+      recognizer.setRecognitionListener(new Answers(recognizer));
     }
-    Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-    intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-    intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag);
-    intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, tag);
-    intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-    intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
-    intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.getPackageName());
+    Intent intent =
+        new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.getPackageName())
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, tag)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
     int ready = READY_MS + (stopping ? before.size() * 100 : 0); // Each piece of sound is that long.
     feeding = takesSound.test(component) && !unfed.contains(component) && feed(intent);
     if (stopping && !feeding) {
@@ -430,10 +440,9 @@ final class Dictation implements Speech {
     close(sound);
     source = null;
     sound = null;
-    if (recognizer != null) {
-      recognizer.destroy();
-      recognizer = null;
-    }
+    SpeechRecognizer old = recognizer;
+    recognizer = null; // What it still says no longer counts.
+    if (old != null) old.destroy();
   }
 
   private void finish(int error) {
@@ -504,22 +513,23 @@ final class Dictation implements Speech {
     });
   }
 
+  /** The likeliest of the texts that a recognizer offers, or "". */
   private static String first(Bundle results) {
-    ArrayList<String> values =
-        results == null ? null : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-    return values == null || values.isEmpty() || values.get(0) == null ? "" : values.get(0);
+    List<String> texts = results == null ? null : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+    return texts == null || texts.isEmpty() || texts.get(0) == null ? "" : texts.get(0);
   }
 
-  private final class Callbacks implements RecognitionListener {
-    private final SpeechRecognizer owner;
+  /** What a recognizer says. One that was let go of may still have something to say, which no longer counts. */
+  private final class Answers implements RecognitionListener {
+    private final SpeechRecognizer from;
     private boolean spoke;
 
-    Callbacks(SpeechRecognizer owner) {
-      this.owner = owner;
+    Answers(SpeechRecognizer from) {
+      this.from = from;
     }
 
     private boolean current() {
-      return owner == recognizer && active;
+      return active && from == recognizer;
     }
 
     @Override
@@ -541,10 +551,10 @@ final class Dictation implements Speech {
     }
 
     @Override
-    public void onRmsChanged(float rms) {}
+    public void onRmsChanged(float loudness) {}
 
     @Override
-    public void onBufferReceived(byte[] buffer) {}
+    public void onBufferReceived(byte[] pcm) {}
 
     @Override
     public void onEndOfSpeech() {
@@ -574,8 +584,7 @@ final class Dictation implements Speech {
 
     @Override
     public void onPartialResults(Bundle results) {
-      if (!current()) return;
-      String text = first(results);
+      String text = current() ? first(results) : "";
       if (text.isBlank()) return; // An empty update must not wipe what was heard.
       partial = text;
       listener.partial(SpokenText.EMPTY.with(text, false, names).text());

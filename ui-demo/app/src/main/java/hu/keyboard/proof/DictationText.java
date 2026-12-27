@@ -13,8 +13,8 @@ final class DictationText {
    * @param names tells names, which keep their capital; see {@link SpokenText}
    */
   static String fit(String text, CharSequence before, boolean capital, Predicate<String> names) {
+    if (text.isBlank()) return "";
     String value = text.strip();
-    if (value.isEmpty()) return "";
     int first = value.codePointAt(0), rest = Character.charCount(first);
     if (capital) value = Character.toString(Character.toUpperCase(first)) + value.substring(rest);
     else if (Character.isUpperCase(first) && inSentence(before) && !name(value, names))

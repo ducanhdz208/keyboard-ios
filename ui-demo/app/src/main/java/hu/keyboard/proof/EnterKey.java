@@ -12,11 +12,10 @@ final class EnterKey {
 
   /** Whether the key asks the editor to do something, rather than starting a new line. */
   static boolean acts(EditorInfo info) {
-    int action = info.imeOptions & EditorInfo.IME_MASK_ACTION;
-    return named(info)
-        || !plain(info.imeOptions)
-            && action != EditorInfo.IME_ACTION_NONE
-            && action != EditorInfo.IME_ACTION_UNSPECIFIED;
+    if (named(info)) return true;
+    return !plain(info.imeOptions)
+        && standard(info) != EditorInfo.IME_ACTION_NONE
+        && standard(info) != EditorInfo.IME_ACTION_UNSPECIFIED;
   }
 
   /**
@@ -24,7 +23,7 @@ final class EnterKey {
    * name alone the app only calls one of Android's differently.
    */
   static int action(EditorInfo info) {
-    return named(info) && info.actionId != 0 ? info.actionId : info.imeOptions & EditorInfo.IME_MASK_ACTION;
+    return named(info) && info.actionId != 0 ? info.actionId : standard(info);
   }
 
   /** What the key shows: an icon, the name that the app has for it, or nothing for a new line. */
@@ -32,21 +31,14 @@ final class EnterKey {
     if (searching) return SEARCH;
     if (info == null || plain(info.imeOptions)) return "";
     if (named(info)) return info.actionLabel.toString().strip();
-    switch (info.imeOptions & EditorInfo.IME_MASK_ACTION) {
-      case EditorInfo.IME_ACTION_SEARCH:
-      case EditorInfo.IME_ACTION_GO:
-        return SEARCH;
-      case EditorInfo.IME_ACTION_SEND:
-        return SEND;
-      case EditorInfo.IME_ACTION_DONE:
-        return DONE;
-      case EditorInfo.IME_ACTION_NEXT:
-        return NEXT;
-      case EditorInfo.IME_ACTION_PREVIOUS:
-        return PREVIOUS;
-      default:
-        return "";
-    }
+    return switch (standard(info)) {
+      case EditorInfo.IME_ACTION_SEARCH, EditorInfo.IME_ACTION_GO -> SEARCH;
+      case EditorInfo.IME_ACTION_SEND -> SEND;
+      case EditorInfo.IME_ACTION_DONE -> DONE;
+      case EditorInfo.IME_ACTION_NEXT -> NEXT;
+      case EditorInfo.IME_ACTION_PREVIOUS -> PREVIOUS;
+      default -> "";
+    };
   }
 
   /** Whether the app gives the key a label of its own. */
@@ -54,8 +46,14 @@ final class EnterKey {
     return !plain(info.imeOptions) && info.actionLabel != null && !info.actionLabel.toString().isBlank();
   }
 
+  /** The app wants a new line, whatever else it says. */
   private static boolean plain(int imeOptions) {
     return (imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0;
+  }
+
+  /** The one of Android's actions that the app has set. */
+  private static int standard(EditorInfo info) {
+    return info.imeOptions & EditorInfo.IME_MASK_ACTION;
   }
 
   /**
@@ -64,17 +62,12 @@ final class EnterKey {
    */
   static boolean primary(EditorInfo info, boolean searching) {
     if (searching || info == null) return searching;
-    int action = info.imeOptions & EditorInfo.IME_MASK_ACTION;
-    if (named(info)) return action != EditorInfo.IME_ACTION_NEXT && action != EditorInfo.IME_ACTION_PREVIOUS;
     if (plain(info.imeOptions)) return false;
-    switch (action) {
-      case EditorInfo.IME_ACTION_SEARCH:
-      case EditorInfo.IME_ACTION_GO:
-      case EditorInfo.IME_ACTION_SEND:
-      case EditorInfo.IME_ACTION_DONE:
-        return true;
-      default:
-        return false;
-    }
+    return switch (standard(info)) {
+      case EditorInfo.IME_ACTION_SEARCH, EditorInfo.IME_ACTION_GO, EditorInfo.IME_ACTION_SEND,
+          EditorInfo.IME_ACTION_DONE -> true;
+      case EditorInfo.IME_ACTION_NEXT, EditorInfo.IME_ACTION_PREVIOUS -> false;
+      default -> named(info);
+    };
   }
 }

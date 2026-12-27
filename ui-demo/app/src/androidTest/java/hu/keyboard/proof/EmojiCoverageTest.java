@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package hu.keyboard.proof;
 
-import android.graphics.Paint;
-import androidx.test.platform.app.InstrumentationRegistry;
-import org.junit.Test;
 import static org.junit.Assert.*;
 
-/** Read-only catalog and device font coverage check. */
+import androidx.test.platform.app.InstrumentationRegistry;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.Test;
+
+/** The emoji of the catalog, all of which the panel has to offer, and the font that draws them. */
 public final class EmojiCoverageTest {
   @Test public void onlyAFontIsImportedAsOne() throws Exception {
     var context = InstrumentationRegistry.getInstrumentation().getTargetContext();
@@ -23,23 +30,31 @@ public final class EmojiCoverageTest {
     }
   }
 
-  @Test public void everyCatalogEntryIsReachableThroughItsCategoryOrVariants() {
+  /** An emoji stands in a category of the panel, or comes up when another one there is held. */
+  @Test public void thePanelOffersTheWholeCatalog() throws Exception {
     var context = InstrumentationRegistry.getInstrumentation().getTargetContext();
     var catalog = EmojiCatalog.get(context);
     var settings = new KeyboardSettings(context);
-    var paint = new Paint();
-    paint.setTypeface(EmojiCatalog.font(context));
-    int reachable = 0, missing = 0;
-    for (var entry : catalog.display(settings)) {
-      assertTrue(entry.group >= 1 && entry.group <= 8);
-      for (var variant : catalog.variants(entry)) {
-        reachable++;
-        if (!paint.hasGlyph(variant.emoji)) missing++;
-      }
+    Set<String> offered = new TreeSet<>();
+    List<EmojiCatalog.Entry> all = new ArrayList<>();
+    for (int category = 1; category <= 8; category++)
+      for (var shown : catalog.filter(settings, category, "", "en"))
+        for (var held : catalog.variants(shown)) {
+          assertTrue("Offered twice: " + held.name, offered.add(held.emoji));
+          all.add(held);
+        }
+
+    Set<String> wanted = new TreeSet<>();
+    try (var file = context.getAssets().open("emoji/catalog.json")) {
+      String json = new String(file.readAllBytes(), StandardCharsets.UTF_8);
+      JSONArray entries = new JSONObject(json).getJSONArray("entries");
+      assertEquals(entries.length(), catalog.count());
+      // The ninth group holds what emoji are made of: skin tones and hair without anybody.
+      for (int i = 0; i < entries.length(); i++)
+        if (entries.getJSONObject(i).getInt("group") != 9) wanted.add(entries.getJSONObject(i).getString("emoji"));
     }
-    // Nine component-only records are deliberately not standalone keyboard keys.
-    assertEquals(catalog.count() - 9, reachable);
-    System.out.println("EMOJI_COVERAGE catalog=" + catalog.count() + " reachable=" + reachable
-        + " fontMissing=" + missing);
+    assertEquals(wanted, offered);
+    int drawn = catalog.renderable(context, all).size();
+    assertTrue("This phone draws only " + drawn + " of " + all.size(), drawn > all.size() / 2);
   }
 }

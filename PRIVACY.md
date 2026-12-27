@@ -1,10 +1,9 @@
 # Privacy
 
-**What you type stays on your phone.** Only two things use the Internet: dictation, which is optional and
-asks first, and the search for new versions of the app. This is about the source in this repository and the
-releases built from it, not about every APK that uses the project's name.
+Keyboard iOS processes typing and swiping on this device. Your text goes to the app where you
+enter it. The public release uses the network for optional dictation and to check for updates.
 
-| Feature | Processing and destination |
+| Feature | Where the data goes |
 | --- | --- |
 | Typing, swiping, accent choices, correction, next-word predictions, emoji suggestions and emoji search | On the device; text is committed to the app in which you are typing |
 | Settings, recent emoji, optional imported font | Private application storage |
@@ -14,35 +13,22 @@ releases built from it, not about every APK that uses the project's name.
 | Optional dictation without a key | Installed speech-recognition provider, usually Google; audio may be uploaded after separate approval |
 | Updates | GitHub: a request for the newest version when you open the settings, once a day at most; can be turned off |
 
-Apart from that there is no connection of any kind: no server of the developer, login, analytics,
-advertising, automatic dictionary download, remote configuration or connection in the background.
-Links in the settings open in your browser.
+The keyboard has no account system, analytics, ads or remote dictionary downloads. Links from
+Settings open in your browser.
 
-## Android warnings: what they mean
+## Why Android shows a warning
 
-Android displays a warning when enabling a third-party input method because a
-keyboard can receive the text entered through it, potentially including sensitive
-text. This is a warning about the capability being granted, not by itself a
-malware finding. The local-only typing design and the source code can be inspected;
-neither open source nor a repository name guarantees that an arbitrary downloaded
-APK is safe.
+An input method receives your keystrokes and can ask the editor about nearby text. Android warns
+you about that access when you enable a keyboard. The receiving app controls the field and can
+store or send the text you enter. Use a keyboard you trust, check the [release signature](docs/RELEASE.md)
+and review the source for the version you're using. This project has had no independent privacy audit.
 
-An installation-from-unknown-sources prompt, an unrecognized/debug publisher,
-a signature mismatch and a Play Protect malware warning are different issues.
-Do not dismiss all of them as the normal keyboard warning. Check the exact message,
-where the APK came from and its signature: [docs/RELEASE.md](docs/RELEASE.md) has the certificate
-of the official releases. Nobody has independently audited the app.
+## Typing and correction
 
-## Typing
-
-The app declares the `INTERNET` permission for dictation and its own
-updates: two classes use the network, and a test keeps it that way. Offline correction
-runs locally using bundled read-only dictionaries. The application has no
-analytics or account system. It does not intentionally persist a typing history,
-passwords that you type, audio or recognized speech. To give a word back that it changed, it remembers the
-last 40 changed words of a text field in memory until another field opens, each with a checksum of the word
-before it. Text necessarily passes through memory and the Android editor connection; the host application
-receives committed text and has its own privacy practices.
+Only `OnlineDictation` and `Updates` use the app's Internet permission in the public build.
+The app uses local word tables for corrections and predictions. To let you undo a correction, it
+keeps up to 40 changes from the current field in memory, including a checksum of the preceding word.
+Opening another field resets that history. The app keeps no transcript of what you type or dictate.
 
 Swipes are read on the phone, by a model that never changes; their paths are not stored.
 
@@ -50,15 +36,15 @@ Password fields have no suggestions, correction, emoji, microphone or clipboard 
 While the phone is locked, every field counts as one of them, as when an app shows
 a field over the lock screen to answer a call. Where an app asks keyboards not to learn, as private
 browsing does, words and emoji are suggested and corrected as usual, but nothing that you type,
-choose or copy there is kept, and the clipboard list is not shown. These
-guards depend on the editor correctly declaring its input type and options.
-Compatibility with every editor has not been established.
+choose or copy there is kept, and the clipboard list is not shown.
+
+The keyboard relies on the app to mark passwords and private fields correctly.
+If an app presents a password as ordinary text, the usual typing rules apply.
 
 ## Stored on the device
 
-Preferences store settings and recent emoji. An optional imported emoji font is stored
-in private app storage too, and so is a copy of the English fallback dictionary, should the
-app's own word lists ever be unreadable.
+Settings, recent emoji and an optional imported emoji font live in private app storage.
+English and Vietnamese language tables ship with the app.
 
 **Learning.** It is on by default and can be turned off under Settings → Keyboard, which
 deletes everything it learned. Three small files in private, no-backup app storage hold it:
@@ -99,7 +85,10 @@ made when you set up a new phone from this one. There you start with the default
 list, what was learned and your API key. Clearing application storage or uninstalling removes the application's
 private files and preferences.
 
-## Optional speech recognition
+## Dictation
+
+The app asks for consent separately from Android's microphone permission. You can use the keyboard
+without granting either.
 
 **With your own API key.** Once you have entered a Gemini API key in the dictation settings, the
 keyboard sends the sound of the microphone to Google's live transcription model while dictation is
@@ -113,23 +102,15 @@ sound as soon as the dictation ends, unless the phone's recognizer has to go on 
 **Without a key or a connection**, tapping the microphone invokes an installed Android speech
 recognizer: Google Speech Services if present, unless you installed and chose another one, otherwise
 the system default. An app counts as Google's only if it came with the phone or is signed like the Google app or the Play Store that did. Microphone permission and a separate first-use approval are required.
-The first-use screen explains this before requesting microphone permission; accepting
-the screen does not start a recording automatically. Tap the microphone again to
-start. **The recognizer may record and upload
-audio for processing.** The recognizer provider's
-privacy policy applies. Disable dictation in settings to avoid invoking it.
-Approval can also be revoked in dictation settings, which stops an active
-recognition session. If approval is declined, ordinary typing continues locally.
-No offline speech recognition guarantee is made. See the Android
-[SpeechRecognizer documentation](https://developer.android.com/reference/android/speech/SpeechRecognizer),
-which explicitly describes remote audio processing as a possible implementation.
+A recognizer can send audio to its provider even if the keyboard itself has no connection to Gemini.
+The provider controls processing and retention. Check the recognizer selected in **Settings → Dictation**.
+Turning dictation off ends the current session. You can also revoke microphone access in Android settings.
 
 ## Updates
 
 When you open the settings, once a day at most, and when you tap **Check for updates**, the app reads a
 small file of the newest [release](https://github.com/ducanhdz208/keyboard-ios/releases) of this project from GitHub. **Settings →
-Updates → Check automatically** turns the first of the two off. GitHub sees your IP address, as with any
-visit, and nothing else about you. The app never installs anything on its own: you tap the update, it
+Updates → Check automatically** turns the first of the two off. GitHub receives the network request, including your IP address. The app never installs anything on its own: you tap the update, it
 compares the APK with the SHA-256 checksum in that file, and Android checks the signature and asks you.
 
 ## Your API key
@@ -142,9 +123,8 @@ could still use the key, so delete it at Google if the phone is lost.
 Versions 1.4.2 to 1.5.4 took a GitHub token for updates. Now none is needed, and one that you had entered is
 deleted from the phone when you open the settings. Delete it on GitHub too.
 
-## Development and reports
+## Reporting a problem
 
-The debug build has a synthetic engine benchmark receiver protected by Android's
-`DUMP` permission; it is excluded from release builds. Reports should use invented
-text. Do not attach private conversations, passwords, clipboard contents or audio
-to issues.
+Use invented text for examples and remove personal information from screenshots and logs. Keep
+passwords, API keys, clipboard contents and conversations out of public issues. For confidential
+reports, follow [SECURITY.md](SECURITY.md).

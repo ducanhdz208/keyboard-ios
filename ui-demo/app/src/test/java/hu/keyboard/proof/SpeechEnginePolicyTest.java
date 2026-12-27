@@ -5,8 +5,10 @@ import static org.junit.Assert.*;
 import java.util.List;
 import org.junit.Test;
 
-public final class SpeechEnginePolicyTest {
-  private final List<String> engines = List.of("com.google.android.tts/Recognizer", "chosen.engine/Recognizer");
+/** Which recognizers dictation tries, and which of them have to be chosen in Android first. */
+public class SpeechEnginePolicyTest {
+  private final List<String> engines =
+      List.of("com.google.android.tts/Recognizer", "chosen.engine/Recognizer", "other.app/Recognizer");
 
   @Test public void whatTheUserInstalledAndChoseComesFirst() {
     assertEquals(List.of("chosen.engine/Recognizer", "com.google.android.tts/Recognizer"),
@@ -21,17 +23,16 @@ public final class SpeechEnginePolicyTest {
         SpeechEnginePolicy.order("com.google.android.tts/T", false, phone));
   }
 
-  @Test public void missingOrRemovedChoiceFallsBackWithoutSelectingUnapprovedArbitraryApps() {
+  @Test public void otherAppsAreNeverPickedOnTheirOwn() {
     assertEquals(engines.subList(0, 1), SpeechEnginePolicy.order(null, false, engines));
     assertEquals(engines.subList(0, 1), SpeechEnginePolicy.order("removed/Engine", false, engines));
     assertEquals(List.of(), SpeechEnginePolicy.order(null, false, List.of("other.app/Recognizer")));
   }
 
-  @Test public void unconfiguredDownloadedEngineNeedsSetupOnModernAndroid() {
-    assertTrue(SpeechEnginePolicy.needsSetup(35, false, false, false));
-    assertFalse(SpeechEnginePolicy.needsSetup(36, false, true, false));
-    assertFalse(SpeechEnginePolicy.needsSetup(36, true, false, false));
-    assertFalse(SpeechEnginePolicy.needsSetup(36, false, false, true));
-    assertFalse(SpeechEnginePolicy.needsSetup(33, false, false, false));
+  @Test public void sinceAndroid15ADownloadedRecognizerHasToBeChosen() {
+    for (int sdk = 33; sdk < 38; sdk++) {
+      assertEquals("Downloaded, Android API " + sdk, sdk >= 35, SpeechEnginePolicy.needsSetup(sdk, false));
+      assertFalse("Chosen or from the maker, Android API " + sdk, SpeechEnginePolicy.needsSetup(sdk, true));
+    }
   }
 }

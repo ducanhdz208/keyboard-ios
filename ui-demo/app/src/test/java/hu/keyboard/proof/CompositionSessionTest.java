@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-only
 package hu.keyboard.proof;
 
 import static org.junit.Assert.*;
@@ -7,9 +7,12 @@ import java.util.*;
 import java.util.function.Consumer;
 import org.junit.Test;
 
-public final class CompositionSessionTest {
+/** What becomes of a word on its way through the typing core. */
+public class CompositionSessionTest {
+  /** A text field with the cursor at its end. */
   static class Editor implements CompositionSession.Editor {
     String text = "";
+    /** Where the open word begins, or -1 without one. */
     int start = -1;
     /** Whether some text before the cursor is selected, up to where the cursor stood. */
     boolean selected;
@@ -18,69 +21,60 @@ public final class CompositionSessionTest {
       return selected;
     }
 
+    private void write(String value, boolean stays) {
+      int at = start < 0 ? text.length() : Math.min(start, text.length());
+      text = text.substring(0, at) + value;
+      start = stays ? -1 : at;
+    }
+
     public boolean compose(String value) {
-      if (start < 0) start = text.length();
-      text = text.substring(0, start) + value;
+      write(value, false);
       return true;
     }
 
     public void commit(String value) {
-      text = (start < 0 ? text : text.substring(0, start)) + value;
-      start = -1;
+      write(value, true);
     }
 
     public void finish() {
       start = -1;
     }
 
-    public String before(int n) {
-      return text.substring(Math.max(0, text.length() - n));
+    public String before(int length) {
+      return text.substring(Math.max(0, text.length() - length));
     }
 
     public int cursor() {
       return text.length();
     }
 
-    public boolean deleteBefore(int n) {
-      text = text.substring(0, text.length() - n);
+    public boolean deleteBefore(int length) {
+      text = text.substring(0, Math.max(0, text.length() - length));
       return true;
     }
   }
 
-  private static final class Pending implements CompositionSession.Engine {
+  /** An engine that answers when the test tells it to. */
+  static class Pending implements CompositionSession.Engine {
     final List<Consumer<CompositionSession.Result>> callbacks = new ArrayList<>();
 
     public void request(
-        String word,
-        String previous,
-        int[] x,
-        int[] y,
-        Consumer<CompositionSession.Result> callback) {
+        String word, String previous, int[] x, int[] y, Consumer<CompositionSession.Result> callback) {
       callbacks.add(callback);
     }
 
-    void answer(int i, String text) {
-      callbacks
-          .get(i)
-          .accept(
-              new CompositionSession.Result(
-                  false, List.of(new CompositionSession.Candidate(text, 0.9f, true))));
+    /** Answers one of the requests with a word that no list has, but that is most likely this one. */
+    void answer(int request, String meant) {
+      answer(request, false, candidate(meant, 0.9));
+    }
+
+    void answer(int request, boolean known, CompositionSession.Candidate... candidates) {
+      callbacks.get(request).accept(new CompositionSession.Result(known, List.of(candidates)));
     }
   }
 
-  @Test
-  public void correctionAndImmediateUndo() {
-    Editor e = new Editor();
-    Pending p = new Pending();
-    var s = new CompositionSession(e, p);
-    s.reset(true);
-    s.type("hogz", 10, 20);
-    p.answer(0, "hogy");
-    s.type(" ", 10, 20);
-    assertEquals("hogy ", e.text);
-    assertTrue(s.delete());
-    assertEquals("hogz", e.text);
-    assertFalse(s.delete());
+  static CompositionSession.Candidate candidate(String text, double confidence) {
+    return new CompositionSession.Candidate(text, (float) confidence, true);
   }
 
   @Test
@@ -128,6 +122,7 @@ public final class CompositionSessionTest {
       assertEquals("Only predictions come without keys", "", word);
     }
 
+    @Override
     public void request(
         String word,
         String keys,
@@ -327,6 +322,7 @@ public final class CompositionSessionTest {
               public void request(
                   String word, String previous, int[] x, int[] y, Consumer<CompositionSession.Result> c) {}
 
+              @Override
               public void request(
                   String word, String keys, String previous, int[] x, int[] y, Consumer<CompositionSession.Result> c) {
                 last[0] = x;
@@ -346,298 +342,230 @@ public final class CompositionSessionTest {
   }
 
   @Test
-  public void missingAccentsAreCorrected() {
-    assertTrue(CompositionSession.accentsOnly("koszonom", "köszönöm"));
-    assertTrue(CompositionSession.accentsOnly("kesobb", "később"));
-    assertTrue(CompositionSession.accentsOnly("manana", "mañana"));
-    assertFalse(CompositionSession.accentsOnly("kosz", "kosz"));
-    assertFalse(CompositionSession.accentsOnly("Kosz", "kosz"));
-    assertFalse(CompositionSession.accentsOnly("koszonom", "köszöntöm"));
-    Editor e = new Editor();
-    Pending p = new Pending();
-    var s = new CompositionSession(e, p);
+  public void aWordWithoutItsMarksGetsThem() {
+    assertEquals("café ", corrected("cafe", false, candidate("café", 0.5)));
+    assertEquals("Too unlikely", "cafe ", corrected("cafe", false, candidate("café", 0.1)));
+  }
+
+  /** What stands there after a word and a space, where the engine has answered this to the word. */
+  private static String corrected(String typed, boolean known, CompositionSession.Candidate... answer) {
+    Editor field = new Editor();
+    Pending engine = new Pending();
+    var s = new CompositionSession(field, engine);
     s.reset(true);
-    for (char ch : "koszonom".toCharArray()) s.type(String.valueOf(ch), 10, 20);
-    p.answer(p.callbacks.size() - 1, "köszönöm");
-    s.type(" ", 10, 20);
-    assertEquals("köszönöm ", e.text);
+    letters(s, typed);
+    engine.answer(engine.callbacks.size() - 1, known, answer);
+    s.type(" ", 1, 1);
+    return field.text;
   }
 
-  private static String boundaryAfter(boolean known, CompositionSession.Candidate... candidates) {
-    return boundaryAfter("im", known, candidates);
+  private static void letters(CompositionSession s, String word) {
+    for (int i = 0; i < word.length(); i++) s.type(word.substring(i, i + 1), 1, 1);
   }
 
-  private static String boundaryAfter(
-      String typed, boolean known, CompositionSession.Candidate... candidates) {
-    Editor e = new Editor();
-    Pending p = new Pending();
-    var s = new CompositionSession(e, p);
+  @Test
+  public void aWordThatExistsStays() {
+    assertEquals("hello ", corrected("hello", true, candidate("help", 0.9)));
+    assertEquals("helo ", corrected("helo", true, candidate("hello", 0.9), candidate("helo", 0)));
+  }
+
+  @Test
+  public void aWordThatExistsTakesOtherMarksOnlyIfTheyAreMuchLikelier() {
+    assertEquals("résumé ", corrected("resume", true, candidate("résumé", 0.6), candidate("resume", 0.4)));
+    assertEquals("resume ", corrected("resume", true, candidate("résumé", 0.6), candidate("resume", 0.55)));
+    assertEquals("Nobody knows how likely it is itself", "resume ", corrected("resume", true, candidate("résumé", 0.9)));
+  }
+
+  @Test
+  public void ofTwoWaysToMarkAWordTheLikelierIsTaken() {
+    assertEquals("tiếng ", corrected("tieng", false, candidate("tiêng", 0.49), candidate("tiếng", 0.5)));
+  }
+
+  @Test
+  public void aSlipIsCorrectedOnlyWhereOneWordStandsOut() {
+    assertEquals("hello ", corrected("helo", false, candidate("hello", 0.5), candidate("help", 0.3)));
+    assertEquals("Either", "helo ", corrected("helo", false, candidate("hello", 0.5), candidate("help", 0.49)));
+    assertEquals("No slip leads to a zebra", "hello ", corrected("helo", false, candidate("zebra", 0.9), candidate("hello", 0.5)));
+    assertEquals("Everything is near a short word", "te ", corrected("te", false, candidate("to", 0.9)));
+  }
+
+  @Test
+  public void aSlipIsOneKeyAndNoMore() {
+    for (String slip : List.of("helo", "helllo", "hwllo", "ehllo", "HELO"))
+      assertTrue(slip, CompositionSession.oneEdit(slip, "hello"));
+    for (String other : List.of("hello", "Hello", "hlo", "hwllp", "ehlol", ""))
+      assertFalse(other, CompositionSession.oneEdit(other, "hello"));
+  }
+
+  @Test
+  public void aCorrectionKeepsTheCapitals() {
+    assertEquals("Hello ", corrected("Helo", false, candidate("hello", 0.5)));
+    assertEquals("HELLO ", corrected("HELO", false, candidate("hello", 0.5)));
+  }
+
+  /** Keeps what the strip shows, for the tests that follow. */
+  private static final class Strip implements CompositionSession.Listener {
+    CompositionSession.Suggestions now;
+
+    public void suggestions(CompositionSession.Suggestions value) {
+      now = value;
+    }
+  }
+
+  @Test
+  public void theStripHasThreePlaces() {
+    Pending engine = new Pending();
+    Strip strip = new Strip();
+    var s = new CompositionSession(new Editor(), engine);
+    s.setListener(strip);
     s.reset(true);
-    for (char ch : typed.toCharArray()) s.type(String.valueOf(ch), 10, 20);
-    p.callbacks.get(p.callbacks.size() - 1)
-        .accept(new CompositionSession.Result(known, List.of(candidates)));
-    s.type(" ", 10, 20);
-    return e.text.trim();
-  }
-
-  private static CompositionSession.Candidate c(String text, float confidence) {
-    return new CompositionSession.Candidate(text, confidence, true);
-  }
-
-  @Test
-  public void whitelistOnlyAddsApostrophesToKnownWords() {
-    assertEquals("I'm", boundaryAfter(false, c("I'm", 1431f), c("in", .27f)));
-    assertEquals("can't", boundaryAfter("cant", true, c("can't", 1717f), c("cant", 1.5f)));
-    assertEquals("hid", boundaryAfter("hid", true, c("his", 900f), c("hid", 1.5f)));
-    assertTrue(CompositionSession.apostropheOnly("ill", "I'll"));
-    assertFalse(CompositionSession.apostropheOnly("hid", "his"));
-    assertFalse(CompositionSession.apostropheOnly("its", "its"));
+    letters(s, "helo");
+    assertEquals("Before the answer", new CompositionSession.Suggestions("helo", null, List.of()), strip.now);
+    CompositionSession.Candidate[] words = {candidate("hello", 0.5), candidate("help", 0.3), candidate("held", 0.2)};
+    engine.answer(3, false, words);
+    assertEquals(new CompositionSession.Suggestions("helo", "hello", List.of("help")), strip.now);
+    letters(s, "s");
+    engine.answer(4, true, words);
+    assertEquals(new CompositionSession.Suggestions("helos", null, List.of("hello", "help")), strip.now);
   }
 
   @Test
-  public void knownWordTakesItsAccentsOnlyWhenClearlyPreferred() {
-    assertEquals("szívesen", boundaryAfter("szivesen", true, c("szívesen", 2.07f), c("szivesen", 1.78f)));
-    assertEquals("schon", boundaryAfter("schon", true, c("schon", 1.84f), c("schön", 1.69f)));
-    assertEquals("esta", boundaryAfter("esta", true, c("esta", 1.86f), c("está", 1.83f)));
-    assertEquals("jó", boundaryAfter("jo", true, c("jó", 2.08f), c("jo", 1.44f)));
-  }
-
-  @Test
-  public void closeAccentedFormsStillBeatTheBareWord() {
-    assertEquals("dziękuje", boundaryAfter("dziekuje", false, c("dziękuje", 1.673f), c("dziękuję", 1.659f)));
-    assertEquals("hogz", boundaryAfter("hogz", false, c("hogy", .346f), c("hoz", .34f)));
-  }
-
-  @Test
-  public void staleReplyCannotRewriteNewWord() {
-    Editor e = new Editor();
-    Pending p = new Pending();
-    var s = new CompositionSession(e, p);
-    s.reset(true);
-    s.type("hogz", 10, 20);
-    s.type(" ", 10, 20);
-    s.type("szia", 10, 20);
-    p.answer(0, "hogy");
-    s.type(" ", 10, 20);
-    assertEquals("hogz szia ", e.text);
-  }
-
-  @Test
-  public void privateFieldDoesNotQueryEngine() {
-    Editor e = new Editor();
-    Pending p = new Pending();
-    var s = new CompositionSession(e, p);
-    s.reset(false);
-    s.type("secret", 10, 20);
-    s.type(" ", 10, 20);
-    assertEquals("secret ", e.text);
-    assertTrue(p.callbacks.isEmpty());
-  }
-
-  @Test
-  public void correctWordsArePreserved() {
-    Editor e = new Editor();
-    Pending p = new Pending();
-    var s = new CompositionSession(e, p);
-    s.reset(true);
-    s.type("hogy", 10, 20);
-    p.callbacks
-        .get(0)
-        .accept(
-            new CompositionSession.Result(
-                true, List.of(new CompositionSession.Candidate("hogyh", 1, true))));
-    s.type(" ", 10, 20);
-    assertEquals("hogy ", e.text);
-  }
-
-  @Test
-  public void noCorrectionWithoutReadyResult() {
-    Editor e = new Editor();
-    Pending p = new Pending();
-    var s = new CompositionSession(e, p);
-    s.reset(true);
-    s.type("hogz", 10, 20);
-    s.type(" ", 10, 20);
-    assertEquals("hogz ", e.text);
-  }
-
-  @Test
-  public void editingExistingWordDoesNotCorrectAFraction() {
-    Editor e = new Editor();
-    e.text = "h";
-    Pending p = new Pending();
-    var s = new CompositionSession(e, p);
-    s.reset(true);
-    s.type("ogy", 10, 20);
-    s.type(" ", 10, 20);
-    assertEquals("hogy ", e.text);
-    assertTrue(p.callbacks.isEmpty());
-  }
-
-  @Test
-  public void deleteDuringCompositionAndAccents() {
-    Editor e = new Editor();
-    Pending p = new Pending();
-    var s = new CompositionSession(e, p);
-    s.reset(true);
-    s.type("még", 10, 20);
-    assertTrue(s.delete());
-    assertEquals("mé", e.text);
-    s.finish();
-    assertEquals("mé", e.text);
-  }
-
-  @Test
-  public void onlyNearbyEditsAreAccepted() {
-    assertTrue(CompositionSession.oneEdit("hogz", "hogy"));
-    assertTrue(CompositionSession.oneEdit("szai", "szia"));
-    assertTrue(CompositionSession.oneEdit("szo", "szó"));
-    assertTrue(CompositionSession.oneEdit("sziaa", "szia"));
-    assertFalse(CompositionSession.oneEdit("szia", "szia"));
-    assertFalse(CompositionSession.oneEdit("szia", "hello"));
-  }
-
-  @Test
-  public void filterBeforeChoosingAndRequireClearMargin() {
-    Editor e = new Editor();
-    Pending p = new Pending();
-    var s = new CompositionSession(e, p);
-    s.reset(true);
-    s.type("hogz", 10, 20);
-    p.callbacks
-        .get(0)
-        .accept(
-            new CompositionSession.Result(
-                false,
-                List.of(
-                    new CompositionSession.Candidate("jogú", 0.6f, true),
-                    new CompositionSession.Candidate("hoz", 0.3f, true),
-                    new CompositionSession.Candidate("hogy", 0.35f, true),
-                    new CompositionSession.Candidate("Hogy", 0.34f, true))));
-    s.type(" ", 10, 20);
-    assertEquals("hogy ", e.text);
-    s.type("hogz", 10, 20);
-    p.callbacks
-        .get(1)
-        .accept(
-            new CompositionSession.Result(
-                false,
-                List.of(
-                    new CompositionSession.Candidate("hoz", 0.34f, true),
-                    new CompositionSession.Candidate("hogy", 0.35f, true))));
-    s.type(" ", 10, 20);
-    assertEquals("hogy hogz ", e.text);
-  }
-
-  @Test
-  public void movingSelectionInvalidatesUndo() {
-    Editor e = new Editor();
-    Pending p = new Pending();
-    var s = new CompositionSession(e, p);
-    s.reset(true);
-    s.type("hogz", 10, 20);
-    p.answer(0, "hogy");
-    s.type(" ", 10, 20);
-    s.selectionChanged(0, 2, -1);
-    assertFalse(s.delete());
-    assertEquals("hogy ", e.text);
-  }
-
-  @Test
-  public void staleComposingSelectionDoesNotCancelUndo() {
-    Editor e = new Editor();
-    Pending p = new Pending();
-    var s = new CompositionSession(e, p);
-    s.reset(true);
-    s.type("hogz", 10, 20);
-    p.answer(0, "hogy");
-    s.type(" ", 10, 20);
-    s.selectionChanged(4, 4, 4);
-    assertTrue(s.delete());
-    assertEquals("hogz", e.text);
-  }
-
-  @Test
-  public void stripShowsTypedCorrectionAndCompletions() {
-    Editor e = new Editor();
-    Pending p = new Pending();
-    var s = new CompositionSession(e, p);
-    List<CompositionSession.Suggestions> shown = new ArrayList<>();
-    s.setListener(shown::add);
-    s.reset(true);
-    s.type("Hogz", 10, 20);
-    assertEquals("Hogz", shown.get(shown.size() - 1).typed());
-    assertNull(shown.get(shown.size() - 1).correction());
-    p.callbacks
-        .get(0)
-        .accept(
-            new CompositionSession.Result(
-                false,
-                List.of(
-                    new CompositionSession.Candidate("hogy", 0.9f, true),
-                    new CompositionSession.Candidate("hogyan", 0.5f, true),
-                    new CompositionSession.Candidate("hogyha", 0.4f, true))));
-    var last = shown.get(shown.size() - 1);
-    assertEquals("Hogy", last.correction());
-    assertEquals(List.of("Hogyan"), last.others());
-    s.type(" ", 10, 20);
-    assertEquals(CompositionSession.Suggestions.NONE, shown.get(shown.size() - 1));
-  }
-
-  @Test
-  public void pickingCandidateReplacesWordWithoutUndo() {
-    Editor e = new Editor();
-    e.text = "Na ";
-    Pending p = new Pending();
-    var s = new CompositionSession(e, p);
-    s.reset(true);
-    s.type("hog", 10, 20);
-    assertTrue(s.pick("hogyan"));
-    assertEquals("Na hogyan ", e.text);
-    assertFalse(s.delete());
-    assertFalse(s.pick("más"));
-  }
-
-  @Test
-  public void singleCapitalDoesNotShoutCandidates() {
-    Editor e = new Editor();
-    Pending p = new Pending();
-    var s = new CompositionSession(e, p);
-    List<CompositionSession.Suggestions> shown = new ArrayList<>();
-    s.setListener(shown::add);
-    s.reset(true);
-    s.type("A", 10, 20);
-    p.callbacks
-        .get(0)
-        .accept(
-            new CompositionSession.Result(
-                true, List.of(new CompositionSession.Candidate("az", 0.9f, true))));
-    assertEquals(List.of("Az"), shown.get(shown.size() - 1).others());
-  }
-
-  @Test
-  public void stripWorksWithAutocorrectOff() {
-    Editor e = new Editor();
-    Pending p = new Pending();
-    var s = new CompositionSession(e, p);
-    List<CompositionSession.Suggestions> shown = new ArrayList<>();
-    s.setListener(shown::add);
+  public void withoutAutoCorrectionTheBestGuessIsOnlyOffered() {
+    Editor field = new Editor();
+    Pending engine = new Pending();
+    Strip strip = new Strip();
+    var s = new CompositionSession(field, engine);
+    s.setListener(strip);
     s.setAutocorrect(false);
     s.reset(true);
-    s.type("hogz", 10, 20);
-    p.callbacks
-        .get(0)
-        .accept(
-            new CompositionSession.Result(
-                false,
-                List.of(
-                    new CompositionSession.Candidate("jogú", 0.3f, true),
-                    new CompositionSession.Candidate("hogy", 0.9f, true))));
-    var last = shown.get(shown.size() - 1);
-    assertNull(last.correction());
-    assertEquals(List.of("hogy", "jogú"), last.others());
-    s.type(" ", 10, 20);
-    assertEquals("hogz ", e.text);
+    letters(s, "helo");
+    engine.answer(3, false, candidate("held", 0.2), candidate("hello", 0.5));
+    assertEquals(new CompositionSession.Suggestions("helo", null, List.of("hello", "held")), strip.now);
+    s.type(" ", 1, 1);
+    assertEquals("helo ", field.text);
+  }
+
+  @Test
+  public void oneCapitalLetterIsNoReasonToShout() {
+    Pending engine = new Pending();
+    Strip strip = new Strip();
+    var s = new CompositionSession(new Editor(), engine);
+    s.setListener(strip);
+    s.reset(true);
+    letters(s, "H");
+    engine.answer(0, true, candidate("hello", 0.5));
+    assertEquals(List.of("Hello"), strip.now.others());
+    letters(s, "E");
+    engine.answer(1, true, candidate("hello", 0.5));
+    assertEquals(List.of("HELLO"), strip.now.others());
+  }
+
+  @Test
+  public void nobodyIsAskedInAPrivateField() {
+    Editor field = new Editor();
+    Pending engine = new Pending();
+    var s = new CompositionSession(field, engine);
+    s.reset(false);
+    letters(s, "secret 1");
+    assertEquals("secret 1", field.text);
+    assertFalse(s.composing());
+    assertTrue(engine.callbacks.isEmpty());
+  }
+
+  @Test
+  public void aWordStaysWhereTheAnswerIsMissingOrCameTooLate() {
+    Editor field = new Editor();
+    Pending engine = new Pending();
+    var s = new CompositionSession(field, engine);
+    s.reset(true);
+    letters(s, "helo w");
+    engine.answer(3, "hello");
+    assertEquals("The next word has begun", "helo w", field.text);
+    s.type(" ", 1, 1);
+    assertEquals("helo w ", field.text);
+  }
+
+  @Test
+  public void insideAWordNothingIsCorrected() {
+    Editor field = new Editor();
+    Pending engine = new Pending();
+    var s = new CompositionSession(field, engine);
+    field.text = "hel";
+    s.reset(true);
+    letters(s, "o");
+    assertEquals("helo", field.text);
+    assertFalse(s.composing());
+    assertTrue("It would only see the end of the word", engine.callbacks.isEmpty());
+  }
+
+  /** A session in which "helo" has just become "hello". */
+  private static CompositionSession afterACorrection(Editor field) {
+    Pending engine = new Pending();
+    var s = new CompositionSession(field, engine);
+    s.reset(true);
+    letters(s, "helo");
+    engine.answer(3, "hello");
+    s.type(" ", 1, 1);
+    assertEquals("hello ", field.text);
+    return s;
+  }
+
+  @Test
+  public void backspaceRightAfterACorrectionTakesItBack() {
+    Editor field = new Editor();
+    var s = afterACorrection(field);
+    assertTrue(s.delete());
+    assertEquals("helo", field.text);
+    s.type(" ", 1, 1);
+    assertEquals("For good", "helo ", field.text);
+  }
+
+  @Test
+  public void onceTheCursorHasMovedThereIsNothingToTakeBack() {
+    Editor field = new Editor();
+    var s = afterACorrection(field);
+    s.selectionChanged(2, 2, -1);
+    assertFalse("The app deletes", s.delete());
+    assertEquals("hello ", field.text);
+  }
+
+  @Test
+  public void aLateReportOfTheOpenWordIsNoMoveOfTheCursor() {
+    Editor field = new Editor();
+    var s = afterACorrection(field);
+    s.selectionChanged(4, 4, 4);
+    assertTrue(s.delete());
+    assertEquals("helo", field.text);
+  }
+
+  @Test
+  public void aWordChosenByHandStays() {
+    Editor field = new Editor();
+    Pending engine = new Pending();
+    var s = new CompositionSession(field, engine);
+    s.reset(true);
+    letters(s, "helo");
+    engine.answer(3, "hello");
+    assertTrue(s.pick("help"));
+    assertEquals("help ", field.text);
+    assertFalse("Backspace only deletes", s.delete());
+    assertFalse("No word is open", s.pick("held"));
+  }
+
+  @Test
+  public void backspaceInAnOpenWordAsksAboutWhatIsLeft() {
+    Editor field = new Editor();
+    Pending engine = new Pending();
+    var s = new CompositionSession(field, engine);
+    s.reset(true);
+    letters(s, "né");
+    assertTrue(s.delete());
+    assertEquals("n", field.text);
+    assertEquals(3, engine.callbacks.size());
+    assertTrue(s.delete());
+    assertEquals("", field.text);
+    assertFalse(s.composing());
+    assertEquals("Nothing is left to ask about", 3, engine.callbacks.size());
   }
 
   /** Answers every request at once: predictions for an empty word, else the given candidates. */
@@ -676,7 +604,7 @@ public final class CompositionSessionTest {
     s.setListener(shown::add);
     s.reset(true);
     for (char ch : "thank ".toCharArray()) s.type(String.valueOf(ch), 1, 1);
-    var last = shown.get(shown.size() - 1);
+    CompositionSession.Suggestions last = shown.get(shown.size() - 1);
     assertEquals("", last.typed());
     assertEquals(List.of("you", "god", "goodness"), last.others());
     assertTrue(s.pickPrediction("you"));
@@ -694,8 +622,6 @@ public final class CompositionSessionTest {
     Instant engine = new Instant();
     engine.answers.put("→hi", result(false, "there"));
     var s = new CompositionSession(e, engine);
-    List<CompositionSession.Suggestions> shown = new ArrayList<>();
-    s.setListener(shown::add);
     s.reset(true);
     for (char ch : "hi. ".toCharArray()) s.type(String.valueOf(ch), 1, 1);
     assertFalse(engine.words.contains(""));
@@ -721,7 +647,7 @@ public final class CompositionSessionTest {
     List<CompositionSession.Suggestions> shown = new ArrayList<>();
     s.setListener(shown::add);
     for (char ch : "tieng".toCharArray()) s.type(String.valueOf(ch), 1, 1);
-    var last = shown.get(shown.size() - 1);
+    CompositionSession.Suggestions last = shown.get(shown.size() - 1);
     assertNull(last.correction());
     assertEquals(List.of("tiếng", "tiêng"), last.others());
     s.type(" ", 1, 1);
@@ -1156,8 +1082,8 @@ public final class CompositionSessionTest {
     List<CompositionSession.Suggestions> strip = new ArrayList<>();
     s.setListener(strip::add);
     s.reset(true);
-    s.type("hogz", 10, 20);
-    p.answer(0, "hogy");
+    for (char letter : "hogz".toCharArray()) s.type(String.valueOf(letter), 10, 20);
+    p.answer(p.callbacks.size() - 1, "hogy");
     var offered = strip.get(strip.size() - 1);
     assertEquals("What the space would write", "hogy ", s.beforeSwipe());
     assertNull("Without auto-correction's taps nothing is looked at again", new CompositionSession(e, p).beforeSwipeWord());
@@ -1176,8 +1102,8 @@ public final class CompositionSessionTest {
     Pending p = new Pending();
     var s = new CompositionSession(e, p);
     s.reset(true);
-    s.type("hogz", 10, 20);
-    p.answer(0, "hogy");
+    for (char letter : "hogz".toCharArray()) s.type(String.valueOf(letter), 10, 20);
+    p.answer(p.callbacks.size() - 1, "hogy");
     s.beforeSwipe();
     s.swipe(words("van"), false, false, null);
     assertEquals("hogy van", e.text);

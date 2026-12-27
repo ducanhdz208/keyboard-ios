@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package hu.keyboard.proof;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -11,47 +13,58 @@ import java.util.Map;
  * has word lists of its own, and Vietnamese types through extended Telex (see {@link Telex}).
  */
 final class Languages {
+  /** What a phone in any other language starts with. */
+  private static final String DEFAULT = "en";
+
   /**
-   * @param layouts letter layouts, the first is the default
-   * @param accents long-press variants per key, "A ÁÀ|E É" (the key's own letter is added)
+   * One typing language.
+   *
+   * @param code the ISO 639 code, which the settings store
+   * @param speech the locale that dictation asks a recognizer for
+   * @param layouts the letter layouts to choose from, the usual one first
+   * @param accents what holding a key offers: a capital, a space and its accents, with bars between the keys
    */
   record Language(String code, String name, String speech, List<String> layouts, String accents) {
     Locale locale() {
       return Locale.forLanguageTag(code);
     }
 
-    /** Vietnamese types through extended Telex rather than a binary dictionary. */
+    /** Vietnamese types through extended Telex. */
     boolean telex() {
       return code.equals("vi");
     }
 
     /** The typed word in quotation marks, as the iOS suggestion bar shows it. */
     String quote(String word) {
-      return "\u201c" + word + "\u201d";
+      return '\u201C' + word + '\u201D';
     }
 
-    /** Visible order, including the base key. */
-    List<String> popupLabels(String key, boolean rightward) {
-      List<String> labels = new java.util.ArrayList<>();
+    /**
+     * The labels of the callout over a held key, from left to right.
+     *
+     * @param opensRight whether the key itself comes first; it is last where the callout opens to the left
+     */
+    List<String> popupLabels(String key, boolean opensRight) {
+      List<String> labels = new ArrayList<>();
       labels.add(key);
-      accentMap().getOrDefault(key, "").codePoints()
-          .forEach(cp -> labels.add(new String(Character.toChars(cp))));
-      if (!rightward) java.util.Collections.reverse(labels);
+      String accented = accentMap().getOrDefault(key, "");
+      for (int i = 0; i < accented.length(); i++) labels.add(accented.substring(i, i + 1));
+      if (!opensRight) Collections.reverse(labels);
       return labels;
     }
 
-    /** Variants for each base letter, without the base letter itself. */
+    /** The accents of each key that has some, by its capital letter. */
     Map<String, String> accentMap() {
-      Map<String, String> result = new LinkedHashMap<>();
-      if (accents.isEmpty()) return result;
+      Map<String, String> byKey = new LinkedHashMap<>();
       for (String group : accents.split("\\|")) {
-        String[] parts = group.trim().split(" ", 2);
-        result.put(parts[0], parts[1]);
+        int gap = group.indexOf(' ');
+        if (gap > 0) byKey.put(group.substring(0, gap), group.substring(gap + 1));
       }
-      return result;
+      return byKey;
     }
   }
 
+  /** In the order of the settings. */
   static final List<Language> ALL =
       List.of(
           new Language(
@@ -67,27 +80,27 @@ final class Languages {
               List.of("QWERTY"),
               "A ĂÂÁÀẢÃẠ|E ÊÉÈẺẼẸ|I ÍÌỈĨỊ|O ÔƠÓÒỎÕỌ|U ƯÚÙỦŨỤ|Y ÝỲỶỸỴ|D Đ"));
 
+  private Languages() {}
+
   /** Languages the settings and other interface text are translated into. */
   static List<Language> interfaceLanguages() {
     return ALL;
   }
 
-  private Languages() {}
-
+  /** The language with exactly this code, or null. */
   static Language get(String code) {
-    for (Language language : ALL) if (language.code.equals(code)) return language;
+    for (Language language : ALL) if (language.code().equals(code)) return language;
     return null;
   }
 
-  /** Maps a locale such as pt-BR or en_GB to a supported language, or null. */
+  /** The typing language for a locale such as vi-VN, also in the old spelling vi_VN, or null. */
   static Language forLocale(String tag) {
-    if (tag == null || tag.isEmpty()) return null;
-    return get(tag.replace('_', '-').split("-")[0].toLowerCase(Locale.ROOT));
+    return tag == null ? null : get(Locale.forLanguageTag(tag.replace('_', '-')).getLanguage());
   }
 
-  /** The phone's language when supported, otherwise English. */
+  /** The code of the phone's own language where one can type in it, else English. */
   static String fallback() {
-    Language system = forLocale(Locale.getDefault().toLanguageTag());
-    return system == null ? "en" : system.code;
+    Language phone = forLocale(Locale.getDefault().toLanguageTag());
+    return phone == null ? DEFAULT : phone.code();
   }
 }

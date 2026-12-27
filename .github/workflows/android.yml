@@ -1,124 +1,132 @@
-name: Android quality checks
+# What docs/BUILD.md tells to run, on GitHub's computers: the checks of the sources, the build and the unit tests once,
+# and the device tests on an emulator for each Android that the app is for.
+name: Android
+
 on:
   push:
     branches: [main]
   pull_request:
-  workflow_dispatch:
+  workflow_dispatch: # By hand, on the page of the actions.
+
 permissions:
   contents: read
+
+# A new push to a pull request ends the checks of the push before it. Those of the main branch always finish.
 concurrency:
-  group: android-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
   cancel-in-progress: true
+
 jobs:
   build:
-    name: Build, unit tests and provenance
+    name: Sources, build and unit tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: 21
           cache: gradle # Maven Central turns away too many downloads at once.
-      - name: Set up Android SDK tools
-        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-        with:
-          cmdline-tools-version: '15859902'
-          log-accepted-android-sdk-licenses: false
-      - name: Install pinned Android toolchain
-        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018'
-      - name: Verify upstream provenance and emoji reproducibility
+      - name: Check the sources
         run: |
-          python3 tools/verify_engine_sources.py
           python3 tools/verify_public_release.py
           python3 tools/verify_translations.py
+      - name: Generate the data again, which must change nothing
+        run: |
           python3 tools/build_layout.py
           python3 tools/build_emoji_catalog.py
           python3 tools/build_emoji_words.py
           python3 tools/build_letter_model.py
           git diff --exit-code -- ui-demo/app/src/main/assets/letters ui-demo/app/src/main/assets/emoji/catalog.json ui-demo/app/src/main/assets/emoji/words.tsv ui-demo/app/src/main/assets/geometry.json
-      - name: Compile, lint and test
-        working-directory: ui-demo
-        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease :app:lintRelease :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug :engine:assembleDebugAndroidTest
-      - name: Verify packaged CPU architectures and 16 KB alignment
+      - name: Install what the build needs of the Android SDK
         run: |
-          python3 tools/verify_apk_compatibility.py ui-demo/app/build/outputs/apk/debug/app-debug.apk
-          python3 tools/verify_apk_compatibility.py ui-demo/app/build/outputs/apk/release/app-release-unsigned.apk
-      - name: Preserve test and lint reports
-        if: always()
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018' > /dev/null
+      - name: Build, run the unit tests and lint
+        working-directory: ui-demo
+        run: >-
+          ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease
+          :app:testDebugUnitTest :app:lintDebug :app:lintRelease
+      - name: Check both APKs
+        run: |
+          for apk in debug/app-debug release/app-release-unsigned; do
+            python3 tools/verify_apk_compatibility.py "ui-demo/app/build/outputs/apk/$apk.apk"
+          done
+      - name: Keep the reports of what failed
+        if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: quality-reports
-          path: |
-            ui-demo/app/build/reports/
-            ui-demo/engine/build/reports/
-          if-no-files-found: warn
+          name: build
+          path: ui-demo/*/build/reports
 
-  instrumentation:
-    name: Android API ${{ matrix.api }} (${{ matrix.variant }})
+  device:
+    name: ${{ matrix.variant }}, API ${{ matrix.api }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
+          # Only Android TV still comes with 32 bits. The app is not for it, but its engine runs there.
+          - {api: 33, variant: engine-32bit, target: android-tv, abi: x86, process64: false, page-size: 4096, profile: tv_1080p, emulator-arch: x86, app-tests: false, ram: 2048M}
           - {api: 33, variant: phone-64bit, target: google_apis, abi: x86_64, process64: true, page-size: 4096, profile: pixel_7, emulator-arch: x86_64, app-tests: true, ram: 2048M}
           - {api: 34, variant: phone-64bit, target: google_apis, abi: x86_64, process64: true, page-size: 4096, profile: pixel_7, emulator-arch: x86_64, app-tests: true, ram: 2048M}
           - {api: 35, variant: phone-64bit, target: google_apis, abi: x86_64, process64: true, page-size: 4096, profile: pixel_7, emulator-arch: x86_64, app-tests: true, ram: 2048M}
           - {api: 36, variant: phone-64bit, target: google_apis, abi: x86_64, process64: true, page-size: 4096, profile: pixel_7, emulator-arch: x86_64, app-tests: true, ram: 2048M}
-          - {api: 36, variant: tablet-64bit, target: google_apis, abi: x86_64, process64: true, page-size: 4096, profile: pixel_c, emulator-arch: x86_64, app-tests: true, ram: 2048M}
+          - {api: 36, variant: tablet, target: google_apis, abi: x86_64, process64: true, page-size: 4096, profile: pixel_c, emulator-arch: x86_64, app-tests: true, ram: 2048M}
           - {api: 36, variant: phone-16kb, target: google_apis_ps16k, abi: x86_64, process64: true, page-size: 16384, profile: pixel_7, emulator-arch: x86_64, app-tests: true, ram: 4096M}
-          - {api: 33, variant: engine-32bit-tv, target: android-tv, abi: x86, process64: false, page-size: 4096, profile: tv_1080p, emulator-arch: x86, app-tests: false, ram: 2048M}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    env:
+      IMAGE: system-images;android-${{ matrix.api }};${{ matrix.target }};${{ matrix.emulator-arch }}
+      ANDROID_AVD_HOME: /home/runner/avd
+      ANDROID_SERIAL: emulator-5554
+      OPTIONS: >-
+        -PengineAbis=${{ matrix.abi }}
+        -Pandroid.testInstrumentationRunnerArguments.allowImeSwitch=true
+        -Pandroid.testInstrumentationRunnerArguments.expectedProcess64=${{ matrix.process64 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: 21
           cache: gradle # Maven Central turns away too many downloads at once.
-      - name: Free runner disk for the emulator userdata partition
+      - name: Install the emulator and its Android
         run: |
-          df -h /
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost \
-            /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/powershell
-          df -h /
-      - name: Enable KVM
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$tools/sdkmanager" emulator platform-tools "$IMAGE" \
+            'platforms;android-36' 'ndk;27.2.12479018' > /dev/null
+          echo "$tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      # As in tools/mac_device_checks.sh, which does the same on a Mac.
+      - name: Start the emulator
+        timeout-minutes: 10
         run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Set up Android SDK tools
-        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-        with:
-          cmdline-tools-version: '15859902'
-          log-accepted-android-sdk-licenses: false
-      - name: Install pinned Android toolchain
-        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018'
-      - name: Run native and app integration tests
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
-        with:
-          api-level: ${{ matrix.api }}
-          arch: ${{ matrix.emulator-arch }}
-          target: ${{ matrix.target }}
-          profile: ${{ matrix.profile }}
-          disk-size: 2048M
-          ram-size: ${{ matrix.ram }}
-          emulator-boot-timeout: 300
-          disable-animations: true
-          working-directory: ui-demo
-          script: |
-            test "$(adb shell getconf PAGE_SIZE | tr -d '\r')" = "${{ matrix.page-size }}"
-            ../tools/run_emulator_checks.sh -PengineAbis=${{ matrix.abi }} -Pandroid.testInstrumentationRunnerArguments.allowImeSwitch=true -Pandroid.testInstrumentationRunnerArguments.expectedProcess64=${{ matrix.process64 }} :engine:connectedDebugAndroidTest ${{ matrix.app-tests && ':app:connectedDebugAndroidTest' || '' }}
-      - name: Preserve instrumentation results
-        if: always()
+          sudo chmod a+rw /dev/kvm
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager --silent create avd --name checks --device ${{ matrix.profile }} --package "$IMAGE" < /dev/null
+          # Without a size of its own it wants 10 GB for the user's data and does not start if the disk has less.
+          ram=${{ matrix.ram }}
+          printf 'hw.ramSize=%s\ndisk.dataPartition.size=4G\n' "${ram%M}" >> "$ANDROID_AVD_HOME/checks.avd/config.ini"
+          "$ANDROID_HOME/emulator/emulator" -avd checks -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim \
+            -gpu software > emulator.log 2>&1 &
+          until [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; do sleep 1; done
+          for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
+            adb shell settings put global "$scale" 0
+          done
+          pages="$(adb shell getconf PAGE_SIZE | tr -d '\r')"
+          [ "$pages" = ${{ matrix.page-size }} ] || { echo "Its memory pages have $pages bytes."; exit 1; }
+      - name: Test the engine
+        run: tools/run_emulator_checks.sh $OPTIONS :engine:connectedDebugAndroidTest
+      - name: Test the app
+        if: matrix.app-tests
+        run: tools/run_emulator_checks.sh $OPTIONS :app:connectedDebugAndroidTest
+      - name: Keep the reports of what failed
+        if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: instrumentation-api${{ matrix.api }}-${{ matrix.variant }}
+          name: ${{ matrix.variant }}-api-${{ matrix.api }}
           path: |
-            ui-demo/app/build/reports/androidTests/
-            ui-demo/engine/build/reports/androidTests/
-            ui-demo/app/build/outputs/androidTest-results/
-            ui-demo/app/build/outputs/device-diagnostics/
-            ui-demo/engine/build/outputs/androidTest-results/
-          if-no-files-found: warn
+            emulator.log
+            ui-demo/*/build/reports/androidTests
+            ui-demo/*/build/outputs/androidTest-results

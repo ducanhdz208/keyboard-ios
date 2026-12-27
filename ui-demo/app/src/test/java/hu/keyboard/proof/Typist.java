@@ -38,30 +38,26 @@ final class Typist {
     next = vietnamese ? TypingData.VIETNAMESE : TypingData.ENGLISH;
     wide = 0.25 * haste;
     high = 0.22 * haste;
-    CompositionSession[] me = {null};
-    session =
-        me[0] =
-            new CompositionSession(
-                editor,
-                new CompositionSession.Engine() {
-                  public void request(
-                      String word, String previous, int[] x, int[] y, Consumer<CompositionSession.Result> answer) {
-                    request(word, "", previous, x, y, answer);
-                  }
-
-                  public void request(
-                      String word, String keys, String previous, int[] x, int[] y,
-                      Consumer<CompositionSession.Result> answer) {
-                    String before = me[0].before();
-                    CompositionSession.Finished last = me[0].last();
-                    String raw = me[0].raw();
-                    // Only the last question before a space matters, so the others are never answered.
-                    question = () -> answer.accept(answer(word, keys, raw, before, last, x, y));
-                  }
-                });
+    session = new CompositionSession(editor, new Questions());
     session.setTelex(vietnamese);
     session.setApostrophes(!vietnamese);
     session.reset(true);
+  }
+
+  private final class Questions implements CompositionSession.Engine {
+    @Override
+    public void request(String word, String previous, int[] x, int[] y, Consumer<CompositionSession.Result> reply) {
+      request(word, "", previous, x, y, reply);
+    }
+
+    @Override
+    public void request(String word, String keys, String previous, int[] x, int[] y,
+        Consumer<CompositionSession.Result> reply) {
+      String context = session.before(), raw = session.raw();
+      var last = session.last();
+      // Only the final request before the space gets a reply.
+      question = () -> reply.accept(answer(word, keys, raw, context, last, x, y));
+    }
   }
 
   private CompositionSession.Result answer(

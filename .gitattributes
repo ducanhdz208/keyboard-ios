@@ -1,5 +1,4 @@
-# Keep upstream Windows launcher line endings and license texts unchanged.
-ui-demo/gradlew.bat text eol=crlf whitespace=cr-at-eol
-LICENSES/OFL-1.1.txt -whitespace
-ui-demo/app/src/main/assets/fonts/OFL.txt -whitespace
-ui-demo/app/src/main/assets/licenses/OFL-1.1.txt -whitespace
+# The font license is kept as its authors wrote it, with a space at the end of a line.
+OFL*.txt -whitespace
+# Windows wants its own line ends in this script of Gradle's.
+gradlew.bat text eol=crlf whitespace=cr-at-eol

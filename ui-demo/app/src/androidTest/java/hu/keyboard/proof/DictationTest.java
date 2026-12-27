@@ -53,7 +53,7 @@ public final class DictationTest {
   public void choose() throws Exception {
     assumeTrue(
         "Not on a phone, whose recognizer this changes",
-        Build.HARDWARE.equals("ranchu") || Build.HARDWARE.equals("goldfish"));
+        List.of("goldfish", "ranchu").contains(Build.HARDWARE));
     before = shell("settings get " + SETTING);
     // Android may go back to a recognizer of its own a moment later.
     long deadline = SystemClock.uptimeMillis() + 5000;
@@ -70,7 +70,7 @@ public final class DictationTest {
   }
 
   @After
-  public void restore() throws Exception {
+  public void putBack() throws Exception {
     if (before == null) return;
     shell("am force-stop " + instrumentation.getContext().getPackageName());
     if (before.isEmpty() || before.equals("null")) shell("settings delete " + SETTING);
@@ -88,7 +88,7 @@ public final class DictationTest {
     Context context =
         new ContextWrapper(target) {
           @Override
-          public SharedPreferences getSharedPreferences(String name, int mode) {
+          public SharedPreferences getSharedPreferences(String file, int mode) {
             return prefs;
           }
         };
@@ -120,7 +120,7 @@ public final class DictationTest {
     while (end == null && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(20);
     assertEquals("All of it and a moment of silence", List.of("Heard 31"), written);
     assertEquals(0, (int) end);
-    assertFalse(dictation.active());
+    assertFalse("It goes on although all is read", dictation.active());
     assertEquals("The microphone came back on", 0, opened);
   }
 
@@ -129,7 +129,7 @@ public final class DictationTest {
     Dictation dictation = dictation(false);
     instrumentation.runOnMainSync(
         () -> assertFalse(dictation.read("en-US", List.of(new byte[Microphone.CHUNK]))));
-    assertFalse(dictation.active());
+    assertFalse("It waits for something", dictation.active());
     assertNull("Nobody has begun to listen", end);
     assertEquals(0, opened);
   }

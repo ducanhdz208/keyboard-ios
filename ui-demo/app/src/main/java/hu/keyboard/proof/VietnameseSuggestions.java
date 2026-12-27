@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package hu.keyboard.proof;
 
-import android.os.Handler;
-import android.os.Looper;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 /**
@@ -26,13 +21,11 @@ final class VietnameseSuggestions implements AutoCloseable {
 
   private final TypingModels models;
   private final WordMemory memory;
-  private final Handler main = new Handler(Looper.getMainLooper());
-  private final ExecutorService worker = Executors.newSingleThreadExecutor();
-  private final AtomicLong latest = new AtomicLong(), latestWord = new AtomicLong();
-  private volatile boolean closed;
+  private final SuggestionQueue queue;
 
   VietnameseSuggestions(TypingModels models, WordMemory memory) {
     this.models = models;
+    queue = new SuggestionQueue("Vietnamese suggestions", models.main);
     this.memory = memory;
   }
 
@@ -57,32 +50,20 @@ final class VietnameseSuggestions implements AutoCloseable {
       int[] y,
       KeyTargets targets,
       Consumer<CompositionSession.Result> callback) {
-    long token = latest.incrementAndGet();
-    if (!word.isEmpty()) latestWord.set(token);
-    if (closed) return;
-    worker.execute(
-        () -> {
-          // What comes next is asked for right after a word, whose own answer still counts.
-          if (closed || token != (word.isEmpty() ? latest : latestWord).get()) return;
-          CompositionSession.Result result = new CompositionSession.Result(true, List.of());
-          try {
-            TypingModels.Vietnamese loaded = models.vietnamese();
-            if (loaded != null)
-              result =
-                  word.isEmpty()
-                      ? predict(loaded.following(), before)
-                      : again(loaded, last, marks, word, keys, before, x, y, targets,
-                          suggest(loaded, word, keys, raw, before, x, y, targets, memory));
-          } catch (RuntimeException failure) {
-            // The word stays as it was typed. Here an exception would end the whole keyboard.
-            android.util.Log.w("VietnameseSuggestions", "No answer: " + failure.getClass().getSimpleName());
-          }
-          CompositionSession.Result answer = result;
-          main.post(
-              () -> {
-                if (!closed) callback.accept(answer);
-              });
-        });
+    queue.submit(word.isEmpty(), () -> {
+      try {
+        TypingModels.Vietnamese loaded = models.vietnamese();
+        if (loaded != null) {
+          if (word.isEmpty()) return predict(loaded.following(), before);
+          var candidates = suggest(loaded, word, keys, raw, before, x, y, targets, memory);
+          return again(loaded, last, marks, word, keys, before, x, y, targets, candidates);
+        }
+      } catch (RuntimeException | OutOfMemoryError failed) {
+        // The exception message may contain the word itself.
+        android.util.Log.w("VietnameseSuggestions", "Lookup failed: " + failed.getClass().getSimpleName());
+      }
+      return new CompositionSession.Result(true, List.of());
+    }, callback);
   }
 
   static CompositionSession.Result predict(NextSyllables following, String before) {
@@ -249,8 +230,6 @@ final class VietnameseSuggestions implements AutoCloseable {
 
   @Override
   public void close() {
-    closed = true;
-    latest.incrementAndGet();
-    worker.shutdown();
+    queue.close();
   }
 }

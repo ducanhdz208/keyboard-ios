@@ -191,20 +191,14 @@ The debug app installs next to the release one.
 
 **Designed and developed by Jimmy Truong ([@ducanhdz208](https://github.com/ducanhdz208)).**
 
-Liquid Glass, the Vietnamese engine, swipe typing, dynamic key areas, typo fixing, on-device learning, the
-trackpad, the clipboard, the emoji strip, the numpad and landscape layouts and the redesigned settings
-were all built here.
+Keyboard iOS includes its own English and Vietnamese correction engines, swipe model, dynamic key
+targets, Liquid Glass interface and Android input service. The native library runs the swipe model.
+All word lookup and correction run on the phone. If the English word data cannot load, you can
+still type, but English corrections and predictions are unavailable.
 
-Keyboard iOS started in December 2026 as a modified version of
-[iOS Keyboard for Android](https://github.com/Yxonyx/ios-keyboard-for-android) by
-[Yxonyx](https://github.com/Yxonyx). The app code has since grown from about 5,500 to 21,500 lines,
-and 83% of it is new or rewritten<sup>*</sup>. The LatinIME integration, the emoji catalog and most of its
-panel, parts of the dictation code and the original layouts still come from that project.
-
-It also builds on AOSP LatinIME, an OpenBoard dictionary, AndroidLiquidGlass shaders, Inter,
-FrequencyWords and the swipes that people gave to FUTO. Every source and license is in the [third-party notices](THIRD_PARTY_NOTICES.md).
-
-<sub>* Lines of app Java in 1.6.0 that Git counts as added since the original's last version before the fork (<code>cd43c10</code>).</sub>
+See [project history and third-party notices](THIRD_PARTY_NOTICES.md) for the original project,
+the OpenBoard wordlist, training data, fonts, shaders and other contributors. The same notices are
+in **Settings → Open-source licenses → Keyboard iOS**.
 
 ## License
 

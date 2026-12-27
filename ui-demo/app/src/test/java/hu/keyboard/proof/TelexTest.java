@@ -170,34 +170,7 @@ public final class TelexTest {
       assertEquals(word, Telex.render(Telex.parse(word).base(), Telex.parse(word).tone()));
   }
 
-  private static final class Editor implements CompositionSession.Editor {
-    String text = "";
-    int start = -1;
-
-    public boolean compose(String value) {
-      if (start < 0) start = text.length();
-      text = text.substring(0, start) + value;
-      return true;
-    }
-
-    public void commit(String value) {
-      text = (start < 0 ? text : text.substring(0, start)) + value;
-      start = -1;
-    }
-
-    public void finish() {
-      start = -1;
-    }
-
-    public String before(int n) {
-      return text.substring(Math.max(0, text.length() - n));
-    }
-
-    public boolean deleteBefore(int n) {
-      text = text.substring(0, text.length() - n);
-      return true;
-    }
-  }
+  private static final class Editor extends CompositionSessionTest.Editor {}
 
   private static CompositionSession session(Editor editor, List<CompositionSession.Suggestions> shown) {
     CompositionSession s =
@@ -258,7 +231,7 @@ public final class TelexTest {
     Editor e = new Editor();
     CompositionSession s = session(e, new ArrayList<>());
     type(s, "toi ");
-    assertFalse(s.delete());
+    assertFalse("The app takes the space away", s.delete());
     e.text = e.text.substring(0, e.text.length() - 1);
     type(s, "os");
     assertEquals("tối", e.text);
@@ -274,39 +247,7 @@ public final class TelexTest {
 
   @Test
   public void staleSelectionCallbackAfterSpacePreservesTelexAndLoneW() {
-    class CursorEditor implements CompositionSession.Editor {
-      String text = "";
-      int start = -1;
-
-      public boolean compose(String value) {
-        if (start < 0) start = text.length();
-        text = text.substring(0, start) + value;
-        return true;
-      }
-
-      public void commit(String value) {
-        text = (start < 0 ? text : text.substring(0, start)) + value;
-        start = -1;
-      }
-
-      public void finish() {
-        start = -1;
-      }
-
-      public String before(int n) {
-        return text.substring(Math.max(0, text.length() - n));
-      }
-
-      public int cursor() {
-        return text.length();
-      }
-
-      public boolean deleteBefore(int n) {
-        text = text.substring(0, text.length() - n);
-        return true;
-      }
-    }
-    CursorEditor e = new CursorEditor();
+    Editor e = new Editor();
     CompositionSession s = new CompositionSession(e, (w, p, x, y, cb) -> {});
     s.setTelex(true);
     s.reset(true);
@@ -322,7 +263,7 @@ public final class TelexTest {
     assertEquals("xin w", e.text);
     // Genuine clear (e.g. Send button) still finishes composition.
     e.text = "";
-    e.start = -1;
+    e.finish();
     s.selectionChanged(0, 0, -1);
     assertFalse(s.composing());
   }
@@ -344,12 +285,12 @@ public final class TelexTest {
 
       public void finish() {}
 
-      public String before(int n) {
-        return text.substring(Math.max(0, text.length() - n));
+      public String before(int length) {
+        return text.substring(Math.max(0, text.length() - length));
       }
 
-      public boolean deleteBefore(int n) {
-        text = text.substring(0, text.length() - n);
+      public boolean deleteBefore(int length) {
+        text = text.substring(0, Math.max(0, text.length() - length));
         if (batchDepth > 0) currentBatchOps++;
         return true;
       }
@@ -399,11 +340,11 @@ public final class TelexTest {
 
       public void finish() {}
 
-      public String before(int n) {
-        return text.substring(Math.max(0, text.length() - n));
+      public String before(int length) {
+        return text.substring(Math.max(0, text.length() - length));
       }
 
-      public boolean deleteBefore(int n) {
+      public boolean deleteBefore(int length) {
         fail("Must not delete letters before an active selection");
         return false;
       }
@@ -565,5 +506,14 @@ public final class TelexTest {
       assertEquals("Hi " + one, "Hi ", KeyboardService.removeLast("Hi " + one));
     assertEquals("", KeyboardService.removeLast(""));
     assertEquals("", KeyboardService.removeLast("😀"));
+  }
+
+  @Test
+  public void wordDeleteIncludesTrailingSpacesAndKeepsJoinedEmojiIntact() {
+    for (String tail : List.of("xin  ", "chào", "2026", "👩🏽‍💻  ", "🇻🇳", "e\u0301", "! ")) {
+      assertEquals(tail, tail.length(), KeyboardService.wordDeletionLength("Hi " + tail));
+    }
+    assertEquals(3, KeyboardService.wordDeletionLength("   "));
+    assertEquals(0, KeyboardService.wordDeletionLength(""));
   }
 }

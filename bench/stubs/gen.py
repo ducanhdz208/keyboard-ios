@@ -1,6 +1,11 @@
 # Regenerates the bench's R class from the app's resources.
 import re,glob,os
-root='/work/app/ui-demo/app/src/main/res'
+from pathlib import Path
+here = Path(__file__).resolve().parent
+project = here.parent.parent
+if not (project / 'ui-demo').is_dir():
+    project = Path('/work/app')
+root = str(project / 'ui-demo/app/src/main/res')
 n={}
 for f in glob.glob(root+'/values/*.xml'):
     s=open(f,encoding='utf-8').read()
@@ -15,4 +20,4 @@ for k in sorted(n):
     o.append(f'  public static final class {k} {{')
     for x in sorted(n[k]): o.append(f'    public static final int {x} = {i};'); i+=1
     o.append('  }'); i=(i|0xffff)+1
-o.append('}'); open('/work/bench/stubs/R.java','w').write('\n'.join(o)+'\n')
+o.append('}'); (here / 'R.java').write_text('\n'.join(o)+'\n')

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package hu.keyboard.proof;
 
-import android.os.Handler;
-import android.os.Looper;
 import android.os.Process;
 import java.util.ArrayDeque;
 import java.util.HashSet;
@@ -40,7 +38,6 @@ final class SwipeTyping implements AutoCloseable {
 
   private final TypingModels models;
   private final WordMemory memory;
-  private final Handler main = new Handler(Looper.getMainLooper());
   private final ExecutorService worker =
       Executors.newSingleThreadExecutor(
           task ->
@@ -54,7 +51,6 @@ final class SwipeTyping implements AutoCloseable {
   private long lastGuess, swipe;
   /** The languages whose word lists were asked for, those that are there, and those that cannot be read. */
   private final Set<String> asked = new HashSet<>(), ready = new HashSet<>(), failed = new HashSet<>();
-  private volatile boolean closed;
 
   /** A finished swipe, and the words for it once it is its turn. */
   private static final class Answer {
@@ -85,11 +81,11 @@ final class SwipeTyping implements AutoCloseable {
   /** Loads what swipes in these languages need, the first one first. */
   void prepare(List<String> languages) {
     for (String language : languages)
-      if (!closed && asked.add(language))
+      if (!worker.isShutdown() && asked.add(language))
         worker.execute(
             () -> {
               boolean loaded = models.swipes(language) != null;
-              main.post(
+              models.main.execute(
                   () -> {
                     if (loaded) ready.add(language);
                     else failed.add(language);
@@ -99,7 +95,7 @@ final class SwipeTyping implements AutoCloseable {
 
   /** Whether swipes in a language can be read, or will be once its word lists are there. */
   boolean available(String language) {
-    return !closed && !failed.contains(language);
+    return !worker.isShutdown() && !failed.contains(language);
   }
 
   /** Whether the word of an earlier swipe is still on its way. */
@@ -110,7 +106,7 @@ final class SwipeTyping implements AutoCloseable {
   /** What an unfinished swipe looks like so far, unless the last guess is still in the works. */
   void guess(SwipePath path, Board board, Consumer<List<SwipeWords.Word>> taker) {
     long now = android.os.SystemClock.uptimeMillis();
-    if (closed || !ready.contains(board.language()) || now - lastGuess < PAUSE_MS) return;
+    if (worker.isShutdown() || !ready.contains(board.language()) || now - lastGuess < PAUSE_MS) return;
     if (!guessing.compareAndSet(false, true)) return;
     lastGuess = now;
     long from = swipe;
@@ -127,9 +123,9 @@ final class SwipeTyping implements AutoCloseable {
             guessing.set(false);
           }
           List<SwipeWords.Word> found = words;
-          main.post(
+          models.main.execute(
               () -> {
-                if (!closed && from == swipe && !found.isEmpty()) taker.accept(found);
+                if (!worker.isShutdown() && from == swipe && !found.isEmpty()) taker.accept(found);
               });
         });
   }
@@ -141,7 +137,7 @@ final class SwipeTyping implements AutoCloseable {
    */
   void read(SwipePath path, Supplier<Board> board, Consumer<Found> taker) {
     cancel();
-    if (closed) return;
+    if (worker.isShutdown()) return;
     Answer answer = new Answer(path, board, taker);
     open.add(answer);
     if (open.size() == 1) begin(answer);
@@ -157,7 +153,7 @@ final class SwipeTyping implements AutoCloseable {
                 List<SwipeWords.Word> words = find(answer.path, board);
                 return new Found(words, words.isEmpty() ? null : back(words.get(0).text(), board));
               } finally {
-                main.post(() -> deliver(answer));
+                models.main.execute(() -> deliver(answer));
               }
             });
   }
@@ -213,7 +209,7 @@ final class SwipeTyping implements AutoCloseable {
     } catch (InterruptedException stopped) {
       Thread.currentThread().interrupt();
     }
-    if (closed) return;
+    if (worker.isShutdown()) return;
     answer.taker.accept(found);
     Answer next = open.peek();
     if (next != null && next.found == null) begin(next);
@@ -235,8 +231,7 @@ final class SwipeTyping implements AutoCloseable {
 
   @Override
   public void close() {
-    closed = true;
-    forget();
     worker.shutdown();
+    forget();
   }
 }

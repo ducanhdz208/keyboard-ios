@@ -122,8 +122,8 @@ final class ClipboardPanel extends LinearLayout {
 
     scroll = new ScrollView(context);
     scroll.setFillViewport(true);
-    scroll.setClipToPadding(false);
     scroll.setVerticalScrollBarEnabled(false);
+    scroll.setClipToPadding(false);
     scroll.setOverScrollMode(this.glass ? OVER_SCROLL_NEVER : OVER_SCROLL_IF_CONTENT_SCROLLS);
     scroll.setOnScrollChangeListener(
         (v, x, y, oldX, oldY) -> {
@@ -147,6 +147,7 @@ final class ClipboardPanel extends LinearLayout {
   protected void onDraw(Canvas canvas) {
     super.onDraw(canvas);
     if (getWidth() == 0) return;
+    // The same board as behind the letters, which is drawn on a width of 1179.
     float scale = getWidth() / 1179f;
     canvas.save();
     canvas.scale(scale, scale);
@@ -582,10 +583,9 @@ final class ClipboardPanel extends LinearLayout {
       paint.setStyle(Paint.Style.FILL);
       paint.setColor(bg);
       canvas.drawCircle(cx, cy, 14f * density, paint);
-      paint.setStyle(Paint.Style.STROKE);
+      KeyboardProofView.roundLines(paint);
       paint.setColor(ink);
       paint.setStrokeWidth(2.1f * density);
-      paint.setStrokeCap(Paint.Cap.ROUND);
       float arm = 4.5f * density;
       canvas.drawLine(cx - arm, cy - arm, cx + arm, cy + arm, paint);
       canvas.drawLine(cx + arm, cy - arm, cx - arm, cy + arm, paint);
@@ -599,9 +599,7 @@ final class ClipboardPanel extends LinearLayout {
     TrashGlyph(Context context, int color) {
       super(context);
       paint.setColor(color);
-      paint.setStyle(Paint.Style.STROKE);
-      paint.setStrokeCap(Paint.Cap.ROUND);
-      paint.setStrokeJoin(Paint.Join.ROUND);
+      KeyboardProofView.roundLines(paint);
       setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 
@@ -654,10 +652,8 @@ final class ClipboardPanel extends LinearLayout {
 
     /** Drawn around the origin in a 40 x 46 box, the stroke width in the same units. */
     static void draw(Canvas canvas, Paint paint, float width) {
-      paint.setStyle(Paint.Style.STROKE);
+      KeyboardProofView.roundLines(paint);
       paint.setStrokeWidth(width);
-      paint.setStrokeCap(Paint.Cap.ROUND);
-      paint.setStrokeJoin(Paint.Join.ROUND);
       Path board = new Path();
       board.moveTo(8, -18);
       board.lineTo(12, -18);
@@ -688,7 +684,6 @@ final class ClipboardPanel extends LinearLayout {
     PinGlyph(Context context, int color) {
       super(context);
       paint.setColor(color);
-      paint.setStrokeCap(Paint.Cap.ROUND);
       head.moveTo(8, 3);
       head.lineTo(16, 3);
       head.lineTo(15, 9.5f);
@@ -707,7 +702,7 @@ final class ClipboardPanel extends LinearLayout {
       paint.setPathEffect(rounded);
       canvas.drawPath(head, paint);
       paint.setPathEffect(null);
-      paint.setStyle(Paint.Style.STROKE);
+      KeyboardProofView.roundLines(paint);
       paint.setStrokeWidth(2.2f);
       canvas.drawLine(12, 13.5f, 12, 21.5f, paint);
     }

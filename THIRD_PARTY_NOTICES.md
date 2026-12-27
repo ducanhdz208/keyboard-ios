@@ -1,14 +1,22 @@
-# Third-party notices
+# Keyboard iOS
 
-The default license for original project code and documentation is GPL-3.0-only
-([LICENSE](LICENSE)). Existing explicit Apache-2.0 headers remain in effect for
-those files. Third-party components retain their own licenses and copyright
-notices; the default project license does not replace them.
+Design and development by [Jimmy Truong](https://github.com/ducanhdz208).
 
-| Component | Source and version | License | Local notice/source |
+## Project history
+
+Keyboard iOS began in December 2026 as a fork of [iOS Keyboard for Android](https://github.com/Yxonyx/ios-keyboard-for-android)
+by Yxonyx, at commit `cd43c10`. Jimmy Truong has modified the project since then. The
+[change history](CHANGELOG.md) describes the work on this fork, including the replacement keyboard,
+settings, dictation, emoji components and build tools.
+
+The project uses [GPL-3.0-only](LICENSE). Files marked Apache-2.0 retain that license.
+The following components have their own licenses and credits.
+
+## Components and sources
+
+| Component | Origin | License and credit | Files |
 | --- | --- | --- | --- |
-| AOSP LatinIME native files | [HeliBoard snapshot](https://github.com/HeliBorg/HeliBoard/tree/3e91b4f1bf711a8bd3eb2d049c8b285fcc9cfa10/app/src/main/jni) | Apache-2.0, original file notices preserved | `ui-demo/engine/src/main/cpp/upstream/LICENSE` and `SOURCE.json` |
-| English dictionary and its compressed wordlist | [OpenBoard 1.4.5](https://github.com/openboard-team/openboard/tree/6c7582aae8577f2953a597a547924bbea3d832f4) | GPL-3.0, as declared by that repository | `data/dictionaries/LICENSE`; binary/source SHA-256 mapping in `ui-demo/engine/src/main/assets/dictionaries/SOURCE.json` |
+| English wordlist | [OpenBoard 1.4.5](https://github.com/openboard-team/openboard/tree/6c7582aae8577f2953a597a547924bbea3d832f4) | GPL-3.0 as published by OpenBoard | [Source and checksum](data/dictionaries/SOURCE.json), [license](data/dictionaries/LICENSE). The build uses the compressed list to produce English word and letter tables. |
 | Swipes that the swipe model learned from | [swipe.futo.org](https://huggingface.co/datasets/futo-org/swipe.futo.org), given by its visitors; Copyright (c) 2025 FUTO | MIT; the swipes are not in this repository or the app, only the model trained on them, `assets/swipe/model.bin`, GPL-3.0-only | `data/swipe/README.md` and `SOURCE.json` |
 | Inter variable font | [Google Fonts Inter](https://github.com/google/fonts/tree/main/ofl/inter), blob `047c92f6e2212473dc436020afed689527076d44` | SIL OFL 1.1; Copyright 2020 The Inter Project Authors | `ui-demo/app/src/main/assets/fonts/OFL.txt` and `SOURCE.json` |
 | Unicode emoji data and CLDR annotations | Emoji 18.0; CLDR commit `ba1b0a5a42af337b2ae879abe8971333b06c1f91` | Unicode License V3 | `data/unicode/LICENSE.txt` and `SOURCE.json`; generated catalog under `assets/emoji/` |
@@ -22,24 +30,17 @@ notices; the default project license does not replace them.
 | OkHttp 4.12.0 with Okio 3.6.0 and the Kotlin standard library | [OkHttp](https://github.com/square/okhttp), [Okio](https://github.com/square/okio), [Kotlin](https://github.com/JetBrains/kotlin) | Apache-2.0; Copyright Square, Inc.; Copyright JetBrains s.r.o. and Kotlin contributors | `LICENSES/Apache-2.0.txt` |
 | Gradle wrapper | Gradle 8.14.6 | Apache-2.0 | `LICENSES/Apache-2.0.txt`; distribution hash pinned in wrapper properties |
 
-Android Gradle Plugin 8.13.2, AndroidX Test and JUnit are fetched as build/test
-dependencies. See Gradle files for exact versions. The Android SDK and NDK are
-external development tools and are not redistributed in this repository.
+## Build tools and services
 
-The original application layout explored an iPhone-like keyboard. This public
-source snapshot excludes the private screenshot gallery, measurements, extracted
-glyph paths and old screenshot-based evidence. `tools/build_layout.py` generates
-all key rectangles without reading a reference image. Inter renders every key
-label; the application draws its icon shapes directly. No Apple emoji font or
-foreign gesture-typing library is included. The optional user font importer does not give
-redistribution rights to fonts selected by a user.
+The Gradle files specify the versions of the Android Gradle Plugin, AndroidX Test and JUnit.
+The build also requires a local Android SDK and NDK.
 
-Google's recognizer is an optional external service accessed using Android's
-speech APIs. Its implementation and models are not part of this source release.
+The keyboard draws its own keys and icons. Android supplies the default emoji font. An optional
+imported font stays on the device. The repository contains no Apple fonts. The README images show
+the app on an Android emulator using Noto Color Emoji (SIL OFL 1.1).
 
-The same license texts and an attribution notice are bundled in the APK under
-`assets/licenses/`, accessible from Settings → Open-source licenses.
+Dictation can use an installed Android recognizer or the Gemini API with the user's key. Those
+services and their models are external to the app. See [Privacy](PRIVACY.md) for the data each uses.
 
-The README screenshots in `docs/images/` show Keyboard iOS in its own screens on an
-Android emulator; emoji are drawn by the emulator's Noto Color Emoji font (SIL OFL 1.1).
-They are documentation images, not app assets.
+The APK includes this notice and the license texts under `assets/licenses/`. Open **Settings →
+Open-source licenses** to read them.

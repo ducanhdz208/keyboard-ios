@@ -5,7 +5,6 @@ import static org.junit.Assert.*;
 
 import android.Manifest;
 import android.content.Context;
-import android.content.ContextWrapper;
 import android.content.SharedPreferences;
 import android.content.pm.ComponentInfo;
 import android.content.pm.PackageInfo;
@@ -20,13 +19,15 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
+/** What the app may do, who can open which part of it, and that nobody else gets to read what it keeps. */
 @RunWith(AndroidJUnit4.class)
 public final class PrivacyBoundaryTest {
   @Test
   public void asksForNothingButTheMicrophoneTheNetworkAndUpdates() throws Exception {
     Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
-    String[] permissions = context.getPackageManager()
-        .getPackageInfo(context.getPackageName(), PackageManager.GET_PERMISSIONS).requestedPermissions;
+    PackageManager packages = context.getPackageManager();
+    String[] permissions =
+        packages.getPackageInfo(context.getPackageName(), PackageManager.GET_PERMISSIONS).requestedPermissions;
     // The network is for dictation and updates alone, see NetworkBoundaryTest.
     assertEquals(Set.of(Manifest.permission.INTERNET, Manifest.permission.RECORD_AUDIO,
             Manifest.permission.REQUEST_INSTALL_PACKAGES),
@@ -50,44 +51,46 @@ public final class PrivacyBoundaryTest {
       if (service.exported) assertEquals(Manifest.permission.BIND_INPUT_METHOD, service.permission);
   }
 
+  /** Neither way to dictate may hand the sound to anybody before the user has agreed to that, whoever starts it. */
   @Test
   public void speechCannotStartWithoutSeparateApproval() {
     Context target = InstrumentationRegistry.getInstrumentation().getTargetContext();
-    SharedPreferences prefs = target.getSharedPreferences("speech-test-" + System.nanoTime(), 0);
-    Context context = new ContextWrapper(target) {
-      @Override
-      public SharedPreferences getSharedPreferences(String name, int mode) { return prefs; }
-    };
+    String name = "speech-test-" + System.nanoTime();
+    Context context = new OwnSettings(target, target.getSharedPreferences(name, Context.MODE_PRIVATE));
+    String refusal = "The user has not agreed to speech recognition";
     AtomicBoolean callback = new AtomicBoolean();
     Dictation.Listener listener = new Dictation.Listener() {
+      public void ready() { callback.set(true); }
       public void status(String value) { callback.set(true); }
       public void partial(String value) { callback.set(true); }
       public void piece(String value) { callback.set(true); }
       public void finished(int error) { callback.set(true); }
     };
-    InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+    main(() -> {
       OnlineDictation online = new OnlineDictation(context, listener, word -> false);
       try {
         online.start("AQ.synthetic", List.of("en-US"), true, false);
         fail("Online speech started before approval");
-      } catch (IllegalStateException expected) {
+      } catch (IllegalStateException refused) {
+        assertEquals(refusal, refused.getMessage());
         assertFalse(online.active());
-        assertFalse(callback.get());
+        assertFalse("Somebody has heard of it", callback.get());
       } finally {
         online.cancel();
       }
       Dictation dictation = new Dictation(context, listener, word -> false);
       try {
         dictation.start("en-US");
-        fail("Speech started before approval");
-      } catch (IllegalStateException expected) {
-        assertEquals("External speech recognition has not been approved", expected.getMessage());
+        fail("The phone's speech service started before approval");
+      } catch (IllegalStateException refused) {
+        assertEquals(refusal, refused.getMessage());
         assertFalse(dictation.active());
-        assertFalse(callback.get());
+        assertFalse("Somebody has heard of it", callback.get());
       } finally {
         dictation.cancel();
       }
     });
+    target.deleteSharedPreferences(name);
   }
 
   private interface Check {
@@ -101,12 +104,7 @@ public final class PrivacyBoundaryTest {
     java.io.File tempDir = new java.io.File(target.getCacheDir(), "clip-dir-" + System.nanoTime());
     assertTrue(tempDir.mkdirs());
     Context context =
-        new ContextWrapper(target) {
-          @Override
-          public SharedPreferences getSharedPreferences(String name, int mode) {
-            return prefs;
-          }
-
+        new OwnSettings(target, prefs) {
           @Override
           public java.io.File getNoBackupFilesDir() {
             return tempDir;
@@ -219,7 +217,7 @@ public final class PrivacyBoundaryTest {
 
   /** Lets everything run that the clipboard file has under way, also what comes back to the main thread. */
   private static void settleClipboardFile(Context context) {
-    for (int i = 0; i < 3; i++) {
+    for (int round = 0; round < 3; round++) {
       ClipboardFile.read(context).join();
       InstrumentationRegistry.getInstrumentation().waitForIdleSync();
     }

@@ -1,0 +1,5 @@
+/* What Java calls. The C++ library that is linked in stays inside. */
+{
+  global: Java_hu_keyboard_engine_*;
+  local: *;
+};

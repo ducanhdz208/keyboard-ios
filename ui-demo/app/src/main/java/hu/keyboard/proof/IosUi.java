@@ -125,6 +125,9 @@ final class IosUi {
     return Color.argb(a, r, g, b);
   }
 
+  /** Every symbol is drawn on a square of so many units, which lies in the middle of its view. */
+  private static final float GRID = 24;
+
   /** A single stroked symbol (chevron, arrow, checkmark, cross) in one colour. */
   final class Glyph extends View {
     private final String type;
@@ -140,14 +143,12 @@ final class IosUi {
 
     @Override
     protected void onDraw(Canvas c) {
-      float size = Math.min(getWidth(), getHeight());
+      float unit = Math.min(getWidth(), getHeight()) / GRID;
       c.save();
-      c.translate((getWidth() - size) / 2, (getHeight() - size) / 2);
-      c.scale(size / 24, size / 24);
+      c.translate((getWidth() - GRID * unit) / 2, (getHeight() - GRID * unit) / 2);
+      c.scale(unit, unit);
       pen.setColor(color);
-      pen.setStyle(Paint.Style.STROKE);
-      pen.setStrokeCap(Paint.Cap.ROUND);
-      pen.setStrokeJoin(Paint.Join.ROUND);
+      KeyboardProofView.roundLines(pen);
       Path p = new Path();
       switch (type) {
         case "chevron":
@@ -248,9 +249,9 @@ final class IosUi {
 
     @Override
     protected void onDraw(Canvas c) {
-      float size = Math.min(getWidth(), getHeight());
+      float w = getWidth(), h = getHeight(), size = Math.min(w, h);
       c.save();
-      c.translate((getWidth() - size) / 2, (getHeight() - size) / 2);
+      c.translate((w - size) / 2, (h - size) / 2);
       pen.setStyle(Paint.Style.FILL);
       if (iconBack != null) {
         c.save();
@@ -270,22 +271,19 @@ final class IosUi {
         c.drawRoundRect(0.5f, 0.5f, size - 0.5f, size - 0.5f, size * 0.235f, size * 0.235f, pen);
       }
       if (iconBack == null) {
-        c.scale(size / 24, size / 24);
+        c.scale(size / GRID, size / GRID);
+        pen.setColor(Color.WHITE);
         symbol(c);
       }
       c.restore();
     }
 
     private void stroke(float width) {
-      pen.setColor(Color.WHITE);
-      pen.setStyle(Paint.Style.STROKE);
+      KeyboardProofView.roundLines(pen);
       pen.setStrokeWidth(width);
-      pen.setStrokeCap(Paint.Cap.ROUND);
-      pen.setStrokeJoin(Paint.Join.ROUND);
     }
 
     private void solid() {
-      pen.setColor(Color.WHITE);
       pen.setStyle(Paint.Style.FILL);
     }
 

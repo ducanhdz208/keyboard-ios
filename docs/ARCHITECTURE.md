@@ -1,22 +1,25 @@
 # Architecture
 
-`ui-demo/app` is the native Android application and input method.
-`KeyboardService` owns the editor connection, keyboard/emoji views, composition,
-clipboard history (`ClipboardHistory`, shown by `ClipboardPanel`) and speech-recognition lifecycle. `KeyboardProofView` draws the
-keyboard with Canvas. It keeps the board with no key pressed as a picture on the GPU and draws only the
-changed keys, the strip and the callout over it; anything new that alters a resting key belongs in its
-`Look`, or the picture goes out of date. `Languages` defines layouts, accents and dictation locales.
-`KeyboardSettings` stores preferences; `SettingsActivity` exposes the current UI.
+Android starts `KeyboardService` in `ui-demo/app` when an editor needs the keyboard. The service owns
+the keyboard, emoji and clipboard pages, dispatches gestures and controls dictation. `ActiveEditor`
+looks up the current input connection for each operation. A connection may change even if the keyboard
+stays on screen. The service class name stays stable so Android can keep the selected keyboard on update.
 
-`CompositionSession` makes conservative correction decisions at word boundaries,
-rejects stale results and supports immediate Backspace undo. `CorrectionManager`
-asks `EnglishFixer` on one background executor, also for the next word after a space. Failures fall
-back to literal typing. Password fields bypass correction. While the phone is locked every field
-is treated like one (`KeyboardService.locked`), as other apps can show one over the lock screen. A field that asks not
-to be learned from (`KeyboardService.forgetful`) has everything but a memory and the clipboard list. For Vietnamese, `Telex` composes the letters and `VietnameseSuggestions` runs
-`VietnameseModel`, the read-only syllable counts from
-`data/vietnamese/` (built by `tools/extract_vietnamese_counts.py`), on its own
-background thread. `NextSyllables` tells what tends to come after the last two words.
+`KeyboardProofView` draws resting keys into a cached GPU picture. Only changed keys, the suggestion
+strip and popups need to be drawn over it. Include anything that changes a resting key in `Look` so that
+the view knows when to rebuild the picture. `Languages` lists layouts, accents and dictation locales.
+`SettingsActivity` changes the preferences that `KeyboardSettings` reads.
+
+`CompositionSession` tracks the open word, rejects stale answers and undoes a correction on Backspace.
+Each language has its own `SuggestionQueue`. A newer word supersedes earlier queued lookups, while a
+prediction requested after a space leaves the last correction eligible to run. `CorrectionManager` uses
+`EnglishFixer`. For Vietnamese, `Telex` composes the letters, `VietnameseSuggestions` uses syllable counts
+in `VietnameseModel`, and `NextSyllables` predicts what follows the previous two words. The counts in
+`data/vietnamese/` come from `tools/extract_vietnamese_counts.py`.
+
+Passwords bypass corrections. While the phone is locked, `KeyboardService.locked` applies the same
+restrictions to all fields, including those shown over the lock screen. A field requesting no personalized
+learning can still receive corrections. `KeyboardService.forgetful` prevents learning and hides the clipboard.
 
 Dynamic key areas: on touch down, `KeyTargets` scores the letters around the tap by distance and by
 how likely each is to come next, and the middle of a key always wins. `NextKeys` works out those
@@ -83,19 +86,18 @@ wordlists, `data/english/` and `data/vietnamese/`. The English words and misspel
 phrases in `assets/phrases/` come from `tools/auto_correct/`, whose sources are too large to check in:
 `data/auto_correct/` lists them with their hashes.
 
-`ui-demo/engine` holds the native code: the swipe model's net, and the JNI adapter and read-only AOSP
-LatinIME decoder, which only steps in for English when the app's own word lists cannot be read. Every JNI function
-runs in `guard::run`: a C++ exception that left it would end the app, so Java gets one of its own instead.
-Vendored upstream files are byte-verified against `upstream/SOURCE.json`; adapter
-changes belong outside that tree.
+The only native library is `libswipe.so`, built from `ui-demo/engine/src/main/cpp/swipe.cpp`.
+`SwipeEncoder` calls it through JNI. `guard.h` catches exceptions at the JNI boundary.
+The [OpenBoard wordlist](../data/dictionaries/SOURCE.json) is a build input. The APK contains
+the resulting English tables. If they cannot load, English input falls back to literal typing.
 
-`tools/build_layout.py` generates row rectangles without reference images. All
-labels use Inter and all UI icons are drawn in application code or original vector
-resources. `tools/build_emoji_catalog.py` generates emoji metadata from the included
-Unicode and CLDR sources, with everyday Vietnamese words of our own in `data/unicode/vi-more.tsv`. `EmojiCatalog.search`
-ranks whole words first, and `EmojiQuery` is the search field with Telex. The search runs on a thread of its own, and
-`EmojiResults` above the letters or the emoji panel shows what it found. The device or a user-imported font supplies
-emoji glyphs.
+`tools/build_layout.py` computes key bounds from row widths and spacing. The keyboard uses Inter
+for labels and draws icons with Canvas and vector resources. `tools/build_emoji_catalog.py` combines
+Unicode and CLDR with the Vietnamese terms in `data/unicode/vi-more.tsv`. `EmojiQuery` tracks both
+Telex input and the keys as typed. `EmojiCatalog.search` ranks whole words first. The service sends
+only the latest search result to `EmojiSearchPanel` above the letters or to the full emoji panel.
+The system or a user-selected font supplies the glyphs.
+
 `EmbeddedEmojiView` shows them in `EmojiStrip`, one horizontally scrolling Canvas strip
 whose visible emoji are virtual accessibility nodes.
 

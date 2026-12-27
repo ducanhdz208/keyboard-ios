@@ -3,8 +3,6 @@ package hu.keyboard.proof;
 
 import android.content.Context;
 import android.content.res.AssetManager;
-import android.os.Handler;
-import android.os.Looper;
 import hu.keyboard.engine.SwipeEncoder;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
@@ -13,6 +11,7 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Predicate;
@@ -32,8 +31,8 @@ final class TypingModels implements AutoCloseable {
   /** Everything for reading swipes in one language; whoever uses it locks the encoder. */
   record Swipes(SwipeEncoder encoder, SwipeWords words) {}
 
-  private final Handler main = new Handler(Looper.getMainLooper());
-  private final ExecutorService worker = Executors.newSingleThreadExecutor();
+  final Executor main;
+  private final ExecutorService loader = Executors.newSingleThreadExecutor(task -> new Thread(task, "typing models"));
   /** Main thread only. */
   private final Map<String, NextKeys> ready = new HashMap<>();
   private final Set<String> asked = new HashSet<>();
@@ -43,6 +42,7 @@ final class TypingModels implements AutoCloseable {
   private volatile Data data;
 
   TypingModels(Context context) {
+    main = context.getMainExecutor();
     data = Data.shared(context.getApplicationContext().getAssets());
   }
 
@@ -50,12 +50,12 @@ final class TypingModels implements AutoCloseable {
   NextKeys next(String language) {
     NextKeys next = ready.get(language);
     if (next != null || data == null || !asked.add(language)) return next;
-    worker.execute(
+    loader.execute(
         () -> {
           Data open = data;
           NextKeys loaded = open == null ? null : open.next(language);
           if (loaded != null)
-            main.post(
+            main.execute(
                 () -> {
                   if (data != null) ready.put(language, loaded);
                 });
@@ -67,11 +67,11 @@ final class TypingModels implements AutoCloseable {
   EmojiWords emoji(String language) {
     if (!emojiAsked && data != null) {
       emojiAsked = true;
-      worker.execute(
+      loader.execute(
           () -> {
             Data open = data;
             Map<String, EmojiWords> loaded = open == null ? Map.of() : open.emoji();
-            main.post(
+            main.execute(
                 () -> {
                   if (data != null) emoji = loaded;
                 });
@@ -119,7 +119,7 @@ final class TypingModels implements AutoCloseable {
     data = null;
     ready.clear();
     emoji = Map.of();
-    worker.shutdown();
+    loader.shutdown();
   }
 
   /** What was loaded so far: about 45 MB for both languages. */

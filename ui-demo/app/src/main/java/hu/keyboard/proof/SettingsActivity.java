@@ -63,13 +63,12 @@ public final class SettingsActivity extends Activity {
   @Override
   public void onCreate(Bundle state) {
     super.onCreate(state);
-    getWindow().setDecorFitsSystemWindows(false);
     KeyboardSettings.refreshPhoneLanguage();
     settings = new KeyboardSettings(this);
     ui = new IosUi(this);
     updates = Updates.get(this);
     if (state != null) {
-      screen = state.getString("screen", "home");
+      screen = state.getString(SCREEN, screen);
       ArrayList<String> saved = state.getStringArrayList("stack");
       if (saved != null) stack = saved;
       ArrayList<Integer> positions = state.getIntegerArrayList("offsets");
@@ -78,7 +77,9 @@ public final class SettingsActivity extends Activity {
     stage = new FrameLayout(this);
     stage.setBackgroundColor(ui.ground);
     setContentView(stage);
-    WindowInsetsController controller = getWindow().getDecorView().getWindowInsetsController();
+    Window window = getWindow();
+    window.setDecorFitsSystemWindows(false);
+    WindowInsetsController controller = window.getInsetsController();
     int lightBars =
         WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
             | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
@@ -111,7 +112,7 @@ public final class SettingsActivity extends Activity {
   @Override
   public void onSaveInstanceState(Bundle state) {
     super.onSaveInstanceState(state);
-    state.putString("screen", screen);
+    state.putString(SCREEN, screen);
     state.putInt("scroll", page.scroll.getScrollY());
     state.putStringArrayList("stack", stack);
     state.putIntegerArrayList("offsets", offsets);
@@ -1108,6 +1109,7 @@ public final class SettingsActivity extends Activity {
     refresh();
   }
 
+  /** Whether this is the keyboard that Android opens. */
   private boolean selected() {
     return new android.content.ComponentName(this, KeyboardService.class)
         .flattenToShortString()
@@ -1131,7 +1133,7 @@ public final class SettingsActivity extends Activity {
         "",
         selected() ? Accessory.CHECK : Accessory.MENU,
         () ->
-            ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+            getSystemService(android.view.inputmethod.InputMethodManager.class)
                 .showInputMethodPicker());
     page.note(getString(R.string.setup_warning));
     page.section(null);
@@ -1152,7 +1154,7 @@ public final class SettingsActivity extends Activity {
         Accessory.LEAVE, () -> browse(PROJECT + "/blob/main/PRIVACY.md"));
   }
 
-  /** License texts travel with the APK and can be read without a network connection. */
+  /** The texts in assets/licenses, and what the list calls them. */
   private static final String[][] LICENSES = {
     {"NOTICE.txt", "Keyboard iOS"},
     {"GPL-3.0-only.txt", "GNU GPL 3.0"},
@@ -1173,38 +1175,52 @@ public final class SettingsActivity extends Activity {
   private void license(String file) {
     page.section(null);
     TextView text = page.paragraph("", 13);
-    text.setAutoLinkMask(android.text.util.Linkify.WEB_URLS);
     text.setLinkTextColor(ui.link);
     try (var input = getAssets().open("licenses/" + file)) {
-      text.setText(new String(input.readAllBytes(), StandardCharsets.UTF_8).strip());
-    } catch (java.io.IOException error) {
-      throw new IllegalStateException("Missing bundled license", error);
+      String source = new String(input.readAllBytes(), StandardCharsets.UTF_8).strip();
+      if (file.equals("NOTICE.txt")) {
+        text.setText(NoticeText.format(source, PROJECT));
+        text.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+      } else {
+        text.setAutoLinkMask(android.text.util.Linkify.WEB_URLS);
+        text.setText(source);
+      }
+    } catch (java.io.IOException missing) {
+      throw new IllegalStateException("The app comes without " + file, missing);
     }
   }
 
   // ---- Emoji font ----
 
+  /** Tells the answer to {@link #pickFont} from others. */
+  private static final int FONT = 24;
+  /** A larger file is turned away before it fills the phone. */
+  private static final long LARGEST_FONT = 64L << 20;
+
   private void pickFont() {
-    Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-    pick.setType("*/*");
-    pick.addCategory(Intent.CATEGORY_OPENABLE);
+    // File managers disagree about the type of a font, so every file may be picked and is looked at afterwards.
+    Intent anyFile = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
     try {
-      startActivityForResult(pick, 24);
+      startActivityForResult(anyFile, FONT);
     } catch (ActivityNotFoundException noPicker) {
-      Toast.makeText(this, getString(R.string.font_failed), Toast.LENGTH_LONG).show();
+      Toast.makeText(this, R.string.font_failed, Toast.LENGTH_LONG).show();
     }
   }
 
   private void resetFont() {
-    java.io.File file = new java.io.File(getFilesDir(), "emoji-font.ttf");
-    if (file.exists()) file.delete();
+    new java.io.File(getFilesDir(), "emoji-font.ttf").delete();
+    fontHasChanged();
+  }
+
+  /** Tells whoever listens to the settings, such as this page, that emoji look different now. */
+  private void fontHasChanged() {
     settings.prefs.edit().putLong("emoji_font_changed", System.currentTimeMillis()).apply();
   }
 
   @Override
-  protected void onActivityResult(int request, int result, Intent data) {
-    super.onActivityResult(request, result, data);
-    if (request != 24 || result != RESULT_OK || data == null || data.getData() == null) return;
+  protected void onActivityResult(int code, int result, Intent data) {
+    super.onActivityResult(code, result, data);
+    if (code != FONT || result != RESULT_OK || data == null || data.getData() == null) return;
     android.net.Uri from = data.getData();
     WORK.execute(
         () -> {
@@ -1212,8 +1228,7 @@ public final class SettingsActivity extends Activity {
           getMainExecutor()
               .execute(
                   () -> {
-                    if (there)
-                      settings.prefs.edit().putLong("emoji_font_changed", System.currentTimeMillis()).apply();
+                    if (there) fontHasChanged();
                     Toast.makeText(
                             getApplicationContext(),
                             getString(there ? R.string.font_imported : R.string.font_failed),
@@ -1227,23 +1242,21 @@ public final class SettingsActivity extends Activity {
   private boolean importFont(android.net.Uri from) {
     java.io.File temp = new java.io.File(getFilesDir(), "emoji-font-import.tmp");
     try (java.io.InputStream in = getContentResolver().openInputStream(from);
-        java.io.FileOutputStream out = new java.io.FileOutputStream(temp)) {
-      byte[] buffer = new byte[16384];
-      int count, total = 0;
-      while ((count = in.read(buffer)) != -1) {
-        total += count;
-        if (total > 64 * 1024 * 1024)
-          throw new java.io.IOException(getString(R.string.font_size_error));
-        out.write(buffer, 0, count);
+        java.io.OutputStream out = new java.io.FileOutputStream(temp)) {
+      byte[] part = new byte[1 << 16];
+      long room = LARGEST_FONT;
+      for (int n; (n = in.read(part)) >= 0; room -= n) {
+        if (n > room) throw new java.io.IOException(getString(R.string.font_size_error));
+        out.write(part, 0, n);
       }
       out.flush();
       if (!EmojiCatalog.isFont(temp)) throw new java.io.IOException("Not a font");
       java.nio.file.Files.move(
           temp.toPath(),
-          new java.io.File(getFilesDir(), "emoji-font.ttf").toPath(),
+          temp.toPath().resolveSibling("emoji-font.ttf"),
           java.nio.file.StandardCopyOption.REPLACE_EXISTING);
       return true;
-    } catch (Exception ex) {
+    } catch (java.io.IOException | RuntimeException noFont) {
       temp.delete();
       return false;
     }
@@ -1415,7 +1428,7 @@ public final class SettingsActivity extends Activity {
       values.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0);
       getContentResolver().update(uri, values, null, null);
       return R.string.donate_qr_saved;
-    } catch (Exception ex) {
+    } catch (java.io.IOException | RuntimeException failed) {
       if (uri != null) getContentResolver().delete(uri, null, null);
       return R.string.donate_qr_save_failed;
     } finally {

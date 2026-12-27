@@ -1,21 +1,29 @@
 <resources>
-    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:colorAccent">#007AFF</item>
-        <item name="android:fontFamily">sans</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowActionModeOverlay">true</item>
+    <style name="SystemTheme" parent="@android:style/Theme.Material.Light.NoActionBar" />
+    <bool name="light_status_bar">true</bool>
+    <color name="keyboard_accent">#007AFF</color>
+    <color name="keyboard_window">#FCFCFC</color>
+    <color name="page_accent">#0088FF</color>
+    <color name="page_window">#F2F2F7</color>
+
+    <style name="AppTheme" parent="@style/SystemTheme">
+        <item name="android:windowBackground">@color/keyboard_window</item>
+        <item name="android:colorAccent">@color/keyboard_accent</item>
+        <item name="android:windowLightStatusBar">@bool/light_status_bar</item>
         <item name="android:windowLayoutInDisplayCutoutMode">always</item>
-        <item name="android:windowBackground">#FCFCFC</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:fontFamily">sans</item>
     </style>
-    <!-- The app's own screens: content runs under transparent system bars. -->
+
     <style name="AppTheme.Pages">
-        <item name="android:colorAccent">#0088FF</item>
-        <item name="android:windowBackground">#F2F2F7</item>
+        <item name="android:windowBackground">@color/page_window</item>
+        <item name="android:colorAccent">@color/page_accent</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:enforceNavigationBarContrast">false</item>
         <item name="android:windowAnimationStyle">@style/PushAnimation</item>
     </style>
+
     <!-- Opening another screen pushes it in from the right, as on iOS. -->
     <style name="PushAnimation" parent="android:Animation.Activity">
         <item name="android:activityOpenEnterAnimation">@anim/push_enter</item>

@@ -1,22 +1,43 @@
-name: Bug report
-description: Report a reproducible keyboard problem.
+name: Something is wrong
+description: The keyboard, dictation or a setting does not do what it should.
+labels: [bug]
 body:
-  - type: textarea
-    id: behavior
+  - type: markdown
     attributes:
-      label: Expected and actual behavior
+      value: |
+        Everyone can read this, so please use made-up text, in pictures too.
+        For a security hole, see [SECURITY.md](https://github.com/ducanhdz208/keyboard-ios/blob/main/SECURITY.md).
+  - type: textarea
+    id: problem
+    attributes:
+      label: What goes wrong?
+      description: Which keys do you press, one after the other? What appears, and what should have appeared?
+      placeholder: On the Vietnamese keyboard I type "chaof" and a space. It writes "chaof" and not "chào".
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: Which app were you typing in?
+      description: And in which of its fields, if the others are fine.
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Your phone and its Android version
+      placeholder: Pixel 7, Android 16
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of Keyboard iOS
+      description: You find it under Settings → Updates. Maybe there is a newer one already.
     validations:
       required: true
   - type: textarea
-    id: reproduce
+    id: more
     attributes:
-      label: Steps to reproduce
-      description: Use synthetic text. Do not include passwords or private conversations.
-    validations:
-      required: true
-  - type: textarea
-    id: environment
-    attributes:
-      label: APK version, device, Android/ROM and host app
-    validations:
-      required: true
+      label: Anything else?
+      description: Settings that you changed, for example, or a screenshot. How often does it happen?

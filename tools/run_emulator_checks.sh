@@ -1,32 +1,22 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
-# Run only on an explicitly identifiable emulator, preserving synthetic UI diagnostics.
+# Waits until an emulator has started and runs Gradle on it with the options and tasks given. Refuses a phone: the
+# device tests change its keyboard, its settings and its clipboard.
+# Usage: ANDROID_SERIAL=emulator-5554 tools/run_emulator_checks.sh <Gradle options and tasks>   (see docs/BUILD.md)
 set -euo pipefail
-project_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$project_dir/ui-demo"
+stop() { echo "$*" >&2; exit 1; }
+property() { adb shell getprop "$1" 2>/dev/null | tr -d '\r' || true; }
 
-test_serial="${ANDROID_SERIAL:-$(adb get-serialno)}"
-if [[ "$test_serial" != emulator-* ]]; then
-  echo "Refusing IME diagnostics on a physical device." >&2
-  exit 1
-fi
-export ANDROID_SERIAL="$test_serial"
-# sys.boot_completed can precede mounting emulated shared storage (notably on
-# the 16 KB image). Wait for the actual directory operation, not just boot flags.
-storage_ready=false
-for attempt in {1..30}; do
-  if adb shell mkdir -p /sdcard/Download/ime-compat >/dev/null 2>&1; then
-    storage_ready=true
-    break
-  fi
+[[ $# -gt 0 ]] || stop "Which tasks? The tests of the app are :app:connectedDebugAndroidTest"
+export ANDROID_SERIAL="${ANDROID_SERIAL:-$(adb get-serialno)}"
+[[ "$ANDROID_SERIAL" == emulator-* ]] || stop "${ANDROID_SERIAL:-This} is not an emulator. Set ANDROID_SERIAL to one."
+seconds=300
+until [[ "$(property sys.boot_completed)" == 1 ]]; do
+  ((seconds-- > 0)) || stop "$ANDROID_SERIAL has not started within five minutes."
   sleep 1
 done
-if [[ "$storage_ready" != true ]]; then
-  echo "Emulator shared storage was not writable within 30 seconds." >&2
-  exit 1
-fi
-result=0
-./gradlew --no-daemon "$@" || result=$?
-mkdir -p app/build/outputs/device-diagnostics
-adb pull /sdcard/Download/ime-compat app/build/outputs/device-diagnostics/ >/dev/null 2>&1 || true
-exit "$result"
+# The name alone could be that of a phone that is reached over the network.
+[[ "$(property ro.hardware)" =~ ^(ranchu|goldfish)$ ]] || stop "$ANDROID_SERIAL is a real device, not an emulator."
+
+cd "$(dirname "${BASH_SOURCE[0]}")/../ui-demo"
+./gradlew --no-daemon "$@"

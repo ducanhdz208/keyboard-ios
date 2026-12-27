@@ -9,9 +9,9 @@ B9:ED:76:E5:ED:7C:C2:1D:34:0D:A9:8C:03:78:6C:2E:2A:A7:DF:45:A3:1F:49:28:72:2B:1D
 
 ## Check an APK
 
-```sh
-apksigner verify --verbose --print-certs keyboard.apk
-shasum -a 256 keyboard.apk
+```bash
+apksigner verify --print-certs Keyboard-iOS-*.apk
+shasum -a 256 Keyboard-iOS-*.apk
 ```
 
 `apksigner` is in Android build-tools. The certificate must match the one above, and the checksum the
@@ -28,7 +28,7 @@ one in the release notes.
    has made untrue. `ReadmeTest` checks the tables of examples.
 4. From the branch to release, run:
 
-   ```sh
+   ```bash
    tools/release.sh /absolute/private/release.properties
    ```
 
@@ -45,7 +45,7 @@ one in the release notes.
 beta never takes the place of the released keyboard. It finds its updates in a private repository,
 `ducanhdz208/keyboard-ios-beta`, and installs them by itself while the screen is off (`BetaUpdates`). Commit, then:
 
-```sh
+```bash
 tools/beta.sh /absolute/private/release.properties
 ```
 

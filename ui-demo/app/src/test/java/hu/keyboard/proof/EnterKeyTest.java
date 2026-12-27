@@ -6,7 +6,7 @@ import static org.junit.Assert.*;
 import android.view.inputmethod.EditorInfo;
 import org.junit.Test;
 
-public final class EnterKeyTest {
+public class EnterKeyTest {
   private static EditorInfo editor(int imeOptions) {
     EditorInfo info = new EditorInfo();
     info.imeOptions = imeOptions;
@@ -20,7 +20,7 @@ public final class EnterKeyTest {
     return info;
   }
 
-  @Test public void primaryActionsAreBlueLikeIos() {
+  @Test public void primaryActionsKeepTheirEditorIds() {
     for (int action :
         new int[] {
           EditorInfo.IME_ACTION_SEARCH, EditorInfo.IME_ACTION_GO, EditorInfo.IME_ACTION_SEND, EditorInfo.IME_ACTION_DONE
@@ -31,7 +31,7 @@ public final class EnterKeyTest {
     }
   }
 
-  @Test public void nextAndPlainReturnStayOrdinary() {
+  @Test public void navigationAndNewlinesUseANeutralKey() {
     assertFalse(EnterKey.primary(editor(EditorInfo.IME_ACTION_NEXT), false));
     assertTrue(EnterKey.acts(editor(EditorInfo.IME_ACTION_NEXT)));
     for (int action : new int[] {EditorInfo.IME_ACTION_UNSPECIFIED, EditorInfo.IME_ACTION_NONE}) {
@@ -59,7 +59,7 @@ public final class EnterKeyTest {
     assertEquals("No field", "", EnterKey.label(null, false));
   }
 
-  @Test public void noEnterActionFlagWins() {
+  @Test public void noEnterActionWinsOverAnAppLabel() {
     int options = EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_ENTER_ACTION;
     for (EditorInfo info : new EditorInfo[] {editor(options), editor(options, "Post", 4242)}) {
       assertFalse(EnterKey.primary(info, false));
@@ -67,7 +67,7 @@ public final class EnterKeyTest {
     }
   }
 
-  @Test public void emojiSearchUsesThePrimaryKey() {
+  @Test public void emojiSearchHasItsOwnPrimaryAction() {
     assertTrue(EnterKey.primary(editor(EditorInfo.IME_ACTION_UNSPECIFIED), true));
     assertTrue(EnterKey.primary(null, true));
   }

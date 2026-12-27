@@ -16,7 +16,7 @@ public final class SwipeEncoder implements AutoCloseable {
   private static final int KEYS = 64;
 
   static {
-    System.loadLibrary("keyboard_latinime");
+    System.loadLibrary("swipe");
   }
 
   private static final Cleaner CLEANER = Cleaner.create();

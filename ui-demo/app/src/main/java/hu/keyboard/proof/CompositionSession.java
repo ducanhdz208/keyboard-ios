@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package hu.keyboard.proof;
 
+import java.text.Normalizer;
 import java.util.*;
 import java.util.function.Consumer;
 
@@ -9,7 +10,9 @@ import java.util.function.Consumer;
  * that it changed, until another field opens.
  */
 final class CompositionSession {
+  /** The text field that is typed into. */
   interface Editor {
+    /** Shows the open word, underlined. False where the app does not take it. */
     boolean compose(String value);
 
     /** The same without the underline, for a word that is done but may still be taken back. */
@@ -17,6 +20,7 @@ final class CompositionSession {
       return compose(value);
     }
 
+    /** Writes a text for good, in place of the open word if there is one. */
     void commit(String value);
 
     /**
@@ -28,20 +32,24 @@ final class CompositionSession {
       commit(value);
     }
 
+    /** Leaves the open word as it stands. */
     void finish();
 
+    /** So much of the text before the cursor, or less where there is no more. */
     String before(int length);
 
     default String after(int length) {
       return "";
     }
 
+    /** False where the app does not answer. */
     boolean deleteBefore(int length);
 
     default boolean deleteAround(int before, int after) {
       return after == 0 && deleteBefore(before);
     }
 
+    /** Where the cursor stands, or -1 where the app does not tell. */
     default int cursor() {
       return -1;
     }
@@ -60,7 +68,9 @@ final class CompositionSession {
     default void endBatch() {}
   }
 
+  /** Knows words: what a typed one was meant to be, and what comes after one. */
   interface Engine {
+    /** Answers on the main thread, at once or later. An empty word asks for the next one. */
     void request(String word, String previous, int[] x, int[] y, Consumer<Result> callback);
 
     /**
@@ -131,6 +141,11 @@ final class CompositionSession {
     }
   }
 
+  /**
+   * A word to offer.
+   *
+   * @param confidence how likely it was meant, from 0 on
+   */
   record Candidate(String text, float confidence, boolean known) {}
 
   /**
@@ -244,6 +259,7 @@ final class CompositionSession {
 
   private final Editor editor;
   private final Engine engine;
+  /** The open word as it stands in the text, or empty. */
   private final StringBuilder word = new StringBuilder();
   // Vietnamese Telex: the keys as typed for this word, offered as the literal choice in the strip.
   private final StringBuilder raw = new StringBuilder();
@@ -251,8 +267,12 @@ final class CompositionSession {
   // The same as plain letter keys, one for each entry of xs and ys.
   private final StringBuilder keys = new StringBuilder();
   private boolean telex;
+  /** Where each letter was tapped, or {@link #NO_TAP}. */
   private final List<Integer> xs = new ArrayList<>(), ys = new ArrayList<>();
-  private String previous = "", undoOriginal = "", undoSuffix = "";
+  /** The word before the open one. */
+  private String previous = "";
+  /** What Backspace brings back right after a change, and what it takes away for that. */
+  private String undoOriginal = "", undoSuffix = "";
   // The text before the open word, and whether both belong together, as in "4th" and "@name".
   private String before = "";
   private boolean attached;
@@ -267,6 +287,7 @@ final class CompositionSession {
   private Finished last;
   /** Whether letters of the open word were deleted: whoever does that has looked at the word. */
   private boolean edited;
+  /** What the engine has said about the open word, or null as long as it has not. */
   private Result ready;
   private Late late;
   /** The words that stay if the user takes the last change back. */
@@ -276,6 +297,7 @@ final class CompositionSession {
   private final List<Fixed> fixes = new ArrayList<>();
   /** The changed word that the cursor stands in, for which the strip offers what was typed; else null. */
   private Fixed touched;
+  /** Whether words are composed here, whether the one at the cursor is left alone, and whether typos are fixed. */
   private boolean enabled, blocked, autocorrect = true;
   /** How many letters the word has that is typed where words are not composed. Only the typing score asks. */
   private int plainLetters;
@@ -288,6 +310,7 @@ final class CompositionSession {
   // Every word the English engine expects next, not only those shown.
   private List<String> expected = List.of();
   private int predictCursor = -1;
+  /** Goes up with everything that happens. The answer to an older question comes too late. */
   private long generation;
   private Listener listener = value -> {};
   /** What the listener has heard last. */
@@ -313,7 +336,6 @@ final class CompositionSession {
     this.engine = engine;
   }
 
-  /** With autocorrection off, candidates are still offered but the typed word is kept. */
   void setAutocorrect(boolean value) {
     autocorrect = value;
   }
@@ -353,7 +375,7 @@ final class CompositionSession {
   }
 
   void setListener(Listener value) {
-    listener = value == null ? v -> {} : value;
+    listener = value;
   }
 
   private void tell(Suggestions value) {
@@ -371,12 +393,7 @@ final class CompositionSession {
     generation++;
     touched = null;
     enabled = allowed;
-    word.setLength(0);
-    raw.setLength(0);
-    telexKeys.reset();
-    keys.setLength(0);
-    xs.clear();
-    ys.clear();
+    forgetLetters();
     previous = "";
     before = "";
     attached = false;
@@ -398,6 +415,7 @@ final class CompositionSession {
     tell(Suggestions.NONE);
   }
 
+  /** Whether a word is open. */
   boolean composing() {
     return word.length() > 0;
   }
@@ -521,8 +539,8 @@ final class CompositionSession {
     return values.stream().mapToInt(Integer::intValue).toArray();
   }
 
+  /** Something was typed: a key tapped at this place, or a text that has none and gives {@link #NO_TAP}. */
   void type(String value, int x, int y) {
-    if (value.isEmpty()) return;
     predicting = false;
     refused = "";
     leave();
@@ -566,20 +584,14 @@ final class CompositionSession {
     late = null;
     if (!composing() && !blocked) {
       before = editor.before(128);
-      if (!before.isEmpty() && Character.isLetter(before.codePointBefore(before.length())))
-        blocked = true;
+      // Inside a word nobody can tell what it was meant to be.
+      blocked = !before.isEmpty() && Character.isLetter(before.codePointBefore(before.length()));
       attached = attached(before);
       previous = lastWord(before);
       keepLast();
     }
-    if (blocked
-        || word.codePointCount(0, word.length()) + value.codePointCount(0, value.length()) >= 48) {
-      if (composing()) {
-        editor.finish();
-        clearWord();
-      }
-      blocked = true;
-      editor.commit(value);
+    if (blocked || word.length() + value.length() > LONGEST) {
+      typeAsIs(value);
       return;
     }
     if (!composing()) {
@@ -594,14 +606,18 @@ final class CompositionSession {
               xs.add(apostrophe ? NO_TAP : x);
               ys.add(apostrophe ? NO_TAP : y);
             });
-    if (!editor.compose(word.toString())) {
+    if (editor.compose(word.toString())) request();
+    else typeAsIs(value);
+  }
+
+  /** Writes a letter without composing. The word that it belongs to is left alone from here on. */
+  private void typeAsIs(String value) {
+    if (composing()) {
       editor.finish();
       clearWord();
-      blocked = true;
-      editor.commit(value);
-      return;
     }
-    request();
+    blocked = true;
+    editor.commit(value);
   }
 
   // ---- Swipes ----
@@ -722,13 +738,8 @@ final class CompositionSession {
     }
     generation++;
     previous = telex ? contextWord(before) : lastWord(before);
-    word.setLength(0);
+    forgetLetters();
     word.append(value);
-    raw.setLength(0);
-    keys.setLength(0);
-    xs.clear();
-    ys.clear();
-    telexKeys.reset();
     ready = null;
     composeStart = cursor;
     swiped = true;
@@ -836,11 +847,7 @@ final class CompositionSession {
     boolean started = !composing();
     String tail = "";
     if (started) {
-      telexKeys.reset();
-      raw.setLength(0);
-      keys.setLength(0);
-      xs.clear();
-      ys.clear();
+      forgetLetters();
       // Picks up the word left of the cursor, so marks can still be added after a backspace or
       // when an editor drops the previous composing span. Skip tail pickup over active selections.
       boolean selected = editor.hasSelection();
@@ -947,6 +954,7 @@ final class CompositionSession {
       }
   }
 
+  /** Asks the engine about the open word and shows what is known until it answers. */
   private void request() {
     ready = null;
     publish();
@@ -954,7 +962,7 @@ final class CompositionSession {
     String snapshot = word.toString();
     Consumer<Result> answer =
         result -> {
-          if (token == generation && enabled && word.toString().equals(snapshot)) {
+          if (token == generation && composing()) {
             ready = result;
             publish();
           } else if (late != null && late.token() == token) correctLate(result);
@@ -984,6 +992,25 @@ final class CompositionSession {
     return emoji == null ? null : emoji.emoji();
   }
 
+  /**
+   * What the strip offers next to the typed word and its correction, which take two of its three places.
+   *
+   * @param first comes before what the engine has, unless there is a correction; or null
+   */
+  private List<String> others(String typed, String correction, String first) {
+    List<String> others = new ArrayList<>();
+    if (correction == null && first != null) others.add(first);
+    Set<String> shown = new HashSet<>();
+    for (String one : new String[] {typed, correction, first}) if (one != null) shown.add(one.toLowerCase(Locale.ROOT));
+    int room = correction == null ? 2 : 1;
+    for (Candidate c : ready == null ? List.<Candidate>of() : ready.candidates()) {
+      String text = matchCase(typed, c.text());
+      if (others.size() < room && shown.add(text.toLowerCase(Locale.ROOT))) others.add(text);
+    }
+    return List.copyOf(others);
+  }
+
+  /** Tells the strip what to show for the open word. */
   private void publish() {
     String typed = word.toString();
     if (typed.isEmpty()) {
@@ -1010,37 +1037,16 @@ final class CompositionSession {
       // When the keys themselves are the correction ("test" for "tét"), the left keeps the word.
       boolean literal =
           !literalKeys.isEmpty() && !literalKeys.equals(typed) && !literalKeys.equals(correction);
-      List<String> others = new ArrayList<>();
-      Set<String> seen = new HashSet<>();
-      seen.add(typed.toLowerCase(Locale.ROOT));
-      if (correction != null) seen.add(correction.toLowerCase(Locale.ROOT));
-      if (literal && correction == null) others.add(typed);
-      if (ready != null)
-        for (Candidate c : ready.candidates()) {
-          if (others.size() >= (correction == null ? 2 : 1)) break;
-          String text = matchCase(typed, c.text());
-          if (seen.add(text.toLowerCase(Locale.ROOT))) others.add(text);
-        }
-      tell(
-          new Suggestions(literal ? literalKeys : typed, correction, List.copyOf(others), offered()));
+      List<String> others = others(typed, correction, literal ? typed : null);
+      tell(new Suggestions(literal ? literalKeys : typed, correction, others, offered()));
       return;
     }
     String best = bestCorrection(), correction = best == null ? null : correction();
-    List<String> others = new ArrayList<>();
-    Set<String> seen = new HashSet<>();
-    seen.add(typed.toLowerCase(Locale.ROOT));
-    if (best != null) seen.add(best.toLowerCase(Locale.ROOT));
-    if (best != null && correction == null) others.add(best);
-    if (ready != null)
-      for (Candidate c : ready.candidates()) {
-        if (others.size() >= (correction == null ? 2 : 1)) break;
-        if (!c.known() || !Float.isFinite(c.confidence())) continue;
-        if (seen.add(c.text().toLowerCase(Locale.ROOT))) others.add(matchCase(typed, c.text()));
-      }
-    tell(new Suggestions(typed, correction, List.copyOf(others), offered()));
+    // Where words are not corrected, the best guess is still the first to choose from.
+    tell(new Suggestions(typed, correction, others(typed, correction, best), offered()));
   }
 
-  /** Replaces the word being composed with a strip candidate and a trailing space. */
+  /** The user has chosen a word in the strip, which takes the place of the open one. False if none is open. */
   boolean pick(String value) {
     if (touched != null && !value.isEmpty()) {
       giveBack(value);
@@ -1196,7 +1202,7 @@ final class CompositionSession {
     tell(Suggestions.NONE);
   }
 
-  /** The replacement that the next boundary would apply, or null to keep the typed word. */
+  /** What the open word becomes at the next boundary, or null if it stays as it is. */
   private String correction() {
     if (attached || swiped || !composing()) return null;
     if (before.endsWith(".") && ENDINGS.contains(word.toString().toLowerCase(Locale.ROOT))) return null;
@@ -1263,15 +1269,16 @@ final class CompositionSession {
             || JOINTS.indexOf(separator.charAt(0)) >= 0);
   }
 
-  /** Engine scores this high come from the dictionary's own whitelist of corrections. */
-  static final float WHITELIST = 100f;
+  /** The longest word that is composed. */
+  private static final int LONGEST = 48;
+  /** How likely a candidate must be to count as what was meant, and by how much more than any other. */
+  private static final float LIKELY = 0.185f, CLEARLY = 0.02f;
+  /** By how much more than a typed word that is right as it is. */
+  private static final float RATHER = 0.1f;
 
   /**
-   * A confident replacement, regardless of the autocorrect setting. Unknown words take a nearby
-   * word (one edit) or the same word with its accents. A known word is changed only when the
-   * dictionary clearly prefers its accented form ("szivesen", "perche") or when the whitelist
-   * only adds an apostrophe ("cant", "im"); its other whitelist entries ("hid" to "his") would
-   * rewrite real words, so they are left as suggestions.
+   * What the typed word was meant to be, with its capitals, or null. If the engine has no fix for it, one of its
+   * candidates may still tell.
    */
   private String bestCorrection() {
     String typed = word.toString(), bare = bare(typed);
@@ -1284,44 +1291,35 @@ final class CompositionSession {
   }
 
   private String engineCorrection() {
-    String original = word.toString();
-    if (original.isEmpty() || ready == null || ready.candidates().isEmpty()) return null;
-    boolean known = ready.originalKnown();
-    int length = original.codePointCount(0, original.length());
-    float own = -1;
-    for (Candidate c : ready.candidates())
-      if (c.text().equalsIgnoreCase(original) && Float.isFinite(c.confidence()))
-        own = Math.max(own, c.confidence());
-    Map<String, Candidate> distinct = new HashMap<>();
+    if (ready == null) return null;
+    String typed = word.toString();
+    // A word that exists can only have the wrong marks, and only if it is known to be likelier with others.
+    boolean exists = ready.originalKnown();
+    float least = LIKELY, own = -1;
+    for (Candidate c : ready.candidates()) if (c.text().equalsIgnoreCase(typed)) own = Math.max(own, c.confidence());
+    if (exists && own < 0) return null;
+    if (exists) least = Math.max(LIKELY, own + RATHER);
+    List<Candidate> likely = new ArrayList<>();
     for (Candidate c : ready.candidates()) {
-      if (!c.known() || !Float.isFinite(c.confidence()) || c.confidence() < 0.185f) continue;
-      boolean whitelist = c.confidence() >= WHITELIST, accents = accentsOnly(original, c.text());
-      boolean eligible;
-      if (whitelist) eligible = !known || apostropheOnly(original, c.text());
-      else if (known) eligible = accents && own >= 0 && c.confidence() - own >= 0.1f;
-      else eligible = oneEdit(original, c.text()) || accents;
-      if (!eligible || length < (whitelist || accents ? 2 : 3)) continue;
-      String key = c.text().toLowerCase(Locale.ROOT);
-      Candidate existing = distinct.get(key);
-      if (existing == null || c.confidence() > existing.confidence()) distinct.put(key, c);
+      boolean marks = accentsOnly(typed, c.text());
+      if (c.confidence() >= least && (marks ? typed.length() > 1 : !exists && slip(typed, c.text()))) likely.add(c);
     }
-    List<Candidate> eligible = new ArrayList<>(distinct.values());
-    if (eligible.isEmpty()) return null;
-    eligible.sort(Comparator.comparingDouble(Candidate::confidence).reversed());
-    Candidate top = eligible.get(0);
-    // Two accented forms of one word ("dziękuje", "dziękuję") both beat the bare one.
-    boolean clear =
-        eligible.size() == 1
-            || top.confidence() >= WHITELIST
-            || top.confidence() - eligible.get(1).confidence() >= 0.02f
-            || (accentsOnly(original, top.text()) && accentsOnly(original, eligible.get(1).text()));
-    return clear ? matchCase(original, top.text()) : null;
+    if (likely.isEmpty()) return null;
+    likely.sort((one, other) -> Float.compare(other.confidence(), one.confidence()));
+    String best = likely.get(0).text();
+    for (Candidate next : likely) {
+      if (next.text().equalsIgnoreCase(best)) continue;
+      // Which marks a word has, the engine knows. Between two different words it has to be sure.
+      boolean marks = accentsOnly(typed, best) && accentsOnly(typed, next.text());
+      if (!marks && likely.get(0).confidence() - next.confidence() < CLEARLY) return null;
+      break;
+    }
+    return matchCase(typed, best);
   }
 
-  /** "cant" and "can't", "im" and "I'm": the same letters, only an apostrophe added. */
-  static boolean apostropheOnly(String typed, String candidate) {
-    String bare = candidate.replace("'", "").replace("\u2019", "");
-    return !bare.equals(candidate) && bare.equalsIgnoreCase(typed);
+  /** Whether one key went wrong. Of two letters nearly every other word is only one key away. */
+  private static boolean slip(String typed, String meant) {
+    return typed.length() > 2 && oneEdit(typed, meant);
   }
 
   private void boundary(String separator) {
@@ -1659,6 +1657,7 @@ final class CompositionSession {
     if (learner != null) learner.count(Tally.Event.BACKSPACE);
   }
 
+  /** Takes back the last letter, a swiped word or the change just made. False leaves it to the app to delete. */
   boolean delete() {
     clearPredictions();
     if (plainLetters > 0) plainLetters--;
@@ -1687,15 +1686,17 @@ final class CompositionSession {
       refusedCursor = editor.cursor();
       return true;
     }
-    if (composing() && telex) {
-      String typed = word.toString();
-      String next = Telex.shortened(typed.substring(0, typed.offsetByCodePoints(typed.length(), -1)));
+    if (composing()) {
+      String typed = word.toString(), next = typed.substring(0, typed.offsetByCodePoints(typed.length(), -1));
+      if (telex) next = Telex.shortened(next);
       word.setLength(0);
       word.append(next);
-      raw.setLength(0);
-      raw.append(next);
-      keepKeys(next);
-      telexKeys.reset();
+      if (telex) {
+        raw.setLength(0);
+        raw.append(next);
+        keepKeys(next);
+        telexKeys.reset();
+      } else for (List<Integer> taps : List.of(xs, ys)) taps.remove(taps.size() - 1);
       editor.compose(next);
       if (composing()) request();
       else {
@@ -1704,21 +1705,8 @@ final class CompositionSession {
       }
       return true;
     }
-    if (composing()) {
-      int start = word.offsetByCodePoints(word.length(), -1);
-      word.delete(start, word.length());
-      xs.remove(xs.size() - 1);
-      ys.remove(ys.size() - 1);
-      editor.compose(word.toString());
-      if (composing()) request();
-      else {
-        editor.finish();
-        clearWord();
-      }
-      return true;
-    }
     if (!undoSuffix.isEmpty()) {
-      String suffix = undoSuffix, original = undoOriginal;
+      String original = undoOriginal, suffix = undoSuffix;
       List<String> words = undoWords;
       int expectedCursor = undoCursor;
       clearUndo();
@@ -1760,6 +1748,7 @@ final class CompositionSession {
     return before.substring(Math.max(0, before.length() - TELLING));
   }
 
+  /** The app tells where the cursor or a selection is, and where the open word ends for it, or -1. */
   void selectionChanged(int start, int end, int candidatesEnd) {
     if (writing) return; // Nobody has moved the cursor.
     if (start != end && !composing()) {
@@ -1799,18 +1788,20 @@ final class CompositionSession {
         if (!stalePreCompose) finish();
       }
     } else if (candidatesEnd < 0
-        && !undoSuffix.isEmpty()
-        && (start != end || (undoCursor >= 0 && end != undoCursor))) clearUndo();
+        && (start != end || undoCursor >= 0 && end != undoCursor)) clearUndo();
   }
 
+  /** The letters of the open word, the keys behind them and where those were tapped. */
+  private void forgetLetters() {
+    for (StringBuilder letters : List.of(word, raw, keys)) letters.setLength(0);
+    for (List<Integer> taps : List.of(xs, ys)) taps.clear();
+    telexKeys.reset();
+  }
+
+  /** No word is open any more. */
   private void clearWord() {
     generation++;
-    word.setLength(0);
-    raw.setLength(0);
-    telexKeys.reset();
-    keys.setLength(0);
-    xs.clear();
-    ys.clear();
+    forgetLetters();
     previous = "";
     ready = null;
     edited = false;
@@ -1821,9 +1812,9 @@ final class CompositionSession {
     tell(Suggestions.NONE);
   }
 
+  /** Backspace only deletes again. */
   private void clearUndo() {
-    undoOriginal = "";
-    undoSuffix = "";
+    undoOriginal = undoSuffix = "";
     undoWords = List.of();
     undoCursor = -1;
   }
@@ -1838,65 +1829,45 @@ final class CompositionSession {
     return before.substring(start, end);
   }
 
-  private static String lastWord(String value) {
-    int end = value.length();
-    while (end > 0 && !Character.isLetter(value.codePointBefore(end)))
-      end = value.offsetByCodePoints(end, -1);
+  /** The last word of a text, whatever stands behind it. */
+  private static String lastWord(String text) {
+    int end = text.length();
+    while (end > 0 && !Character.isLetter(text.codePointBefore(end))) end = text.offsetByCodePoints(end, -1);
     int start = end;
-    while (start > 0 && Character.isLetter(value.codePointBefore(start)))
-      start = value.offsetByCodePoints(start, -1);
-    return value.substring(start, end);
+    while (start > 0 && Character.isLetter(text.codePointBefore(start))) start = text.offsetByCodePoints(start, -1);
+    return text.substring(start, end);
   }
 
+  /** A word with the capitals that another one was typed with. */
   private static String matchCase(String original, String replacement) {
-    if (original.codePoints().filter(Character::isLetter).count() > 1
-        && original.equals(original.toUpperCase(Locale.ROOT)))
-      return replacement.toUpperCase(Locale.ROOT);
-    if (Character.isUpperCase(original.codePointAt(0)) && !IPHONE.matcher(replacement).lookingAt())
-      return replacement.substring(0, 1).toUpperCase(Locale.ROOT) + replacement.substring(1);
-    return replacement;
+    boolean all =
+        original.codePoints().filter(Character::isLetter).count() > 1
+            && original.equals(original.toUpperCase(Locale.ROOT));
+    return cased(replacement, Character.isUpperCase(original.codePointAt(0)), all);
   }
 
   /** A name that starts with a small letter wherever it stands. */
   private static final java.util.regex.Pattern IPHONE = java.util.regex.Pattern.compile("[a-z]+[A-Z]");
 
-  /** True when two different words match once accents are removed ("koszonom" and "köszönöm"). */
-  static boolean accentsOnly(String a, String b) {
-    return !a.equalsIgnoreCase(b) && fold(a).equals(fold(b));
+  /** Whether two words are the same but for their marks. */
+  static boolean accentsOnly(String one, String other) {
+    return !one.equalsIgnoreCase(other) && plain(one).equals(plain(other));
   }
 
-  private static String fold(String s) {
-    return java.text.Normalizer.normalize(s.toLowerCase(Locale.ROOT), java.text.Normalizer.Form.NFD)
-        .replaceAll("\\p{M}+", "");
+  /** Small letters without marks. The đ is a letter of its own here. */
+  private static String plain(String text) {
+    return Normalizer.normalize(text.toLowerCase(Locale.ROOT), Normalizer.Form.NFD).replaceAll("\\p{M}", "");
   }
 
-  /** Bounded Unicode edit distance, also accepting an adjacent transposition. */
-  static boolean oneEdit(String a, String b) {
-    int[] x = a.toLowerCase(Locale.ROOT).codePoints().toArray(),
-        y = b.toLowerCase(Locale.ROOT).codePoints().toArray();
-    if (Arrays.equals(x, y) || Math.abs(x.length - y.length) > 1) return false;
-    if (x.length == y.length) {
-      int first = -1, last = -1, count = 0;
-      for (int i = 0; i < x.length; i++)
-        if (x[i] != y[i]) {
-          if (first < 0) first = i;
-          last = i;
-          count++;
-        }
-      return count == 1
-          || (count == 2 && last == first + 1 && x[first] == y[last] && x[last] == y[first]);
-    }
-    int[] longer = x.length > y.length ? x : y, shorter = x.length > y.length ? y : x;
-    int i = 0, k = 0, skips = 0;
-    while (i < longer.length && k < shorter.length) {
-      if (longer[i] == shorter[k]) {
-        i++;
-        k++;
-      } else {
-        if (++skips > 1) return false;
-        i++;
-      }
-    }
-    return true;
+  /** Whether one slip lies between two words: a key too many, too few or wrong, or two the wrong way round. */
+  static boolean oneEdit(String one, String other) {
+    int[] a = one.toLowerCase(Locale.ROOT).codePoints().toArray(), b = other.toLowerCase(Locale.ROOT).codePoints().toArray();
+    // What is left once the same beginning and the same end are taken off.
+    int from = 0, off = 0, shorter = Math.min(a.length, b.length);
+    while (from < shorter && a[from] == b[from]) from++;
+    while (off < shorter - from && a[a.length - 1 - off] == b[b.length - 1 - off]) off++;
+    int left = a.length - from - off, right = b.length - from - off;
+    boolean swapped = left == 2 && right == 2 && a[from] == b[from + 1] && a[from + 1] == b[from];
+    return swapped || Math.max(left, right) == 1;
   }
 }

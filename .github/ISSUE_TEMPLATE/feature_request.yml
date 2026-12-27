@@ -1,21 +1,25 @@
-name: Feature request
-description: Suggest a focused improvement to the keyboard.
+name: Something is missing
+description: An idea for what the keyboard could do.
+labels: [enhancement]
 body:
-  - type: textarea
-    id: problem
+  - type: markdown
     attributes:
-      label: What typing problem would this solve?
-      description: Describe a concrete situation using invented text only.
+      value: |
+        A few things are missing on purpose or cannot be done, so please look at the
+        [known limitations](https://github.com/ducanhdz208/keyboard-ios#known-limitations) first.
+  - type: textarea
+    id: wish
+    attributes:
+      label: What would you like to do?
+      description: Tell what you were typing or setting when you missed it. That helps more than a finished design.
     validations:
       required: true
   - type: textarea
-    id: behavior
+    id: idea
     attributes:
-      label: Proposed behavior
-      description: Include language, layout, device or host-app details if relevant.
-    validations:
-      required: true
+      label: How could it work?
+      description: Does the iPhone or another keyboard have it? Then how does it work there?
   - type: textarea
-    id: alternatives
+    id: now
     attributes:
-      label: Alternatives or existing settings you tried
+      label: What do you do instead now?

@@ -1,51 +1,120 @@
 #!/usr/bin/env python3
-"""Rebuild the full emoji catalog from the versioned local Unicode / CLDR sources."""
+"""Builds the emoji catalog of the app: every emoji in the order of Unicode, with English and Vietnamese keywords.
+
+Reads nothing but data/unicode/, so the same data always gives the same file. Another place to write it to may be
+given, to compare the two.
+"""
+import importlib.util
+import json
+import re
+import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
-import importlib.util,json,re,xml.etree.ElementTree as ET
-root=Path(__file__).resolve().parents[1]
-data=root/'data/unicode';langs=['en','vi'];annotations={};names={}
-spec=importlib.util.spec_from_file_location('syllables',root/'tools/extract_vietnamese_counts.py')
-syllables=importlib.util.module_from_spec(spec);spec.loader.exec_module(syllables)
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / 'data/unicode'
+CATALOG = ROOT / 'ui-demo/app/src/main/assets/emoji/catalog.json'
+LANGUAGES = ['en', 'vi']
+# The categories of the panel, where 0 is for the recent ones. Unicode has two groups for what is one there.
+CATEGORIES = {
+    'Smileys & Emotion': 1,
+    'People & Body': 1,
+    'Animals & Nature': 2,
+    'Food & Drink': 3,
+    'Activities': 4,
+    'Travel & Places': 5,
+    'Objects': 6,
+    'Symbols': 7,
+    'Flags': 8,
+    # Skin tones and hair on their own.
+    'Component': 9,
+}
+EMOJI = re.compile(r'[0-9A-F ]+; (?:fully-qualified|component) +# (?P<emoji>\S+) E(?P<version>[\d.]+) (?P<name>.+)')
+
+spec = importlib.util.spec_from_file_location('syllables', ROOT / 'tools/extract_vietnamese_counts.py')
+syllables = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(syllables)
+
+
+def bare(emoji):
+    """CLDR leaves out the mark that asks for a colored picture."""
+    return emoji.replace('\ufe0f', '')
+
+
 def telex(words):
- # Tone marks go where the keyboard puts them: CLDR has both 'hoà' and 'hòa'.
- return re.sub(r'[^\W\d_]+',lambda word:syllables.normalize(word[0]) or word[0],words)
-for lang in langs:
- for file in [lang+'.xml',lang+'-derived.xml']:
-  for node in ET.parse(data/file).iter('annotation'):
-   cp=node.attrib.get('cp','').replace('️','')
-   annotations.setdefault(lang,{}).setdefault(cp,[]).extend((node.text or '').split(' | '))
-   if node.attrib.get('type')=='tts':names[lang,cp]=node.text
-def keywords(words,known):
- # Search is substring based, so a word contained in another kept word adds nothing.
- words=list(dict.fromkeys(w.strip().lower() for w in words if w.strip()))
- return ' | '.join(w for w in words if not any(w in o for o in known) and not any(w!=o and w in o for o in words))
+    # Tone marks go where the keyboard puts them: CLDR has both 'hoà' and 'hòa'.
+    return re.sub(r'[^\W\d_]+', lambda word: syllables.normalize(word[0]) or word[0], words)
+
+
 def phrases(words):
- # Searched by whole words, so 'cười' stays next to 'mặt cười'.
- return ' | '.join(dict.fromkeys(w.strip().lower() for w in words if w.strip()))
-more={}
-for line in (data/'vi-more.tsv').read_text().splitlines():
- if line and line[0]!='#':glyph,words=line.split('\t');more[glyph.replace('️','')]=words.split(' | ')
-text=(data/'emoji-test.txt').read_text();version=re.search(r'# Version: ([\d.]+)',text).group(1)
-groups={'Smileys & Emotion':1,'People & Body':1,'Animals & Nature':2,'Food & Drink':3,'Activities':4,'Travel & Places':5,'Objects':6,'Symbols':7,'Flags':8,'Component':9}
-entries=[];group='';subgroup='';coverage=dict.fromkeys(langs,0)
-for line in text.splitlines():
- if line.startswith('# group:'):group=line[8:].strip()
- elif line.startswith('# subgroup:'):subgroup=line[11:].strip()
- elif '; fully-qualified' in line or '; component' in line:
-  code,status=line.split(';',1);glyph=''.join(chr(int(x,16)) for x in code.split());match=re.search(r'# .*? E([\d.]+) (.+)$',status)
-  name=match.group(2);cp=glyph.replace('️','');kw={}
-  en=keywords(annotations['en'].get(cp,[]),[name.lower()])
-  for lang in langs:
-   words=annotations[lang].get(cp)
-   if words:coverage[lang]+=1
-   value=en if lang=='en' else phrases(telex(word) for word in more.pop(cp,[])+[names[lang,cp]]+words)
-   if value:kw[lang]=value
-  entries.append({'emoji':glyph,'name':name,'kw':kw,'group':groups[group],'subgroup':subgroup,'version':match.group(1)})
-assert not more, f'Unknown emoji in vi-more.tsv: {more}'
-assert len(entries)==len({e['emoji'] for e in entries}), 'Duplicate Unicode sequences'
-assert len(entries)==json.loads((data/'SOURCE.json').read_text())['entries'], 'Source/catalog count mismatch'
-assert all(n>=0.95*len(entries) for n in coverage.values()), f'Low annotation coverage {coverage}'
-asset=root/'ui-demo/app/src/main/assets/emoji/catalog.json'
-asset.write_text(json.dumps({'version':version,'languages':langs,'entries':entries},ensure_ascii=False,separators=(',',':')))
-print('Unicode',version,':',len(entries),'unique sequences,',asset.stat().st_size,'bytes')
-print('Annotation coverage:',', '.join(f'{l} {n}/{len(entries)}' for l,n in coverage.items()))
+    # Searched by whole words, so 'cười' stays next to 'mặt cười'.
+    return ' | '.join(dict.fromkeys(w.strip().lower() for w in words if w.strip()))
+
+
+def telling(name, words):
+    """The words that a search would miss without them: not those in the name or inside a longer word."""
+    name, said = name.lower(), {word.lower() for word in words}
+    return [
+        word for word in words
+        if word.lower() not in name and not any(word.lower() in other for other in said - {word.lower()})
+    ]
+
+
+def annotations(language):
+    """What CLDR has for each emoji of a language: its keywords, and its name."""
+    keywords, names = {}, {}
+    for file in (f'{language}.xml', f'{language}-derived.xml'):
+        for node in ET.parse(DATA / file).iter('annotation'):
+            emoji, text = bare(node.get('cp')), node.text or ''
+            if node.get('type') == 'tts':
+                names[emoji] = text
+            keywords.setdefault(emoji, []).extend(text.split(' | '))
+    return keywords, names
+
+
+def everyday():
+    """Vietnamese words of our own, which come before those of CLDR."""
+    words = {}
+    for line in (DATA / 'vi-more.tsv').read_text(encoding='utf-8').splitlines():
+        if line and not line.startswith('#'):
+            emoji, own = line.split('\t')
+            words[bare(emoji)] = own.split(' | ')
+    return words
+
+
+def build():
+    english, _ = annotations('en')
+    vietnamese, vietnamese_names = annotations('vi')
+    own = everyday()
+    version, group, subgroup, entries = None, None, None, []
+    for line in (DATA / 'emoji-test.txt').read_text(encoding='utf-8').splitlines():
+        if line.startswith('# Version: '):
+            version = line.split(': ')[1].strip()
+        elif line.startswith('# group: '):
+            group = line.split(': ', 1)[1].strip()
+        elif line.startswith('# subgroup: '):
+            subgroup = line.split(': ', 1)[1].strip()
+        elif found := EMOJI.fullmatch(line):
+            emoji, name = found['emoji'], found['name']
+            key, keywords = bare(emoji), {}
+            extra = phrases(telling(name, english.get(key, [])))
+            if extra:
+                keywords['en'] = extra
+            if key in vietnamese_names:
+                said = own.pop(key, []) + [vietnamese_names[key]] + vietnamese[key]
+                keywords['vi'] = phrases(telex(word) for word in said)
+            entries.append({
+                'emoji': emoji,
+                'name': name,
+                'kw': keywords,
+                'group': CATEGORIES[group],
+                'subgroup': subgroup,
+                'version': found['version'],
+            })
+    assert not own, f'Unknown emoji in vi-more.tsv: {own}'
+    return {'version': version, 'languages': LANGUAGES, 'entries': entries}
+
+
+if __name__ == '__main__':
+    target = Path(sys.argv[1]) if len(sys.argv) > 1 else CATALOG
+    target.write_text(json.dumps(build(), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')

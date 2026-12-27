@@ -1,3 +1,5 @@
+# The style of the C++ code in ui-demo/engine.
 BasedOnStyle: Google
 IndentWidth: 4
-ColumnLimit: 100
+ColumnLimit: 120
+AccessModifierOffset: -2

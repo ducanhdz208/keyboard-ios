@@ -181,8 +181,7 @@ final class OnlineDictation implements Speech {
    *     be corrected and added to
    */
   void start(String key, List<String> languages, boolean correct, boolean goOn) {
-    if (!new KeyboardSettings(context).enabled(MicPermissionActivity.CONSENT_KEY, false))
-      throw new IllegalStateException("External speech recognition has not been approved");
+    MicPermissionActivity.requireConsent(context);
     cancel();
     this.key = key;
     this.languages = languages;

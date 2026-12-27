@@ -14,8 +14,6 @@ import android.os.SystemClock;
 import android.speech.SpeechRecognizer;
 import android.text.InputType;
 import android.text.SpannableString;
-import android.text.Spanned;
-import android.text.style.SuggestionSpan;
 import android.view.*;
 import android.view.inputmethod.*;
 import android.widget.*;
@@ -25,7 +23,10 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.regex.*;
 
-/** Real IME. External editor text is never retained in the preview buffer or preferences. */
+/**
+ * The keyboard as Android sees it. It holds the connection to the text field, the pages that take turns on the screen,
+ * and dictation, and it carries out what the keys say.
+ */
 public final class KeyboardService extends InputMethodService implements KeyboardProofView.Output {
   private Frame root;
   private KeyboardProofView keyboard;
@@ -47,6 +48,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   private String expectedAfter = "";
   private List<String> expectedWords = List.of();
   private CompositionSession composition;
+  /** Whether the field holds a password, whether letters go into the emoji search, and whether accents are open. */
   private boolean sensitive, searching, popupVisible;
   /** Whether the strip has emoji for the words in this field. */
   private boolean offersEmoji;
@@ -56,11 +58,9 @@ public final class KeyboardService extends InputMethodService implements Keyboar
    */
   private boolean locked;
 
-  /** The field does not hand over its text, so it cannot be asked where the cursor stands. */
-  private boolean mute;
+  private final ActiveEditor editor = new ActiveEditor(this);
   private final EmojiQuery query = new EmojiQuery();
-  private SearchField queryLabel;
-  private EmojiResults emojiResults;
+  private EmojiSearchPanel searchPanel;
   /** Counts the searches. */
   private volatile int emojiSearch;
   /** Whether the last search found something for the keys only, "heart", and not for what Telex makes of them. */
@@ -73,7 +73,9 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   private ClipboardManager clipboard;
   /** The clipboard list, which may still be on its way from its file; null until it is asked for. */
   private CompletableFuture<ClipboardHistory> clips;
+  /** Whether a field is open and the keyboard on the screen. */
   private boolean inputViewActive;
+  /** When a space was typed that nothing has followed yet, and how soon a second one makes a full stop of it. */
   private long lastSpace;
   private static final long DOUBLE_SPACE_MS = 700;
   private final ClipboardManager.OnPrimaryClipChangedListener clipListener = this::clipChanged;
@@ -100,7 +102,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   /** What the last online dictation wrote here, for the next one to correct and to add to. */
   private String dictatedLast = "";
   private final Handler mainHandler = new Handler(Looper.getMainLooper());
-  private final android.content.SharedPreferences.OnSharedPreferenceChangeListener listener =
+  private final SharedPreferences.OnSharedPreferenceChangeListener listener =
       (p, k) -> {
         if ("emoji_recent".equals(k) || "emoji_category".equals(k)) return;
         Runnable apply = () -> applyPreferenceChange(k);
@@ -109,8 +111,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       };
 
   private void applyPreferenceChange(String key) {
-    if (!settings.enabled("dictation", true)
-        || !settings.enabled(MicPermissionActivity.CONSENT_KEY, false))
+    // Whoever turns dictation off, or no longer agrees to it, means what is being said right now as well.
+    if (!settings.enabled("dictation", true) || !settings.enabled(MicPermissionActivity.CONSENT_KEY, false))
       endDictation();
     if (key == null || "clipboard_suggest".equals(key)) {
       // Turning the history off deletes it rather than only hiding it.
@@ -121,10 +123,10 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     // Like the clipboard history: turning learning off deletes what was learned. Last, because
     // closing the open word may still teach something.
     if ("learn_typing".equals(key) && !settings.enabled("learn_typing", true)) memory.clear();
-    if (root == null) return;
+    if (root == null || keyboard == null) return;
     applyWindowTheme();
-    if (searching) return;
-    if (keyboard != null && keyboard.getParent() == root) {
+    // The search field above the letters is made anew, in the colors of now.
+    if (!searching && keyboard.getParent() == root) {
       keyboard.setSuggestionStrip(stripEnabled());
       keyboard.setImeBoardPixels(boardHeight(), compactLandscape());
       keyboard.refreshSettings();
@@ -152,161 +154,11 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     else memory.clear(); // It may have been turned off while the keyboard was not running.
     if (settings.enabled("clipboard_suggest", true)) clips();
     else clearClipboardHistory(); // The same.
-    correction = new CorrectionManager(this, memory.words, models);
+    correction = new CorrectionManager(memory.words, models);
     swiping = new SwipeTyping(models, memory.words);
     // Android starts the keyboard before it is needed, so the words are there for the first swipe.
     prepareSwipes();
-    composition =
-        new CompositionSession(
-            new CompositionSession.Editor() {
-              public boolean compose(String value) {
-                InputConnection ic = getCurrentInputConnection();
-                return ic != null && ic.setComposingText(value, 1);
-              }
-
-              @Override
-              public boolean composePlain(String value) {
-                InputConnection ic = getCurrentInputConnection();
-                // A Spannable goes without the underline, as on iOS.
-                return ic != null && ic.setComposingText(new SpannableString(value), 1);
-              }
-
-              public void commit(String value) {
-                InputConnection ic = getCurrentInputConnection();
-                if (ic != null) ic.commitText(value, 1);
-              }
-
-              @Override
-              public void commit(String value, int... lined) {
-                InputConnection ic = getCurrentInputConnection();
-                if (ic == null) return;
-                SpannableString text = new SpannableString(value);
-                if (web(getCurrentInputEditorInfo())) lined = new int[0];
-                // As a part of the composition the line goes when the next word is written.
-                for (int i = 0; i < lined.length; i += 2)
-                  text.setSpan(
-                      new SuggestionSpan(
-                          KeyboardService.this, null, new String[0], SuggestionSpan.FLAG_AUTO_CORRECTION, null),
-                      lined[i],
-                      lined[i + 1],
-                      Spanned.SPAN_EXCLUSIVE_EXCLUSIVE | Spanned.SPAN_COMPOSING);
-                ic.commitText(text, 1);
-              }
-
-              public void finish() {
-                InputConnection ic = getCurrentInputConnection();
-                if (ic != null) ic.finishComposingText();
-              }
-
-              public String before(int length) {
-                InputConnection ic = getCurrentInputConnection();
-                CharSequence value = ic == null ? null : ic.getTextBeforeCursor(length, 0);
-                return value == null ? "" : value.toString();
-              }
-
-              public String after(int length) {
-                InputConnection ic = getCurrentInputConnection();
-                CharSequence value = ic == null ? null : ic.getTextAfterCursor(length, 0);
-                return value == null ? "" : value.toString();
-              }
-
-              public boolean deleteAround(int before, int after) {
-                InputConnection ic = getCurrentInputConnection();
-                return ic != null && ic.deleteSurroundingText(before, after);
-              }
-
-              public int cursor() {
-                InputConnection ic = getCurrentInputConnection();
-                if (ic == null) return -1;
-                SurroundingText text = ic.getSurroundingText(0, 0, 0);
-                if (text != null && text.getOffset() >= 0) return text.getOffset() + text.getSelectionEnd();
-                if (mute) return -1;
-                // Web pages and some apps only tell it together with the whole text.
-                ExtractedText all = ic.getExtractedText(new ExtractedTextRequest(), 0);
-                // Android waits two seconds for a text that is too long to be handed over: not twice.
-                mute = all == null;
-                return all == null || all.startOffset < 0 || all.selectionEnd < 0
-                    ? -1
-                    : all.startOffset + all.selectionEnd;
-              }
-
-              public boolean deleteBefore(int length) {
-                InputConnection ic = getCurrentInputConnection();
-                return ic != null && ic.deleteSurroundingText(length, 0);
-              }
-
-              public boolean hasSelection() {
-                InputConnection ic = getCurrentInputConnection();
-                if (ic == null) return false;
-                CharSequence selected = ic.getSelectedText(0);
-                return selected != null && selected.length() > 0;
-              }
-
-              @Override
-              public boolean follows(String text) {
-                InputConnection ic = getCurrentInputConnection();
-                if (ic == null) return false;
-                SurroundingText around = ic.getSurroundingText(text.length(), 0, 0);
-                // Some editors do not hand over their text: there it is enough that nothing is selected.
-                if (around == null) return !hasSelection();
-                int start = around.getSelectionStart();
-                return start == around.getSelectionEnd()
-                    && start <= around.getText().length()
-                    && CompositionSession.same(around.getText().subSequence(0, start).toString(), text);
-              }
-
-              public void beginBatch() {
-                InputConnection ic = getCurrentInputConnection();
-                if (ic != null) ic.beginBatchEdit();
-              }
-
-              public void endBatch() {
-                InputConnection ic = getCurrentInputConnection();
-                if (ic != null) ic.endBatchEdit();
-              }
-            },
-            new CompositionSession.Engine() {
-              public void request(
-                  String word, String previous, int[] x, int[] y, Consumer<CompositionSession.Result> callback) {
-                request(word, "", previous, x, y, callback);
-              }
-
-              @Override
-              public EmojiWords.Found emoji(String before, String word) {
-                EmojiWords words = offersEmoji ? models.emoji(settings.language()) : null;
-                EmojiWords.Found found = words == null ? null : words.find(before, word, settings.text("skin", ""));
-                return found == null || EmojiCatalog.draws(KeyboardService.this, found.emoji()) ? found : null;
-              }
-
-              public void request(
-                  String word,
-                  String keys,
-                  String previous,
-                  int[] x,
-                  int[] y,
-                  Consumer<CompositionSession.Result> callback) {
-                if (keyboard == null) return;
-                if (settings.language().equals("vi")) {
-                  if (vietnamese == null) vietnamese = new VietnameseSuggestions(models, memory.words);
-                  vietnamese.request(
-                      word, keys, composition.raw(), composition.before(), composition.last(), composition.marks(),
-                      x, y, keyboard.targets(), callback);
-                  return;
-                }
-                correction.request(
-                    settings.language(),
-                    settings.layout(),
-                    keyboard.correctionLayout(),
-                    word,
-                    composition.before(),
-                    previous,
-                    composition.last(),
-                    x,
-                    y,
-                    keyboard.targets(),
-                    callback);
-              }
-            });
+    composition = new CompositionSession(editor, new WordRequests());
     composition.setListener(
         value -> {
           if (guessing) return;
@@ -314,67 +166,105 @@ public final class KeyboardService extends InputMethodService implements Keyboar
           refreshStrip();
         });
     clipboard = getSystemService(ClipboardManager.class);
-    if (clipboard != null) clipboard.addPrimaryClipChangedListener(clipListener);
-    Dictation.Listener dictationListener =
-            new Dictation.Listener() {
-              public void ready() {
-                if (keyboard != null && settings.enabled("haptic", false))
-                  keyboard.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
-              }
-
-              public void status(String value) {
-                showDictation(value);
-              }
-
-              public void partial(String text) {
-                dictated = DictationText.fit(text, dictationBefore, dictationCaps, models.names());
-                InputConnection ic = getCurrentInputConnection();
-                // A Spannable goes without the underline, as on iOS.
-                if (ic != null) ic.setComposingText(new SpannableString(dictated), 1);
-              }
-
-              public void piece(String text) {
-                InputConnection ic = getCurrentInputConnection();
-                String fitted = DictationText.fit(text, dictationBefore, dictationCaps, models.names());
-                CharSequence before = dictationBefore;
-                boolean capital = dictationCaps;
-                // Settled first: from the app's own fields Android 13 reports the new cursor while this
-                // still writes, and followDictation would take that for a move by the user.
-                dictated = "";
-                if (ic != null) ic.commitText(fitted, 1);
-                dictationPlace();
-                dictatedLast = speech == online ? fitted : "";
-                dictatedAfter = before;
-                dictatedCaps = capital;
-              }
-
-              public void finished(int error) {
-                InputConnection ic = getCurrentInputConnection();
-                if (ic != null) ic.finishComposingText();
-                dictated = "";
-                boolean unreached = speech == online && error < 0;
-                if (unreached && goOnByPhone(error)) return;
-                showDictation(null);
-                updateShift();
-                if (error != 0 && !unreached) dictationError(error);
-              }
-            };
+    clipboard.addPrimaryClipChangedListener(clipListener);
+    Dictation.Listener dictationListener = new Transcript();
     dictation = new Dictation(this, dictationListener, models.names());
     online = new OnlineDictation(this, dictationListener, models.names());
     speech = dictation;
     settings.prefs.registerOnSharedPreferenceChangeListener(listener);
-    WindowManager wm = getSystemService(WindowManager.class);
-    if (wm != null) wm.addCrossWindowBlurEnabledListener(getMainExecutor(), blurListener);
+    // It hears at once whether Android blurs, and again whenever that changes.
+    getSystemService(WindowManager.class).addCrossWindowBlurEnabledListener(getMainExecutor(), blurListener);
+  }
+
+  /** Each request belongs to the language in use when the key was pressed. */
+  private final class WordRequests implements CompositionSession.Engine {
+    @Override
+    public EmojiWords.Found emoji(String before, String word) {
+      if (!offersEmoji) return null;
+      EmojiWords catalog = models.emoji(settings.language());
+      if (catalog == null) return null;
+      EmojiWords.Found match = catalog.find(before, word, settings.text("skin", ""));
+      return match != null && EmojiCatalog.draws(KeyboardService.this, match.emoji()) ? match : null;
+    }
+
+    @Override
+    public void request(String word, String previous, int[] x, int[] y, Consumer<CompositionSession.Result> reply) {
+      request(word, "", previous, x, y, reply);
+    }
+
+    @Override
+    public void request(
+        String word, String keys, String previous, int[] x, int[] y, Consumer<CompositionSession.Result> reply) {
+      KeyTargets targets = keyboard.targets();
+      if ("vi".equals(settings.language())) {
+        if (vietnamese == null) vietnamese = new VietnameseSuggestions(models, memory.words);
+        vietnamese.request(
+            word, keys, composition.raw(), composition.before(), composition.last(), composition.marks(),
+            x, y, targets, reply);
+      } else {
+        correction.request(word, composition.before(), composition.last(), x, y, targets, reply);
+      }
+    }
+  }
+
+  /** Both recognizers share the same composing region in the editor. */
+  private final class Transcript implements Dictation.Listener {
+    private String fit(String words) {
+      return DictationText.fit(words, dictationBefore, dictationCaps, models.names());
+    }
+
+    @Override
+    public void ready() {
+      if (keyboard != null && settings.enabled("haptic", false)) {
+        keyboard.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+      }
+    }
+
+    @Override
+    public void status(String message) {
+      showDictation(message);
+    }
+
+    @Override
+    public void partial(String words) {
+      dictated = fit(words);
+      editor.composePlain(dictated);
+    }
+
+    @Override
+    public void piece(String words) {
+      String result = fit(words);
+      CharSequence prior = dictationBefore;
+      boolean caps = dictationCaps;
+      // On Android 13 committing to our own fields can synchronously report the new selection.
+      // Acknowledge the final result before that happens so it cannot look like a cursor move.
+      dictated = "";
+      editor.commit(result);
+      dictationPlace();
+      dictatedLast = speech == online ? result : "";
+      dictatedAfter = prior;
+      dictatedCaps = caps;
+    }
+
+    @Override
+    public void finished(int error) {
+      editor.finish();
+      dictated = "";
+      boolean onlineFailure = error < 0 && speech == online;
+      if (onlineFailure && goOnByPhone(error)) return;
+      showDictation(null);
+      updateShift();
+      if (!onlineFailure && error != 0) dictationError(error);
+    }
   }
 
   @Override
   public void onDestroy() {
     inputViewActive = false;
-    WindowManager wm = getSystemService(WindowManager.class);
-    if (wm != null) wm.removeCrossWindowBlurEnabledListener(blurListener);
-    if (speech != null) speech.cancel();
+    if (settings != null) settings.prefs.unregisterOnSharedPreferenceChangeListener(listener);
     if (clipboard != null) clipboard.removePrimaryClipChangedListener(clipListener);
-    settings.prefs.unregisterOnSharedPreferenceChangeListener(listener);
+    getSystemService(WindowManager.class).removeCrossWindowBlurEnabledListener(blurListener);
+    if (speech != null) speech.cancel();
     if (correction != null) correction.close();
     if (swiping != null) swiping.close();
     if (vietnamese != null) vietnamese.close();
@@ -392,7 +282,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
   @Override
   public boolean onEvaluateInputViewShown() {
-    super.onEvaluateInputViewShown();
+    super.onEvaluateInputViewShown(); // Says no next to a keyboard of keys, and that is not asked here.
     return true;
   }
 
@@ -465,6 +355,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   private void search(boolean value) {
     if (searching == value) return;
     searching = value;
+    if (!value) searchPanel = null;
     InputConnection ic = getCurrentInputConnection();
     if (ic != null) ic.setImeConsumesInput(value);
   }
@@ -475,14 +366,14 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     super.onStartInput(info, restarting);
     swiping.forget();
     guessing = false;
-    lastSpace = 0;
     endDictation();
+    searching = popupVisible = false;
+    searchPanel = null;
     query.clear();
-    searching = false;
-    popupVisible = false;
-    locked = isLocked();
-    mute = false;
     sensitive = isSensitive(info);
+    lastSpace = 0;
+    locked = isLocked();
+    editor.open();
     composition.open(correctionAllowed(info));
   }
 
@@ -490,9 +381,9 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   public void onStartInputView(EditorInfo info, boolean restarting) {
     super.onStartInputView(info, restarting);
     inputViewActive = true;
-    searching = false;
-    locked = isLocked();
     sensitive = isSensitive(info);
+    locked = isLocked();
+    searching = false;
     syncComposition(info);
     applyWindowTheme();
     hideSystemImeBar();
@@ -534,20 +425,19 @@ public final class KeyboardService extends InputMethodService implements Keyboar
    * Since Android 15 the phone draws its own back and keyboard-switch buttons over the bottom of the
    * keyboard, exactly where the globe and the microphone sit (iOS has no such buttons). Tapping the
    * microphone switched keyboards. The IME may hide that bar (captionBar insets);
-   * holding the emoji key then lists the other keyboards, and the back gesture still closes it.
+   * Android brings it back with the window, so it is hidden each time.
    */
   private void hideSystemImeBar() {
     if (android.os.Build.VERSION.SDK_INT < 35) return;
-    Window window = getWindow() == null ? null : getWindow().getWindow();
-    WindowInsetsController controller = window == null ? null : window.getInsetsController();
-    if (controller != null) controller.hide(WindowInsets.Type.captionBar());
+    Window window = getWindow().getWindow();
+    WindowInsetsController bars = window == null ? null : window.getInsetsController();
+    if (bars != null) bars.hide(WindowInsets.Type.captionBar());
   }
 
   @Override
   public void keyboardPicker() {
     endDictation();
-    InputMethodManager manager = getSystemService(InputMethodManager.class);
-    if (manager != null) manager.showInputMethodPicker();
+    getSystemService(InputMethodManager.class).showInputMethodPicker();
   }
 
   private boolean suggestionsEnabled() {
@@ -627,7 +517,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       long stamp = description.getTimestamp();
       String text = value.toString();
       return new CopiedText(text, stamp > 0 ? "t" + stamp : "h" + text.hashCode(), secret);
-    } catch (SecurityException denied) {
+    } catch (RuntimeException refused) {
       return null;
     }
   }
@@ -678,11 +568,13 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     ClipboardFile.write(this, history);
   }
 
+  /** Something was copied, or may have been while no field was open. */
   private void clipChanged() {
     recordClipboard();
     refreshStrip();
   }
 
+  /** Shows in the strip what belongs there now, and makes room for it. */
   private void refreshStrip() {
     if (keyboard == null) return;
     // An empty, non-null value shows the clipboard symbol in the middle of the idle strip.
@@ -695,133 +587,142 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     applyHeight();
   }
 
-  /** Resizes the window when the strip or the accent popup room appears or goes away. */
+  /** Makes the letters as high as the board and what stands above it need. */
   private void applyHeight() {
-    if (keyboard == null || keyboard.getParent() != root) return;
-    int base = boardHeight();
-    android.view.ViewGroup.LayoutParams lp = keyboard.getLayoutParams();
-    if (lp.height != base + extraHeight(base)) {
-      lp.height = base + extraHeight(base);
-      keyboard.setLayoutParams(lp);
+    if (keyboard == null || keyboard.getParent() == null) return;
+    int board = boardHeight(), wanted = board + extraHeight(board);
+    ViewGroup.LayoutParams size = keyboard.getLayoutParams();
+    if (size.height != wanted) {
+      size.height = wanted;
+      keyboard.setLayoutParams(size);
     }
   }
 
   /**
-   * The accent popup room above the keys is left out of the content and touch insets, so the app
-   * neither jumps when a popup opens nor loses touches there.
+   * An open accent popup may borrow room above the board. The app is not told about it, so that nothing jumps there.
    */
   @Override
   public void onComputeInsets(Insets insets) {
     super.onComputeInsets(insets);
-    if (keyboard == null || keyboard.getParent() != root || searching) return;
-    int board = boardHeight(), above = keyboard.getLayoutParams().height - board;
-    int hidden = above - (keyboard.stripVisible() ? Math.round(board * KeyboardProofView.STRIP / boardUnits()) : 0);
-    if (hidden <= 0) return;
-    insets.contentTopInsets += hidden;
-    insets.visibleTopInsets += hidden;
-    insets.touchableInsets = Insets.TOUCHABLE_INSETS_VISIBLE;
+    if (searching || keyboard == null || keyboard.getParent() != root) return;
+    int board = boardHeight();
+    int reserved = board + (keyboard.stripVisible() ? stripPixels(board) : 0);
+    int borrowed = keyboard.getLayoutParams().height - reserved;
+    if (borrowed > 0) {
+      insets.touchableInsets = Insets.TOUCHABLE_INSETS_VISIBLE;
+      insets.contentTopInsets += borrowed;
+      insets.visibleTopInsets += borrowed;
+    }
   }
 
   private void updateShift() {
-    if (keyboard == null || searching) return;
-    keyboard.autoShift(capitalsAtCursor());
+    // In the emoji search Shift is the user's alone.
+    if (keyboard != null && !searching) keyboard.autoShift(capitalsAtCursor());
   }
 
-  private static boolean email(EditorInfo info) {
-    if (info == null || (info.inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT)
-      return false;
-    int variation = info.inputType & InputType.TYPE_MASK_VARIATION;
-    return variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-        || variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS;
+  /** Decode class and variation together. The same variation bits mean different things for numbers and text. */
+  private enum Field {
+    UNSPECIFIED, TEXT, EMAIL, URL, TEXT_PASSWORD, PIN, OTHER;
+
+    static Field of(int type) {
+      int variant = type & InputType.TYPE_MASK_VARIATION;
+      return switch (type & InputType.TYPE_MASK_CLASS) {
+        case InputType.TYPE_NULL -> UNSPECIFIED;
+        case InputType.TYPE_CLASS_NUMBER -> variant == InputType.TYPE_NUMBER_VARIATION_PASSWORD ? PIN : OTHER;
+        case InputType.TYPE_CLASS_TEXT -> switch (variant) {
+          case InputType.TYPE_TEXT_VARIATION_URI -> URL;
+          case InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS -> EMAIL;
+          case InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+              InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD -> TEXT_PASSWORD;
+          default -> TEXT;
+        };
+        default -> OTHER;
+      };
+    }
+
+    boolean acceptsLetters() {
+      return this == TEXT || this == UNSPECIFIED || this == URL;
+    }
+
+    boolean secret() {
+      return this == TEXT_PASSWORD || this == PIN;
+    }
   }
 
+  /** Whether the next letter is a capital one, as the app sees it. */
   private boolean capitalsAtCursor() {
     EditorInfo info = getCurrentInputEditorInfo();
     InputConnection ic = getCurrentInputConnection();
-    return !sensitive
-        && !email(info)
+    return info != null
         && !searching
-        && settings.enabled("auto_caps", true)
+        && !sensitive
+        && Field.of(info.inputType) != Field.EMAIL
         && ic != null
-        && info != null
+        && settings.enabled("auto_caps", true)
         && ic.getCursorCapsMode(info.inputType) != 0;
   }
 
   @Override
-  public void onFinishInputView(boolean finishing) {
+  public void onFinishInputView(boolean finishingInput) {
     swiping.settle();
     swiping.cancel();
-    inputViewActive = false;
     endDictation();
+    inputViewActive = false;
     if (composition != null) composition.done();
     if (memory != null) memory.save();
     search(false);
     query.clear();
     if (keyboard != null) {
+      keyboard.showSuggestions(CompositionSession.Suggestions.NONE, null);
       keyboard.setFieldLayout(false, false);
       keyboard.startEditor(false, false, true, "", false);
-      keyboard.showSuggestions(CompositionSession.Suggestions.NONE, null);
     }
-    super.onFinishInputView(finishing);
+    super.onFinishInputView(finishingInput);
   }
 
   /** Whether Vietnamese Telex should compose in a field with this Android {@code inputType}. */
   static boolean telexAllowed(int inputType, boolean searching) {
-    if (searching || isSensitiveInputType(inputType)) return false;
-    int cls = inputType & InputType.TYPE_MASK_CLASS;
-    // Allow plain text and TYPE_NULL (WebViews, custom editors, chat/game fields that leave
-    // inputType at 0 while still showing the QWERTY letter board).
-    if (cls != InputType.TYPE_CLASS_TEXT && cls != InputType.TYPE_NULL) return false;
-    if (cls == InputType.TYPE_CLASS_TEXT) {
-      int variation = inputType & InputType.TYPE_MASK_VARIATION;
-      if (variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-          || variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS) return false;
-    }
-    return true;
+    // Editors with TYPE_NULL can still display the full keyboard, for example a terminal.
+    return !searching && Field.of(inputType).acceptsLetters();
   }
 
-  /** Whether words are composed for the strip; autocorrection is a separate opt-in on top. */
+  /** Sets the typing core up for a field, and tells whether it composes words there. */
   private boolean correctionAllowed(EditorInfo info) {
-    boolean telex = settings.language().equals("vi");
-    boolean prose = info != null && !searching && !locked && prose(info);
-    boolean helped = info == null || helped(info.inputType);
-    // Telex composes in more fields than words can be corrected in, such as a terminal.
-    composition.setAutocorrect(settings.enabled("autocorrect", true) && (!telex || prose));
-    composition.setLearner(prose && !forgetful(info) && settings.enabled("learn_typing", true) ? memory : null);
-    composition.setTelex(telex);
-    composition.setApostrophes(settings.language().equals("en"));
-    composition.setAutoTone(helped && settings.enabled("vi_auto_marks", false));
-    composition.setPredictions(helped && suggestionsEnabled());
-    offersEmoji = prose && suggestionsEnabled();
-    if (offersEmoji) models.emoji(settings.language()); // First, as the words of the language take longer to load.
-    if (info == null) return false;
-    boolean allowed =
-        telex
-            ? telexAllowed(info.inputType, searching)
-            : prose && (settings.enabled("autocorrect", true) || suggestionsEnabled());
-    // Loading takes a moment, so it starts before the first letter.
-    if (allowed) models.next(settings.language());
-    if (allowed) prepareSwipes();
-    return allowed;
+    String language = settings.language();
+    boolean vietnameseKeys = "vi".equals(language);
+    boolean words = info != null && !locked && !searching && prose(info);
+    boolean automatic = info == null || helped(info.inputType);
+    boolean correct = settings.enabled("autocorrect", true);
+    boolean suggest = suggestionsEnabled();
+    boolean remember = words && !forgetful(info) && settings.enabled("learn_typing", true);
+
+    composition.setAutocorrect(correct && (words || !vietnameseKeys));
+    composition.setLearner(remember ? memory : null);
+    composition.setTelex(vietnameseKeys);
+    composition.setApostrophes("en".equals(language));
+    composition.setAutoTone(automatic && settings.enabled("vi_auto_marks", false));
+    composition.setPredictions(automatic && suggest);
+    offersEmoji = suggest && words;
+    // Queue the smaller emoji table first so it can be used while the dictionaries load.
+    if (offersEmoji) models.emoji(language);
+    boolean active = vietnameseKeys ? info != null && telexAllowed(info.inputType, searching)
+                                    : words && (correct || suggest);
+    if (active) {
+      models.next(language);
+      prepareSwipes();
+    }
+    return active;
   }
 
-  /** Whether a field holds ordinary text: no password, address or code. */
   static boolean prose(EditorInfo info) {
-    if (isSensitiveInputType(info.inputType)) return false;
-    if ((info.inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT || !helped(info.inputType)) return false;
-    int variation = info.inputType & InputType.TYPE_MASK_VARIATION;
-    return variation != InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-        && variation != InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS;
+    return Field.of(info.inputType) == Field.TEXT && helped(info.inputType);
   }
 
-  /**
-   * Whether a field takes words and marks that the keyboard comes up with by itself. A web address stays as typed, and
-   * so does a field that wants no suggestions; Telex keys still make their letters there.
-   */
+  /** Manual accents still work in a URL or a field that opts out of suggestions. */
   static boolean helped(int inputType) {
-    if ((inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) return true;
-    return (inputType & InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) == 0
-        && (inputType & InputType.TYPE_MASK_VARIATION) != InputType.TYPE_TEXT_VARIATION_URI;
+    if (Field.of(inputType) == Field.URL) return false;
+    int mask = InputType.TYPE_MASK_CLASS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+    return (inputType & mask) != (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
   }
 
   @Override
@@ -829,7 +730,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       int oldStart, int oldEnd, int newStart, int newEnd, int candidatesStart, int candidatesEnd) {
     super.onUpdateSelection(oldStart, oldEnd, newStart, newEnd, candidatesStart, candidatesEnd);
     if (speech != null && speech.active()) followDictation(newStart, newEnd, candidatesEnd);
-    if (composition != null) composition.selectionChanged(newStart, newEnd, candidatesEnd);
+    composition.selectionChanged(newStart, newEnd, candidatesEnd);
     updateShift();
     refreshStrip();
   }
@@ -870,10 +771,9 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
   /** Words can be swiped wherever words are typed: not in passwords, addresses and the emoji search. */
   static boolean swipeAllowed(EditorInfo info) {
-    return info != null
-        && telexAllowed(info.inputType, false)
-        && ((info.inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT
-            || (info.inputType & InputType.TYPE_MASK_VARIATION) != InputType.TYPE_TEXT_VARIATION_URI);
+    if (info == null) return false;
+    Field field = Field.of(info.inputType);
+    return field == Field.TEXT || field == Field.UNSPECIFIED;
   }
 
   @Override
@@ -980,19 +880,10 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     return next.after(typed, expected, memory.words.own());
   }
 
-  /** Whether a field is on a web page, which would keep the line under a changed word for good. */
-  private static boolean web(EditorInfo info) {
-    int text = InputType.TYPE_MASK_CLASS | InputType.TYPE_MASK_VARIATION;
-    return info != null
-        && (info.inputType & text) == (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT);
-  }
-
-  /** Whether sentences are written in a field, rather than an address or the commands of a terminal. */
   static boolean sentences(EditorInfo info) {
-    return info != null
-        && (info.inputType & InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_TEXT
-        && (info.inputType & InputType.TYPE_MASK_VARIATION) != InputType.TYPE_TEXT_VARIATION_URI
-        && !email(info);
+    if (info == null) return false;
+    Field field = Field.of(info.inputType);
+    return field == Field.TEXT || field == Field.TEXT_PASSWORD;
   }
 
   /**
@@ -1008,10 +899,9 @@ public final class KeyboardService extends InputMethodService implements Keyboar
         || now - previous > DOUBLE_SPACE_MS) return false;
     InputConnection ic = getCurrentInputConnection();
     CharSequence before = ic == null ? null : ic.getTextBeforeCursor(2, 0);
-    if (before == null
-        || before.length() < 2
-        || before.charAt(1) != ' '
-        || !Character.isLetterOrDigit(before.charAt(0))) return false;
+    // Only a word can end so, and only if the first space still stands there.
+    if (before == null || before.length() < 2) return false;
+    if (before.charAt(1) != ' ' || !Character.isLetterOrDigit(before.charAt(0))) return false;
     composition.finish();
     ic.deleteSurroundingText(1, 0);
     ic.commitText(". ", 1);
@@ -1020,35 +910,27 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   }
 
   static boolean isSensitiveInputType(int inputType) {
-    int cls = inputType & InputType.TYPE_MASK_CLASS;
-    int variation = inputType & InputType.TYPE_MASK_VARIATION;
-    if (cls == InputType.TYPE_CLASS_NUMBER) {
-      return variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD;
-    }
-    if (cls != InputType.TYPE_CLASS_TEXT) return false;
-    return variation == InputType.TYPE_TEXT_VARIATION_PASSWORD
-        || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-        || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD;
+    return Field.of(inputType).secret();
   }
 
-  private boolean isSensitive(EditorInfo info) {
+  private static boolean isSensitive(EditorInfo info) {
     return info != null && isSensitiveInputType(info.inputType);
   }
 
   /**
-   * Frosted glass: the window blurs only what lies behind its own rounded bounds (FLAG_BLUR_BEHIND
+   * Blurs what shows through the keyboard, and only that (FLAG_BLUR_BEHIND, Android's older way,
    * would blur the whole app). Off when the system disables cross-window blur, and while an accent
    * popup enlarges a window without a strip, since the room above the board would show as a blurred
    * band. Liquid Glass keeps it on even then: its clear board barely differs from that band, while
    * dropping the blur would flash the whole board opaque for every accent popup.
    */
   private void applyWindowTheme() {
-    if (getWindow() == null || getWindow().getWindow() == null) return;
     Window window = getWindow().getWindow();
-    WindowManager.LayoutParams attrs = window.getAttributes();
-    attrs.flags &= ~WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
-    attrs.setBlurBehindRadius(0);
-    window.setAttributes(attrs);
+    if (window == null) return;
+    WindowManager.LayoutParams attributes = window.getAttributes();
+    attributes.flags &= ~WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+    attributes.setBlurBehindRadius(0);
+    window.setAttributes(attributes);
     WindowManager wm = getSystemService(WindowManager.class);
     boolean blur =
         wm != null
@@ -1072,7 +954,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     int blurDp = settings.liquidGlass() ? 30 : 36;
     window.setBackgroundBlurRadius(blur ? Math.round(blurDp * density) : 0);
     if (keyboard != null) keyboard.setBlurred(blur);
-    boolean dark = isDarkTheme();
+    boolean dark = settings.dark(getResources());
     if (root != null)
       root.setFoot(
           KeyboardProofView.footColor(KeyboardProofView.boardTint(dark, blur && settings.liquidGlass(), blur), dark));
@@ -1116,7 +998,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     int wanted = lp.height;
     if (child instanceof ClipboardPanel) {
       int board = boardHeight();
-      wanted = board + Math.round(board * KeyboardProofView.STRIP / boardUnits());
+      wanted = board + stripPixels(board);
     } else if (child instanceof EmbeddedEmojiView) {
       wanted = emojiHeight();
     }
@@ -1146,102 +1028,33 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       syncComposition(getCurrentInputEditorInfo());
   }
 
+  /**
+   * Brings the letters back, below a search field while an emoji is searched for.
+   *
+   * @param reset whether they begin anew, as for another field
+   */
   private void showLetters(boolean reset) {
     if (root == null) return;
     root.removeAllViews();
+    searchPanel = null;
     if (searching) {
-      boolean dark = isDarkTheme();
-      int ink = dark ? Color.WHITE : Color.BLACK;
-      final boolean blurred = settings.blurActive();
-      final boolean glass = blurred && settings.liquidGlass();
-      final int searchTint = KeyboardProofView.boardTint(dark, glass, blurred);
-      final LinearLayout row = new LinearLayout(this);
-      final android.graphics.Paint glassPaint =
-          new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-      LinearLayout panel =
-          new LinearLayout(this) {
-            @Override
-            protected void onDraw(android.graphics.Canvas canvas) {
-              super.onDraw(canvas);
-              if (getWidth() == 0) return;
-              float scale = getWidth() / 1179f;
-              canvas.save();
-              canvas.scale(scale, scale);
-              KeyboardProofView.drawSurface(
-                  canvas, 0, getHeight() / scale, searchTint, dark, false, 1f, false);
-              canvas.restore();
-              if (glass
-                  && queryLabel != null
-                  && queryLabel.getWidth() > 0
-                  && queryLabel.getHeight() > 0) {
-                float left = row.getLeft() + queryLabel.getLeft();
-                float top = row.getTop() + queryLabel.getTop();
-                float r = dp(20);
-                glassPaint.setColor(KeyboardProofView.glassFill(dark));
-                glassPaint.setXfermode(KeyboardProofView.REPLACE);
-                canvas.drawRoundRect(
-                    left,
-                    top,
-                    left + queryLabel.getWidth(),
-                    top + queryLabel.getHeight(),
-                    r,
-                    r,
-                    glassPaint);
-                glassPaint.setXfermode(null);
-              }
-            }
-          };
-      panel.setWillNotDraw(false);
-      panel.setOrientation(LinearLayout.VERTICAL);
-      panel.setPadding(dp(12), dp(11), dp(12), dp(4));
-      row.setGravity(Gravity.CENTER_VERTICAL);
-      queryLabel = new SearchField(this, dark);
-      queryLabel.setHint(R.string.search_emoji);
-      queryLabel.setHintTextColor(dark ? 0xffacacac : 0xff626268);
-      queryLabel.setTextColor(ink);
-      queryLabel.setTextSize(16);
-      queryLabel.setSingleLine();
-      queryLabel.setEllipsize(android.text.TextUtils.TruncateAt.START);
-      queryLabel.setGravity(Gravity.CENTER_VERTICAL);
-      queryLabel.setPadding(dp(14), 0, dp(14), 0);
-      queryLabel.setBackground(
-          glass
-              ? null
-              : rounded(
-                  dark
-                      ? (blurred ? 0xe0444444 : 0xff444444)
-                      : (blurred ? 0xf0ffffff : Color.WHITE),
-                  20));
-      queryLabel.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-        if (glass) panel.invalidate();
-      });
-      queryLabel.setOnClickListener(v -> showEmoji());
-      row.addView(queryLabel, new LinearLayout.LayoutParams(0, -1, 1));
-      TextView cancel = new TextView(this);
-      cancel.setText(R.string.cancel);
-      cancel.setTextColor(dark ? 0xff68b3ff : 0xff0063cd);
-      cancel.setGravity(Gravity.CENTER);
-      cancel.setPadding(dp(10), 0, dp(4), 0);
-      cancel.setOnClickListener(v -> { query.clear(); showEmoji(); });
-      row.addView(cancel, new LinearLayout.LayoutParams(-2, -1));
-      panel.addView(row, new LinearLayout.LayoutParams(-1, dp(40)));
-      emojiResults = new EmojiResults(this, ink, settings.language(), this::takeFound);
-      panel.addView(emojiResults, new LinearLayout.LayoutParams(-1, dp(52)));
-      root.addView(panel);
+      searchPanel = new EmojiSearchPanel(this, settings, this::showEmoji, () -> {
+        query.clear();
+        showEmoji();
+      }, this::takeFound);
+      root.addView(searchPanel, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
       updateEmojiResults();
     }
     if (keyboard == null) {
       keyboard = new KeyboardProofView(this);
       keyboard.setOutput(this);
-      applyWindowTheme();
-    } else if (keyboard.getParent() != null)
-      ((android.view.ViewGroup) keyboard.getParent()).removeView(keyboard);
+    } else if (keyboard.getParent() instanceof ViewGroup earlier) earlier.removeView(keyboard);
+    keyboard.setSuggestionStrip(stripEnabled());
     int height = boardHeight();
     keyboard.setImeBoardPixels(height, compactLandscape());
     memory.attach(keyboard, compactLandscape());
-    keyboard.setSuggestionStrip(stripEnabled());
     root.addView(keyboard, new LinearLayout.LayoutParams(-1, height + extraHeight(height)));
-    // Height scaling is expressed by the renderer relative to actual width, including landscape.
+    applyWindowTheme();
     if (reset) {
       EditorInfo info = getCurrentInputEditorInfo();
       keyboard.setFieldLayout(addressKeys(info), searching);
@@ -1251,8 +1064,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
           privateEditor(info),
           EnterKey.label(info, searching),
           EnterKey.primary(info, searching));
-      refreshStrip();
     }
+    refreshStrip();
   }
 
   private KeyboardLayoutMetrics.NumpadMode numpad(EditorInfo info) {
@@ -1262,14 +1075,18 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   /** Whether the letters come with the keys of addresses and passwords. */
   private boolean addressKeys(EditorInfo info) {
     if (searching || info == null) return false;
-    return email(info)
-        || (info.inputType & InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_TEXT && isSensitive(info);
+    Field field = Field.of(info.inputType);
+    return field == Field.EMAIL || field == Field.TEXT_PASSWORD;
+  }
+
+  private int stripPixels(int board) {
+    return Math.round(board * KeyboardProofView.STRIP / boardUnits());
   }
 
   /** The strip's height; without a strip, an open accent popup borrows the same room. */
   private int extraHeight(int board) {
     boolean room = popupVisible || (keyboard != null && keyboard.stripVisible());
-    return room ? Math.round(board * KeyboardProofView.STRIP / boardUnits()) : 0;
+    return room ? stripPixels(board) : 0;
   }
 
   @Override
@@ -1282,8 +1099,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       return;
     }
     composition.finish();
-    InputConnection ic = getCurrentInputConnection();
-    if (ic != null) ic.commitText(value, 1);
+    editor.commit(value);
   }
 
   @Override
@@ -1291,66 +1107,58 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     if (!searching) composition.backspace();
   }
 
-  @Override
-  public void delete() {
+  /** Resolve any pending swipe before a command changes the text or the selection. */
+  private void finishGesture() {
     endDictation();
     lastSpace = 0;
     swiping.settle();
+  }
+
+  @Override
+  public void delete() {
+    finishGesture();
     if (searching) {
       query.delete(foundByKeys);
       updateEmojiResults();
       return;
     }
-    InputConnection ic = getCurrentInputConnection();
-    if (ic == null) return;
-    CharSequence selected = ic.getSelectedText(0);
-    if (selected != null && selected.length() > 0) {
+    if (getCurrentInputConnection() == null) return;
+    if (editor.hasSelection()) {
       composition.finish();
-      ic.commitText("", 1);
-      return;
+      editor.commit("");
+    } else if (!composition.delete()) {
+      String prefix = sensitive ? "" : editor.before(512);
+      if (prefix.isEmpty()) sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
+      else editor.deleteBefore(prefix.length() - removeLast(prefix).length());
     }
-    if (!sensitive && composition.delete()) return;
-    if (sensitive) {
-      ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL));
-      ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL));
-      return;
-    }
-    CharSequence before = ic.getTextBeforeCursor(512, 0);
-    if (before == null || before.length() == 0) {
-      ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL));
-      ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL));
-      return;
-    }
-    String value = before.toString();
-    String shortened = removeLast(value);
-    ic.deleteSurroundingText(value.length() - shortened.length(), 0);
   }
 
   @Override
   public void deleteWord() {
-    endDictation();
-    lastSpace = 0;
-    swiping.settle();
-    InputConnection ic = getCurrentInputConnection();
-    if (searching || ic == null) {
+    if (searching || sensitive || getCurrentInputConnection() == null) {
       delete();
       return;
     }
+    finishGesture();
     composition.finish();
-    CharSequence selected = ic.getSelectedText(0);
-    CharSequence before = ic.getTextBeforeCursor(64, 0);
-    if ((selected != null && selected.length() > 0) || before == null || before.length() == 0) {
-      delete();
+    if (editor.hasSelection()) {
+      editor.commit("");
       return;
     }
-    String value = before.toString();
-    int end = value.length();
-    while (end > 0 && Character.isWhitespace(value.charAt(end - 1))) end--;
+    String prefix = editor.before(64);
+    if (prefix.isEmpty()) delete();
+    else editor.deleteBefore(wordDeletionLength(prefix));
+  }
+
+  /** Include trailing spaces. For punctuation or emoji, take just the preceding grapheme. */
+  static int wordDeletionLength(String prefix) {
+    int end = prefix.length();
+    while (end > 0 && Character.isWhitespace(prefix.codePointBefore(end))) end = prefix.offsetByCodePoints(end, -1);
     int start = end;
-    while (start > 0 && Character.isLetterOrDigit(value.codePointBefore(start)))
-      start = value.offsetByCodePoints(start, -1);
-    if (start == end) start = removeLast(value.substring(0, end)).length();
-    ic.deleteSurroundingText(value.length() - start, 0);
+    while (start > 0 && Character.isLetterOrDigit(prefix.codePointBefore(start)))
+      start = prefix.offsetByCodePoints(start, -1);
+    if (start == end) start = removeLast(prefix.substring(0, end)).length();
+    return prefix.length() - start;
   }
 
   @Override
@@ -1360,10 +1168,9 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
   @Override
   public void pick(String value) {
-    endDictation();
-    lastSpace = 0;
-    swiping.settle();
+    finishGesture();
     if (searching) return;
+    // The clipboard button comes without a word.
     if (value != null) {
       if (!composition.pick(value)) composition.pickPrediction(value);
       return;
@@ -1374,16 +1181,14 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
   @Override
   public void pickEmoji() {
-    endDictation();
-    lastSpace = 0;
-    swiping.settle();
+    finishGesture();
     String emoji = searching ? null : composition.pickEmoji();
     if (emoji != null) rememberEmoji(emoji);
   }
 
   /** The clipboard list in place of the keys, as tall as the keys and strip so nothing jumps. */
   private void showClipboard() {
-    if (root == null) return;
+    if (root == null || keyboard == null) return;
     CompletableFuture<ClipboardHistory> list = clips();
     if (list.isDone()) {
       showClipboard(list.join());
@@ -1405,21 +1210,20 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       applyWindowTheme();
     }
     int board = boardHeight();
-    int height = board + Math.round(board * KeyboardProofView.STRIP / boardUnits());
+    int height = board + stripPixels(board);
     root.removeAllViews();
     boolean blurred = settings.blurActive();
     ClipboardPanel panel =
         new ClipboardPanel(
             this,
-            isDarkTheme(),
+            settings.dark(getResources()),
             blurred && settings.liquidGlass(),
             blurred,
             history,
             new ClipboardPanel.Actions() {
               @Override
               public void paste(String text) {
-                InputConnection ic = getCurrentInputConnection();
-                if (ic != null) ic.commitText(text, 1);
+                editor.commit(text);
                 showLetters(true);
               }
 
@@ -1436,36 +1240,28 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     root.addView(panel, new LinearLayout.LayoutParams(-1, height));
   }
 
-  private boolean isDarkTheme() {
-    String theme = settings.text("theme", "system");
-    return theme.equals("dark")
-        || (theme.equals("system") && (getResources().getConfiguration().uiMode & 48) == 32);
-  }
-
   /** What a reader takes for one character, such as an emoji of several signs. */
   private static final Pattern CHARACTER = Pattern.compile("\\X");
 
   /** The text without its last character. */
   static String removeLast(String value) {
     Matcher matcher = CHARACTER.matcher(value);
-    int start = 0;
-    while (matcher.find()) start = matcher.start();
-    return value.substring(0, start);
+    int last = 0;
+    while (matcher.find()) last = matcher.start();
+    return value.substring(0, last);
   }
 
   @Override
   public void enter() {
-    endDictation();
-    lastSpace = 0;
-    swiping.settle();
+    finishGesture();
     if (searching) {
       showEmoji();
       return;
     }
     composition.enter();
-    InputConnection ic = getCurrentInputConnection();
     EditorInfo info = getCurrentInputEditorInfo();
-    if (ic == null || info == null) return;
+    InputConnection ic = getCurrentInputConnection();
+    if (info == null || ic == null) return;
     if (EnterKey.acts(info)) ic.performEditorAction(EnterKey.action(info));
     else ic.commitText("\n", 1);
   }
@@ -1482,13 +1278,6 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
   private int dp(int value) {
     return Math.round(value * getResources().getDisplayMetrics().density);
-  }
-
-  private android.graphics.drawable.GradientDrawable rounded(int color, int radius) {
-    var shape = new android.graphics.drawable.GradientDrawable();
-    shape.setColor(color);
-    shape.setCornerRadius(dp(radius));
-    return shape;
   }
 
   /** Searches on a thread of its own, so that neither a key nor the panel waits for it. Only the last search counts. */
@@ -1515,36 +1304,40 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     return foundByKeys ? query.typed() : query.text();
   }
 
+  /** Searches for what stands in the field above the letters, and shows what that finds. */
   private void updateEmojiResults() {
-    if (emojiResults == null) return;
+    EmojiSearchPanel panel = searchPanel;
+    if (!searching || panel == null) return;
     if (query.text().isEmpty()) foundByKeys = false;
-    queryLabel.setText(shownQuery());
-    findEmoji(
-        result -> {
-          if (!searching) return;
-          queryLabel.setText(result.text());
-          emojiResults.show(result.emoji());
-        });
+    panel.showQuery(shownQuery());
+    findEmoji(result -> {
+      if (searching && searchPanel == panel) panel.show(result);
+    });
   }
 
   /** An emoji that a search found goes into the app's field, and the letters come back. */
   private void takeFound(EmojiCatalog.Entry entry) {
-    InputConnection ic = getCurrentInputConnection();
-    if (ic != null) ic.commitText(entry.emoji, 1);
+    editor.commit(entry.emoji);
     rememberEmoji(entry.emoji);
+    returnFromEmoji();
+  }
+
+  private void returnFromEmoji() {
     query.clear();
     search(false);
     composition.reset(correctionAllowed(getCurrentInputEditorInfo()));
     showLetters(true);
   }
 
-  /** Puts an emoji among the recent ones. Its catalog may still be loading, which nobody should wait for. */
+  /** The catalog may still be loading, so remember this choice off the UI thread. */
   private void rememberEmoji(String emoji) {
     if (!forgetful(getCurrentInputEditorInfo()))
       emojiWork.execute(() -> EmojiCatalog.get(this).remember(settings, emoji));
   }
 
+  /** The emoji panel in place of the letters, with what a search has found if there was one. */
   private void showEmoji() {
+    if (root == null) return;
     search(false);
     if (popupVisible) {
       popupVisible = false;
@@ -1559,8 +1352,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
             blank ? "" : shownQuery(),
             query::clear,
             value -> {
-              InputConnection ic = getCurrentInputConnection();
-              if (ic != null) ic.commitText(value, 1);
+              editor.commit(value);
               rememberEmoji(value);
               if (settings.enabled("emoji_return", false)) {
                 query.clear();
@@ -1570,12 +1362,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
               }
             },
             this::delete,
-            () -> {
-              query.clear();
-              search(false);
-              composition.reset(correctionAllowed(getCurrentInputEditorInfo()));
-              showLetters(true);
-            },
+            this::returnFromEmoji,
             () -> {
               composition.finish();
               composition.reset(false);
@@ -1583,9 +1370,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
               showLetters(true);
             },
             () -> {
-              query.clear();
-              composition.reset(correctionAllowed(getCurrentInputEditorInfo()));
-              showLetters(true);
+              returnFromEmoji();
               dictate();
             },
             () -> {
@@ -1610,11 +1395,11 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       return;
     }
     if (sensitive || locked || searching) {
-      Toast.makeText(this, getString(R.string.no_dictation_field), Toast.LENGTH_SHORT).show();
+      Toast.makeText(this, R.string.no_dictation_field, Toast.LENGTH_SHORT).show();
       return;
     }
     if (!settings.enabled("dictation", true)) {
-      Toast.makeText(this, getString(R.string.dictation_disabled), Toast.LENGTH_SHORT)
+      Toast.makeText(this, R.string.dictation_disabled, Toast.LENGTH_SHORT)
           .show();
       return;
     }
@@ -1692,7 +1477,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       Dictation.openSettings(this);
     } else if (!dictation.start(settings.current().speech(), before)) {
       showDictation(null);
-      Toast.makeText(this, getString(R.string.recognizer_missing), Toast.LENGTH_LONG).show();
+      Toast.makeText(this, R.string.recognizer_missing, Toast.LENGTH_SHORT).show();
     }
   }
 
@@ -1754,96 +1539,73 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   }
 
   private void askMicrophone() {
-    startActivity(
-        new Intent(this, MicPermissionActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    startActivity(new Intent(this, MicPermissionActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
   }
 
-  /** Typing, leaving the field or closing the keyboard keeps what was heard so far. */
+  /** Ends dictation at once. What it has written so far stays as it is. */
   private void endDictation() {
     if (speech == null || !speech.active()) return;
     speech.cancel();
-    InputConnection ic = getCurrentInputConnection();
-    if (ic != null) ic.finishComposingText();
+    editor.finish();
     dictated = dictatedLast = "";
     showDictation(null);
   }
 
-  private void showDictation(String status) {
+  /** @param text what dictation is at, or null once it is over */
+  private void showDictation(String text) {
     if (keyboard == null) return;
-    keyboard.setDictation(status);
+    keyboard.setDictation(text);
     applyHeight();
   }
 
   private void dictationError(int error) {
-    String message;
-    switch (error) {
-      case SpeechRecognizer.ERROR_NO_MATCH:
-      case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:
-        message = getString(R.string.nothing_heard);
-        break;
-      case SpeechRecognizer.ERROR_NETWORK:
-      case SpeechRecognizer.ERROR_NETWORK_TIMEOUT:
-      case SpeechRecognizer.ERROR_SERVER:
-      case SpeechRecognizer.ERROR_SERVER_DISCONNECTED:
-        message = getString(R.string.recognizer_connection);
-        break;
-      case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS:
-        if (!mayListen()) {
-          askMicrophone();
-          return;
-        }
-        // It is the recognizer that may not listen. Asked again, the keyboard would only begin anew, on and on.
-        message = getString(R.string.speech_error, error);
-        break;
-      case SpeechRecognizer.ERROR_RECOGNIZER_BUSY:
-        message = getString(R.string.recognizer_busy);
-        break;
-      case SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED:
-      case SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE:
-        message = getString(R.string.speech_language_unavailable);
-        break;
-      default:
-        message = getString(R.string.speech_error, error);
+    // Where the keyboard may listen, it is the recognizer that may not. Asked for the microphone again, the keyboard
+    // would only begin anew, on and on.
+    if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS && !mayListen()) {
+      askMicrophone();
+      return;
     }
-    Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
-  }
-
-  @Override
-  public void settings() {
-    Intent i = new Intent(this, SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-    startActivity(i);
+    int message =
+        switch (error) {
+          case SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> R.string.nothing_heard;
+          case SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER,
+              SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> R.string.recognizer_connection;
+          case SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> R.string.recognizer_busy;
+          case SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
+              R.string.speech_language_unavailable;
+          default -> R.string.speech_error;
+        };
+    Toast.makeText(this, getString(message, error), Toast.LENGTH_SHORT).show();
   }
 
   @Override
   public void next() {
     endDictation(); // It listens for the language of before.
     swiping.settle();
-    List<String> enabled = settings.languages();
-    if (enabled.size() == 1) {
+    List<String> languages = settings.languages();
+    if (languages.size() < 2) {
       switchToNextInputMethod(false);
       return;
     }
-    String language = enabled.get((enabled.indexOf(settings.language()) + 1) % enabled.size());
-    settings.setLanguage(language);
+    String code = languages.get((languages.indexOf(settings.language()) + 1) % languages.size());
+    settings.setLanguage(code);
     syncComposition(getCurrentInputEditorInfo());
-    // iOS names the new language inside the space bar instead of a separate notice.
-    if (keyboard != null) keyboard.showLanguage(Languages.get(language).name());
+    if (keyboard != null) keyboard.showLanguage(Languages.get(code).name());
   }
 
   @Override
-  public void popup(boolean shown) {
-    popupVisible = shown;
-    applyWindowTheme();
+  public void popup(boolean visible) {
+    if (popupVisible == visible) return;
+    popupVisible = visible;
     if (keyboard != null && keyboard.getParent() == root) {
       applyHeight();
+      applyWindowTheme();
     }
   }
 
   @Override
   public void cursor(int columns, int rows) {
-    endDictation();
-    lastSpace = 0;
-    swiping.settle();
+    finishGesture();
     if (searching || getCurrentInputConnection() == null) return;
     composition.finish();
     for (int i = textWithin(columns); i > 0; i--)

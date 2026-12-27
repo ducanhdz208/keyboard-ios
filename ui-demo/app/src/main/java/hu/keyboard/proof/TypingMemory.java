@@ -2,14 +2,13 @@
 package hu.keyboard.proof;
 
 import android.content.Context;
-import android.os.Handler;
-import android.os.Looper;
 import android.util.AtomicFile;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -21,8 +20,8 @@ final class TypingMemory implements CompositionSession.Learner, AutoCloseable {
   private static final String TALLY = "typing_score.txt", WORDS = "learned_words.txt", TAPS = "learned_taps.txt";
 
   private final File wordsFile, tapsFile, tallyFile;
-  private final Handler main = new Handler(Looper.getMainLooper());
-  private final ExecutorService worker = Executors.newSingleThreadExecutor();
+  private final Executor main;
+  private final ExecutorService worker = Executors.newSingleThreadExecutor(task -> new Thread(task, "typing memory"));
   final WordMemory words = new WordMemory();
   /** Phones are held differently on their side, so each way has a habit of its own. */
   private final TapHabit upright = new TapHabit(), sideways = new TapHabit();
@@ -33,6 +32,7 @@ final class TypingMemory implements CompositionSession.Learner, AutoCloseable {
   private int clears;
 
   TypingMemory(Context context) {
+    main = context.getMainExecutor();
     tally = new Tally(Updates.installed(context));
     tallyFile = new File(context.getNoBackupFilesDir(), TALLY);
     wordsFile = new File(context.getNoBackupFilesDir(), WORDS);
@@ -60,7 +60,7 @@ final class TypingMemory implements CompositionSession.Learner, AutoCloseable {
         () -> {
           String savedWords = read(wordsFile), savedTaps = read(tapsFile), savedTally = read(tallyFile);
           if (savedWords != null) loadWords(savedWords, before);
-          main.post(
+          main.execute(
               () -> {
                 if (clears() != before) return;
                 if (savedTally != null) tally.load(savedTally);

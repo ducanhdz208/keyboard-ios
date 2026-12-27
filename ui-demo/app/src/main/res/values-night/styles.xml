@@ -1,19 +1,8 @@
 <resources>
-    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:colorAccent">#0A84FF</item>
-        <item name="android:fontFamily">sans</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
-        <item name="android:windowBackground">#111214</item>
-    </style>
-    <!-- The app's own screens: content runs under transparent system bars. -->
-    <style name="AppTheme.Pages">
-        <item name="android:colorAccent">#0091FF</item>
-        <item name="android:windowBackground">#000000</item>
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:enforceNavigationBarContrast">false</item>
-        <item name="android:windowAnimationStyle">@style/PushAnimation</item>
-    </style>
+    <style name="SystemTheme" parent="@android:style/Theme.Material.NoActionBar" />
+    <bool name="light_status_bar">false</bool>
+    <color name="keyboard_accent">#0A84FF</color>
+    <color name="keyboard_window">#111214</color>
+    <color name="page_accent">#0091FF</color>
+    <color name="page_window">#000000</color>
 </resources>

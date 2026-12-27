@@ -24,6 +24,7 @@ public final class GiveBackTest {
     /** The underlined parts of the last text that was written. */
     List<String> lined = List.of();
 
+    @Override
     public boolean compose(String value) {
       if (composed < 0) composed = cursor;
       write(value);
@@ -36,6 +37,7 @@ public final class GiveBackTest {
       cursor = from + value.length();
     }
 
+    @Override
     public void commit(String value) {
       write(value);
       composed = -1;
@@ -48,6 +50,7 @@ public final class GiveBackTest {
       for (int i = 0; i < parts.length; i += 2) lined.add(value.substring(parts[i], parts[i + 1]));
     }
 
+    @Override
     public void finish() {
       composed = -1;
       lined = List.of();
@@ -57,6 +60,7 @@ public final class GiveBackTest {
       if (prompt != null) prompt.selectionChanged(cursor, cursor, composed < 0 ? -1 : cursor);
     }
 
+    @Override
     public String before(int length) {
       return length > enough ? beyond : text.substring(Math.max(0, cursor - length), cursor);
     }
@@ -65,10 +69,12 @@ public final class GiveBackTest {
       return length > enough ? "" : text.substring(cursor, Math.min(text.length(), cursor + length));
     }
 
+    @Override
     public int cursor() {
       return secret ? -1 : cursor;
     }
 
+    @Override
     public boolean deleteBefore(int length) {
       return deleteAround(length, 0);
     }
@@ -213,21 +219,20 @@ public final class GiveBackTest {
     assertEquals(CompositionSession.Suggestions.NONE, strip);
   }
 
+  private static CompositionSession predicting(Field field, java.util.function.Consumer<Runnable> deliver) {
+    var next = new CompositionSession.Candidate("you", 0.5f, true);
+    return new CompositionSession(field, (word, previous, x, y, reply) -> {
+      if (word.isEmpty()) deliver.accept(() -> reply.accept(new CompositionSession.Result(false, List.of(next))));
+    });
+  }
+
   @Test
   public void theNextWordsAreOfferedOnlyWhereTheyFit() {
     for (boolean secret : new boolean[] {false, true}) {
       Field field = new Field();
       field.secret = secret;
       List<String> next = new ArrayList<>();
-      CompositionSession session =
-          new CompositionSession(
-              field,
-              (word, previous, x, y, callback) -> {
-                if (word.isEmpty())
-                  callback.accept(
-                      new CompositionSession.Result(
-                          false, List.of(new CompositionSession.Candidate("you", 0.5f, true))));
-              });
+      CompositionSession session = predicting(field, Runnable::run);
       session.setListener(
           value -> {
             next.clear();
@@ -342,17 +347,7 @@ public final class GiveBackTest {
     final Field field = new Field();
     final List<Runnable> answers = new ArrayList<>();
     CompositionSession.Suggestions strip = CompositionSession.Suggestions.NONE;
-    final CompositionSession session =
-        new CompositionSession(
-            field,
-            (word, previous, x, y, callback) -> {
-              if (word.isEmpty())
-                answers.add(
-                    () ->
-                        callback.accept(
-                            new CompositionSession.Result(
-                                false, List.of(new CompositionSession.Candidate("you", 0.5f, true)))));
-            });
+    final CompositionSession session = predicting(field, answers::add);
 
     Waiting(boolean secret) {
       field.secret = secret;

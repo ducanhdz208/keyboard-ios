@@ -101,10 +101,6 @@
     <string name="recognizer_busy">"Trình nhận dạng giọng nói đang bận; hãy thử lại"</string>
     <string name="speech_language_unavailable">"Ngôn ngữ này hiện chưa hỗ trợ đọc chính tả"</string>
     <string name="keyboard_description">"Keyboard iOS"</string>
-    <string name="interactive_preview">"Bàn phím · xem trước tương tác"</string>
-    <string name="preview_instruction">"Thử nhấn phím và nhấn giữ để xem dấu."</string>
-    <string name="type_here">"Gõ tại đây…"</string>
-    <string name="preview_no_dictation">"Đọc chính tả không khả dụng trong bản xem trước này."</string>
     <string name="emoji_recent">"Gần đây"</string>
     <string name="emoji_people">"Biểu cảm và con người"</string>
     <string name="emoji_nature">"Động vật và thiên nhiên"</string>
@@ -115,8 +111,6 @@
     <string name="emoji_flags">"Cờ"</string>
     <string name="search_emoji">"Tìm emoji"</string>
     <string name="back_letters">"Quay lại phím chữ"</string>
-    <string name="preview_microphone">"Đọc chính tả không khả dụng khi xem trước"</string>
-    <string name="preview_speech_unavailable">"Đọc chính tả không khả dụng trong bảng này"</string>
     <string name="no_recent_emoji">"Chưa có emoji gần đây"</string>
     <string name="no_results">"Không có kết quả"</string>
     <string name="skin_variants">"Biến thể màu da"</string>
@@ -135,7 +129,6 @@
     <string name="emoji_symbols">"Biểu tượng"</string>
     <string name="default_accessibility">"%1$s mặc định: %2$d %3$s"</string>
     <string name="speech_error">"Lỗi đọc chính tả (%1$d)"</string>
-    <string name="preview_input_description">"Bàn phím. Văn bản đã nhập: %1$s"</string>
     <string name="speech_consent_title">"Cho phép đọc chính tả?"</string>
     <string name="speech_consent_message">"Với API key của bạn, đọc chính tả gửi giọng nói và phần chữ vừa đọc tới Google. Nếu key miễn phí, Google có thể dùng chúng để cải thiện sản phẩm. Khi không có key hoặc mạng, bàn phím dùng trình nhận dạng của điện thoại, cũng có thể tải giọng nói lên. Chữ bạn gõ không bao giờ được gửi."</string>
     <string name="speech_consent_allow">"Cho phép"</string>
@@ -177,7 +170,7 @@
     <string name="update_confirm">"Xác nhận trong hộp thoại Android"</string>
     <string name="update_failed">"Hãy thử lại sau"</string>
     <string name="update_offline">"Không kết nối được GitHub"</string>
-    <string name="whats_new">"Ít bấm nhầm micro hơn.\n\n• Các phím nằm thấp hơn một chút, và chạm lệch xuống ngay dưới phím xuống dòng được tính cho phím đó, không còn bật micro.\n• Phím xuống dòng hiện ký hiệu thay cho chữ: kính lúp, dấu tick hoặc mũi tên.\n• Trên máy dùng nút điều hướng, quả địa cầu và micro không còn bị che mất một nửa.\n\nCó từ 1.7.4:\n\n• Không còn mất chữ khi ứng dụng đổi nội dung, ví dụ ngay sau khi gửi tin nhắn."</string>
+    <string name="whats_new">"Bản cài đặt Keyboard iOS nhẹ hơn.\n\n• Đã viết lại phần xử lý phím, nhập bằng giọng nói và tìm emoji. Các cài đặt của bạn vẫn được giữ nguyên.\n• Bảng emoji và phím xóa có biểu tượng mới.\n• Tính năng tự sửa tiếng Anh giờ chỉ dùng dữ liệu từ vựng của bàn phím. Nếu không tải được dữ liệu, bạn vẫn gõ được nhưng sẽ không có gợi ý.\n• Mục Giấy phép mã nguồn mở hiển thị từng thành phần kèm nguồn theo một cột."</string>
     <string name="whats_new_in">"Có gì mới trong %1$s"</string>
     <string name="secret_save">"Lưu"</string>
     <string name="secret_change">"Đổi"</string>

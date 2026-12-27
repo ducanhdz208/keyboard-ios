@@ -1,24 +1,30 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package hu.keyboard.proof;
 
+import android.app.LocaleManager;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.LocaleList;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 
-/** Shared persistent configuration for settings and the keyboard preview. */
+/** What the user has chosen, and what follows from it for the keyboard. Kept on this phone only. */
 public final class KeyboardSettings {
   /** Default keyboard height percent (100% now equals the former 113% height). */
   public static final int DEFAULT_HEIGHT = 100;
   /** Vertical scale of the 100% base height relative to the reference layout. */
   public static final float HEIGHT_BASE = 1.13f;
 
+  /** The file that every version of the app has used. */
+  private static final String FILE = "keyboard_settings_v1";
+
   public final SharedPreferences prefs;
   private final Context context;
 
   public KeyboardSettings(Context context) {
     this.context = context;
-    prefs = context.getSharedPreferences("keyboard_settings_v1", Context.MODE_PRIVATE);
+    prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE);
     keepStyle();
     migrateHeight();
   }
@@ -54,12 +60,16 @@ public final class KeyboardSettings {
     return HEIGHT_BASE * percent / 100f;
   }
 
-  public int number(String key, int fallback) {
-    return prefs.getInt(key, fallback);
+  public int number(String key, int otherwise) {
+    return prefs.getInt(key, otherwise);
   }
 
-  public boolean enabled(String key, boolean fallback) {
-    return prefs.getBoolean(key, fallback);
+  public boolean enabled(String key, boolean otherwise) {
+    return prefs.getBoolean(key, otherwise);
+  }
+
+  public String text(String key, String otherwise) {
+    return prefs.getString(key, otherwise);
   }
 
   /** Turning the clipboard history off deletes it, also while no keyboard is running that would do so. */
@@ -68,11 +78,13 @@ public final class KeyboardSettings {
     if (!enabled) ClipboardFile.delete(context);
   }
 
-  public String text(String key, String fallback) {
-    return prefs.getString(key, fallback);
-  }
-
   static final String DEFAULT_STYLE = "glass";
+
+  /** Whether the keyboard is dark now: as the user has chosen, or else as the phone is. */
+  boolean dark(android.content.res.Resources phone) {
+    String theme = text("theme", "system");
+    return theme.equals("system") ? phone.getConfiguration().isNightModeActive() : theme.equals("dark");
+  }
 
   /**
    * The "Liquid Glass" style: translucent keys over a much clearer board, so the blurred app shows
@@ -94,10 +106,10 @@ public final class KeyboardSettings {
     return liquidGlass() && blurActive();
   }
 
-  /** The active typing language; the phone's language on first use when supported. */
+  /** The code of the language to type in: the one last chosen, or else the phone's. */
   public String language() {
-    String code = text("language", null);
-    return code != null && Languages.get(code) != null ? code : fallbackLanguage();
+    String chosen = text("language", null);
+    return Languages.get(chosen) != null ? chosen : fallbackLanguage();
   }
 
   /** The phone's language, kept because asking Android costs a call to another process and every
@@ -112,8 +124,8 @@ public final class KeyboardSettings {
   private String fallbackLanguage() {
     String known = phoneLanguage;
     if (known != null) return known;
-    android.os.LocaleList locales = context.getSystemService(android.app.LocaleManager.class).getSystemLocales();
-    Languages.Language language = locales.isEmpty() ? null : Languages.forLocale(locales.get(0).toLanguageTag());
+    LocaleList phone = context.getSystemService(LocaleManager.class).getSystemLocales();
+    Languages.Language language = phone.isEmpty() ? null : Languages.forLocale(phone.get(0).toLanguageTag());
     return phoneLanguage = language == null ? "en" : language.code();
   }
 
@@ -130,19 +142,23 @@ public final class KeyboardSettings {
   /** Languages the globe cycles through, in the order Settings lists them; always includes the active one. */
   public List<String> languages() {
     List<String> chosen = List.of(text("languages", DEFAULT_LANGUAGES).split(","));
+    String active = language();
     List<String> result = new ArrayList<>();
     for (Languages.Language language : Languages.ALL)
-      if (chosen.contains(language.code()) || language.code().equals(language()))
-        result.add(language.code());
+      if (chosen.contains(language.code()) || language.code().equals(active)) result.add(language.code());
     return result;
   }
 
-  /** Selecting a typing language also keeps it in the language cycle after later switches. */
+  /**
+   * Types in this language from now on. The globe comes by it again, also if it was not on the list so far.
+   *
+   * @throws IllegalArgumentException if there is no such language
+   */
   public void setLanguage(String code) {
-    if (Languages.get(code) == null) throw new IllegalArgumentException("Unsupported language");
-    List<String> enabled = languages();
-    if (!enabled.contains(code)) enabled.add(code);
-    prefs.edit().putString("languages", String.join(",", enabled)).putString("language", code).apply();
+    if (Languages.get(code) == null) throw new IllegalArgumentException("Not a typing language: " + code);
+    List<String> cycle = languages();
+    if (!cycle.contains(code)) cycle.add(code);
+    prefs.edit().putString("language", code).putString("languages", String.join(",", cycle)).apply();
   }
 
   /**
@@ -174,22 +190,25 @@ public final class KeyboardSettings {
     return true;
   }
 
-  /** Persist a nonempty, deduplicated language cycle and keep its active language valid. */
+  /**
+   * Lets the globe go through these languages alone. If the active one is not among them, the first one takes over.
+   *
+   * @throws IllegalArgumentException if one can type in none of them
+   */
   public void setLanguages(List<String> codes) {
-    List<String> valid = new ArrayList<>();
-    for (String code : codes)
-      if (Languages.get(code) != null && !valid.contains(code)) valid.add(code);
-    if (valid.isEmpty()) throw new IllegalArgumentException("Select at least one supported language");
-    SharedPreferences.Editor edit = prefs.edit().putString("languages", String.join(",", valid));
-    if (!valid.contains(language())) edit.putString("language", valid.get(0));
+    List<String> cycle =
+        codes.stream().filter(code -> Languages.get(code) != null).distinct().collect(Collectors.toList());
+    if (cycle.isEmpty()) throw new IllegalArgumentException("No typing language: " + codes);
+    SharedPreferences.Editor edit = prefs.edit().putString("languages", String.join(",", cycle));
+    if (!cycle.contains(language())) edit.putString("language", cycle.get(0));
     edit.apply();
   }
 
-  /** QWERTZ, QWERTY or AZERTY for the active language. */
+  /** The letter layout of the active language, each of which remembers its own. */
   public String layout() {
     Languages.Language language = current();
-    String chosen = text("layout_" + language.code(), language.layouts().get(0));
-    return language.layouts().contains(chosen) ? chosen : language.layouts().get(0);
+    String usual = language.layouts().get(0), chosen = text("layout_" + language.code(), usual);
+    return language.layouts().contains(chosen) ? chosen : usual;
   }
 
   public boolean qwerty() {

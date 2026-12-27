@@ -23,7 +23,6 @@ public final class SwipeTypingTest {
   private TypingModels models;
   private SwipeTyping swiping;
   private KeyTargets targets;
-  private int[][] keys;
 
   @Before
   public void open() {
@@ -33,7 +32,6 @@ public final class SwipeTypingTest {
           swiping = new SwipeTyping(models, new WordMemory());
           KeyboardProofView view = new KeyboardProofView(context);
           targets = view.targets();
-          keys = view.correctionLayout();
         });
   }
 
@@ -46,19 +44,12 @@ public final class SwipeTypingTest {
         });
   }
 
-  private float[] middle(char letter) {
-    for (int i = 0; i < keys[0].length; i++)
-      if (keys[0][i] == letter)
-        return new float[] {keys[1][4 * i] + keys[1][4 * i + 2] / 2f, keys[1][4 * i + 1] + keys[1][4 * i + 3] / 2f};
-    throw new AssertionError("No key " + letter);
-  }
-
   private SwipePath path(String word) {
     SwipePath path = new SwipePath();
     for (int i = 0; i <= 14 * (word.length() - 1); i++) {
       int from = Math.min(i / 14, word.length() - 2);
       float part = (1 - (float) Math.cos(Math.PI * (i / 14f - from))) / 2;
-      float[] a = middle(word.charAt(from)), b = middle(word.charAt(from + 1));
+      float[] a = targets.middle(word.charAt(from)), b = targets.middle(word.charAt(from + 1));
       path.add(a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part, 1000 + 10L * i, false);
     }
     return path;

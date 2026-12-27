@@ -60,6 +60,12 @@ final class KeyTargets {
       if (letters[i] >= 'a' && letters[i] <= 'z') index[letters[i] - 'a'] = i;
   }
 
+  /** The middle of the key of a letter from a to z: how far to the right, and how far down. */
+  float[] middle(char letter) {
+    int at = index[letter - 'a'];
+    return new float[] {x[at], y[at]};
+  }
+
   /** The same keys for a user whose taps land elsewhere. */
   KeyTargets with(TapHabit.Shift shift) {
     return new KeyTargets(letters, x, y, stepX, stepY, spaceLeft, spaceRight, shift);

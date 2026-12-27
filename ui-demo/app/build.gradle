@@ -1,37 +1,41 @@
-plugins { id 'com.android.application' }
-
-// The optional signing configuration must live outside the repository.
-def signingPath = providers.gradleProperty('signingPropertiesFile').orNull
-def releaseProperties = new Properties()
-if (signingPath != null) {
-    file(signingPath).withInputStream { releaseProperties.load(it) }
-    ['storeFile', 'storePassword', 'keyAlias', 'keyPassword'].each { name ->
-        if (!releaseProperties.getProperty(name)) {
-            throw new GradleException("Missing release signing property: " + name)
-        }
-    }
+// The keyboard itself. Its native code is in ../engine.
+plugins {
+    id 'com.android.application'
 }
+
+// For a signed build, -PsigningPropertiesFile names a file with these four; see docs/RELEASE.md, "Signing key".
+def signingPath = providers.gradleProperty('signingPropertiesFile').orNull
+def signing = new Properties()
+if (signingPath != null) {
+    file(signingPath).withInputStream { signing.load(it) }
+    def missing = ['storeFile', 'storePassword', 'keyAlias', 'keyPassword'].findAll { !signing.getProperty(it) }
+    if (missing) throw new GradleException("The signing file lacks ${missing.join(' and ')}")
+}
+// Only for an NDK that lies outside the Android SDK.
+def ndkElsewhere = providers.gradleProperty('engineNdkPath').orNull
+
 android {
     namespace 'hu.keyboard.proof'
     compileSdk 36
     ndkVersion '27.2.12479018'
-    if (providers.gradleProperty('latinimeNdkPath').isPresent()) { ndkPath providers.gradleProperty('latinimeNdkPath').get() }
+    if (ndkElsewhere != null) ndkPath ndkElsewhere
+
     defaultConfig {
         applicationId 'io.github.ducanhdz208.keyboardios'
         minSdk 33
-        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         targetSdk 36
-        versionCode 51
-        versionName '1.7.5'
+        versionCode 52
+        versionName '1.8.0'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     testBuildType providers.gradleProperty('testBuildType').getOrElse('debug')
     signingConfigs {
         if (signingPath != null) {
             publication {
-                storeFile file(releaseProperties.getProperty('storeFile'))
-                storePassword releaseProperties.getProperty('storePassword')
-                keyAlias releaseProperties.getProperty('keyAlias')
-                keyPassword releaseProperties.getProperty('keyPassword')
+                storeFile file(signing.getProperty('storeFile'))
+                storePassword signing.getProperty('storePassword')
+                keyAlias signing.getProperty('keyAlias')
+                keyPassword signing.getProperty('keyPassword')
             }
         }
     }
@@ -49,10 +53,8 @@ android {
             if (signingPath == null) signingConfig signingConfigs.debug // Only to test how it updates itself.
         }
         debug {
-            // Opt in only to update an existing installation signed with the same debug key.
-            if (!providers.gradleProperty('updateOriginal').isPresent()) {
-                applicationIdSuffix '.debug'
-            }
+            // An app of its own next to the released one, unless -PupdateOriginal asks for its place.
+            if (!providers.gradleProperty('updateOriginal').present) applicationIdSuffix '.debug'
             // A build to try on a phone runs as fast as a release: Android compiles no debuggable app ahead of time.
             def trial = providers.gradleProperty('trial').orNull
             if (trial != null) {
@@ -79,11 +81,14 @@ androidComponents {
     }
 }
 
-dependencies { implementation project(':engine'); testImplementation 'junit:junit:4.13.2' }
+dependencies {
+    implementation project(':engine')
+    testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+}
 
 // Only OnlineDictation and Updates use it.
 dependencies { implementation 'com.squareup.okhttp3:okhttp:4.12.0' }
 
 dependencies { androidTestImplementation 'com.squareup.okhttp3:mockwebserver:4.12.0'; androidTestImplementation 'com.squareup.okhttp3:okhttp-tls:4.12.0' }
-
-dependencies { androidTestImplementation 'androidx.test:runner:1.6.2'; androidTestImplementation 'androidx.test.ext:junit:1.2.1' }

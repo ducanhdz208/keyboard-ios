@@ -67,10 +67,8 @@ public final class TypingMemoryTest {
           memory.attach(view, false);
           memory.count(Tally.Event.WORD);
           for (int i = 0; i < 3; i++) memory.typed(word, false);
-          int[] codes = view.correctionLayout()[0], at = view.correctionLayout()[1];
-          for (int i = 0; i < codes.length; i++)
-            if (codes[i] == 'e')
-              memory.taps("e", new int[] {at[4 * i] + at[4 * i + 2] / 2}, new int[] {at[4 * i + 1] + at[4 * i + 3] / 2});
+          float[] e = view.targets().middle('e');
+          memory.taps("e", new int[] {(int) e[0]}, new int[] {(int) e[1]});
           memory.save();
         });
     settle();

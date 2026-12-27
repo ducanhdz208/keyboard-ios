@@ -7,12 +7,12 @@ import java.util.List;
 
 /** Which recognizers to try, and in which order. */
 final class SpeechEnginePolicy {
-  private SpeechEnginePolicy() {}
-
   /** Google's recognizer that takes the keyboard's own sound, so it works on every phone. */
   static final String GOOGLE = "com.google.android.tts";
   /** The Google app, which has a recognizer too. */
   static final String GOOGLE_APP = "com.google.android.googlequicksearchbox";
+
+  private SpeechEnginePolicy() {}
 
   /**
    * The recognizers to try, best first; other apps are never picked on their own.
@@ -46,7 +46,12 @@ final class SpeechEnginePolicy {
     };
   }
 
-  static boolean needsSetup(int api, boolean systemApp, boolean systemChoice, boolean onDeviceChoice) {
-    return api >= 35 && !systemApp && !systemChoice && !onDeviceChoice;
+  /**
+   * Whether Android lets a recognizer listen but hear only silence, as it does since version 15.
+   *
+   * @param known whether it came with the phone or is one that is set in Android; those may hear
+   */
+  static boolean needsSetup(int sdk, boolean known) {
+    return sdk >= 35 && !known;
   }
 }
