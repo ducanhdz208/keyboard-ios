@@ -10,7 +10,7 @@ import java.util.List;
 public final class KeyboardSettings {
   /** Default keyboard height percent (100% now equals the former 113% height). */
   public static final int DEFAULT_HEIGHT = 100;
-  /** Vertical scale of the 100% base height relative to the 906-unit reference layout. */
+  /** Vertical scale of the 100% base height relative to the reference layout. */
   public static final float HEIGHT_BASE = 1.13f;
 
   public final SharedPreferences prefs;

@@ -10,11 +10,11 @@ import org.junit.Test;
 public final class KeyboardLayoutMetricsTest {
   @Test
   public void portraitBoardPixelsMatchReferenceProportions() {
-    assertEquals(1080 * 906 / 1179f * 1.13f, KeyboardLayoutMetrics.boardPixels(1080, 2400, 100, false, false), 2f);
+    assertEquals(1080 * 846 / 1179f * 1.13f, KeyboardLayoutMetrics.boardPixels(1080, 2400, 100, false, false), 2f);
     int normal = KeyboardLayoutMetrics.boardPixels(1260, 2800, 100, false, false);
     int withRow = KeyboardLayoutMetrics.boardPixels(1260, 2800, 100, true, false);
     assertTrue(withRow > normal);
-    assertTrue(normal <= Math.round(2800 * 0.46f));
+    assertTrue(normal <= Math.round(2800 * 0.43f));
   }
 
   @Test
@@ -79,7 +79,7 @@ public final class KeyboardLayoutMetricsTest {
     float letterPixelHeight = 66f * scale * glyphFactor;
     float keyPixelHeight = 132f * scale * boardHeight;
     float oldKeyPixelHeight = 132f * scale * oldBoardHeight;
-    assertTrue("Dropping the bottom bar makes landscape keys taller", keyPixelHeight > oldKeyPixelHeight * 1.18f);
+    assertTrue("Dropping the bottom bar makes landscape keys taller", keyPixelHeight > oldKeyPixelHeight * 1.1f);
     assertTrue("Letter glyphs must fit inside landscape keys", letterPixelHeight < keyPixelHeight * 0.72f);
 
     int portraitRadius =

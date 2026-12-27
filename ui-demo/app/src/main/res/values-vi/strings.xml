@@ -93,11 +93,7 @@
     <string name="password">"Mật khẩu"</string>
     <string name="search_action_works">"Nút tìm kiếm hoạt động"</string>
     <string name="microphone_denied">"Đọc chính tả cần quyền micrô."</string>
-    <string name="next">"Tiếp"</string>
-    <string name="previous">"Trước"</string>
     <string name="done">"Xong"</string>
-    <string name="send">"Gửi"</string>
-    <string name="go">"Đi"</string>
     <string name="no_dictation_field">"Không thể đọc chính tả trong ô này"</string>
     <string name="dictation_disabled">"Đọc chính tả đang tắt trong cài đặt"</string>
     <string name="recognizer_missing">"Chưa cài đặt trình nhận dạng giọng nói"</string>
@@ -181,7 +177,7 @@
     <string name="update_confirm">"Xác nhận trong hộp thoại Android"</string>
     <string name="update_failed">"Hãy thử lại sau"</string>
     <string name="update_offline">"Không kết nối được GitHub"</string>
-    <string name="whats_new">"Gõ nhanh không còn mất chữ.\n\n• Trước đây, nếu ứng dụng đổi nội dung đúng lúc ngón tay bạn đang ở trên phím, phím đó bị bỏ qua, ví dụ ngay sau khi gửi tin nhắn hoặc khi nhập số thẻ. Giờ thì phím đó được tính.\n• Từ đang vuốt và phím xóa đang giữ cũng không bị ngắt giữa chừng.\n\nCó từ 1.7.3:\n\n• Chuyển sang máy mới, dữ liệu của bàn phím không còn bị chép theo. Bạn chọn lại cài đặt trên máy đó.\n• Ngắt đọc chính tả giữa chừng là micro tắt ngay.\n• Vuốt lên từ dưới bàn phím không còn gõ nhầm chữ."</string>
+    <string name="whats_new">"Ít bấm nhầm micro hơn.\n\n• Các phím nằm thấp hơn, và chạm lệch xuống ngay dưới phím xuống dòng được tính cho phím đó, không còn bật micro.\n• Phím xuống dòng hiện ký hiệu thay cho chữ: kính lúp, dấu tick hoặc mũi tên.\n• Trên máy dùng nút điều hướng, quả địa cầu và micro không còn bị che mất một nửa.\n\nCó từ 1.7.4:\n\n• Không còn mất chữ khi ứng dụng đổi nội dung, ví dụ ngay sau khi gửi tin nhắn."</string>
     <string name="whats_new_in">"Có gì mới trong %1$s"</string>
     <string name="secret_save">"Lưu"</string>
     <string name="secret_change">"Đổi"</string>

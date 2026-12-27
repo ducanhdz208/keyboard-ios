@@ -5,6 +5,9 @@ import android.view.inputmethod.EditorInfo;
 
 /** What the return key does for an editor, and how it looks, following the iOS convention. */
 final class EnterKey {
+  /** What the key shows for the actions of Android. The keyboard draws an icon of its own for each. */
+  static final String SEARCH = "🔍", SEND = "↑", DONE = "✓", NEXT = "→", PREVIOUS = "←";
+
   private EnterKey() {}
 
   /** Whether the key asks the editor to do something, rather than starting a new line. */
@@ -24,6 +27,28 @@ final class EnterKey {
     return named(info) && info.actionId != 0 ? info.actionId : info.imeOptions & EditorInfo.IME_MASK_ACTION;
   }
 
+  /** What the key shows: an icon, the name that the app has for it, or nothing for a new line. */
+  static String label(EditorInfo info, boolean searching) {
+    if (searching) return SEARCH;
+    if (info == null || plain(info.imeOptions)) return "";
+    if (named(info)) return info.actionLabel.toString().strip();
+    switch (info.imeOptions & EditorInfo.IME_MASK_ACTION) {
+      case EditorInfo.IME_ACTION_SEARCH:
+      case EditorInfo.IME_ACTION_GO:
+        return SEARCH;
+      case EditorInfo.IME_ACTION_SEND:
+        return SEND;
+      case EditorInfo.IME_ACTION_DONE:
+        return DONE;
+      case EditorInfo.IME_ACTION_NEXT:
+        return NEXT;
+      case EditorInfo.IME_ACTION_PREVIOUS:
+        return PREVIOUS;
+      default:
+        return "";
+    }
+  }
+
   /** Whether the app gives the key a label of its own. */
   static boolean named(EditorInfo info) {
     return !plain(info.imeOptions) && info.actionLabel != null && !info.actionLabel.toString().isBlank();
@@ -35,7 +60,7 @@ final class EnterKey {
 
   /**
    * True when the return key performs a primary action (Search, Go, Send, Done, or one that the app names), which
-   * iOS draws as a blue key with a white label. Next and a plain return keep the ordinary key colour.
+   * iOS draws as a blue key with a white label or icon. Next and a plain return keep the ordinary key colour.
    */
   static boolean primary(EditorInfo info, boolean searching) {
     if (searching || info == null) return searching;

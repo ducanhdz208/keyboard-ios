@@ -158,6 +158,7 @@ final class CorrectionManager implements AutoCloseable {
     }
     String geometry = language + layoutName;
     if (!loadedLayout.equals(geometry)) {
+      // The grid that the corrections were tuned on. It is somewhat taller than the board.
       engine.setLayout(1179, 906, layout[0], layout[1]);
       loadedLayout = geometry;
     }

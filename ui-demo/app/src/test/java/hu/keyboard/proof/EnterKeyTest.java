@@ -41,6 +41,24 @@ public final class EnterKeyTest {
     assertFalse("No field", EnterKey.primary(null, false));
   }
 
+  @Test public void theActionsOfAndroidHaveIcons() {
+    int[] actions = {
+      EditorInfo.IME_ACTION_SEARCH, EditorInfo.IME_ACTION_GO, EditorInfo.IME_ACTION_SEND,
+      EditorInfo.IME_ACTION_DONE, EditorInfo.IME_ACTION_NEXT, EditorInfo.IME_ACTION_PREVIOUS
+    };
+    String[] icons = {
+      EnterKey.SEARCH, EnterKey.SEARCH, EnterKey.SEND, EnterKey.DONE, EnterKey.NEXT, EnterKey.PREVIOUS
+    };
+    for (int i = 0; i < actions.length; i++) {
+      assertEquals(icons[i], EnterKey.label(editor(actions[i]), false));
+      assertEquals("The name of an app", "Post", EnterKey.label(editor(actions[i], " Post ", 0), false));
+      assertEquals("", EnterKey.label(editor(actions[i] | EditorInfo.IME_FLAG_NO_ENTER_ACTION), false));
+    }
+    assertEquals("The emoji search", EnterKey.SEARCH, EnterKey.label(null, true));
+    assertEquals("A new line", "", EnterKey.label(editor(EditorInfo.IME_ACTION_NONE), false));
+    assertEquals("No field", "", EnterKey.label(null, false));
+  }
+
   @Test public void noEnterActionFlagWins() {
     int options = EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_ENTER_ACTION;
     for (EditorInfo info : new EditorInfo[] {editor(options), editor(options, "Post", 4242)}) {

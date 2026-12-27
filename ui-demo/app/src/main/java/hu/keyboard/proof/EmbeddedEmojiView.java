@@ -176,7 +176,7 @@ public final class EmbeddedEmojiView extends LinearLayout {
     catLp.setMargins(dp(8), dp(2), dp(8), 0);
     addView(categories, catLp);
 
-    addView(new BottomBar(context, dictate, nextLanguage, keyboardPicker), new LayoutParams(-1, dp(76)));
+    addView(new BottomBar(context, dictate, nextLanguage, keyboardPicker), new LayoutParams(-1, dp(56)));
     render();
   }
 
@@ -428,11 +428,11 @@ public final class EmbeddedEmojiView extends LinearLayout {
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
       int w = right - left, h = bottom - top;
-      int size = dp(56), half = size / 2;
+      int size = dp(44), half = size / 2;
       int cy =
           Math.max(
               half,
-              Math.min(h - half, h - Math.round(w * 120f * settings.heightScale() / 1179f)));
+              Math.min(h - half, h - Math.round(w * KeyboardProofView.BAR_FOOT * settings.heightScale() / 1179f)));
       int globeCx = Math.max(half, Math.round(w * 124f / 1179f));
       int micCx = Math.min(w - half, Math.round(w * 1051f / 1179f));
       globe.layout(globeCx - half, cy - half, globeCx + half, cy + half);

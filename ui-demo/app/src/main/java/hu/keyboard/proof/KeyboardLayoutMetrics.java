@@ -8,8 +8,9 @@ import android.util.DisplayMetrics;
 /** Shared board sizing, landscape glyph scaling, and input-type numpad mapping. */
 final class KeyboardLayoutMetrics {
   static final float DESIGN_WIDTH = 1179f;
-  static final float BOARD_UNITS = 906f;
-  /** Landscape drops the bottom globe/mic bar (y 2404..2556) so key rows grow ~20% larger while clearing the gesture pill. */
+  /** The rows of keys and the bar of the globe and microphone below them, which is shorter than on an iPhone. */
+  static final float BOARD_UNITS = 846f;
+  /** Landscape drops the bottom globe/mic bar (y 2404..2496) so key rows grow ~12% larger while clearing the gesture pill. */
   static final float LANDSCAPE_BOARD_UNITS = 754f;
   static final float NUMBER_ROW = 130f;
   static final float SURFACE_RADIUS = 86f;
@@ -81,7 +82,7 @@ final class KeyboardLayoutMetrics {
       float scaledCap = Math.max(0.42f, Math.min(0.60f, baseCap * (heightPercent / 100f)));
       return Math.min(wanted, Math.round(heightPixels * scaledCap));
     }
-    float cap = 0.46f * units / BOARD_UNITS;
+    float cap = 0.43f * units / BOARD_UNITS;
     return Math.min(wanted, Math.round(heightPixels * cap));
   }
 

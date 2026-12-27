@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Fewer wrong taps on the microphone.** The keys sit lower, with almost a third less room below them. A tap just below the return key counts for that key now and no longer starts dictation, and one below the space bar makes a space. The microphone and the globe take only what lands on their picture.
+- **The return key shows icons in place of words:** a magnifying glass for Search and Go, a check mark for Done, and arrows for Send, Next and Previous. Only a name that an app has chosen itself, such as "Post", stays a word.
+- **Nothing covers the globe and the microphone any more.** On Android 15 and 16, phones with navigation buttons hid half of them, and Android 15 drew two buttons of its own over them.
+
 ## 1.7.4 — 2026-12-27
 
 - **Letters are no longer lost when an app changes its text.** A chat empties its field once a message is sent, and some fields group a card number while you type. The key that your finger was on at that moment did not count, and neither did a word that you were swiping. Now your finger finishes what it began.

@@ -15,7 +15,7 @@ import org.json.*;
 
 /** Native Canvas keyboard. Layouts are generated from row rules; labels use the Inter font. */
 public final class KeyboardProofView extends View {
-  private static final float W = 1179, H = 2556, PANEL_TOP = 1650, ROW = 162;
+  private static final float W = 1179, PANEL_TOP = 1650, ROW = 162, H = PANEL_TOP + KeyboardLayoutMetrics.BOARD_UNITS;
   /** The suggestion strip above the board; it also uses the board's top margin below it. */
   static final float STRIP = 58;
   /** From the top of the board, below the strip, to its first keys. */
@@ -23,7 +23,7 @@ public final class KeyboardProofView extends View {
   /** Height the optional number row adds: square keys as wide as the letter keys plus a row gap. */
   static final float NUMBER_ROW = 130;
   /** Height of the four letter rows in layout units; the number row adds {@link #NUMBER_ROW}. */
-  static final float BOARD_UNITS = 906;
+  static final float BOARD_UNITS = KeyboardLayoutMetrics.BOARD_UNITS;
   /** Compact board height in phone landscape (no bottom globe/mic bar below row 3). */
   static final float LANDSCAPE_BOARD_UNITS = KeyboardLayoutMetrics.LANDSCAPE_BOARD_UNITS;
   /** Design-space bottom edge in phone landscape (58 units below row 3 at 2346, clearing gesture nav). */
@@ -31,7 +31,7 @@ public final class KeyboardProofView extends View {
   /** Tighter letter tracking for suggestion words to match iOS strip typography. */
   private static final float STRIP_LETTER_SPACING = -0.039f;
 
-  /** Room between the letters of words on keys (123, Search, the language name), as on iOS. */
+  /** Room between the letters of words on keys (123, the name of an action, the language), as on iOS. */
   private static final float LABEL_LETTER_SPACING = 0.045f;
   /** Nominal radius of the top-left and top-right continuous corners in 1179-unit design space. */
   static final float SURFACE_RADIUS = 86;
@@ -125,7 +125,7 @@ public final class KeyboardProofView extends View {
   private Output output;
   private boolean imeMode, privateEditor, numericEditor, stripShown, addressKeys, emojiSearch;
   private String enterLabel = "";
-  // Search, Go, Send and Done draw as a blue key with a white label, as on iOS.
+  // Search, Go, Send and Done draw as a blue key with a white icon, as on iOS.
   private boolean primaryEnter;
   // After a language switch the space bar shows the language name for a moment, as on iOS.
   private String spaceLabel;
@@ -934,9 +934,9 @@ public final class KeyboardProofView extends View {
       default -> {}
     }
     result.add(new Key("delete", col2Row3));
-    if (!numberRow && !landscape) return result;
-    float targetTop = numberRow ? 1728f - NUMBER_ROW : 1728f;
-    float targetBottom = landscape ? 2346f : 2434f;
+    // Upright it stands a little higher than the letters, away from the gestures at the edge of the screen.
+    float targetTop = (landscape ? 1728f : 1700f) - (numberRow ? NUMBER_ROW : 0);
+    float targetBottom = landscape ? 2346f : 2406f;
     return fitVertical(result, 1728f, 2434f, targetTop, targetBottom);
   }
 
@@ -1087,6 +1087,15 @@ public final class KeyboardProofView extends View {
     drawSurface(c, top, bottom, tint, dark, joined, scaleY, true);
   }
 
+  /** The colour in which a surface ends at the bottom: when dark, a little darker and denser than its tint. */
+  static int footColor(int tint, boolean dark) {
+    if (!dark) return tint;
+    return Math.min(255, (tint >>> 24) + 8) << 24
+        | Math.round(Color.red(tint) * 0.86f) << 16
+        | Math.round(Color.green(tint) * 0.86f) << 8
+        | Math.round(Color.blue(tint) * 0.86f);
+  }
+
   /** @param foot whether the surface ends here, rather than going on in the keys below it */
   static void drawSurface(
       Canvas c, float top, float bottom, int tint, boolean dark, boolean joined, float scaleY, boolean foot) {
@@ -1116,16 +1125,8 @@ public final class KeyboardProofView extends View {
     }
     Paint surface = new Paint(Paint.ANTI_ALIAS_FLAG);
     if (dark && foot) {
-      // A slightly darker, denser foot under the tint's own colour.
-      int alpha = (tint >>> 24) & 0xff;
-      int topColor = (alpha << 24) | (tint & 0xffffff);
-      int bottomColor =
-          (Math.min(255, alpha + 8) << 24)
-              | Math.round(Color.red(tint) * 0.86f) << 16
-              | Math.round(Color.green(tint) * 0.86f) << 8
-              | Math.round(Color.blue(tint) * 0.86f);
       surface.setShader(
-          new LinearGradient(0, top, 0, bottom, topColor, bottomColor, Shader.TileMode.CLAMP));
+          new LinearGradient(0, top, 0, bottom, tint, footColor(tint, true), Shader.TileMode.CLAMP));
     } else {
       surface.setColor(tint);
     }
@@ -1719,40 +1720,77 @@ public final class KeyboardProofView extends View {
           break;
         }
       case "return":
-        {
-          if (imeMode && !enterLabel.isEmpty()) {
-            // 0xfffffffe: pure white on the blue key, outside the dark-theme colour mapping.
-            fill(blueEnter(k) ? 0xfffffffe : Color.BLACK);
-            paint.setTypeface(keyFont);
-            float size = 40f;
-            paint.setTextSize(size);
-            paint.setLetterSpacing(LABEL_LETTER_SPACING);
-            float room = k.rect.width() / g - 28f;
-            float measured = paint.measureText(enterLabel);
-            if (measured > room && room > 0) paint.setTextSize(size * room / measured);
-            paint.setTextAlign(Paint.Align.CENTER);
-            Paint.FontMetrics fm = paint.getFontMetrics();
-            c.drawText(enterLabel, 0, -(fm.ascent + fm.descent) / 2f, paint);
-            break;
-          }
-          // Bold, clean iOS return-left arrow: straight vertical stem rounding into a horizontal
-          // left shaft and symmetric chevron arrowhead.
-          stroke(6.1f);
-          Path p = new Path();
-          p.moveTo(25, -16);
-          p.lineTo(25, -3);
-          p.quadTo(25, 6, 16, 6);
-          p.lineTo(-24, 6);
-          c.drawPath(p, paint);
-          Path head = new Path();
-          head.moveTo(-9, -9);
-          head.lineTo(-24, 6);
-          head.lineTo(-9, 21);
-          c.drawPath(head, paint);
-          break;
-        }
+        drawEnter(c, k, g);
+        break;
     }
     c.restore();
+  }
+
+  /** The return key shows with an icon what it does, unless the app has a name of its own for that. */
+  private void drawEnter(Canvas c, Key k, float g) {
+    stroke(6.1f);
+    if (blueEnter(k)) paint.setColor(Color.WHITE);
+    Path p = new Path();
+    switch (imeMode ? enterLabel : "") {
+      case "":
+        // Bold, clean iOS return-left arrow: straight vertical stem rounding into a horizontal
+        // left shaft and symmetric chevron arrowhead.
+        p.moveTo(25, -16);
+        p.lineTo(25, -3);
+        p.quadTo(25, 6, 16, 6);
+        p.lineTo(-24, 6);
+        p.moveTo(-9, -9);
+        p.lineTo(-24, 6);
+        p.lineTo(-9, 21);
+        break;
+      case EnterKey.SEARCH:
+        c.drawCircle(-6.2f, -6.2f, 21.3f, paint);
+        paint.setStrokeWidth(7.4f);
+        p.moveTo(9.6f, 9.6f);
+        p.lineTo(26.8f, 26.8f);
+        break;
+      case EnterKey.DONE:
+        p.moveTo(-29, 1);
+        p.lineTo(-7.5f, 22.8f);
+        p.lineTo(29, -22.8f);
+        break;
+      case EnterKey.SEND:
+        p.moveTo(0, 26);
+        p.lineTo(0, -26);
+        p.moveTo(-20, -6);
+        p.lineTo(0, -26);
+        p.lineTo(20, -6);
+        break;
+      case EnterKey.NEXT:
+        p.moveTo(-26, 0);
+        p.lineTo(26, 0);
+        p.moveTo(6, -20);
+        p.lineTo(26, 0);
+        p.lineTo(6, 20);
+        break;
+      case EnterKey.PREVIOUS:
+        p.moveTo(26, 0);
+        p.lineTo(-26, 0);
+        p.moveTo(-6, -20);
+        p.lineTo(-26, 0);
+        p.lineTo(-6, 20);
+        break;
+      default:
+        // 0xfffffffe: pure white on the blue key, outside the dark-theme colour mapping.
+        fill(blueEnter(k) ? 0xfffffffe : Color.BLACK);
+        paint.setTypeface(keyFont);
+        float size = 40f;
+        paint.setTextSize(size);
+        paint.setLetterSpacing(LABEL_LETTER_SPACING);
+        float room = k.rect.width() / g - 28f;
+        float measured = paint.measureText(enterLabel);
+        if (measured > room && room > 0) paint.setTextSize(size * room / measured);
+        paint.setTextAlign(Paint.Align.CENTER);
+        Paint.FontMetrics fm = paint.getFontMetrics();
+        c.drawText(enterLabel, 0, -(fm.ascent + fm.descent) / 2f, paint);
+        return;
+    }
+    c.drawPath(p, paint);
   }
 
   /**
@@ -1832,8 +1870,8 @@ public final class KeyboardProofView extends View {
 
   /** The globe below the keys: tap for the next typing language, hold for other keyboards. */
   private void drawGlobe(Canvas c) {
-    int saved = unstretch(c, 124, 2436);
-    c.translate(124, 2436);
+    int saved = unstretch(c, GLOBE_X, BAR_Y);
+    c.translate(GLOBE_X, BAR_Y);
     drawGlobeGlyph(c, paint, GLOBE_RADIUS, bottomGlyphColor(isDark()), GLOBE_STROKE);
     c.restoreToCount(saved);
   }
@@ -1845,14 +1883,14 @@ public final class KeyboardProofView extends View {
   private void drawMicrophone(Canvas c) {
     int color = bottomGlyphColor(isDark());
     float stroke = MICROPHONE_STROKE;
-    int saved = unstretch(c, 1051, 2436);
-    c.translate(1051, 2436);
+    int saved = unstretch(c, MICROPHONE_X, BAR_Y);
+    c.translate(MICROPHONE_X, BAR_Y);
     if (dictation == null) c.scale(MICROPHONE_SCALE, MICROPHONE_SCALE);
     else {
       fill(Color.TRANSPARENT); // It would turn white into the colour of dark keys.
       paint.setColor(isDark() ? Color.WHITE : 0xff50555c);
-      // On a low board the keys are close, so it is a little smaller there.
-      c.drawCircle(0, -1.5f, Math.min(72, 89 * boardHeight / glyphFactor() - 13), paint);
+      // The keys are close, so it is a little smaller, above all on a low board.
+      c.drawCircle(0, -1.5f, Math.min(72, (BAR_Y - KEYS_BOTTOM) * boardHeight / glyphFactor() - 11), paint);
       color = isDark() ? 0xff28282a : 0xfff0f2f4;
       stroke = 5.2f;
     }
@@ -2020,10 +2058,27 @@ public final class KeyboardProofView extends View {
     };
   }
 
+  /** The lower edge of the last row of keys, and below it the middle of the globe and of the microphone. */
+  private static final float KEYS_BOTTOM = 2346, BAR_Y = 2416, GLOBE_X = 124, MICROPHONE_X = 1051;
+  /** From their middle to the edge of the screen; the emoji panel has them at the same place. */
+  static final float BAR_FOOT = H - BAR_Y;
+  /**
+   * How far above and beside their middle a finger still means them, which is hardly more than the picture. What lands
+   * elsewhere just below the keys was meant for a key: whoever hits Return too low does not want to dictate.
+   */
+  private static final float BAR_UP = 36, BAR_SIDE = 80;
+
+  private boolean onBar(float x, float y, float middle) {
+    boolean disc = dictation != null && middle == MICROPHONE_X; // While it listens there is more of it.
+    return y >= (disc ? KEYS_BOTTOM + 8 : BAR_Y - BAR_UP) && Math.abs(x - middle) <= BAR_SIDE;
+  }
+
   private Key hit(float x, float y) {
     boolean landscape = compactLandscape();
-    float maxY = landscape ? boardBottom(true) : (page.equals("numpad") ? 2460 : 2355);
-    if (x < 0 || x > W || y < 1696 - extra() || y >= maxY) return null;
+    // Lower down begin the gestures of the phone.
+    float maxY = landscape ? boardBottom(true) : (page.equals("numpad") ? 2460 : BAR_Y);
+    float minY = (page.equals("numpad") ? 1676 : 1696) - extra();
+    if (x < 0 || x > W || y < minY || y >= maxY) return null;
     List<Key> keys = keys(page);
     if (page.equals("numpad")) {
       for (Key key : keys) {
@@ -2402,34 +2457,36 @@ public final class KeyboardProofView extends View {
         invalidate();
         return true;
       }
-      if (!landscape && !page.equals("numpad") && y >= 2370) {
-        if (x > 970 && imeMode) {
+      boolean bar = !landscape && !page.equals("numpad") && !emojiSearch;
+      if (bar && !privateEditor && onBar(x, y, MICROPHONE_X)) {
+        if (imeMode) {
           // It begins to listen on release, as the way home and other gestures of the phone start here too.
-          microphoneDown = !privateEditor && !emojiSearch;
+          microphoneDown = true;
           downX = x;
           downY = y;
-        } else if (x > 970)
+        } else
           Toast.makeText(
                   getContext(), getContext().getString(R.string.preview_no_dictation), Toast.LENGTH_SHORT)
               .show();
-        else if (x < 240 && !emojiSearch) {
-          if (imeMode) {
-            // Next language on release; a hold lists the other keyboards, like the iOS globe. The
-            // choice is made at release from the touch's own timestamps, so a busy main thread
-            // that delivers the release late cannot turn a tap into a hold.
-            globeDown = true;
-            longPressed = false;
-            downX = x;
-            downY = y;
-            if (settings.enabled("haptic", false))
-              performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-            handler.postDelayed(
-                () -> {
-                  if (globeDown) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                },
-                emojiHoldMs());
-          } else previewNextLanguage();
-        }
+        return true;
+      }
+      if (bar && onBar(x, y, GLOBE_X)) {
+        if (imeMode) {
+          // Next language on release; a hold lists the other keyboards, like the iOS globe. The
+          // choice is made at release from the touch's own timestamps, so a busy main thread
+          // that delivers the release late cannot turn a tap into a hold.
+          globeDown = true;
+          longPressed = false;
+          downX = x;
+          downY = y;
+          if (settings.enabled("haptic", false))
+            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+          handler.postDelayed(
+              () -> {
+                if (globeDown) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+              },
+              emojiHoldMs());
+        } else previewNextLanguage();
         return true;
       }
       pressed = target(x, y);

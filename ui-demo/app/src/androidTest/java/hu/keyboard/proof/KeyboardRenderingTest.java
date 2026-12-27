@@ -12,6 +12,7 @@ import android.graphics.Color;
 import android.graphics.ColorSpace;
 import android.graphics.HardwareRenderer;
 import android.graphics.PixelFormat;
+import android.graphics.RectF;
 import android.graphics.RenderNode;
 import android.hardware.HardwareBuffer;
 import android.hardware.SyncFence;
@@ -173,8 +174,10 @@ public final class KeyboardRenderingTest {
         new LinkedHashMap<>();
     looks.put("letters", (v, p) -> v.startEditor(false, false, false, "", false));
     looks.put("capitals", (v, p) -> v.startEditor(true, false, false, "", false));
-    looks.put("search", (v, p) -> v.startEditor(true, false, false, "Search", true));
-    looks.put("next", (v, p) -> v.startEditor(true, false, false, "Next", false));
+    looks.put("search", (v, p) -> v.startEditor(true, false, false, EnterKey.SEARCH, true));
+    looks.put("send", (v, p) -> v.startEditor(true, false, false, EnterKey.SEND, true));
+    looks.put("next", (v, p) -> v.startEditor(true, false, false, EnterKey.NEXT, false));
+    looks.put("a name", (v, p) -> v.startEditor(true, false, false, "Post", true));
     looks.put("password", (v, p) -> v.startEditor(true, false, true, "", false));
     looks.put("numpad", (v, p) -> v.startEditor(true, true, false, "", false));
     looks.put("numbers", (v, p) -> v.showPreview("numbers"));
@@ -697,6 +700,65 @@ public final class KeyboardRenderingTest {
 
   private static final float[] GLOBE = {124, 2436}, HOME = {589, 2440}, MICROPHONE = {1051, 2436}, E = {300, 1794},
       S = {241, 1956};
+
+  /** Who hits Return too low does not want to dictate: the microphone and the globe take only what lands on their picture. */
+  @Test
+  public void aTapJustBelowTheKeysMeansTheKeyAboveIt() {
+    onMain(() -> {
+      Board board = new Board();
+      Map<float[], String> places = new LinkedHashMap<>();
+      places.put(new float[] {1051, 2372}, "enter");
+      places.put(new float[] {1155, 2405}, "enter");
+      places.put(new float[] {940, 2405}, "enter");
+      places.put(new float[] {589, 2405}, " ");
+      places.put(new float[] {230, 2405}, "emoji");
+      places.put(new float[] {1051, 2384}, "dictate");
+      places.put(new float[] {1100, 2450}, "dictate");
+      places.put(new float[] {124, 2384}, "next");
+      places.put(new float[] {80, 2450}, "next");
+      places.put(new float[] {589, 2430}, "");
+      places.put(new float[] {1155, 2430}, "");
+      places.forEach((place, meant) -> {
+        board.send(MotionEvent.ACTION_DOWN, board.at(place[0], place[1]));
+        board.send(MotionEvent.ACTION_UP, board.at(place[0], place[1]));
+        assertEquals(place[0] + ", " + place[1], meant, board.out());
+      });
+      board.view.setDictation("Listening…");
+      board.send(MotionEvent.ACTION_DOWN, board.at(1051, 2360));
+      board.send(MotionEvent.ACTION_UP, board.at(1051, 2360));
+      assertEquals("The disc of a microphone that listens is larger", "dictate", board.out());
+      board.view.setDictation(null);
+      board.view.startEditor(false, false, true, "", false);
+      board.send(MotionEvent.ACTION_DOWN, board.at(1051, 2384));
+      board.send(MotionEvent.ACTION_UP, board.at(1051, 2384));
+      assertEquals("A password has no microphone there", "enter", board.out());
+    });
+  }
+
+  @Test
+  public void theIconsOfTheReturnKeyStandInItsMiddle() {
+    onMain(() -> {
+      Board board = new Board();
+      for (String icon : new String[] {
+        EnterKey.SEARCH, EnterKey.DONE, EnterKey.SEND, EnterKey.NEXT, EnterKey.PREVIOUS
+      }) {
+        board.view.startEditor(false, false, false, icon, true);
+        Bitmap bitmap = Bitmap.createBitmap(board.width, board.view.getHeight(), Bitmap.Config.ARGB_8888);
+        board.view.draw(new Canvas(bitmap));
+        float[] from = board.at(910, 2229), to = board.at(1146, 2331), middle = board.at(1028, 2280);
+        RectF ink = new RectF();
+        for (int y = Math.round(from[1]); y < to[1]; y++)
+          for (int x = Math.round(from[0]); x < to[0]; x++)
+            if (Color.red(bitmap.getPixel(x, y)) > 170) ink.union(new RectF(x, y, x + 1, y + 1));
+        bitmap.recycle();
+        assertEquals(icon, middle[0], ink.centerX(), 2.5f);
+        assertEquals(icon, middle[1], ink.centerY(), 2.5f);
+        float key = 132 * board.unit;
+        assertTrue(icon + ink, ink.width() > key * 0.3f && ink.width() < key * 0.47f);
+        assertTrue(icon + ink, ink.height() > key * 0.3f && ink.height() < key * 0.47f);
+      }
+    });
+  }
 
   /**
    * The way home, and that to another app, begin at the bottom edge. A finger that slides up from there types nothing,

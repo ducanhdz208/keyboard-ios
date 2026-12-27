@@ -944,6 +944,60 @@ public final class ImeCompatibilityTest {
     expect(field, "Hi1\nA2b");
   }
 
+  /** Only the navigation buttons of a phone keep the keyboard away from the lower edge of the screen. */
+  @Test
+  public void nothingButButtonsLiesBelowTheKeyboard() {
+    assumeTrue("Up to Android 14 the window itself ends higher", Build.VERSION.SDK_INT >= 35);
+    focus(R.id.test_message);
+    WindowMetrics screen = context.getSystemService(WindowManager.class).getMaximumWindowMetrics();
+    int mode = context.getResources().getIdentifier("config_navBarInteractionMode", "integer", "android");
+    boolean gestures = context.getResources().getInteger(mode) == 2;
+    int buttons = gestures
+        ? 0
+        : screen.getWindowInsets().getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom;
+    assertEquals(screen.getBounds().bottom - buttons, keyboardBounds().bottom);
+  }
+
+  @Test
+  public void theSearchKeyShowsAMagnifyingGlass() throws Exception {
+    focus(R.id.test_search);
+    expectMagnifyingGlass();
+    focus(R.id.test_message);
+    openEmojiSearch();
+    expectMagnifyingGlass();
+  }
+
+  /** On the return key: a ring with a handle to its lower right, white on blue. A word is wider than it is tall. */
+  private void expectMagnifyingGlass() throws Exception {
+    Rect rect = keyboardBounds();
+    float unit = rect.width() / 1179f;
+    float[] key = middle("return");
+    float half = designToScreenY(rect, key[1] + 50) - designToScreenY(rect, key[1]); // Inside the key at any height.
+    int x = Math.round(rect.left + key[0] * unit), y = Math.round(designToScreenY(rect, key[1]));
+    android.graphics.Bitmap screen = instrumentation.getUiAutomation().takeScreenshot();
+    int left = Integer.MAX_VALUE, top = left, right = 0, bottom = 0;
+    for (int py = Math.round(y - half); py <= y + half; py++)
+      for (int px = Math.round(x - 110 * unit); px <= x + 110 * unit; px++)
+        if (white(screen, px, py)) {
+          left = Math.min(left, px);
+          top = Math.min(top, py);
+          right = Math.max(right, px);
+          bottom = Math.max(bottom, py);
+        }
+    float width = right - left, height = bottom - top;
+    assertTrue("Something white", height > half / 2);
+    assertEquals("As wide as tall", 1, width / height, 0.1);
+    assertFalse("The ring is open", white(screen, left + width * 0.39f, top + height * 0.39f));
+    assertTrue("The handle", white(screen, right - width * 0.06f, bottom - height * 0.06f));
+    assertFalse(white(screen, right - width * 0.06f, top + height * 0.06f));
+    assertFalse(white(screen, left + width * 0.06f, bottom - height * 0.06f));
+  }
+
+  private static boolean white(android.graphics.Bitmap picture, float x, float y) {
+    int color = picture.getPixel(Math.round(x), Math.round(y));
+    return android.graphics.Color.red(color) > 170 && android.graphics.Color.green(color) > 200;
+  }
+
   /** An app may give the return key a label and an action of its own. */
   @Test
   public void theReturnKeyAsksForTheActionOfTheApp() throws Exception {
@@ -1480,13 +1534,14 @@ public final class ImeCompatibilityTest {
     withSyntheticSpeech(() -> {
       EditText field = focus(R.id.test_message);
       Rect rect = keyboardBounds();
-      float x = rect.left + 1072f * rect.width() / 1179f, y = designToScreenY(rect, 2436f), far = rect.height() / 3f;
+      // Downwards, as with a finger that goes up Android really goes home, and the keyboard with it.
+      float x = rect.left + 1072f * rect.width() / 1179f, y = designToScreenY(rect, 2386f), far = (rect.bottom - y) * 0.8f;
       for (int last : new int[] {MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_UP}) {
         long down = SystemClock.uptimeMillis();
         send(down, MotionEvent.ACTION_DOWN, new int[] {0}, x, y);
         SystemClock.sleep(200); // Long enough for a recognizer to say something.
-        for (int i = 1; i <= 5; i++) send(down, MotionEvent.ACTION_MOVE, new int[] {0}, x, y - far * i / 5);
-        send(down, last, new int[] {0}, x, y - far);
+        for (int i = 1; i <= 5; i++) send(down, MotionEvent.ACTION_MOVE, new int[] {0}, x, y + far * i / 5);
+        send(down, last, new int[] {0}, x, y + far);
         SystemClock.sleep(700);
         expect(field, "");
       }

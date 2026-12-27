@@ -2,6 +2,7 @@
 package hu.keyboard.proof;
 
 import android.Manifest;
+import android.annotation.SuppressLint;
 import android.app.KeyguardManager;
 import android.content.*;
 import android.content.pm.PackageManager;
@@ -26,7 +27,7 @@ import java.util.regex.*;
 
 /** Real IME. External editor text is never retained in the preview buffer or preferences. */
 public final class KeyboardService extends InputMethodService implements KeyboardProofView.Output {
-  private LinearLayout root;
+  private Frame root;
   private KeyboardProofView keyboard;
   private KeyboardSettings settings;
   private CorrectionManager correction;
@@ -408,9 +409,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
   @Override
   public View onCreateInputView() {
-    root = new LinearLayout(this);
-    root.setOrientation(LinearLayout.VERTICAL);
-    root.setBackgroundColor(Color.TRANSPARENT);
+    root = new Frame();
     applyWindowTheme();
     showLetters(true);
     // The emoji panel and its search should not wait for their words, nor the strip for the font.
@@ -420,6 +419,46 @@ public final class KeyboardService extends InputMethodService implements Keyboar
           EmojiCatalog.get(this).prepare(this, settings);
         });
     return root;
+  }
+
+  /**
+   * Whether the phone has only a line for gestures at its lower edge, under which the keyboard may go on. The room that
+   * Android keeps there does not tell: with gestures too, Android 15 keeps as much as buttons take.
+   */
+  @SuppressLint("DiscouragedApi") // Android has no other way to ask.
+  private boolean steeredByGestures() {
+    int mode = getResources().getIdentifier("config_navBarInteractionMode", "integer", "android");
+    return mode != 0 && getResources().getInteger(mode) == 2;
+  }
+
+  /** Holds the page that is shown. On a phone with navigation buttons it stands above them, and its colour goes on below. */
+  private final class Frame extends LinearLayout {
+    private final android.graphics.Paint foot = new android.graphics.Paint();
+
+    Frame() {
+      super(KeyboardService.this);
+      setOrientation(VERTICAL);
+      setWillNotDraw(false);
+    }
+
+    void setFoot(int color) {
+      foot.setColor(color);
+      invalidate();
+    }
+
+    @Override
+    public WindowInsets onApplyWindowInsets(WindowInsets insets) {
+      // Up to Android 14 the window itself ends above the buttons.
+      int bar = android.os.Build.VERSION.SDK_INT < 35 ? 0 : insets.getInsets(WindowInsets.Type.navigationBars()).bottom;
+      int buttons = bar > dp(36) && !steeredByGestures() ? bar : 0;
+      if (buttons != getPaddingBottom()) setPadding(0, 0, 0, buttons);
+      return super.onApplyWindowInsets(insets);
+    }
+
+    @Override
+    protected void onDraw(android.graphics.Canvas canvas) {
+      canvas.drawRect(0, getHeight() - getPaddingBottom(), getWidth(), getHeight(), foot);
+    }
   }
 
   /** Whether letters go into the emoji search. The app then hides its cursor, as the search has one. */
@@ -474,7 +513,11 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     if (keyboard == null
         || keyboard.getParent() != root
         || !keyboard.goOn(
-            numpad(info), privateEditor(info), addressKeys(info), action(), EnterKey.primary(info, searching)))
+            numpad(info),
+            privateEditor(info),
+            addressKeys(info),
+            EnterKey.label(info, searching),
+            EnterKey.primary(info, searching)))
       return false;
     updateShift();
     refreshStrip();
@@ -488,13 +531,13 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   }
 
   /**
-   * Android 16 draws its own back and keyboard-switch buttons over the bottom of the keyboard,
-   * exactly where the emoji and microphone keys sit (iOS has no such buttons). Tapping the lower
-   * half of the microphone switched keyboards. The IME may hide that bar (captionBar insets);
+   * Since Android 15 the phone draws its own back and keyboard-switch buttons over the bottom of the
+   * keyboard, exactly where the globe and the microphone sit (iOS has no such buttons). Tapping the
+   * microphone switched keyboards. The IME may hide that bar (captionBar insets);
    * holding the emoji key then lists the other keyboards, and the back gesture still closes it.
    */
   private void hideSystemImeBar() {
-    if (android.os.Build.VERSION.SDK_INT < 36) return;
+    if (android.os.Build.VERSION.SDK_INT < 35) return;
     Window window = getWindow() == null ? null : getWindow().getWindow();
     WindowInsetsController controller = window == null ? null : window.getInsetsController();
     if (controller != null) controller.hide(WindowInsets.Type.captionBar());
@@ -1029,6 +1072,10 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     int blurDp = settings.liquidGlass() ? 30 : 36;
     window.setBackgroundBlurRadius(blur ? Math.round(blurDp * density) : 0);
     if (keyboard != null) keyboard.setBlurred(blur);
+    boolean dark = isDarkTheme();
+    if (root != null)
+      root.setFoot(
+          KeyboardProofView.footColor(KeyboardProofView.boardTint(dark, blur && settings.liquidGlass(), blur), dark));
   }
 
   private int width() {
@@ -1047,8 +1094,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
   private int emojiHeight() {
     int screenH = getResources().getDisplayMetrics().heightPixels;
-    float cap = width() > screenH ? 0.55f : 0.49f;
-    return Math.min(Math.round(width() * 1152f / 1179f), Math.round(screenH * cap));
+    float cap = width() > screenH ? 0.52f : 0.46f;
+    return Math.min(Math.round(width() * 1084f / 1179f), Math.round(screenH * cap));
   }
 
   @Override
@@ -1097,29 +1144,6 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     super.onCurrentInputMethodSubtypeChanged(subtype);
     if (subtype != null && settings.followAndroid(subtype.getLanguageTag()))
       syncComposition(getCurrentInputEditorInfo());
-  }
-
-  private String action() {
-    if (searching) return getString(R.string.search);
-    EditorInfo info = getCurrentInputEditorInfo();
-    if (info == null || (info.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) return "";
-    if (EnterKey.named(info)) return info.actionLabel.toString().strip();
-    switch (info.imeOptions & EditorInfo.IME_MASK_ACTION) {
-      case EditorInfo.IME_ACTION_SEARCH:
-        return getString(R.string.search);
-      case EditorInfo.IME_ACTION_NEXT:
-        return getString(R.string.next);
-      case EditorInfo.IME_ACTION_PREVIOUS:
-        return getString(R.string.previous);
-      case EditorInfo.IME_ACTION_DONE:
-        return getString(R.string.done);
-      case EditorInfo.IME_ACTION_SEND:
-        return getString(R.string.send);
-      case EditorInfo.IME_ACTION_GO:
-        return getString(R.string.go);
-      default:
-        return "";
-    }
   }
 
   private void showLetters(boolean reset) {
@@ -1225,7 +1249,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
           capitalsAtCursor(),
           numpad(info),
           privateEditor(info),
-          action(),
+          EnterKey.label(info, searching),
           EnterKey.primary(info, searching));
       refreshStrip();
     }
