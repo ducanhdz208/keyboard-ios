@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.7.5 — 2026-12-28
 
 - **Fewer wrong taps on the microphone.** The keys sit a little lower, with less room below them. A tap just below the return key counts for that key now and no longer starts dictation, and one below the space bar makes a space. The microphone and the globe take only what lands on their picture.
 - **The return key shows icons in place of words:** a magnifying glass for Search and Go, a check mark for Done, and arrows for Send, Next and Previous. Only a name that an app has chosen itself, such as "Post", stays a word.
