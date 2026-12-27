@@ -68,7 +68,7 @@ final class EmojiSearchPanel extends LinearLayout {
     controls.addView(cancelButton(cancel), LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT);
     addView(controls, LayoutParams.MATCH_PARENT, px(40));
     results = new EmojiResults(context, ink, settings.language(), select);
-    addView(results, LayoutParams.MATCH_PARENT, px(52));
+    addView(results, LayoutParams.MATCH_PARENT, px(48));
   }
 
   private TextView cancelButton(Runnable cancel) {

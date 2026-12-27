@@ -43,7 +43,7 @@ final class EmojiResults extends HorizontalScrollView {
     onward.setTextColor(ink);
     onward.setGravity(Gravity.CENTER);
     onward.setOnClickListener(v -> page(from + PAGE < found.size() ? from + PAGE : 0));
-    row.addView(onward, new LinearLayout.LayoutParams(dp(52), -1));
+    row.addView(onward, new LinearLayout.LayoutParams(dp(48), -1));
     nothing = new TextView(context);
     nothing.setText(R.string.no_results);
     nothing.setTextColor(ink);
@@ -92,13 +92,13 @@ final class EmojiResults extends HorizontalScrollView {
 
   private TextView cell() {
     TextView cell = new TextView(getContext());
-    cell.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 28);
+    cell.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 25);
     cell.setIncludeFontPadding(false);
     cell.setSingleLine();
     cell.setTypeface(EmojiCatalog.font(getContext()));
     cell.setGravity(Gravity.CENTER);
     cell.setOnClickListener(v -> chosen.accept((EmojiCatalog.Entry) v.getTag()));
-    row.addView(cell, cells.size(), new LinearLayout.LayoutParams(dp(52), -1));
+    row.addView(cell, cells.size(), new LinearLayout.LayoutParams(dp(48), -1));
     return cell;
   }
 
