@@ -707,30 +707,30 @@ public final class KeyboardRenderingTest {
     onMain(() -> {
       Board board = new Board();
       Map<float[], String> places = new LinkedHashMap<>();
-      places.put(new float[] {1051, 2372}, "enter");
-      places.put(new float[] {1155, 2405}, "enter");
-      places.put(new float[] {940, 2405}, "enter");
-      places.put(new float[] {589, 2405}, " ");
-      places.put(new float[] {230, 2405}, "emoji");
-      places.put(new float[] {1051, 2384}, "dictate");
-      places.put(new float[] {1100, 2450}, "dictate");
-      places.put(new float[] {124, 2384}, "next");
-      places.put(new float[] {80, 2450}, "next");
-      places.put(new float[] {589, 2430}, "");
-      places.put(new float[] {1155, 2430}, "");
+      places.put(new float[] {1051, 2382}, "enter");
+      places.put(new float[] {1155, 2415}, "enter");
+      places.put(new float[] {940, 2415}, "enter");
+      places.put(new float[] {589, 2415}, " ");
+      places.put(new float[] {230, 2415}, "emoji");
+      places.put(new float[] {1051, 2394}, "dictate");
+      places.put(new float[] {1100, 2460}, "dictate");
+      places.put(new float[] {124, 2394}, "next");
+      places.put(new float[] {80, 2460}, "next");
+      places.put(new float[] {589, 2440}, "");
+      places.put(new float[] {1155, 2440}, "");
       places.forEach((place, meant) -> {
         board.send(MotionEvent.ACTION_DOWN, board.at(place[0], place[1]));
         board.send(MotionEvent.ACTION_UP, board.at(place[0], place[1]));
         assertEquals(place[0] + ", " + place[1], meant, board.out());
       });
       board.view.setDictation("Listening…");
-      board.send(MotionEvent.ACTION_DOWN, board.at(1051, 2360));
-      board.send(MotionEvent.ACTION_UP, board.at(1051, 2360));
+      board.send(MotionEvent.ACTION_DOWN, board.at(1051, 2364));
+      board.send(MotionEvent.ACTION_UP, board.at(1051, 2364));
       assertEquals("The disc of a microphone that listens is larger", "dictate", board.out());
       board.view.setDictation(null);
       board.view.startEditor(false, false, true, "", false);
-      board.send(MotionEvent.ACTION_DOWN, board.at(1051, 2384));
-      board.send(MotionEvent.ACTION_UP, board.at(1051, 2384));
+      board.send(MotionEvent.ACTION_DOWN, board.at(1051, 2394));
+      board.send(MotionEvent.ACTION_UP, board.at(1051, 2394));
       assertEquals("A password has no microphone there", "enter", board.out());
     });
   }

@@ -1094,8 +1094,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
   private int emojiHeight() {
     int screenH = getResources().getDisplayMetrics().heightPixels;
-    float cap = width() > screenH ? 0.52f : 0.46f;
-    return Math.min(Math.round(width() * 1084f / 1179f), Math.round(screenH * cap));
+    float cap = width() > screenH ? 0.535f : 0.475f;
+    return Math.min(Math.round(width() * 1118f / 1179f), Math.round(screenH * cap));
   }
 
   @Override

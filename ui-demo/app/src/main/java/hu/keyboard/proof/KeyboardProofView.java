@@ -935,8 +935,8 @@ public final class KeyboardProofView extends View {
     }
     result.add(new Key("delete", col2Row3));
     // Upright it stands a little higher than the letters, away from the gestures at the edge of the screen.
-    float targetTop = (landscape ? 1728f : 1700f) - (numberRow ? NUMBER_ROW : 0);
-    float targetBottom = landscape ? 2346f : 2406f;
+    float targetTop = (landscape ? 1728f : 1714f) - (numberRow ? NUMBER_ROW : 0);
+    float targetBottom = landscape ? 2346f : 2420f;
     return fitVertical(result, 1728f, 2434f, targetTop, targetBottom);
   }
 
@@ -2059,7 +2059,7 @@ public final class KeyboardProofView extends View {
   }
 
   /** The lower edge of the last row of keys, and below it the middle of the globe and of the microphone. */
-  private static final float KEYS_BOTTOM = 2346, BAR_Y = 2416, GLOBE_X = 124, MICROPHONE_X = 1051;
+  private static final float KEYS_BOTTOM = 2346, BAR_Y = 2426, GLOBE_X = 124, MICROPHONE_X = 1051;
   /** From their middle to the edge of the screen; the emoji panel has them at the same place. */
   static final float BAR_FOOT = H - BAR_Y;
   /**
@@ -2077,7 +2077,7 @@ public final class KeyboardProofView extends View {
     boolean landscape = compactLandscape();
     // Lower down begin the gestures of the phone.
     float maxY = landscape ? boardBottom(true) : (page.equals("numpad") ? 2460 : BAR_Y);
-    float minY = (page.equals("numpad") ? 1676 : 1696) - extra();
+    float minY = (page.equals("numpad") ? 1690 : 1696) - extra();
     if (x < 0 || x > W || y < minY || y >= maxY) return null;
     List<Key> keys = keys(page);
     if (page.equals("numpad")) {

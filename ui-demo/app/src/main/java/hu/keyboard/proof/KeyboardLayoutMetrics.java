@@ -9,8 +9,8 @@ import android.util.DisplayMetrics;
 final class KeyboardLayoutMetrics {
   static final float DESIGN_WIDTH = 1179f;
   /** The rows of keys and the bar of the globe and microphone below them, which is shorter than on an iPhone. */
-  static final float BOARD_UNITS = 846f;
-  /** Landscape drops the bottom globe/mic bar (y 2404..2496) so key rows grow ~12% larger while clearing the gesture pill. */
+  static final float BOARD_UNITS = 876f;
+  /** Landscape drops the bottom globe/mic bar (y 2404..2526) so key rows grow ~16% larger while clearing the gesture pill. */
   static final float LANDSCAPE_BOARD_UNITS = 754f;
   static final float NUMBER_ROW = 130f;
   static final float SURFACE_RADIUS = 86f;
@@ -82,7 +82,7 @@ final class KeyboardLayoutMetrics {
       float scaledCap = Math.max(0.42f, Math.min(0.60f, baseCap * (heightPercent / 100f)));
       return Math.min(wanted, Math.round(heightPixels * scaledCap));
     }
-    float cap = 0.43f * units / BOARD_UNITS;
+    float cap = 0.445f * units / BOARD_UNITS;
     return Math.min(wanted, Math.round(heightPixels * cap));
   }
 

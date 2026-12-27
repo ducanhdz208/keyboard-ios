@@ -177,7 +177,7 @@
     <string name="update_confirm">"Xác nhận trong hộp thoại Android"</string>
     <string name="update_failed">"Hãy thử lại sau"</string>
     <string name="update_offline">"Không kết nối được GitHub"</string>
-    <string name="whats_new">"Ít bấm nhầm micro hơn.\n\n• Các phím nằm thấp hơn, và chạm lệch xuống ngay dưới phím xuống dòng được tính cho phím đó, không còn bật micro.\n• Phím xuống dòng hiện ký hiệu thay cho chữ: kính lúp, dấu tick hoặc mũi tên.\n• Trên máy dùng nút điều hướng, quả địa cầu và micro không còn bị che mất một nửa.\n\nCó từ 1.7.4:\n\n• Không còn mất chữ khi ứng dụng đổi nội dung, ví dụ ngay sau khi gửi tin nhắn."</string>
+    <string name="whats_new">"Ít bấm nhầm micro hơn.\n\n• Các phím nằm thấp hơn một chút, và chạm lệch xuống ngay dưới phím xuống dòng được tính cho phím đó, không còn bật micro.\n• Phím xuống dòng hiện ký hiệu thay cho chữ: kính lúp, dấu tick hoặc mũi tên.\n• Trên máy dùng nút điều hướng, quả địa cầu và micro không còn bị che mất một nửa.\n\nCó từ 1.7.4:\n\n• Không còn mất chữ khi ứng dụng đổi nội dung, ví dụ ngay sau khi gửi tin nhắn."</string>
     <string name="whats_new_in">"Có gì mới trong %1$s"</string>
     <string name="secret_save">"Lưu"</string>
     <string name="secret_change">"Đổi"</string>

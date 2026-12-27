@@ -1535,7 +1535,7 @@ public final class ImeCompatibilityTest {
       EditText field = focus(R.id.test_message);
       Rect rect = keyboardBounds();
       // Downwards, as with a finger that goes up Android really goes home, and the keyboard with it.
-      float x = rect.left + 1072f * rect.width() / 1179f, y = designToScreenY(rect, 2386f), far = (rect.bottom - y) * 0.8f;
+      float x = rect.left + 1072f * rect.width() / 1179f, y = designToScreenY(rect, 2396f), far = (rect.bottom - y) * 0.8f;
       for (int last : new int[] {MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_UP}) {
         long down = SystemClock.uptimeMillis();
         send(down, MotionEvent.ACTION_DOWN, new int[] {0}, x, y);
