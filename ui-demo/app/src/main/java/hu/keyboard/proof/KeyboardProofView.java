@@ -339,6 +339,32 @@ public final class KeyboardProofView extends View {
     invalidate();
   }
 
+  /**
+   * The app has changed the text of this field under a finger, as a chat does once a message is sent. A finger on the
+   * keys goes on: whoever types fast has the next one down by then.
+   *
+   * @return false where no finger is down, or where the field wants other keys now
+   */
+  public boolean goOn(
+      KeyboardLayoutMetrics.NumpadMode numpad, boolean sensitive, boolean address, String action, boolean primary) {
+    if (activePointer < 0
+        || emojiSearch
+        || numpad != numpadMode
+        || sensitive != privateEditor
+        || address != addressKeys
+        || path != null && !output.swipes()) return false;
+    // The words of the strip went with the text, and with it ends a dictation that the microphone was to stop.
+    stripSlot = -1;
+    microphoneDown = false;
+    // The window has closed the room for the accents, and a swiped word comes after another text now.
+    if (popupKey != null) output.popup(true);
+    if (swiping) output.swipeStarted();
+    primaryEnter = primary;
+    enterLabel = action;
+    invalidate();
+    return true;
+  }
+
   /** Board height in layout units for these settings: four rows, or five with the number row. */
   static float boardUnits(KeyboardSettings settings) {
     return boardUnits(settings, false);
@@ -2279,6 +2305,7 @@ public final class KeyboardProofView extends View {
     Key from = swipedFrom;
     trail.release();
     dropSwipe();
+    if (!shifted) applyCapital(); // The editor may have said something while the finger was on its way.
     if (word) {
       askForCapital();
       output.swiped(done, boardHeight, upper, caps);

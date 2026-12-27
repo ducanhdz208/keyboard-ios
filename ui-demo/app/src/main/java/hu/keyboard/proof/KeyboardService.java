@@ -457,7 +457,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     syncComposition(info);
     applyWindowTheme();
     hideSystemImeBar();
-    if (root != null) showLetters(true);
+    if (root != null && !(restarting && goOn(info))) showLetters(true);
     clipChanged();
     watchLock();
     // Back from the question about the microphone: go on with what the user wanted.
@@ -467,6 +467,18 @@ public final class KeyboardService extends InputMethodService implements Keyboar
             if (inputViewActive && !speech.active()) dictate();
           },
           300);
+  }
+
+  /** Leaves the keys as they are where a finger is on them already when an app starts its field anew. */
+  private boolean goOn(EditorInfo info) {
+    if (keyboard == null
+        || keyboard.getParent() != root
+        || !keyboard.goOn(
+            numpad(info), privateEditor(info), addressKeys(info), action(), EnterKey.primary(info, searching)))
+      return false;
+    updateShift();
+    refreshStrip();
+    return true;
   }
 
   @Override
@@ -1208,20 +1220,26 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     // Height scaling is expressed by the renderer relative to actual width, including landscape.
     if (reset) {
       EditorInfo info = getCurrentInputEditorInfo();
-      int cls = info == null ? InputType.TYPE_CLASS_TEXT : info.inputType & InputType.TYPE_MASK_CLASS;
-      KeyboardLayoutMetrics.NumpadMode numpad =
-          KeyboardLayoutMetrics.numpadMode(
-              info == null ? InputType.TYPE_CLASS_TEXT : info.inputType, searching);
-      keyboard.setFieldLayout(!searching && info != null && (email(info)
-          || (cls == InputType.TYPE_CLASS_TEXT && isSensitive(info))), searching);
+      keyboard.setFieldLayout(addressKeys(info), searching);
       keyboard.startEditor(
           capitalsAtCursor(),
-          numpad,
+          numpad(info),
           privateEditor(info),
           action(),
           EnterKey.primary(info, searching));
       refreshStrip();
     }
+  }
+
+  private KeyboardLayoutMetrics.NumpadMode numpad(EditorInfo info) {
+    return KeyboardLayoutMetrics.numpadMode(info == null ? InputType.TYPE_CLASS_TEXT : info.inputType, searching);
+  }
+
+  /** Whether the letters come with the keys of addresses and passwords. */
+  private boolean addressKeys(EditorInfo info) {
+    if (searching || info == null) return false;
+    return email(info)
+        || (info.inputType & InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_TEXT && isSensitive(info);
   }
 
   /** The strip's height; without a strip, an open accent popup borrows the same room. */

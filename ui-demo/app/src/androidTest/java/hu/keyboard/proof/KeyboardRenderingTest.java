@@ -649,7 +649,9 @@ public final class KeyboardRenderingTest {
         public void pick(String value) { told.add("pick " + value); }
         public boolean swipes() { return true; }
         public void swipeStarted() { told.add("swipe"); }
-        public void swiped(SwipePath path, float stretch, boolean capital, boolean capitals) { told.add("swiped"); }
+        public void swiped(SwipePath path, float stretch, boolean capital, boolean capitals) {
+          told.add(capital ? "swiped with a capital" : "swiped");
+        }
         public void swipeCancelled() { told.add("swipe cancelled"); }
       });
       view.setSuggestionStrip(true);
@@ -815,6 +817,59 @@ public final class KeyboardRenderingTest {
         assertEquals("", board.out());
       });
     }
+  }
+
+  /** The app has only changed the text: the finger that is down by then belongs to what comes next. */
+  @Test
+  public void aFingerGoesOnWhereTheKeysStayTheSame() {
+    var none = KeyboardLayoutMetrics.NumpadMode.NONE;
+    Board[] made = {null};
+    onMain(() -> {
+      Board board = made[0] = new Board();
+      assertFalse("No finger is down", board.view.goOn(none, false, false, "", false));
+      board.send(MotionEvent.ACTION_DOWN, board.at(S[0], S[1]));
+      assertFalse(board.view.goOn(KeyboardLayoutMetrics.NumpadMode.PLAIN, false, false, "", false));
+      assertFalse(board.view.goOn(none, true, false, "", false));
+      assertFalse(board.view.goOn(none, false, true, "", false));
+      assertTrue(board.view.goOn(none, false, false, "", false));
+      board.view.autoShift(true); // The new text begins with a capital.
+      board.send(MotionEvent.ACTION_UP, board.at(S[0], S[1]));
+      assertEquals("S", board.out());
+
+      float[] from = board.at(S[0], S[1]);
+      board.send(MotionEvent.ACTION_DOWN, from);
+      for (int i = 1; i <= 6; i++) board.send(MotionEvent.ACTION_MOVE, new float[] {from[0] + 60 * i, from[1]});
+      assertEquals("swipe", board.out());
+      assertTrue(board.view.goOn(none, false, false, "", false));
+      assertEquals("It follows another text now", "swipe", board.out());
+      board.view.autoShift(true);
+      board.send(MotionEvent.ACTION_UP, new float[] {from[0] + 360, from[1]});
+      assertEquals("swiped with a capital", board.out());
+
+      board.view.showSuggestions(new CompositionSession.Suggestions("teh", "the", List.of("ten")), "");
+      float strip = 1650 - 20;
+      board.send(MotionEvent.ACTION_DOWN, board.at(589, strip));
+      board.view.showSuggestions(CompositionSession.Suggestions.NONE, "");
+      assertTrue(board.view.goOn(none, false, false, "", false));
+      board.send(MotionEvent.ACTION_UP, board.at(589, strip));
+      assertEquals("Neither a word nor the clipboard", "", board.out());
+      board.send(MotionEvent.ACTION_DOWN, board.at(MICROPHONE[0], MICROPHONE[1]));
+      assertTrue(board.view.goOn(none, false, false, "", false));
+      board.send(MotionEvent.ACTION_UP, board.at(MICROPHONE[0], MICROPHONE[1]));
+      assertEquals("Nothing listens by surprise", "", board.out());
+
+      board.send(MotionEvent.ACTION_DOWN, board.at(E[0], E[1]));
+    });
+    SystemClock.sleep(600);
+    onMain(() -> {
+      Board board = made[0];
+      assertEquals("popup true", board.out());
+      assertTrue(board.view.goOn(none, false, false, "", false));
+      assertEquals("The accents still need their room", "popup true", board.out());
+      board.send(MotionEvent.ACTION_MOVE, board.at(E[0] + 120, E[1]));
+      board.send(MotionEvent.ACTION_UP, board.at(E[0] + 120, E[1]));
+      assertTrue(board.out().matches("[èéêëēėę]popup false"));
+    });
   }
 
   @Test

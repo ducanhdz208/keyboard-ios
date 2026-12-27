@@ -115,7 +115,8 @@ and tries again at the next copy or when the list is opened (`ClipboardFile.reco
 Fast typing: when a second finger comes down, `KeyboardProofView` first finishes what the first one is on, be it a key,
 a swipe or a suggestion. The editor's answer whether a capital comes next may arrive while the next letter is down
 already, and still counts for it. The microphone and the globe act on release, since the gestures of the phone begin at the
-bottom edge as well.
+bottom edge as well. An app that changes its text, as a chat does once a message is sent, starts its field anew, often
+under a finger that is down by then: where the field wants the same keys, `KeyboardProofView.goOn` lets that finger finish.
 
 English and Vietnamese each remember their own layout. The globe goes through the languages
 chosen in settings, in the order shown there. Android keeps a language of its own for the keyboard and

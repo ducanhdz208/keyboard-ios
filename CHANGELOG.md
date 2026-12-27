@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.4 — 2026-12-27
+
+- **Letters are no longer lost when an app changes its text.** A chat empties its field once a message is sent, and some fields group a card number while you type. The key that your finger was on at that moment did not count, and neither did a word that you were swiping. Now your finger finishes what it began.
+- **A swiped word gets its capital** also where an app is slow to say that a sentence begins.
+
 ## 1.7.3 — 2026-12-27
 
 - **Nothing is copied to a new phone.** Setting one up from the old phone could take the app's settings and files along, although its backup was off. On a new phone you now choose your settings again.

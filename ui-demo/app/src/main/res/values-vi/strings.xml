@@ -181,7 +181,7 @@
     <string name="update_confirm">"Xác nhận trong hộp thoại Android"</string>
     <string name="update_failed">"Hãy thử lại sau"</string>
     <string name="update_offline">"Không kết nối được GitHub"</string>
-    <string name="whats_new">"Sửa lỗi và riêng tư hơn.\n\n• Chuyển sang máy mới, dữ liệu của bàn phím không còn bị chép theo. Bạn chọn lại cài đặt trên máy đó.\n• Ngắt đọc chính tả giữa chừng là micro tắt ngay.\n• Bảng nhớ tạm và API key không còn bị mất khi phần mã hóa của Android đang bận.\n• Vuốt lên từ dưới bàn phím không còn gõ nhầm chữ.\n• Gợi ý đến muộn không còn thay mất đoạn chữ bạn đang chọn.\n• Tìm được emoji bằng “crêpe”, “café”, và chọn màu da xong là về đúng chỗ cũ."</string>
+    <string name="whats_new">"Gõ nhanh không còn mất chữ.\n\n• Trước đây, nếu ứng dụng đổi nội dung đúng lúc ngón tay bạn đang ở trên phím, phím đó bị bỏ qua, ví dụ ngay sau khi gửi tin nhắn hoặc khi nhập số thẻ. Giờ thì phím đó được tính.\n• Từ đang vuốt và phím xóa đang giữ cũng không bị ngắt giữa chừng.\n\nCó từ 1.7.3:\n\n• Chuyển sang máy mới, dữ liệu của bàn phím không còn bị chép theo. Bạn chọn lại cài đặt trên máy đó.\n• Ngắt đọc chính tả giữa chừng là micro tắt ngay.\n• Vuốt lên từ dưới bàn phím không còn gõ nhầm chữ."</string>
     <string name="whats_new_in">"Có gì mới trong %1$s"</string>
     <string name="secret_save">"Lưu"</string>
     <string name="secret_change">"Đổi"</string>

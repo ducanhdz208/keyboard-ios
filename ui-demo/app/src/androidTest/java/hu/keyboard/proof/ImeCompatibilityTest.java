@@ -8,9 +8,10 @@ import android.app.Instrumentation;
 import android.content.*;
 import android.graphics.Rect;
 import android.os.*;
+import android.text.InputType;
 import android.view.*;
 import android.view.accessibility.*;
-import android.view.inputmethod.InputMethodManager;
+import android.view.inputmethod.*;
 import android.widget.EditText;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -175,13 +176,7 @@ public final class ImeCompatibilityTest {
             + ", active=" + context.getSystemService(InputMethodManager.class).isActive(field));
       });
       System.out.println("Editor connection timeout: " + state.get());
-      try {
-        System.out.println(shell("dumpsys input_method"));
-        System.out.println(shell("dumpsys window windows"));
-        shell("screencap -p /sdcard/Download/ime-compat/editor-connect-failed.png");
-      } catch (IOException diagnosticFailure) {
-        System.out.println("Could not capture editor diagnostics: " + diagnosticFailure);
-      }
+      printScreen("editor-connect-failed");
       fail("Editor did not connect to the input method: " + state.get());
     }
     waitForSteadyKeyboard();
@@ -244,29 +239,43 @@ public final class ImeCompatibilityTest {
   }
 
   private AccessibilityNodeInfo imeNode(String text) {
-    long deadline = SystemClock.uptimeMillis() + 8000;
-    do {
-      for (AccessibilityWindowInfo window : instrumentation.getUiAutomation().getWindows()) {
-        if (window.getType() != AccessibilityWindowInfo.TYPE_INPUT_METHOD) continue;
-        AccessibilityNodeInfo node = findNode(window.getRoot(), text);
-        if (node != null) return node;
-      }
-      SystemClock.sleep(50);
-    } while (SystemClock.uptimeMillis() < deadline);
-    throw new AssertionError("IME node not found: " + text);
+    return node(AccessibilityWindowInfo.TYPE_INPUT_METHOD, "IME", text);
   }
 
   private AccessibilityNodeInfo appNode(String text) {
-    long deadline = SystemClock.uptimeMillis() + 8000;
+    return node(AccessibilityWindowInfo.TYPE_APPLICATION, "Application", text);
+  }
+
+  private AccessibilityNodeInfo node(int type, String owner, String text) {
+    long start = SystemClock.uptimeMillis(), renew = start + 2000;
     do {
       for (AccessibilityWindowInfo window : instrumentation.getUiAutomation().getWindows()) {
-        if (window.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+        if (window.getType() != type) continue;
         AccessibilityNodeInfo node = findNode(window.getRoot(), text);
         if (node != null) return node;
       }
+      if (Build.VERSION.SDK_INT >= 34 && SystemClock.uptimeMillis() >= renew) {
+        // What a test knows of the windows is a copy, which may have missed the last change.
+        instrumentation.getUiAutomation().clearCache();
+        renew += 2000;
+      }
       SystemClock.sleep(50);
-    } while (SystemClock.uptimeMillis() < deadline);
-    throw new AssertionError("Application node not found: " + text);
+    } while (SystemClock.uptimeMillis() < start + 8000);
+    printScreen("node-not-found");
+    throw new AssertionError(owner + " node not found: " + text);
+  }
+
+  /** For the report of a test that fails: what is on the screen, and what Android thinks is there. */
+  private void printScreen(String name) {
+    System.out.println("Windows of the test: " + instrumentation.getUiAutomation().getWindows());
+    try {
+      System.out.println(shell("dumpsys input_method"));
+      System.out.println(shell("dumpsys window windows"));
+      shell("mkdir -p /sdcard/Download/ime-compat");
+      shell("screencap -p /sdcard/Download/ime-compat/" + name + ".png");
+    } catch (IOException failed) {
+      System.out.println("Could not capture diagnostics: " + failed);
+    }
   }
 
   private Rect keyboardBounds() {
@@ -782,6 +791,11 @@ public final class ImeCompatibilityTest {
 
   /** @param low how far below the middle of the first key the finger comes down, in units of the layout */
   private void swipe(String keys, float low) throws Exception {
+    swipe(keys, low, () -> {});
+  }
+
+  /** @param halfway what happens while the finger is on its way */
+  private void swipe(String keys, float low, Runnable halfway) throws Exception {
     float[] x = new float[keys.length()], y = new float[keys.length()];
     Rect rect = keyboardBounds();
     for (int i = 0; i < keys.length(); i++) {
@@ -810,6 +824,7 @@ public final class ImeCompatibilityTest {
       event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
       assertTrue("Touch injection rejected", instrumentation.getUiAutomation().injectInputEvent(event, true));
       event.recycle();
+      if (i == steps / 2) halfway.run();
       SystemClock.sleep(Math.max(0, down + 10L * i - SystemClock.uptimeMillis()));
     }
     instrumentation.waitForIdleSync();
@@ -1069,7 +1084,7 @@ public final class ImeCompatibilityTest {
     org.junit.Assume.assumeNotNull(other);
     for (int i = 0; i < 3; i++) {
       EditText field = focusInVietnamese();
-      instrumentation.runOnMainSync(() -> field.setText(""));
+      write(field, "");
       type("zorblax");
       shell("ime set " + quote(other));
       SystemClock.sleep(700);
@@ -1077,9 +1092,110 @@ public final class ImeCompatibilityTest {
       SystemClock.sleep(700);
     }
     EditText field = focus(R.id.test_message);
-    instrumentation.runOnMainSync(() -> field.setText(""));
+    write(field, "");
     type("a");
     expect(field, "a");
+  }
+
+  /** A field that knows when the keyboard has started anew in it: it asks for the capitals at the cursor then. */
+  private static final class AppField extends EditText {
+    private final AtomicInteger asked = new AtomicInteger();
+
+    AppField(Context context) {
+      super(context);
+      setId(View.generateViewId());
+      setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+    }
+
+    @Override
+    public InputConnection onCreateInputConnection(EditorInfo info) {
+      return new InputConnectionWrapper(super.onCreateInputConnection(info), false) {
+        @Override
+        public int getCursorCapsMode(int modes) {
+          asked.incrementAndGet();
+          return super.getCursorCapsMode(modes);
+        }
+      };
+    }
+  }
+
+  /** The app writes something else into its field, and the keyboard has heard of it. */
+  private void rewrite(AppField field, String text) {
+    AtomicInteger before = new AtomicInteger();
+    instrumentation.runOnMainSync(() -> {
+      before.set(field.asked.get());
+      field.setText(text);
+      field.setSelection(field.length());
+    });
+    await("the keyboard in the new text", () -> field.asked.get() > before.get());
+    instrumentation.waitForIdleSync();
+  }
+
+  private AppField appField() {
+    AtomicReference<AppField> made = new AtomicReference<>();
+    instrumentation.runOnMainSync(() -> {
+      made.set(new AppField(activity));
+      activity.setContentView(made.get());
+    });
+    focus(made.get().getId());
+    return made.get();
+  }
+
+  /** Holds a key down while something else happens, and lets go of it so far to the right. */
+  private void holding(String label, float slide, Runnable meanwhile) throws Exception {
+    Rect rect = keyboardBounds();
+    float[] key = middle(label);
+    float x = rect.left + key[0] * rect.width() / 1179f, y = designToScreenY(rect, key[1]);
+    long down = SystemClock.uptimeMillis();
+    send(down, MotionEvent.ACTION_DOWN, new int[] {0}, x, y);
+    meanwhile.run();
+    x += slide * rect.width() / 1179f;
+    if (slide != 0) send(down, MotionEvent.ACTION_MOVE, new int[] {0}, x, y);
+    send(down, MotionEvent.ACTION_UP, new int[] {0}, x, y);
+    instrumentation.waitForIdleSync();
+  }
+
+  /**
+   * A chat empties its field once a message is sent, and other apps put what is typed into a form of their own. Whoever
+   * types fast has the next key down by then.
+   */
+  @Test
+  public void aFingerGoesOnWhileTheAppChangesItsText() throws Exception {
+    prefs.edit().putBoolean("auto_caps", true).commit();
+    AppField field = appField();
+    type("ok");
+    expect(field, "Ok");
+    holding("B", 0, () -> rewrite(field, ""));
+    expect(field, "B");
+    type("c");
+    expect(field, "Bc");
+    // The accents that a held key has opened stay open too.
+    holding("E", 120, () -> {
+      SystemClock.sleep(700);
+      rewrite(field, "caf");
+    });
+    assertTrue(field.getText().toString(), field.getText().toString().matches("caf[èéêëēėę]"));
+    // And Backspace goes on until it is let go of.
+    String another = "one two three four five six seven";
+    rewrite(field, "eight nine ten eleven twelve");
+    holding("delete", 0, () -> {
+      SystemClock.sleep(500);
+      rewrite(field, another);
+      await("more to go", () -> field.length() < another.length() - 4);
+    });
+  }
+
+  @Test
+  public void aSwipeGoesOnWhileTheAppChangesItsText() throws Exception {
+    prefs.edit().putBoolean("auto_caps", true).putBoolean("learn_typing", false).commit();
+    AppField field = appField();
+    swipe("hello"); // The words may still be loading.
+    for (int i = 0; i < 100 && field.length() == 0; i++) SystemClock.sleep(100);
+    expect(field, "Hello");
+    swipe("keyboard", 0, () -> rewrite(field, ""));
+    expect(field, "Keyboard");
+    swipe("hello", 0, () -> rewrite(field, "Well"));
+    expect(field, "Well hello");
   }
 
   /** The top edge of the space bar, straight below N. */
