@@ -34,7 +34,7 @@ final class EmojiSearchPanel extends LinearLayout {
     setOrientation(VERTICAL);
     setWillNotDraw(false);
     int margin = px(12);
-    setPadding(margin, px(11), margin, px(4));
+    setPadding(margin, px(11), margin, 0);
 
     field = new SearchField(context, dark);
     field.setSingleLine();

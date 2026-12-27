@@ -1085,8 +1085,9 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
   /** The strip's height; without a strip, an open accent popup borrows the same room. */
   private int extraHeight(int board) {
-    boolean room = popupVisible || (keyboard != null && keyboard.stripVisible());
-    return room ? stripPixels(board) : 0;
+    if (popupVisible || (!searching && keyboard != null && keyboard.stripVisible())) return stripPixels(board);
+    // EmojiSearchPanel already gives the margin above the top row; drop the board's own top gap.
+    return searching ? -Math.round(board * KeyboardProofView.TOP_GAP / boardUnits()) : 0;
   }
 
   @Override

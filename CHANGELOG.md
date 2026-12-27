@@ -6,6 +6,7 @@
   settings and the tools that generate the layout and emoji catalog. The existing keyboard selection
   and preferences carry over.
 - Redrew the emoji controls and delete key and revised English interface text.
+- Evened out the spacing below the emoji search results row, and updated the Animals & Nature (paw) and Flags tab icons.
 - Removed the bundled LatinIME decoder and binary dictionary. English correction uses the app’s
   own tables. If they fail to load, typing continues without English suggestions.
 - Open-source licenses now lists each component with its source and license in a single column.

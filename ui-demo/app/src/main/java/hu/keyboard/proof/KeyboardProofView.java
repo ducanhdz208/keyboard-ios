@@ -22,7 +22,7 @@ public final class KeyboardProofView extends View {
   /** The suggestion strip above the board; it also uses the board's top margin below it. */
   static final float STRIP = 58;
   /** From the top of the board, below the strip, to its first keys. */
-  private static final float TOP_GAP = 78;
+  static final float TOP_GAP = 78;
   /** Height the optional number row adds: square keys as wide as the letter keys plus a row gap. */
   static final float NUMBER_ROW = 130;
   /** Height of the four letter rows in layout units; the number row adds {@link #NUMBER_ROW}. */
@@ -1404,7 +1404,8 @@ public final class KeyboardProofView extends View {
     if (!hasKeyPreview(k)) return null;
     RectF key = k.rect;
     float height = key.height();
-    float ceiling = boardTop() - (stripVisible() ? STRIP : 0) + (stripVisible() ? 10f : 6f);
+    float visibleTop = scale > 0 ? boardY(0) : boardTop();
+    float ceiling = Math.max(boardTop() - (stripVisible() ? STRIP : 0), visibleTop) + (stripVisible() ? 10f : 6f);
     float top = Math.max(ceiling, key.top - height * 1.42f);
     float shoulderTop = Math.max(key.top - height * 0.35f, top + height * 0.8f);
     float shoulderBottom = Math.min(shoulderTop + height * 0.44f, key.bottom - height * 0.3f);
