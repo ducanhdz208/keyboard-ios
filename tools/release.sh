@@ -18,6 +18,8 @@ tag="v$version"
 apk="release/Keyboard-iOS-$version.apk"
 repository="ducanhdz208/keyboard-ios"
 page="https://github.com/$repository"
+remote="$(git remote -v | awk -v r="$repository" '$2 ~ r "(\\.git)?$" {print $1; exit}')"
+remote="${remote:-origin}"
 
 echo "== $tag (versionCode $code): checking the repository"
 command -v gh >/dev/null || stop "the GitHub command line tool is missing: brew install gh && gh auth login"
@@ -28,9 +30,9 @@ export ANDROID_HOME="${sdk:-$HOME/Library/Android/sdk}"
 apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
 [[ -x "$apksigner" ]] || stop "the Android SDK in $ANDROID_HOME lacks build-tools 36.0.0; see docs/BUILD.md"
 [[ -z "$(git status --porcelain)" ]] || stop "there are uncommitted changes; see git status"
-git fetch --quiet origin
-git merge-base --is-ancestor origin/main HEAD || stop "this branch lacks commits that are on main: git merge origin/main"
-[[ -z "$(git ls-remote origin "refs/tags/$tag")" ]] || stop "$tag is already on GitHub; raise versionName and versionCode"
+git fetch --quiet "$remote"
+git merge-base --is-ancestor "$remote/main" HEAD || stop "this branch lacks commits that are on main: git merge $remote/main"
+[[ -z "$(git ls-remote "$remote" "refs/tags/$tag")" ]] || stop "$tag is already on GitHub; raise versionName and versionCode"
 changes="$(awk -v v="$version" '/^## /{on = ($2 == v); next} on' CHANGELOG.md)"
 [[ -n "$changes" ]] || stop "CHANGELOG.md has no section for $version"
 grep -q "Keyboard-iOS-$version.apk" README.md || stop "README.md still names another APK version"
@@ -104,7 +106,7 @@ read -r -p "Publish $tag now? [y/N] " answer
 [[ "$(git rev-parse --short=7 HEAD)" == "$commit" ]] || stop "the branch changed in the meantime; run this again"
 [[ "$(git branch --show-current)" == main ]] || git fetch --quiet . HEAD:main
 git tag -f "$tag" >/dev/null
-git push origin HEAD:refs/heads/main "refs/tags/$tag" # In full, as a branch may be called like the tag.
+git push "$remote" HEAD:refs/heads/main "refs/tags/$tag" # In full, as a branch may be called like the tag.
 gh release create "$tag" "$apk" release/update.json --repo "$repository" --title "$tag" --notes-file "$notes" --verify-tag ||
   stop "main and $tag are pushed, but there is no release yet; add one with $apk and release/update.json at $page/releases/new?tag=$tag"
 # Drafts are seen by the owner alone. Their files and tags stay: gh release edit v1.2.3 --draft=false
