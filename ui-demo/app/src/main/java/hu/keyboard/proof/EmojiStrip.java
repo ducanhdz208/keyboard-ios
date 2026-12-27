@@ -93,7 +93,7 @@ final class EmojiStrip extends View {
     sections = value;
     scroller.forceFinished(true);
     offset = 0;
-    current = -1;
+    current = pendingSection = -1;
     layoutSections();
     invalidate();
     contentChanged();
@@ -102,7 +102,7 @@ final class EmojiStrip extends View {
   /** Jumps (animated when already shown) so the section starts at the left edge. */
   void showSection(int index, boolean animate) {
     if (index < 0 || index >= sections.size()) return;
-    if (getWidth() == 0) {
+    if (!laidOut()) {
       pendingSection = index;
       return;
     }
@@ -122,9 +122,15 @@ final class EmojiStrip extends View {
     setCurrent(index);
   }
 
+  /** Whether every section has its place. Before the first layout, or in a view without any height, none has. */
+  private boolean laidOut() {
+    return starts.length == sections.size() && cellW > 0 && cellH > 0;
+  }
+
   private void layoutSections() {
+    starts = new float[0];
     if (getWidth() == 0 || getHeight() == 0) return;
-    float grid = getHeight() - header;
+    float grid = Math.max(1, getHeight() - header);
     // Four rows match the iOS emoji keyboard in portrait; short landscape panels use three.
     rows = grid < dp(145) ? 3 : 4;
     cellH = grid / rows;
@@ -190,6 +196,20 @@ final class EmojiStrip extends View {
     }
   }
 
+  /** How far the strip has scrolled, to come back to with {@link #goTo}. */
+  float place() {
+    return offset;
+  }
+
+  void goTo(float place) {
+    if (!laidOut()) return;
+    scroller.forceFinished(true);
+    jumping = false;
+    offset = clamp(place);
+    scrolled(false);
+    invalidate();
+  }
+
   private void setCurrent(int index) {
     if (index == current) return;
     current = index;
@@ -199,7 +219,7 @@ final class EmojiStrip extends View {
   @Override
   protected void onDraw(Canvas canvas) {
     super.onDraw(canvas);
-    if (sections.isEmpty() || cellW == 0) return;
+    if (sections.isEmpty() || !laidOut()) return;
     Paint.FontMetrics m = emojiPaint.getFontMetrics();
     float baseline = -(m.ascent + m.descent) / 2;
     for (int s = 0; s < sections.size(); s++) {
@@ -232,9 +252,9 @@ final class EmojiStrip extends View {
 
   /** The emoji under a point, or null. */
   private EmojiCatalog.Entry at(float px, float py) {
-    if (py < header) return null;
+    if (py < header || !laidOut()) return null;
     int row = (int) ((py - header) / cellH);
-    if (row >= rows) return null;
+    if (row < 0 || row >= rows) return null;
     float x = px + offset;
     for (int s = 0; s < sections.size(); s++) {
       List<EmojiCatalog.Entry> items = sections.get(s).items();
@@ -324,6 +344,7 @@ final class EmojiStrip extends View {
   protected void onDetachedFromWindow() {
     removeCallbacks(longPress);
     scroller.forceFinished(true);
+    recycle();
     super.onDetachedFromWindow();
   }
 
@@ -349,7 +370,7 @@ final class EmojiStrip extends View {
 
   /** The emoji's rectangle in this view, or null when it is not on screen. */
   private RectF bounds(int section, int index) {
-    if (section >= sections.size() || index >= sections.get(section).items().size()) return null;
+    if (!laidOut() || section >= sections.size() || index >= sections.get(section).items().size()) return null;
     float x = starts[section] - offset + (index / rows) * cellW, y = header + (index % rows) * cellH;
     if (x + cellW <= 0 || x >= getWidth()) return null;
     return new RectF(x, y, x + cellW, y + cellH);
@@ -368,7 +389,7 @@ final class EmojiStrip extends View {
             host.setScrollable(true);
             if (offset > 0) host.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD);
             if (offset < maxOffset) host.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD);
-            for (int s = 0; s < sections.size(); s++)
+            for (int s = 0; laidOut() && s < sections.size(); s++)
               for (int i = 0; i < sections.get(s).items().size(); i++) {
                 RectF r = bounds(s, i);
                 if (r != null) host.addChild(EmojiStrip.this, id(s, i));

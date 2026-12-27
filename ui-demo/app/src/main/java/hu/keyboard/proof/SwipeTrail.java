@@ -85,7 +85,7 @@ final class SwipeTrail {
 
   void clear() {
     size = 0;
-    down = false;
+    down = guessed = false;
   }
 
   /** Whether there is anything to draw now, and so again in the next frame. */

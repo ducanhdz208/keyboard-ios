@@ -62,9 +62,18 @@ public final class EnterKeyTest {
       assertEquals(4242, EnterKey.action(info));
       assertTrue(EnterKey.primary(info, false));
     }
-    assertEquals("Whatever its number", 0, EnterKey.action(editor(EditorInfo.IME_ACTION_DONE, "Post", 0)));
     assertFalse(EnterKey.primary(editor(EditorInfo.IME_ACTION_NEXT, "Onward", 7), false));
     EditorInfo blank = editor(EditorInfo.IME_ACTION_SEARCH, " ", 4242);
     assertEquals("Without a name it is none", EditorInfo.IME_ACTION_SEARCH, EnterKey.action(blank));
+  }
+
+  /** android:imeOptions="actionSend" with android:imeActionLabel="Post", and no android:imeActionId. */
+  @Test public void aNameWithoutANumberLeavesTheActionAsItIs() {
+    for (int action : new int[] {EditorInfo.IME_ACTION_SEND, EditorInfo.IME_ACTION_DONE, EditorInfo.IME_ACTION_PREVIOUS}) {
+      EditorInfo info = editor(action, "Post", 0);
+      assertTrue(EnterKey.acts(info));
+      assertEquals(action, EnterKey.action(info));
+    }
+    assertEquals(EditorInfo.IME_ACTION_UNSPECIFIED, EnterKey.action(editor(EditorInfo.IME_ACTION_UNSPECIFIED, "Post", 0)));
   }
 }

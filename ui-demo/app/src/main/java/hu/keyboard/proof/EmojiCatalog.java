@@ -5,6 +5,7 @@ import android.content.Context;
 import android.graphics.Typeface;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.util.*;
 import org.json.*;
 
@@ -20,10 +21,10 @@ public final class EmojiCatalog {
     /** The code of a flag's country, "us", and a short name that people use for it, "usa"; else "". */
     private final String country, nickname;
     /**
-     * The keywords as "|one|two words|": the English ones, and those of the last other language that was searched,
-     * as written and plain. They are kept, as a search may go from one language to the other at every key.
+     * The keywords as "|one|two words|", as written and plain: the English ones, and those of the last other language
+     * that was searched. They are kept, as a search may go from one language to the other at every key.
      */
-    private String english, ownLanguage, own, ownPlain;
+    private String english, englishPlain, ownLanguage, own, ownPlain;
 
     Entry(JSONObject value) {
       this(
@@ -74,7 +75,10 @@ public final class EmojiCatalog {
 
     /** How well the keywords fit a search, 0 best, or {@link #NO}. */
     int rank(Search search) {
-      if (english == null) english = normalize(listed(name + " | " + kw.getOrDefault("en", "")));
+      if (english == null) {
+        english = listed(name + " | " + kw.getOrDefault("en", ""));
+        englishPlain = normalize(english);
+      }
       if (!search.english && !search.language.equals(ownLanguage)) {
         own = listed(kw.getOrDefault(search.language, ""));
         ownPlain = normalize(own);
@@ -83,9 +87,15 @@ public final class EmojiCatalog {
       if (search.text.isEmpty() || emoji.equals(search.text) || name.equalsIgnoreCase(search.text)
           || search.text.equals(nickname)) return 0;
       int rank = fit(search.english ? english : own, search.text);
-      if (rank < NO || search.marked) return rank;
+      if (rank < NO) return rank;
+      if (search.marked) {
+        // Who types in English writes "cafe" as well as "café". The beginning of a word is not enough: "chó" is no
+        // chocolate, but a word of another language.
+        int plain = search.english && search.typed ? fit(englishPlain, search.plain) : NO;
+        return plain <= WHOLE ? plain : NO;
+      }
       if (!search.english) rank = Math.min(rank, FITS + fit(ownPlain, search.plain));
-      rank = Math.min(rank, 2 * FITS + fit(english, search.plain));
+      rank = Math.min(rank, 2 * FITS + fit(englishPlain, search.plain));
       // Behind all words that begin so: "do" is for dogs before it is for the Dominican Republic.
       if (search.plain.equals(country)) rank = Math.min(rank, 3 * FITS - 1);
       return Math.min(rank, NO);
@@ -93,7 +103,7 @@ public final class EmojiCatalog {
 
     /** Whether the letters stand anywhere in the keywords, also inside a word. */
     boolean holds(Search search) {
-      return (!search.english && ownPlain.contains(search.plain)) || english.contains(search.plain);
+      return (!search.english && ownPlain.contains(search.plain)) || englishPlain.contains(search.plain);
     }
 
     /**
@@ -128,21 +138,26 @@ public final class EmojiCatalog {
   /** Countries that go by other letters than those of their flags. */
   private static final Map<String, String> NICKNAMES = Map.of("us", "usa", "gb", "uk", "ae", "uae");
 
-  /** The number of ways to fit the keywords of one kind, and the rank of no fit at all. */
-  private static final int FITS = 7, NO = 100;
+  /** The number of ways to fit the keywords of one kind, the last of them for whole words, and the rank of no fit. */
+  private static final int FITS = 7, WHOLE = 4, NO = 100;
 
   /** A search as typed and without marks. Marks say which word is meant, so then only those count. */
   static final class Search {
     final String text, plain, language;
-    final boolean marked, english;
+    final boolean marked, english, typed;
 
-    Search(String typed, String language) {
+    /** @param own whether it was typed in this language. In another one Telex may have made "heảt" of "heart". */
+    Search(String query, String language, boolean own) {
       this.language = language.split("[-_]")[0].toLowerCase(Locale.ROOT);
       english = this.language.equals("en");
+      typed = own;
       StringBuilder words = new StringBuilder();
       // The bar parts the keywords from each other.
-      for (String word : typed.replace('|', ' ').trim().toLowerCase(Locale.ROOT).split("\\s+"))
-        words.append(words.length() == 0 ? "" : " ").append(VietnameseModel.normalize(word));
+      for (String word : query.replace('|', ' ').trim().toLowerCase(Locale.ROOT).split("\\s+"))
+        words
+            .append(words.length() == 0 ? "" : " ")
+            // Only Vietnamese moves a tone to its usual place: "réunion" is no "reúnion".
+            .append(english ? Normalizer.normalize(word, Normalizer.Form.NFC) : VietnameseModel.normalize(word));
       text = words.toString();
       plain = normalize(text);
       marked = !plain.equals(text);
@@ -258,13 +273,16 @@ public final class EmojiCatalog {
   static List<Entry> search(List<Entry> among, String query, String language, List<String> languages) {
     List<Entry> found = search(among, query, language);
     for (String other : languages)
-      if (found.isEmpty() && !other.equals(language)) found = search(among, query, other);
+      if (found.isEmpty() && !other.equals(language)) found = search(among, new Search(query, other, false));
     return found;
   }
 
   /** The emoji that a search is for, the best first and otherwise in their usual order. */
   static List<Entry> search(List<Entry> among, String query, String language) {
-    Search search = new Search(query, language);
+    return search(among, new Search(query, language, true));
+  }
+
+  private static List<Entry> search(List<Entry> among, Search search) {
     List<List<Entry>> ranks = new ArrayList<>();
     for (int i = 0; i < 3 * FITS; i++) ranks.add(new ArrayList<>());
     for (Entry item : among) {

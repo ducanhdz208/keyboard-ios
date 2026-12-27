@@ -104,27 +104,27 @@ final class TapHabit {
     return out.toString();
   }
 
-  /** Reads back what {@link #save} wrote; damaged text leaves the habit empty. */
+  /** Adds what {@link #save} wrote to the taps since then; damaged text adds nothing. */
   void load(String saved) {
-    clear();
+    double[][] read = new double[KEYS + 2][];
     try {
       String[] lines = saved.split("\n");
-      for (int i = -1; i <= KEYS; i++) {
-        String[] values = lines[i + 1].split(" ");
-        double a = number(values[0]), b = number(values[1]);
-        if (i < 0) {
-          wideX = a;
-          wideY = b;
-          continue;
-        }
-        count[i] = a;
-        sumX[i] = b;
-        sumY[i] = number(values[2]);
+      for (int i = 0; i < read.length; i++) {
+        String[] values = lines[i].split(" ");
+        read[i] = new double[i == 0 ? 2 : 3];
+        for (int k = 0; k < read[i].length; k++) read[i][k] = number(values[k]);
       }
-      shift = null;
     } catch (RuntimeException damaged) {
-      clear();
+      return;
     }
+    wideX += read[0][0];
+    wideY += read[0][1];
+    for (int i = 0; i <= KEYS; i++) {
+      count[i] += read[i + 1][0];
+      sumX[i] += read[i + 1][1];
+      sumY[i] += read[i + 1][2];
+    }
+    shift = null;
   }
 
   private static double number(String value) {

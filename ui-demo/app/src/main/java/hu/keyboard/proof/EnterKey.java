@@ -16,9 +16,12 @@ final class EnterKey {
             && action != EditorInfo.IME_ACTION_UNSPECIFIED;
   }
 
-  /** What it asks for: one of Android's actions, or one that the app has a name and a number of its own for. */
+  /**
+   * What it asks for: one of Android's actions, or one that the app has a name and a number of its own for. With a
+   * name alone the app only calls one of Android's differently.
+   */
   static int action(EditorInfo info) {
-    return named(info) ? info.actionId : info.imeOptions & EditorInfo.IME_MASK_ACTION;
+    return named(info) && info.actionId != 0 ? info.actionId : info.imeOptions & EditorInfo.IME_MASK_ACTION;
   }
 
   /** Whether the app gives the key a label of its own. */

@@ -1572,4 +1572,171 @@ public final class ImeCompatibilityTest {
     assertTrue(imeNode("❤️").performAction(AccessibilityNodeInfo.ACTION_CLICK));
     expect(message, "❤️");
   }
+
+  /** The keyboard has all it needs, and only the recognizer may not listen. Asking for it anew once went on for ever. */
+  @Test
+  public void aRecognizerThatMayNotListenIsNotAskedAgainAndAgain() throws Exception {
+    // The recognizers that came with the emulator would step in.
+    String[] others = {"com.google.android.as", "com.google.android.tts"};
+    var asked = new Instrumentation.ActivityMonitor(MicPermissionActivity.class.getName(), null, false);
+    try {
+      for (String other : others) shell("pm disable-user --user 0 " + quote(other));
+      withSyntheticSpeech(() -> {
+        shell("settings put global " + quote(SyntheticRecognitionService.REFUSES) + " 1");
+        instrumentation.addMonitor(asked);
+        EditText field = focus(R.id.test_message);
+        tap(1072, 2436);
+        SystemClock.sleep(3000);
+        assertEquals("The question about the microphone came up", 0, asked.getHits());
+        type("ok");
+        expect(field, "ok");
+        shell("settings put global " + quote(SyntheticRecognitionService.REFUSES) + " 0");
+        tap(1072, 2436);
+        expect(field, "ok próba");
+      });
+    } finally {
+      instrumentation.removeMonitor(asked);
+      shell("settings delete global " + quote(SyntheticRecognitionService.REFUSES));
+      for (String other : others) shell("pm enable --user 0 " + quote(other));
+    }
+  }
+
+  /** android:imeOptions="actionSearch" with a label of the app's, but no number for it. */
+  @Test
+  public void aLabelAloneKeepsTheActionOfTheField() throws Exception {
+    EditText search = activity.findViewById(R.id.test_search);
+    AtomicInteger asked = new AtomicInteger(-1);
+    instrumentation.runOnMainSync(() -> {
+      search.setImeActionLabel("Post", 0);
+      search.setOnEditorActionListener((view, action, event) -> {
+        asked.set(action);
+        return true;
+      });
+    });
+    focus(R.id.test_search);
+    key("return", false);
+    await("the action", () -> asked.get() >= 0);
+    assertEquals(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH, asked.get());
+  }
+
+  /** A finger on its way over the letters, which Android then takes for something of its own. */
+  private void beginSwipe(int last) throws Exception {
+    Rect rect = keyboardBounds();
+    float[] from = middle("S"), to = middle("K");
+    float unit = rect.width() / 1179f, y = designToScreenY(rect, from[1]);
+    long down = SystemClock.uptimeMillis();
+    send(down, MotionEvent.ACTION_DOWN, new int[] {0}, rect.left + from[0] * unit, y);
+    for (int i = 1; i <= 12; i++) {
+      send(down, MotionEvent.ACTION_MOVE, new int[] {0}, rect.left + (from[0] + (to[0] - from[0]) * i / 12) * unit, y);
+      SystemClock.sleep(15);
+    }
+    send(down, last, new int[] {0}, rect.left + to[0] * unit, y);
+    instrumentation.waitForIdleSync();
+  }
+
+  @Test
+  public void aSwipeThatIsTakenAwayWritesNothingAtAll() throws Exception {
+    prefs.edit().putBoolean("autocorrect", true).putBoolean("suggestions", true).putBoolean("learn_typing", false).commit();
+    EditText field = focus(R.id.test_message);
+    typeUntil(field, "teh ", "the "); // The words are there, so the open one below would be corrected.
+    write(field, "");
+    type("teh");
+    SystemClock.sleep(400);
+    assertEquals("The word is open", 0, composingStart(field));
+    beginSwipe(MotionEvent.ACTION_CANCEL);
+    SystemClock.sleep(400);
+    expect(field, "teh");
+    assertEquals("And stays so", 0, composingStart(field));
+    type("m");
+    expect(field, "tehm");
+    write(field, "");
+    type("teh");
+    SystemClock.sleep(400);
+    swipe("cat");
+    expect(field, "the cat");
+  }
+
+  /** As fast as the emulator takes them: all of it has to be over in less time than a double space may take. */
+  private void tapQuickly(String... labels) throws Exception {
+    Rect rect = keyboardBounds();
+    float unit = rect.width() / 1179f;
+    List<float[]> places = new ArrayList<>();
+    for (String label : labels) {
+      float[] middle = middle(label);
+      places.add(new float[] {rect.left + middle[0] * unit, designToScreenY(rect, middle[1])});
+    }
+    for (float[] place : places) {
+      long down = SystemClock.uptimeMillis();
+      send(down, MotionEvent.ACTION_DOWN, new int[] {0}, place);
+      send(down, MotionEvent.ACTION_UP, new int[] {0}, place);
+    }
+    instrumentation.waitForIdleSync();
+  }
+
+  @Test
+  public void onlyTwoSpacesInARowMakeAPeriod() throws Exception {
+    prefs.edit().putBoolean("double_space", true).commit();
+    EditText field = focus(R.id.test_message);
+    write(field, "hi");
+    boolean quick = false;
+    for (int i = 0; i < 5 && !quick; i++) {
+      write(field, "hi");
+      tapQuickly("space", "space");
+      SystemClock.sleep(200);
+      quick = "hi. ".contentEquals(field.getText());
+    }
+    assumeTrue("This emulator is too slow for a double space", quick);
+    write(field, "hi");
+    tapQuickly("space", "A", "delete", "space");
+    expect(field, "hi  ");
+    write(field, "hi");
+    tapQuickly("space", "delete", "space");
+    expect(field, "hi ");
+    write(field, "hi");
+    tapQuickly("space", "return", "space");
+    SystemClock.sleep(200);
+    assertFalse(field.getText().toString(), field.getText().toString().contains("."));
+    write(field, "hi");
+    tapQuickly("space", "space");
+    expect(field, "hi. ");
+  }
+
+  /** A category takes the place of the search. The next one begins with an empty field. */
+  @Test
+  public void aCategoryEndsTheEmojiSearch() throws Exception {
+    EditText message = focus(R.id.test_message);
+    openEmojiSearch();
+    searchEmoji("heart");
+    key("return", false);
+    imeNode(context.getString(R.string.emoji_food));
+    assertNotNull("The panel shows what was found", imeNode("❤️"));
+    imeNode("heart");
+    shell("screencap -p /sdcard/Download/ime-compat/emoji-search-in-the-panel.png");
+    assertTrue(imeNode(context.getString(R.string.emoji_food)).performAction(AccessibilityNodeInfo.ACTION_CLICK));
+    imeNodeGone("heart");
+    assertTrue(imeNode(context.getString(R.string.search_emoji)).performAction(AccessibilityNodeInfo.ACTION_CLICK));
+    imeNode(context.getString(R.string.keyboard_description));
+    waitForSteadyKeyboard();
+    imeNodeGone("heart");
+    searchEmoji("dog");
+    assertTrue(imeNode("🐶").performAction(AccessibilityNodeInfo.ACTION_CLICK));
+    expect(message, "🐶");
+  }
+
+  /** The globe goes to another language, and what listens would go on in the last one. */
+  @Test
+  public void theGlobeEndsDictation() throws Exception {
+    withSyntheticSpeech(() -> {
+      prefs.edit().putString("languages", "en,vi").commit();
+      EditText field = focus(R.id.test_message);
+      tap(1072, 2436);
+      expect(field, "próba");
+      assertEquals(0, composingStart(field));
+      tapGlobe();
+      await("the text is written", () -> composingStart(field) == -1);
+      sendSpeechEnd();
+      SystemClock.sleep(400);
+      expect(field, "próba");
+    });
+  }
 }

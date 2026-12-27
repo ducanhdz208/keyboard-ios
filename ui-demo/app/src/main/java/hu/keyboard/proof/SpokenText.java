@@ -27,10 +27,18 @@ final class SpokenText {
   /** A spoken mark, and whether these words hardly mean anything else. */
   private record Command(String mark, boolean sure) {}
 
-  /** Something heard: a word, or one word of a command. */
-  private record Heard(String text, String key, int command) {
+  /**
+   * Something heard: a word, or one word of a command.
+   *
+   * @param place which of the words between two spaces it is from, as "foo_bar" and "{comma}" have several pieces; or -1
+   */
+  private record Heard(String text, String key, int command, int place) {
+    Heard(String text, int command, int place) {
+      this(text, SpokenText.key(text), command, place);
+    }
+
     Heard(String text, int command) {
-      this(text, SpokenText.key(text), command);
+      this(text, command, -1);
     }
   }
 
@@ -96,11 +104,20 @@ final class SpokenText {
 
   /** The words of a text as it was heard, with the commands among them. */
   private static void hear(String guess, List<Heard> words, List<Spoken> spoken) {
-    String text = guess.replace('_', ' ').replaceAll("\\{\\s*([^{}]*?)\\s*\\}", " { $1 } ");
+    String text = guess.replace("_", CUT).replaceAll("\\{([^{}]*)\\}", CUT + "{" + CUT + "$1" + CUT + "}" + CUT);
     int open = text.lastIndexOf('{');
     if (open >= 0 && text.indexOf('}', open) < 0) text = text.substring(0, open); // Still being said.
     List<String> keys = new ArrayList<>();
-    for (String part : text.trim().split("\\s+")) if (!part.isEmpty()) keys.add(part);
+    List<Integer> places = new ArrayList<>();
+    int place = 0;
+    for (String word : text.trim().split("\\s+")) {
+      for (String part : word.split(CUT))
+        if (!part.isEmpty()) {
+          keys.add(part);
+          places.add(place);
+        }
+      place++;
+    }
     for (int i = 0; i < keys.size(); ) {
       String part = keys.get(i);
       boolean marked = part.equals("{");
@@ -119,6 +136,7 @@ final class SpokenText {
         if (command != null && COMMANDS.containsKey(more)) {
           command = COMMANDS.get(more);
           keys.remove(end + 1);
+          places.remove(end + 1);
         }
       } else
         for (int n = Math.min(LONGEST, keys.size() - i); n > 0 && command == null; n--) {
@@ -133,18 +151,21 @@ final class SpokenText {
       if (command == null || number || away) {
         // Words, or a command that is no mark ("{xóa câu vừa rồi}").
         for (int k = 0; k < (marked || away ? length : 1); k++) {
-          if (!key(keys.get(i + k)).isEmpty()) words.add(new Heard(keys.get(i + k), -1));
+          if (!key(keys.get(i + k)).isEmpty()) words.add(new Heard(keys.get(i + k), -1, places.get(i + k)));
         }
         i += marked ? length + 1 : away ? length : 1;
         continue;
       }
-      if (late) words.set(before - 1, new Heard(last(words).text(), spoken.size()));
-      for (int k = 0; k < length; k++) words.add(new Heard(keys.get(i + k), spoken.size()));
+      if (late) words.set(before - 1, new Heard(last(words).text(), spoken.size(), last(words).place()));
+      for (int k = 0; k < length; k++) words.add(new Heard(keys.get(i + k), spoken.size(), places.get(i + k)));
       boolean sure = marked || command.sure() || meant(words, before, keys.get(i + length - 1), next);
       spoken.add(new Spoken(command.mark(), sure, late ? before - 1 : before, words.size()));
       i += marked ? length + 1 : length;
     }
   }
+
+  /** Parts the pieces of one word, which is no space: they still count as one word. */
+  private static final String CUT = "\u0001";
 
   /** Whether a word that may be a mark is one: at the end of what is said, or where a new sentence starts. */
   private static boolean meant(List<Heard> words, int place, String word, String next) {
@@ -304,17 +325,19 @@ final class SpokenText {
     }
     // Names of marks that only the model wrote down, or more of them than were heard.
     StringBuilder again = new StringBuilder();
-    for (Written word : written) again.append(word.text).append(word.after.strip()).append(' ');
+    for (Written word : written) again.append(word.text).append(word.after.replaceAll("\\s+", "")).append(' ');
+    List<Heard> spelling = new ArrayList<>();
     List<Spoken> spelled = new ArrayList<>();
-    hear(again.toString(), new ArrayList<>(), spelled);
+    hear(again.toString(), spelling, spelled);
     for (Spoken one : spelled) {
-      if (!one.sure || one.to > n) continue;
-      int known = 0;
-      for (int i = one.from; i < one.to; i++) if (named[i]) known++;
-      for (int i = one.from; i < one.to; i++) named[i] = true;
-      if (known == 0) place(marks, taken, one.from, one.mark);
-      else if (known < one.to - one.from) // More of the name than was heard: "chấm", "dấu chấm than".
-        for (int i = one.from; i < one.to; i++)
+      if (!one.sure) continue;
+      // One written word may be several there, so its place tells which it is, not the count.
+      int from = spelling.get(one.from).place(), to = spelling.get(one.to - 1).place() + 1, known = 0;
+      for (int i = from; i < to; i++) if (named[i]) known++;
+      for (int i = from; i < to; i++) named[i] = true;
+      if (known == 0) place(marks, taken, from, one.mark);
+      else if (known < to - from) // More of the name than was heard: "chấm", "dấu chấm than".
+        for (int i = from; i < to; i++)
           if (!marks.get(i).isEmpty()) marks.get(i).set(marks.get(i).size() - 1, one.mark);
     }
     // Where words were corrected around a mark, it goes where the model has one.

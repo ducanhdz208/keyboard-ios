@@ -38,6 +38,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   private String swipedAfter = "";
   /** The word that the current swipe follows, where that may still change. */
   private CompositionSession.Finished swipedAfterWord;
+  /** Whether the strip shows what a swipe looks like so far. What is found out about the word before has to wait. */
+  private boolean guessing;
   // What to expect after the previous word, kept for all letters of the next one.
   private NextKeys.Expected expected = NextKeys.Expected.NOTHING;
   private NextKeys expectedBy;
@@ -62,6 +64,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   private volatile int emojiSearch;
   /** Whether the last search found something for the keys only, "heart", and not for what Telex makes of them. */
   private boolean foundByKeys;
+  /** What the last search has found, or null while it is under way. */
+  private EmojiCatalog.Found found;
   private final java.util.concurrent.ExecutorService emojiWork =
       java.util.concurrent.Executors.newSingleThreadExecutor();
   private CompositionSession.Suggestions shown = CompositionSession.Suggestions.NONE;
@@ -237,6 +241,19 @@ public final class KeyboardService extends InputMethodService implements Keyboar
                 return selected != null && selected.length() > 0;
               }
 
+              @Override
+              public boolean follows(String text) {
+                InputConnection ic = getCurrentInputConnection();
+                if (ic == null) return false;
+                SurroundingText around = ic.getSurroundingText(text.length(), 0, 0);
+                // Some editors do not hand over their text: there it is enough that nothing is selected.
+                if (around == null) return !hasSelection();
+                int start = around.getSelectionStart();
+                return start == around.getSelectionEnd()
+                    && start <= around.getText().length()
+                    && CompositionSession.same(around.getText().subSequence(0, start).toString(), text);
+              }
+
               public void beginBatch() {
                 InputConnection ic = getCurrentInputConnection();
                 if (ic != null) ic.beginBatchEdit();
@@ -291,6 +308,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
             });
     composition.setListener(
         value -> {
+          if (guessing) return;
           shown = value;
           refreshStrip();
         });
@@ -308,7 +326,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
               }
 
               public void partial(String text) {
-                dictated = DictationText.fit(text, dictationBefore, dictationCaps);
+                dictated = DictationText.fit(text, dictationBefore, dictationCaps, models.names());
                 InputConnection ic = getCurrentInputConnection();
                 // A Spannable goes without the underline, as on iOS.
                 if (ic != null) ic.setComposingText(new SpannableString(dictated), 1);
@@ -316,7 +334,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
               public void piece(String text) {
                 InputConnection ic = getCurrentInputConnection();
-                String fitted = DictationText.fit(text, dictationBefore, dictationCaps);
+                String fitted = DictationText.fit(text, dictationBefore, dictationCaps, models.names());
                 CharSequence before = dictationBefore;
                 boolean capital = dictationCaps;
                 // Settled first: from the app's own fields Android 13 reports the new cursor while this
@@ -417,6 +435,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     KeyboardSettings.refreshPhoneLanguage();
     super.onStartInput(info, restarting);
     swiping.forget();
+    guessing = false;
+    lastSpace = 0;
     endDictation();
     query.clear();
     searching = false;
@@ -559,6 +579,14 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
   private CompletableFuture<ClipboardHistory> clips() {
     if (clips == null) clips = ClipboardFile.read(this);
+    // The keystore may have been too busy to open the list.
+    else if (clips.isDone() && clips.join().unread())
+      ClipboardFile.recover(
+          this,
+          clips.join(),
+          () -> {
+            if (inputViewActive && root != null && root.getChildAt(0) instanceof ClipboardPanel) showClipboard();
+          });
     return clips;
   }
 
@@ -760,7 +788,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       return;
     }
     followLanguage();
-    if (value.equals(" ") && doubleSpacePeriod()) return;
+    if (!value.equals(" ")) lastSpace = 0;
+    else if (doubleSpacePeriod()) return;
     composition.type(value, x, y);
   }
 
@@ -798,16 +827,22 @@ public final class KeyboardService extends InputMethodService implements Keyboar
         && !locked // Swipes are read with the learned words too.
         && settings.enabled("swipe", true)
         && swipeAllowed(getCurrentInputEditorInfo())
-        && swiping.available();
+        && swiping.available(settings.language());
   }
 
+  /** Nothing is written yet, not even the space after an open word: the swipe may still come to nothing. */
   @Override
   public void swipeStarted() {
     endDictation();
+    lastSpace = 0;
     swiping.settleBeforeSwipe();
     swiping.cancel();
     followLanguage();
-    composition.startSwipe();
+    noteSwipePlace();
+  }
+
+  /** Looks at what the word of a swipe comes after. */
+  private void noteSwipePlace() {
     swipedAfter = composition.beforeSwipe();
     swipedAfterWord = composition.beforeSwipeWord();
   }
@@ -823,6 +858,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
         path,
         board(stretch),
         words -> {
+          guessing = true;
           shown =
               CompositionSession.Suggestions.swiping(
                   composition.cased(words, capital || startsSentence(), capitals));
@@ -833,21 +869,31 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   @Override
   public void swiped(SwipePath path, float stretch, boolean capital, boolean capitals) {
     if (keyboard == null) return;
-    boolean first = capital || startsSentence();
+    // While the word lists load, words may wait in line. What such a word comes after is only there once those before
+    // it are written, and whether it begins a sentence too: what Shift shows now is about the first of them.
+    boolean waits = swiping.busy();
     swiping.read(
         path,
-        board(stretch),
+        () -> {
+          // An answer about the open word may have come while the finger moved.
+          if (waits || composition.composing()) noteSwipePlace();
+          return board(stretch);
+        },
         found -> {
-          if (!found.words().isEmpty()) composition.swipe(found.words(), first, capitals, found.back());
-          else {
+          if (found.words().isEmpty()) {
             swipeCancelled();
             updateShift();
+            return;
           }
+          guessing = false;
+          boolean first = (waits ? capitalsAtCursor() : capital) || startsSentence();
+          composition.swipe(found.words(), first, capitals, found.back());
         });
   }
 
   @Override
   public void swipeCancelled() {
+    guessing = false;
     swiping.cancel();
     composition.showAgain();
   }
@@ -894,7 +940,10 @@ public final class KeyboardService extends InputMethodService implements Keyboar
         && !email(info);
   }
 
-  /** iOS shortcut: a quick second space after a word becomes ". ". */
+  /**
+   * iOS shortcut: a quick second space right after the first becomes ". ". Whatever comes in between sets
+   * {@link #lastSpace} back.
+   */
   private boolean doubleSpacePeriod() {
     long now = SystemClock.uptimeMillis(), previous = lastSpace;
     lastSpace = now;
@@ -1048,6 +1097,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
         return getString(R.string.search);
       case EditorInfo.IME_ACTION_NEXT:
         return getString(R.string.next);
+      case EditorInfo.IME_ACTION_PREVIOUS:
+        return getString(R.string.previous);
       case EditorInfo.IME_ACTION_DONE:
         return getString(R.string.done);
       case EditorInfo.IME_ACTION_SEND:
@@ -1182,6 +1233,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   @Override
   public void text(String value) {
     endDictation();
+    lastSpace = 0;
     if (searching) {
       query.type(value, settings.language().equals("vi"));
       updateEmojiResults();
@@ -1200,6 +1252,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   @Override
   public void delete() {
     endDictation();
+    lastSpace = 0;
     swiping.settle();
     if (searching) {
       query.delete(foundByKeys);
@@ -1234,6 +1287,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   @Override
   public void deleteWord() {
     endDictation();
+    lastSpace = 0;
     swiping.settle();
     InputConnection ic = getCurrentInputConnection();
     if (searching || ic == null) {
@@ -1265,6 +1319,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   @Override
   public void pick(String value) {
     endDictation();
+    lastSpace = 0;
     swiping.settle();
     if (searching) return;
     if (value != null) {
@@ -1278,6 +1333,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   @Override
   public void pickEmoji() {
     endDictation();
+    lastSpace = 0;
     swiping.settle();
     String emoji = searching ? null : composition.pickEmoji();
     if (emoji != null) rememberEmoji(emoji);
@@ -1286,6 +1342,21 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   /** The clipboard list in place of the keys, as tall as the keys and strip so nothing jumps. */
   private void showClipboard() {
     if (root == null) return;
+    CompletableFuture<ClipboardHistory> list = clips();
+    if (list.isDone()) {
+      showClipboard(list.join());
+      return;
+    }
+    // Right after the start the list is still on its way from its file. The keys go on meanwhile.
+    list.thenAcceptAsync(
+        history -> {
+          boolean there = root.getChildAt(0) instanceof ClipboardPanel || keyboard.getParent() == root;
+          if (list == clips && there && clipboardAllowed()) showClipboard(history);
+        },
+        getMainExecutor());
+  }
+
+  private void showClipboard(ClipboardHistory history) {
     composition.finish();
     if (popupVisible) {
       popupVisible = false;
@@ -1295,7 +1366,6 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     int height = board + Math.round(board * KeyboardProofView.STRIP / boardUnits());
     root.removeAllViews();
     boolean blurred = settings.blurActive();
-    ClipboardHistory history = clips().join();
     ClipboardPanel panel =
         new ClipboardPanel(
             this,
@@ -1330,9 +1400,12 @@ public final class KeyboardService extends InputMethodService implements Keyboar
         || (theme.equals("system") && (getResources().getConfiguration().uiMode & 48) == 32);
   }
 
-  private static String removeLast(String value) {
-    if (value.isEmpty()) return value;
-    Matcher matcher = Pattern.compile("\\X").matcher(value);
+  /** What a reader takes for one character, such as an emoji of several signs. */
+  private static final Pattern CHARACTER = Pattern.compile("\\X");
+
+  /** The text without its last character. */
+  static String removeLast(String value) {
+    Matcher matcher = CHARACTER.matcher(value);
     int start = 0;
     while (matcher.find()) start = matcher.start();
     return value.substring(0, start);
@@ -1341,6 +1414,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   @Override
   public void enter() {
     endDictation();
+    lastSpace = 0;
     swiping.settle();
     if (searching) {
       showEmoji();
@@ -1375,24 +1449,39 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     return shape;
   }
 
-  /** Searches on a thread of its own, so that no key waits for it. Only the last search shows. */
-  private void updateEmojiResults() {
-    if (emojiResults == null) return;
+  /** Searches on a thread of its own, so that neither a key nor the panel waits for it. Only the last search counts. */
+  private void findEmoji(Consumer<EmojiCatalog.Found> taker) {
     String text = query.text(), typed = query.typed();
-    if (text.isEmpty()) foundByKeys = false;
-    queryLabel.setText(foundByKeys ? typed : text);
     int search = ++emojiSearch;
+    found = null;
     emojiWork.execute(
         () -> {
           if (search != emojiSearch) return;
-          EmojiCatalog.Found found = EmojiCatalog.get(this).find(this, settings, text, typed);
+          EmojiCatalog.Found result = EmojiCatalog.get(this).find(this, settings, text, typed);
           mainHandler.post(
               () -> {
-                if (search != emojiSearch || !searching) return;
-                foundByKeys = !found.text().equals(text);
-                queryLabel.setText(found.text());
-                emojiResults.show(found.emoji());
+                if (search != emojiSearch) return;
+                found = result;
+                foundByKeys = !result.text().equals(text);
+                taker.accept(result);
               });
+        });
+  }
+
+  /** What the search field shows: the words as Telex writes them, or as typed where only those find something. */
+  private String shownQuery() {
+    return foundByKeys ? query.typed() : query.text();
+  }
+
+  private void updateEmojiResults() {
+    if (emojiResults == null) return;
+    if (query.text().isEmpty()) foundByKeys = false;
+    queryLabel.setText(shownQuery());
+    findEmoji(
+        result -> {
+          if (!searching) return;
+          queryLabel.setText(result.text());
+          emojiResults.show(result.emoji());
         });
   }
 
@@ -1420,13 +1509,13 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       applyWindowTheme();
     }
     root.removeAllViews();
+    boolean blank = query.text().isBlank();
     EmbeddedEmojiView panel =
         new EmbeddedEmojiView(
             this,
             settings,
-            query.isEmpty()
-                ? ""
-                : EmojiCatalog.get(this).find(this, settings, query.text(), query.typed()).text(),
+            blank ? "" : shownQuery(),
+            query::clear,
             value -> {
               InputConnection ic = getCurrentInputConnection();
               if (ic != null) ic.commitText(value, 1);
@@ -1464,10 +1553,15 @@ public final class KeyboardService extends InputMethodService implements Keyboar
             },
             this::keyboardPicker);
     root.addView(panel, new LinearLayout.LayoutParams(-1, emojiHeight()));
+    if (blank) return;
+    // Mostly the last key has found it all already.
+    if (found != null) panel.show(found);
+    else findEmoji(panel::show);
   }
 
   @Override
   public void dictate() {
+    lastSpace = 0;
     swiping.settle();
     if (speech.active()) {
       speech.stop();
@@ -1482,9 +1576,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
           .show();
       return;
     }
-    if (!settings.enabled(MicPermissionActivity.CONSENT_KEY, false)
-        || checkSelfPermission(Manifest.permission.RECORD_AUDIO)
-        != PackageManager.PERMISSION_GRANTED) {
+    if (!mayListen()) {
       askMicrophone();
       return;
     }
@@ -1613,6 +1705,12 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     if (left) endDictation();
   }
 
+  /** Whether the user has agreed to dictation and Android lets the keyboard use the microphone. */
+  private boolean mayListen() {
+    return settings.enabled(MicPermissionActivity.CONSENT_KEY, false)
+        && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+  }
+
   private void askMicrophone() {
     startActivity(
         new Intent(this, MicPermissionActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -1648,8 +1746,13 @@ public final class KeyboardService extends InputMethodService implements Keyboar
         message = getString(R.string.recognizer_connection);
         break;
       case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS:
-        askMicrophone();
-        return;
+        if (!mayListen()) {
+          askMicrophone();
+          return;
+        }
+        // It is the recognizer that may not listen. Asked again, the keyboard would only begin anew, on and on.
+        message = getString(R.string.speech_error, error);
+        break;
       case SpeechRecognizer.ERROR_RECOGNIZER_BUSY:
         message = getString(R.string.recognizer_busy);
         break;
@@ -1671,6 +1774,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
   @Override
   public void next() {
+    endDictation(); // It listens for the language of before.
     swiping.settle();
     List<String> enabled = settings.languages();
     if (enabled.size() == 1) {
@@ -1696,6 +1800,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   @Override
   public void cursor(int columns, int rows) {
     endDictation();
+    lastSpace = 0;
     swiping.settle();
     if (searching || getCurrentInputConnection() == null) return;
     composition.finish();
@@ -1716,7 +1821,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     CharSequence text =
         steps > 0 ? ic.getTextAfterCursor(most * 16, 0) : ic.getTextBeforeCursor(most * 16, 0);
     if (text == null) return most; // The editor does not tell; let it decide.
-    java.util.regex.Matcher characters = java.util.regex.Pattern.compile("\\X").matcher(text);
+    Matcher characters = CHARACTER.matcher(text);
     int count = 0;
     while (count < most && characters.find()) count++;
     return count;

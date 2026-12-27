@@ -104,8 +104,9 @@ final class LiquidTabs extends LinearLayout {
     invalidate();
   }
 
+  /** The width of one segment. Before the first layout it has none, but nothing may be divided by that. */
   private float slot() {
-    return (getWidth() - 2f * ui.dp(2)) / getChildCount();
+    return Math.max(1, (getWidth() - 2f * ui.dp(2)) / Math.max(1, getChildCount()));
   }
 
   private int slotAt(float x) {
@@ -182,6 +183,7 @@ final class LiquidTabs extends LinearLayout {
 
   @Override
   protected void dispatchDraw(Canvas canvas) {
+    if (getWidth() <= 0 || getHeight() <= 0 || getChildCount() == 0) return;
     thumb.width = slot();
     thumb.height = getHeight() - 2 * ui.dp(2);
     float x = thumbX(), y = getHeight() / 2f;

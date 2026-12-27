@@ -147,4 +147,36 @@ public final class EmojiCatalogTest {
     for (String text : "| || dog| |dog \\ * ( [ ? + . , ” ’ € • 1 🐶".split(" ")) search(text, "vi");
     assertEquals("🐶", first(1, "chó|").get(0));
   }
+
+  /** English keywords have few marks, but whoever types them means one of these words. */
+  @Test
+  public void englishWordsWithMarksAreFound() {
+    Map<String, String> words =
+        Map.of(
+            "crêpe", "🥞", "piña", "🥥", "café", "☕", "gyōza", "🥟", "türkiye", "🇹🇷", "curaçao", "🇨🇼", "réunion", "🇷🇪",
+            "Réunion", "🇷🇪", "crê", "🥞");
+    for (Map.Entry<String, String> word : words.entrySet())
+      for (var form : java.text.Normalizer.Form.values()) {
+        String typed = java.text.Normalizer.normalize(word.getKey(), form);
+        assertTrue(typed, search(typed, "en").contains(word.getValue()));
+      }
+    assertTrue("As before without them", search("crepe", "en").contains("🥞"));
+    assertTrue(search("reunion", "en").contains("🇷🇪"));
+  }
+
+  /** Telex makes these of "heart", "hearts" and "cars". Then the keys themselves are looked for, and no heat. */
+  @Test
+  public void whatTelexMakesOfAnEnglishWordIsNoOtherEnglishWord() {
+    List<String> both = List.of("en", "vi");
+    for (String made : List.of("heảt", "heát", "cảs"))
+      assertEquals(made, List.of(), EmojiCatalog.search(ALL, made, "vi", both));
+    assertEquals("Marks of its own count", "🥞", EmojiCatalog.search(ALL, "crêpe", "vi", both).get(0).emoji);
+  }
+
+  @Test
+  public void vietnameseWordsAreNotTakenForTheBeginningOfEnglishOnes() {
+    List<String> both = List.of("en", "vi");
+    assertEquals("No chocolate", List.of(), search("chó", "en"));
+    assertEquals("🐶", EmojiCatalog.search(ALL, "chó", "en", both).get(0).emoji);
+  }
 }

@@ -21,6 +21,8 @@ class Microphone {
   static final int CHUNK = RATE / 10 * 2;
   /** The last word is still on its way when the user taps the microphone to stop. */
   private static final int TAIL_MS = 300;
+  /** The longest wait for the last recording to let go of the microphone, which takes some milliseconds. */
+  private static final int HANDOVER_MS = 400;
   /** Peaks above this are more than the noise of a quiet room. */
   private static final int LOUD = 1500;
 
@@ -31,6 +33,9 @@ class Microphone {
 
     /** Nothing more comes. */
     void end();
+
+    /** Nobody wants the rest: a {@link #sound} that waits for somebody to take it must end now. For any thread. */
+    default void drop() {}
   }
 
   private final AudioManager audio;
@@ -42,7 +47,10 @@ class Microphone {
                   .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                   .build())
           .build();
+  /** What records now, or still takes in the last word: it stays here until its thread is done. Guarded by this. */
   private Recording recording;
+  /** The same of all keyboards and recognizers in this process, which share one microphone. Guarded by the class. */
+  private static Recording latest;
 
   Microphone(Context context) {
     audio = context.getSystemService(AudioManager.class);
@@ -52,6 +60,7 @@ class Microphone {
   @SuppressLint("MissingPermission") // The callers ask first; without it the state below is wrong.
   boolean start(Sink sink) {
     cancel();
+    handOver(latest());
     AudioRecord record = null;
     try {
       record =
@@ -71,26 +80,59 @@ class Microphone {
       return false;
     }
     if (audio != null) audio.requestAudioFocus(focus); // Music pauses, as on iOS.
-    recording = new Recording(record, sink);
-    recording.start();
+    Recording next = new Recording(record, sink);
+    synchronized (this) {
+      recording = next;
+    }
+    synchronized (Microphone.class) {
+      latest = next;
+    }
+    next.start();
     return true;
   }
 
-  /** Ends the recording after the last word; {@link Sink#end} follows. */
+  private synchronized Recording recording() {
+    return recording;
+  }
+
+  private static synchronized Recording latest() {
+    return latest;
+  }
+
+  /** Ends the recording after the last word; {@link Sink#end} follows, and until then music waits. */
   void stop() {
-    if (recording != null) recording.until = SystemClock.uptimeMillis() + TAIL_MS;
-    release();
+    Recording last = recording();
+    if (last != null && last.until == Long.MAX_VALUE) last.until = SystemClock.uptimeMillis() + TAIL_MS;
   }
 
-  /** Ends the recording now. */
+  /** Ends the recording now, also one that still takes in the last word. */
   void cancel() {
-    if (recording != null) recording.until = 0;
-    release();
+    Recording last = recording();
+    if (last != null) last.cancel();
   }
 
-  private void release() {
-    if (recording != null && audio != null) audio.abandonAudioFocusRequest(focus);
-    recording = null;
+  /** Waits until the last recording has let go of the microphone, as two at once would get in each other's way. */
+  private static void handOver(Recording last) {
+    if (last == null) return;
+    last.cancel();
+    try {
+      last.join(HANDOVER_MS);
+    } catch (InterruptedException stopped) {
+      Thread.currentThread().interrupt();
+    }
+    if (last.isAlive()) last.record.release();
+  }
+
+  /** A recording has let go of the microphone: music goes on, unless the next one has begun. */
+  private void over(Recording done) {
+    synchronized (Microphone.class) {
+      if (latest == done) latest = null;
+    }
+    synchronized (this) {
+      if (recording != done) return;
+      recording = null;
+      if (audio != null) audio.abandonAudioFocusRequest(focus);
+    }
   }
 
   /** Whether this recording, or the last one, has heard anything like a voice. */
@@ -119,6 +161,17 @@ class Microphone {
       loudest = peak;
     }
 
+    /** Whatever its thread waits for, the microphone or somebody to take the sound, it need not wait any longer. */
+    void cancel() {
+      until = 0;
+      try {
+        record.stop();
+      } catch (IllegalStateException released) {
+        // Its thread was faster.
+      }
+      sink.drop();
+    }
+
     @Override
     public void run() {
       Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);
@@ -135,6 +188,7 @@ class Microphone {
         // The recognizer has stopped listening.
       } finally {
         record.release();
+        over(this);
         sink.end();
       }
     }

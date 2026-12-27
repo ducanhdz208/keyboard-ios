@@ -92,9 +92,12 @@ shared screen if it holds something that the copying app marks as sensitive (as 
 authenticators do) or that looks like a key or token. Text copied while the keyboard is in a password or
 no-learning field is not added. The list is opened from the middle of the
 suggestion strip and is not shown in such fields or while the phone is locked. Nothing in it leaves the device.
-Android application
-backup is disabled in the manifest. Clearing application storage or uninstalling
-removes the application's private files and preferences.
+If the keystore cannot open the file for a moment, the file stays as it is until it can.
+
+**Backups.** The app tells Android to leave all of its data out of backups in the cloud and out of the copy that is
+made when you set up a new phone from this one. There you start with the default settings, and without the clipboard
+list, what was learned and your API key. Clearing application storage or uninstalling removes the application's
+private files and preferences.
 
 ## Optional speech recognition
 
@@ -104,7 +107,8 @@ on, together with the languages you type in. Dictated text that may hold a spoke
 a Google text model, also with what was recognized just before. If you go on dictating right after
 an earlier dictation, that text is included. Nothing that you type is sent. Google's terms for the
 Gemini API apply; with a free key, Google may use the data to improve its products. The key is sent to
-Google alone and kept as described under "Your API key"; you can remove it in the same place.
+Google alone and kept as described under "Your API key"; you can remove it in the same place. The app forgets the
+sound as soon as the dictation ends, unless the phone's recognizer has to go on with it.
 
 **Without a key or a connection**, tapping the microphone invokes an installed Android speech
 recognizer: Google Speech Services if present, unless you installed and chose another one, otherwise

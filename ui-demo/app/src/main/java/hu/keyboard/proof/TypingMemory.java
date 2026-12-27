@@ -29,6 +29,8 @@ final class TypingMemory implements CompositionSession.Learner, AutoCloseable {
   private KeyboardProofView keyboard;
   private boolean onSide, tapsChanged;
   private final Tally tally;
+  /** How often everything was forgotten: what was read before that is not learned again. Guarded by {@link #words}. */
+  private int clears;
 
   TypingMemory(Context context) {
     tally = new Tally(Updates.installed(context));
@@ -45,26 +47,42 @@ final class TypingMemory implements CompositionSession.Learner, AutoCloseable {
     return tally;
   }
 
-  /** Reads what earlier sessions learned. */
+  private int clears() {
+    synchronized (words) {
+      return clears;
+    }
+  }
+
+  /** Reads what earlier sessions learned, and adds it to what was learned since. */
   void load() {
+    int before = clears();
     worker.execute(
         () -> {
           String savedWords = read(wordsFile), savedTaps = read(tapsFile), savedTally = read(tallyFile);
-          if (savedTally != null) main.post(() -> tally.load(savedTally));
-          try {
-            if (savedWords != null) words.load(new StringReader(savedWords));
-          } catch (IOException damaged) {
-            words.clear();
-          }
-          if (savedTaps == null) return;
-          String[] habits = savedTaps.split("\n\n");
+          if (savedWords != null) loadWords(savedWords, before);
           main.post(
               () -> {
+                if (clears() != before) return;
+                if (savedTally != null) tally.load(savedTally);
+                if (savedTaps == null) return;
+                String[] habits = savedTaps.split("\n\n");
                 upright.load(habits[0]);
                 if (habits.length > 1) sideways.load(habits[1]);
                 move();
               });
         });
+  }
+
+  private void loadWords(String saved, int before) {
+    // The lock of the words themselves: nobody can forget them between the question and the answer.
+    synchronized (words) {
+      if (clears != before) return;
+      try {
+        words.load(new StringReader(saved));
+      } catch (IOException damaged) {
+        words.clear();
+      }
+    }
   }
 
   /** The keyboard whose taps are learned, and whether the phone lies on its side. */
@@ -154,8 +172,11 @@ final class TypingMemory implements CompositionSession.Learner, AutoCloseable {
 
   /** Forgets everything, also on disk. */
   void clear() {
-    words.clear();
-    words.save();
+    synchronized (words) {
+      clears++;
+      words.clear();
+      words.save();
+    }
     upright.clear();
     sideways.clear();
     tapsChanged = false;

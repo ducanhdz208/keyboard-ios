@@ -11,6 +11,12 @@ public final class CompositionSessionTest {
   static class Editor implements CompositionSession.Editor {
     String text = "";
     int start = -1;
+    /** Whether some text before the cursor is selected, up to where the cursor stood. */
+    boolean selected;
+
+    public boolean hasSelection() {
+      return selected;
+    }
 
     public boolean compose(String value) {
       if (start < 0) start = text.length();
@@ -976,8 +982,8 @@ public final class CompositionSessionTest {
     s.swipe(words("chào"), true, false, null);
     int first = asked[0];
     for (String word : List.of("bạn", "nhé")) {
-      s.startSwipe();
       s.beforeSwipe();
+      s.beforeSwipeWord();
       s.swipe(words(word), false, false, null);
     }
     assertEquals("Chào bạn nhé", e.text);
@@ -993,8 +999,8 @@ public final class CompositionSessionTest {
     Editor e = new Editor();
     var s = session(e, false);
     s.type("i", 0, 0);
-    s.startSwipe();
-    assertEquals("i ", e.text);
+    assertEquals("i ", s.beforeSwipe());
+    assertEquals("Nothing is written before there is a word", "i", e.text);
     s.swipe(words("have"), false, false, null);
     s.type("a", 0, 0);
     assertEquals("i have a", e.text);
@@ -1139,5 +1145,167 @@ public final class CompositionSessionTest {
     s.open(true);
     s.swipe(choices, false, false, null);
     assertEquals("good", e.text);
+  }
+
+  /** The system takes the finger away, or the way over the keys is no word. */
+  @Test
+  public void aSwipeThatComesToNothingLeavesTheOpenWordAlone() {
+    Editor e = new Editor();
+    Pending p = new Pending();
+    var s = new CompositionSession(e, p);
+    List<CompositionSession.Suggestions> strip = new ArrayList<>();
+    s.setListener(strip::add);
+    s.reset(true);
+    s.type("hogz", 10, 20);
+    p.answer(0, "hogy");
+    var offered = strip.get(strip.size() - 1);
+    assertEquals("What the space would write", "hogy ", s.beforeSwipe());
+    assertNull("Without auto-correction's taps nothing is looked at again", new CompositionSession(e, p).beforeSwipeWord());
+    s.beforeSwipeWord();
+    s.showAgain();
+    assertEquals("hogz", e.text);
+    assertTrue(s.composing());
+    assertEquals(offered, strip.get(strip.size() - 1));
+    s.type("a", 10, 20);
+    assertEquals("The word goes on", "hogza", e.text);
+  }
+
+  @Test
+  public void aSwipeFinishesTheOpenWordAsASpaceDoes() {
+    Editor e = new Editor();
+    Pending p = new Pending();
+    var s = new CompositionSession(e, p);
+    s.reset(true);
+    s.type("hogz", 10, 20);
+    p.answer(0, "hogy");
+    s.beforeSwipe();
+    s.swipe(words("van"), false, false, null);
+    assertEquals("hogy van", e.text);
+    // Next words take the place of nothing: they come back once the swipe is cancelled.
+    List<CompositionSession.Suggestions> strip = new ArrayList<>();
+    s.setListener(strip::add);
+    s.type(" ", 0, 0);
+    p.answer(p.callbacks.size() - 1, "jobban");
+    s.showAgain();
+    assertEquals(List.of("jobban"), strip.get(strip.size() - 1).others());
+  }
+
+  /** What a swipe is read by, while the word before it is still open, is what stands there afterwards. */
+  @Test
+  public void whatASwipeFollowsIsKnownBeforeItIsWritten() {
+    for (String keys : List.of("their is", "teh", "i like teh", "i", "wh at", "maybe their is")) {
+      Typist open = new Typist(false, 1).tap(keys), done = new Typist(false, 1).tap(keys);
+      open.think();
+      String typed = open.editor.text, before = open.session.beforeSwipe();
+      CompositionSession.Finished last = open.session.beforeSwipeWord();
+      assertEquals(typed, open.editor.text);
+      done.think();
+      done.session.type(" ", CompositionSession.NO_TAP, CompositionSession.NO_TAP);
+      assertEquals(keys, done.editor.text, before);
+      CompositionSession.Finished finished = done.session.beforeSwipeWord();
+      assertEquals(keys, finished == null, last == null);
+      if (last == null) continue;
+      assertEquals(keys, finished.text(), last.text());
+      assertEquals(keys, finished.typed(), last.typed());
+      assertEquals(keys, finished.before(), last.before());
+    }
+  }
+
+  /** With suggestions and auto-correct both off no word is composed, but the score still needs them. */
+  @Test
+  public void wordsCountWhereNoneAreComposed() {
+    Map<Tally.Event, Integer> counts = new EnumMap<>(Tally.Event.class);
+    Editor e = new Editor();
+    var s = new CompositionSession(e, new Pending());
+    s.setApostrophes(true);
+    s.reset(false);
+    s.setLearner(
+        new CompositionSession.Learner() {
+          public boolean knows(String word) {
+            return false;
+          }
+
+          public void typed(String word, boolean inDictionary) {}
+
+          public void kept(String word) {}
+
+          public void chosen(String word) {}
+
+          public void mistaken(String word) {}
+
+          public void taps(String keys, int[] x, int[] y) {}
+
+          public void count(Tally.Event event) {
+            counts.merge(event, 1, Integer::sum);
+          }
+        });
+    tap(s, "i don't know,  why. 42 ");
+    assertEquals("i don't know,  why. 42 ", e.text);
+    assertEquals(4, (int) counts.get(Tally.Event.WORD));
+    tap(s, "a");
+    s.backspace();
+    assertFalse("The app deletes it", s.delete());
+    tap(s, " ");
+    assertEquals("Nothing is left of that word", 4, (int) counts.get(Tally.Event.WORD));
+    tap(s, "send");
+    s.enter();
+    assertEquals("Sent is finished too", 5, (int) counts.get(Tally.Event.WORD));
+    s.swipe(words("one"), false, false, null);
+    tap(s, " two");
+    s.swipe(words("three"), false, false, null);
+    s.done();
+    assertEquals(8, (int) counts.get(Tally.Event.WORD));
+    assertEquals(1, (int) counts.get(Tally.Event.BACKSPACE));
+  }
+
+  /** The last word is selected: the end of the selection is where the cursor stood. */
+  @Test
+  public void nothingIsOfferedOrWrittenOverASelection() {
+    for (boolean told : new boolean[] {true, false}) {
+      Editor e = new Editor();
+      Pending p = new Pending();
+      var s = new CompositionSession(e, p);
+      List<CompositionSession.Suggestions> strip = new ArrayList<>();
+      s.setListener(strip::add);
+      s.setTelex(true);
+      s.reset(true);
+      tap(s, "em ");
+      e.selected = true;
+      if (told) s.selectionChanged(0, 3, -1);
+      p.answer(p.callbacks.size() - 1, "yêu");
+      assertEquals("Too late", CompositionSession.Suggestions.NONE, strip.get(strip.size() - 1));
+
+      e.selected = false;
+      s.reset(true);
+      tap(s, "em ");
+      p.answer(p.callbacks.size() - 1, "yêu");
+      assertEquals(List.of("yêu"), strip.get(strip.size() - 1).others());
+      e.selected = true;
+      if (told) s.selectionChanged(3, 6, -1);
+      assertFalse(s.pickPrediction("yêu"));
+      assertEquals("em em ", e.text);
+    }
+  }
+
+  /** The same number of letters, but not the same text. */
+  @Test
+  public void aSuggestionDoesNotFitAfterAnotherText() {
+    Editor e = new Editor();
+    Pending p = new Pending();
+    var s = new CompositionSession(e, p);
+    s.setTelex(true);
+    s.reset(true);
+    tap(s, "em ");
+    p.answer(p.callbacks.size() - 1, "yêu");
+    e.text = "ba ";
+    assertFalse(s.pickPrediction("yêu"));
+    assertEquals("ba ", e.text);
+    // Web pages keep the last space from breaking, which is no other text.
+    s.reset(true);
+    tap(s, "em ");
+    p.answer(p.callbacks.size() - 1, "yêu");
+    e.text = "ba em\u00a0";
+    assertTrue(s.pickPrediction("yêu"));
+    assertEquals("ba em\u00a0yêu ", e.text);
   }
 }

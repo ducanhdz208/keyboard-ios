@@ -3,6 +3,7 @@ package hu.keyboard.proof;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.SystemClock;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Log;
@@ -13,6 +14,7 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
@@ -34,6 +36,8 @@ enum Secret {
   /** Before an encrypted value; without it the value is from version 1.4.1, which kept it as it was. */
   private static final String SEALED = "v1:";
   private static final int TAG_BITS = 128;
+  /** How long to leave a busy keystore alone. The main thread waits meanwhile. */
+  private static final int PAUSE_MS = 60;
   private static final Pattern BETWEEN = Pattern.compile("[\\s\"'`<>,;]+");
   /** Read once; the keyboard needs the key at every tap on the microphone. */
   private static final Map<Secret, String> READ = new EnumMap<>(Secret.class);
@@ -50,24 +54,36 @@ enum Secret {
     return context.getSharedPreferences("online_speech", Context.MODE_PRIVATE);
   }
 
-  /** Empty when there is none. */
+  /** Empty when there is none, or when this phone cannot read it for now. */
   String read(Context context) {
     synchronized (READ) {
       String known = READ.get(this);
       if (known != null) return known;
       String value = store(context).getString(name, "");
-      if (value.startsWith(SEALED)) value = open(value);
-      else if (!value.isEmpty()) save(context, value);
+      if (value.startsWith(SEALED)) {
+        String sealed = value;
+        value = patiently(() -> open(sealed));
+        // The next question may find it: only a value that was read is remembered.
+        if (value.isEmpty()) return value;
+      } else if (!value.isEmpty()) save(context, value);
       READ.put(this, value);
       return value;
     }
+  }
+
+  /** A busy keystore may turn down a question that it answers a moment later. */
+  private static String patiently(Supplier<String> question) {
+    String answer = question.get();
+    if (!answer.isEmpty()) return answer;
+    SystemClock.sleep(PAUSE_MS);
+    return question.get();
   }
 
   void save(Context context, String secret) {
     synchronized (READ) {
       READ.put(this, secret);
     }
-    String sealed = seal(secret);
+    String sealed = patiently(() -> seal(secret));
     // Without a keystore it is forgotten when the app ends; it is never written as it is.
     if (sealed.isEmpty()) store(context).edit().remove(name).apply();
     else store(context).edit().putString(name, sealed).apply();

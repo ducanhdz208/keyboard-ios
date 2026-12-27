@@ -24,6 +24,10 @@ public final class BetaUpdates extends JobService {
   /** The one that waits for the screen to go off. Main thread only. */
   static Updates waiting;
   private static boolean listening;
+  /** One for all jobs, as each has connections and a receiver of its own. Tests put in their own. */
+  static Updates updates;
+  /** The job that it works for now, or null. */
+  private static JobParameters running;
 
   /** The keyboard has started, which it also does after the phone has and after every update. */
   static void start(Context context) {
@@ -65,28 +69,44 @@ public final class BetaUpdates extends JobService {
     boolean wanted = settings.enabled("update_auto", true) && !Secret.GITHUB.read(this).isEmpty();
     // Without this Android would ask each time, and with the screen off nobody is there to answer.
     boolean allowed = getPackageManager().canRequestPackageInstalls();
-    if (waiting != null || !wanted || !allowed) return false;
-    Updates updates = Updates.create(this);
-    updates.listen(
-        () -> {
-          switch (updates.state()) {
-            case AVAILABLE -> updates.fetch();
-            case READY -> {
-              Log.i(TAG, "Ready: " + updates.version());
-              waiting = updates;
-              jobFinished(parameters, false);
-              if (!getSystemService(PowerManager.class).isInteractive()) letIn();
-            }
-            case CURRENT, OFFLINE, FAILED -> jobFinished(parameters, false);
-            default -> {}
-          }
-        });
-    updates.check(Updates.installed(this));
-    return true;
+    if (running != null || waiting != null || !wanted || !allowed) return false;
+    if (updates == null) updates = Updates.create(this);
+    running = parameters;
+    updates.listen(this::follow);
+    if (updates.check(Updates.installed(this))) return true;
+    leave();
+    return false;
+  }
+
+  private void follow() {
+    if (running == null) return;
+    switch (updates.state()) {
+      case AVAILABLE -> updates.fetch();
+      case READY -> {
+        Log.i(TAG, "Ready: " + updates.version());
+        waiting = updates;
+        jobFinished(leave(), false);
+        if (!getSystemService(PowerManager.class).isInteractive()) letIn();
+      }
+      case CURRENT, OFFLINE, FAILED -> jobFinished(leave(), false);
+      default -> {}
+    }
+  }
+
+  /** The job is over. Nothing holds on to this service any longer. */
+  private static JobParameters leave() {
+    JobParameters done = running;
+    running = null;
+    updates.listen(() -> {});
+    return done;
   }
 
   @Override
   public boolean onStopJob(JobParameters parameters) {
+    if (running != null && running.getJobId() == parameters.getJobId()) {
+      leave();
+      updates.cancel();
+    }
     return true; // Wi-Fi went away: again when it is back.
   }
 }

@@ -91,9 +91,13 @@ final class Updates {
   private State state = State.IDLE;
   private Release release;
   private int percent;
-  /** The download that waits for {@link #commit}, and whether it need not wait. */
+  /** The question that is under way. Only its answer counts. */
+  private Call call;
+  /** The download that waits for {@link #commit} or for the user, or 0, and whether it need not wait. */
   private int session;
   private boolean atOnce;
+  /** Android's question whether to install that download, for when nobody could see it; else null. */
+  private Intent question;
   private boolean refused;
   private Runnable listener = () -> {};
   private boolean registered;
@@ -123,6 +127,11 @@ final class Updates {
     return refused;
   }
 
+  /** The token is gone, and with it what GitHub said about it. */
+  void forgetRefusal() {
+    refused = false;
+  }
+
   /** What is new in that version, from the part of its text under this heading. */
   String news(String heading) {
     return release == null ? "" : part(release.text(), heading);
@@ -146,46 +155,67 @@ final class Updates {
     return state == State.CHECKING || state == State.DOWNLOADING;
   }
 
+  /** Lets go of the connection. What was found before is still there. */
+  void cancel() {
+    if (call != null) call.cancel();
+    call = null;
+    if (busy()) show(state == State.CHECKING || release == null ? State.IDLE : State.AVAILABLE);
+  }
+
+  /** Runs what a connection has led to on the main thread, unless something else is asked by then. */
+  private void answer(Call from, Runnable then) {
+    handler.post(
+        () -> {
+          if (from == call) then.run();
+        });
+  }
+
   // ---- What there is ----
 
-  /** Asks for the newest version. */
-  void check(String installed) {
-    if (busy()) return;
+  /**
+   * Asks for the newest version.
+   *
+   * @return whether somebody was asked
+   */
+  boolean check(String installed) {
+    if (busy()) return false;
     Source from = source.get();
     refused = false;
-    if (from.token() != null && from.token().isEmpty()) return; // Nobody to ask yet.
+    if (from.token() != null && from.token().isEmpty()) return false; // Nobody to ask yet.
+    Call question = client.newCall(request(from, from.latest(), "application/vnd.github+json"));
+    call = question;
     show(State.CHECKING);
-    client
-        .newCall(request(from, from.latest(), "application/vnd.github+json"))
-        .enqueue(
-            new Callback() {
-              @Override
-              public void onFailure(Call call, IOException error) {
-                handler.post(() -> show(State.OFFLINE));
-              }
+    question.enqueue(
+        new Callback() {
+          @Override
+          public void onFailure(Call call, IOException error) {
+            answer(call, () -> show(State.OFFLINE));
+          }
 
-              @Override
-              public void onResponse(Call call, Response response) {
-                try (response) {
-                  int code = response.code();
-                  Release found = code == 200 ? parse(response.body().string(), from) : null;
-                  handler.post(
-                      () -> {
-                        // GitHub does not tell a repository that the token may not see from one that is not there.
-                        refused = from.token() != null && (code == 401 || code == 403 || code == 404);
-                        if (found != null) {
-                          release = found;
-                          show(newer(found.version(), installed) ? State.AVAILABLE : State.CURRENT);
-                        } else show(State.FAILED);
-                      });
-                } catch (IOException error) {
-                  handler.post(() -> show(State.OFFLINE));
-                } catch (RuntimeException broken) {
-                  Log.w(TAG, "Update check failed: " + broken.getClass().getSimpleName());
-                  handler.post(() -> show(State.FAILED));
-                }
-              }
-            });
+          @Override
+          public void onResponse(Call call, Response response) {
+            try (response) {
+              int code = response.code();
+              Release found = code == 200 ? parse(response.body().string(), from) : null;
+              answer(
+                  call,
+                  () -> {
+                    // GitHub does not tell a repository that the token may not see from one that is not there.
+                    refused = from.token() != null && (code == 401 || code == 403 || code == 404);
+                    if (found != null) {
+                      release = found;
+                      show(newer(found.version(), installed) ? State.AVAILABLE : State.CURRENT);
+                    } else show(State.FAILED);
+                  });
+            } catch (IOException error) {
+              answer(call, () -> show(State.OFFLINE));
+            } catch (RuntimeException broken) {
+              Log.w(TAG, "Update check failed: " + broken.getClass().getSimpleName());
+              answer(call, () -> show(State.FAILED));
+            }
+          }
+        });
+    return true;
   }
 
   private static Request request(Source from, String address, String accept) {
@@ -252,16 +282,44 @@ final class Updates {
 
   // ---- Getting it ----
 
-  /** Downloads the version that was found straight into Android's installer, which then asks the user. */
+  /**
+   * Downloads the version that was found straight into Android's installer, which then asks the user. What is there
+   * already is not downloaded again.
+   */
   void install() {
     atOnce = true;
-    download();
+    if (state == State.READY) commit();
+    else if (state != State.CONFIRMING || !ask()) download();
   }
 
   /** Only downloads it: {@link #commit} lets it in. */
   void fetch() {
     atOnce = false;
     download();
+  }
+
+  /**
+   * Shows Android's question. Android lets no app come up from behind, and says nothing then: whoever taps the update
+   * once more is asked again.
+   *
+   * @return whether there is still something to ask about
+   */
+  private boolean ask() {
+    if (question == null || context.getPackageManager().getPackageInstaller().getSessionInfo(session) == null) return false;
+    try {
+      context.startActivity(question);
+      return true;
+    } catch (RuntimeException gone) {
+      Log.w(TAG, "Cannot ask: " + gone.getClass().getSimpleName());
+      return false;
+    }
+  }
+
+  /** Gives up the last download, so that Android does not keep it beside the next one. */
+  private void drop() {
+    if (session != 0) abandon(context.getPackageManager().getPackageInstaller(), session);
+    session = 0;
+    question = null;
   }
 
   /** Hands what was downloaded to Android, which ends this app to replace it. */
@@ -277,36 +335,37 @@ final class Updates {
 
   private void download() {
     if (busy() || release == null) return;
+    drop();
     Release wanted = release;
     Source from = source.get();
     percent = 0;
+    Call download = client.newCall(request(from, wanted.apk(), "application/octet-stream"));
+    call = download;
     show(State.DOWNLOADING);
-    client
-        .newCall(request(from, wanted.apk(), "application/octet-stream"))
-        .enqueue(
-            new Callback() {
-              @Override
-              public void onFailure(Call call, IOException error) {
-                handler.post(() -> show(State.OFFLINE));
-              }
+    download.enqueue(
+        new Callback() {
+          @Override
+          public void onFailure(Call call, IOException error) {
+            answer(call, () -> show(State.OFFLINE));
+          }
 
-              @Override
-              public void onResponse(Call call, Response response) {
-                try (response) {
-                  if (response.isSuccessful()) hand(wanted, response.body().byteStream());
-                  else handler.post(() -> show(State.FAILED));
-                } catch (IOException | RuntimeException broken) {
-                  Log.w(TAG, "Update failed: " + broken.getClass().getSimpleName());
-                  handler.post(() -> show(State.FAILED));
-                }
-              }
-            });
+          @Override
+          public void onResponse(Call call, Response response) {
+            try (response) {
+              if (response.isSuccessful()) hand(wanted, call, response.body().byteStream());
+              else answer(call, () -> show(State.FAILED));
+            } catch (IOException | RuntimeException broken) {
+              Log.w(TAG, "Update failed: " + broken.getClass().getSimpleName());
+              answer(call, () -> show(State.FAILED));
+            }
+          }
+        });
   }
 
   /** Downloads that were never let in, as when the app ended before, would take up room for days. */
   private static final long STALE_MS = 60 * 60 * 1000L;
 
-  private void hand(Release wanted, InputStream in) throws IOException {
+  private void hand(Release wanted, Call from, InputStream in) throws IOException {
     PackageInstaller installer = context.getPackageManager().getPackageInstaller();
     for (PackageInstaller.SessionInfo old : installer.getMySessions())
       if (System.currentTimeMillis() - old.getCreatedMillis() > STALE_MS) abandon(installer, old.getSessionId());
@@ -321,7 +380,7 @@ final class Updates {
     boolean complete = false;
     try (PackageInstaller.Session open = installer.openSession(id)) {
       try (OutputStream out = open.openWrite("app", 0, wanted.size())) {
-        if (!copy(in, out, wanted)) throw new IOException("Not the file that was published");
+        if (!copy(in, out, wanted, from)) throw new IOException("Not the file that was published");
         open.fsync(out);
       }
       complete = true;
@@ -330,6 +389,10 @@ final class Updates {
     }
     handler.post(
         () -> {
+          if (from != call) {
+            abandon(installer, id); // Nobody waits for it any more.
+            return;
+          }
           session = id;
           show(State.READY);
           if (atOnce) commit();
@@ -347,7 +410,7 @@ final class Updates {
   private static final String QUIETLY = "android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION";
 
   /** @return whether size and checksum are the published ones */
-  private boolean copy(InputStream in, OutputStream out, Release wanted) throws IOException {
+  private boolean copy(InputStream in, OutputStream out, Release wanted, Call from) throws IOException {
     MessageDigest digest;
     try {
       digest = MessageDigest.getInstance("SHA-256");
@@ -356,15 +419,19 @@ final class Updates {
     }
     byte[] buffer = new byte[1 << 16];
     long done = 0;
+    int told = 0;
     for (int n; (n = in.read(buffer)) >= 0; ) {
       done += n;
       if (done > wanted.size()) return false;
       digest.update(buffer, 0, n);
       out.write(buffer, 0, n);
       int now = (int) (done * 100 / wanted.size());
-      handler.post(
+      if (now == told) continue;
+      told = now;
+      answer(
+          from,
           () -> {
-            if (state != State.DOWNLOADING || now == percent) return;
+            if (state != State.DOWNLOADING) return;
             percent = now;
             listener.run();
           });
@@ -399,15 +466,23 @@ final class Updates {
   /** After a success nobody is here any more: Android has replaced the app. */
   private void installed(Intent intent) {
     int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+    // Android also tells of a download that was given up for another one.
+    if (intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, session) != session) return;
     if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-      Intent question = intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class);
+      if (state == State.CONFIRMING) return; // Two taps, and one question.
+      question = intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class);
       if (question == null) {
         show(State.FAILED);
         return;
       }
+      question.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
       show(State.CONFIRMING);
-      context.startActivity(question.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-    } else if (status == PackageInstaller.STATUS_FAILURE_ABORTED) show(State.AVAILABLE);
+      if (!ask()) show(State.FAILED);
+      return;
+    }
+    session = 0;
+    question = null;
+    if (status == PackageInstaller.STATUS_FAILURE_ABORTED) show(State.AVAILABLE);
     else if (status != PackageInstaller.STATUS_SUCCESS) {
       Log.w(TAG, "Not installed: " + status);
       show(State.FAILED);

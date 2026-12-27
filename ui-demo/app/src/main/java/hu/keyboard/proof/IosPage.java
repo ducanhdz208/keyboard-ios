@@ -341,7 +341,13 @@ final class IosPage extends FrameLayout {
       int color = accessory == Accessory.CHECK ? ui.accent : ui.chevron;
       row.addView(ui.new Glyph(accessory.glyph, color), cp);
     }
+    row.setTag(detail);
     return row;
+  }
+
+  /** Changes the value of a {@link #row} that has one, without drawing the page anew. */
+  static void value(View row, String value) {
+    ((TextView) row.getTag()).setText(value);
   }
 
   /** A row that does something, in the colour of links, like a button in an iOS list. */

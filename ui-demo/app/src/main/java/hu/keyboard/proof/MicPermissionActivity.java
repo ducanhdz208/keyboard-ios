@@ -14,12 +14,14 @@ import android.widget.Toast;
 public final class MicPermissionActivity extends Activity {
   static final String CONSENT_KEY = "external_speech_consent_v1";
 
+  private AlertDialog consent;
+
   @Override
   protected void onCreate(Bundle state) {
     super.onCreate(state);
     KeyboardSettings settings = new KeyboardSettings(this);
     if (!settings.enabled(CONSENT_KEY, false)) {
-      new AlertDialog.Builder(this, dialogTheme())
+      consent = new AlertDialog.Builder(this, dialogTheme())
           .setTitle(R.string.speech_consent_title)
           .setMessage(R.string.speech_consent_message)
           .setPositiveButton(R.string.speech_consent_allow, (dialog, which) -> {
@@ -30,6 +32,13 @@ public final class MicPermissionActivity extends Activity {
           .setOnCancelListener(dialog -> finish())
           .show();
     } else if (state == null) askPermission();
+  }
+
+  /** A dialog must not outlive its activity, as when the phone is turned. The next one asks again. */
+  @Override
+  protected void onDestroy() {
+    if (consent != null) consent.dismiss();
+    super.onDestroy();
   }
 
   /** The phone's own dialog style; the translucent host activity would otherwise give a legacy look. */

@@ -144,4 +144,57 @@ public final class ClipboardHistoryTest {
     assertEquals("What another phone encrypted is lost, the rest stays",
         List.of("between", "oldest"), texts(ClipboardHistory.decode(saved, text -> "")));
   }
+
+  private static ClipboardHistory saved() {
+    ClipboardHistory saved = new ClipboardHistory();
+    saved.seen("t1");
+    saved.add("old pinned", 1, false);
+    saved.togglePin("old pinned");
+    saved.add("old", 2, true);
+    saved.add("older copy", 1, false);
+    return saved;
+  }
+
+  /** The keystore was busy at the start; meanwhile the user has gone on copying. */
+  @Test
+  public void aListThatIsReadLateKeepsWhatWasCopiedSince() {
+    ClipboardHistory history = ClipboardHistory.unreadable();
+    assertTrue(history.unread() && history.copy().unread());
+    assertFalse(history.seen("t2"));
+    history.add("new", 3, false);
+    history.add("new pinned", 4, false);
+    history.togglePin("new pinned");
+    history.add("old", 5, false);
+    history.recover(saved());
+    assertFalse(history.unread());
+    assertEquals(List.of("new pinned", "old pinned", "old", "new", "older copy"), texts(history));
+    assertTrue("Still a secret", history.items().get(2).secret());
+    assertTrue(history.seen("t2"));
+    history.recover(saved());
+    assertEquals("Only once", 5, history.items().size());
+  }
+
+  /** What is on the clipboard was seen before the start: it may have been deleted from the list since. */
+  @Test
+  public void theClipOfBeforeIsNoNewCopy() {
+    ClipboardHistory history = ClipboardHistory.unreadable();
+    assertFalse(history.seen("t1"));
+    history.add("deleted once", 9, false);
+    history.recover(saved());
+    assertEquals(texts(saved()), texts(history));
+    ClipboardHistory untouched = ClipboardHistory.unreadable();
+    untouched.recover(saved());
+    assertTrue("It is not added again later either", untouched.seen("t1"));
+    ClipboardHistory without = ClipboardHistory.unreadable();
+    without.add("no clip at all", 9, false);
+    without.recover(new ClipboardHistory());
+    assertEquals(List.of("no clip at all"), texts(without));
+  }
+
+  @Test
+  public void clearingTheListForgetsThatThereWasAnother() {
+    ClipboardHistory history = ClipboardHistory.unreadable();
+    history.clear();
+    assertFalse(history.unread());
+  }
 }

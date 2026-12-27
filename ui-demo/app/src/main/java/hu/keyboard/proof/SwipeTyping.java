@@ -8,7 +8,6 @@ import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -17,6 +16,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Reads swipes on one background thread: a guess now and then while the finger moves, and the answer
@@ -52,17 +52,29 @@ final class SwipeTyping implements AutoCloseable {
                   "swipes"));
   private final AtomicBoolean guessing = new AtomicBoolean();
   private long lastGuess, swipe;
-  private final Set<String> asked = new HashSet<>(), ready = new HashSet<>();
-  private boolean failed;
+  /** The languages whose word lists were asked for, those that are there, and those that cannot be read. */
+  private final Set<String> asked = new HashSet<>(), ready = new HashSet<>(), failed = new HashSet<>();
   private volatile boolean closed;
 
+  /** A finished swipe, and the words for it once it is its turn. */
   private static final class Answer {
+    final SwipePath path;
+    final Supplier<Board> board;
+    final Consumer<Found> taker;
     Future<Found> found;
-    Consumer<Found> taker;
     long patience;
+
+    Answer(SwipePath path, Supplier<Board> board, Consumer<Found> taker) {
+      this.path = path;
+      this.board = board;
+      this.taker = taker;
+    }
   }
 
-  /** The answers on their way, in order: more than one only while the word lists still load. */
+  /**
+   * The answers on their way, in order: more than one only while the word lists still load. Only the first is being
+   * worked on, as each word depends on those before it.
+   */
   private final ArrayDeque<Answer> open = new ArrayDeque<>();
 
   SwipeTyping(TypingModels models, WordMemory memory) {
@@ -80,14 +92,19 @@ final class SwipeTyping implements AutoCloseable {
               main.post(
                   () -> {
                     if (loaded) ready.add(language);
-                    else failed = true;
+                    else failed.add(language);
                   });
             });
   }
 
-  /** Whether swipes can be read, or will be once their word lists are there. */
-  boolean available() {
-    return !closed && !failed;
+  /** Whether swipes in a language can be read, or will be once its word lists are there. */
+  boolean available(String language) {
+    return !closed && !failed.contains(language);
+  }
+
+  /** Whether the word of an earlier swipe is still on its way. */
+  boolean busy() {
+    return !open.isEmpty();
   }
 
   /** What an unfinished swipe looks like so far, unless the last guess is still in the works. */
@@ -103,7 +120,7 @@ final class SwipeTyping implements AutoCloseable {
           List<SwipeWords.Word> words = List.of();
           try {
             words = find(points, board);
-          } catch (RuntimeException failure) {
+          } catch (RuntimeException | OutOfMemoryError failure) {
             // No guess, then. Here an exception would end the whole keyboard.
             android.util.Log.w("SwipeTyping", "No guess: " + failure.getClass().getSimpleName());
           } finally {
@@ -117,24 +134,32 @@ final class SwipeTyping implements AutoCloseable {
         });
   }
 
-  /** The words that a finished swipe may stand for, best first; none when it is no word. */
-  void read(SwipePath path, Board board, Consumer<Found> taker) {
+  /**
+   * The words that a finished swipe may stand for, best first; none when it is no word.
+   *
+   * @param board is asked once the words of all swipes before this one are written
+   */
+  void read(SwipePath path, Supplier<Board> board, Consumer<Found> taker) {
     cancel();
     if (closed) return;
-    Answer answer = new Answer();
-    answer.taker = taker;
-    answer.patience = ready.contains(board.language()) ? PATIENCE_MS : PATIENCE_LOADING_MS;
+    Answer answer = new Answer(path, board, taker);
     open.add(answer);
-    Callable<Found> work =
-        () -> {
-          try {
-            List<SwipeWords.Word> words = find(path, board);
-            return new Found(words, words.isEmpty() ? null : back(words.get(0).text(), board));
-          } finally {
-            main.post(() -> deliver(answer));
-          }
-        };
-    answer.found = worker.submit(work);
+    if (open.size() == 1) begin(answer);
+  }
+
+  private void begin(Answer answer) {
+    Board board = answer.board.get();
+    answer.patience = ready.contains(board.language()) ? PATIENCE_MS : PATIENCE_LOADING_MS;
+    answer.found =
+        worker.submit(
+            () -> {
+              try {
+                List<SwipeWords.Word> words = find(answer.path, board);
+                return new Found(words, words.isEmpty() ? null : back(words.get(0).text(), board));
+              } finally {
+                main.post(() -> deliver(answer));
+              }
+            });
   }
 
   private CompositionSession.Back back(String next, Board board) {
@@ -152,6 +177,7 @@ final class SwipeTyping implements AutoCloseable {
   /** The text field is another one now: nothing on its way belongs there. */
   void forget() {
     cancel();
+    for (Answer answer : open) if (answer.found != null) answer.found.cancel(false);
     open.clear();
   }
 
@@ -187,7 +213,10 @@ final class SwipeTyping implements AutoCloseable {
     } catch (InterruptedException stopped) {
       Thread.currentThread().interrupt();
     }
-    if (!closed) answer.taker.accept(found);
+    if (closed) return;
+    answer.taker.accept(found);
+    Answer next = open.peek();
+    if (next != null && next.found == null) begin(next);
   }
 
   private List<SwipeWords.Word> find(SwipePath path, Board board) {
@@ -207,7 +236,7 @@ final class SwipeTyping implements AutoCloseable {
   @Override
   public void close() {
     closed = true;
-    open.clear();
+    forget();
     worker.shutdown();
   }
 }

@@ -269,6 +269,18 @@ final class ClipboardPanel extends LinearLayout {
     return line;
   }
 
+  /** Marks a line that goes together with a row. */
+  private static final Object LEAVING = new Object();
+
+  /** A line only parts two rows: where several of them went in a row, one may be left at an end or next to another. */
+  private static void tidyDividers(LinearLayout group) {
+    for (int i = group.getChildCount() - 1; i >= 0; i--) {
+      if (group.getChildAt(i) instanceof SwipeRow) continue;
+      View next = group.getChildAt(i + 1);
+      if (i == 0 || !(next instanceof SwipeRow)) group.removeViewAt(i);
+    }
+  }
+
   private void closeOpenRow() {
     if (openRow != null) openRow.close();
   }
@@ -435,7 +447,12 @@ final class ClipboardPanel extends LinearLayout {
             performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
           }
         }
-        case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+        case MotionEvent.ACTION_CANCEL -> {
+          // The phone took the touch away: the user has decided nothing.
+          dragging = false;
+          close();
+        }
+        case MotionEvent.ACTION_UP -> {
           dragging = false;
           float x = content.getTranslationX();
           if (x < -getWidth() * 0.55f) remove();
@@ -494,13 +511,13 @@ final class ClipboardPanel extends LinearLayout {
       actions.changed();
       int index = group.indexOfChild(this);
       if (index < 0) return;
-      View divider =
-          index > 0
-              ? group.getChildAt(index - 1)
-              : (group.getChildCount() > 1 ? group.getChildAt(1) : null);
+      View divider = freeDivider(index - 1);
+      if (divider == null) divider = freeDivider(index + 1);
+      View line = divider;
+      if (line != null) line.setTag(LEAVING);
       int startHeight = getHeight();
       if (startHeight <= 0) {
-        finishRemove(divider);
+        finishRemove(line);
         return;
       }
       ViewGroup.LayoutParams lp = getLayoutParams();
@@ -515,7 +532,7 @@ final class ClipboardPanel extends LinearLayout {
             lp.height = Math.max(0, Math.round(startHeight * t));
             setLayoutParams(lp);
             setAlpha(Math.max(0f, (t - 0.15f) / 0.85f));
-            if (divider != null) divider.setAlpha(t);
+            if (line != null) line.setAlpha(t);
             if (deleteAction.getVisibility() == VISIBLE) revealAction();
             if (glass) ClipboardPanel.this.invalidate();
           });
@@ -523,15 +540,22 @@ final class ClipboardPanel extends LinearLayout {
           new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
-              finishRemove(divider);
+              finishRemove(line);
             }
           });
       collapseAnimator.start();
     }
 
+    /** The line at this place of the card, unless it goes with a row next to this one already. */
+    private View freeDivider(int index) {
+      View line = index < 0 ? null : group.getChildAt(index);
+      return line instanceof SwipeRow || line == null || line.getTag() == LEAVING ? null : line;
+    }
+
     private void finishRemove(View divider) {
       if (group.indexOfChild(this) >= 0) group.removeView(this);
       if (divider != null && group.indexOfChild(divider) >= 0) group.removeView(divider);
+      tidyDividers(group);
       if (glass) ClipboardPanel.this.invalidate();
       // Post on the panel: this row has just left the window, so its own post() would never run and
       // the empty state or a stale section header would wait for the next time the list opens.

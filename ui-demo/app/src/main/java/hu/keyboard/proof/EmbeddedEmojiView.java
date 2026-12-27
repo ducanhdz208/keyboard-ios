@@ -17,9 +17,11 @@ public final class EmbeddedEmojiView extends LinearLayout {
   private final KeyboardSettings settings;
   private final EmojiCatalog catalog;
   private final Consumer<String> insert;
-  private final Runnable erase, letters, search;
+  private final Runnable erase, letters, search, searchEnded;
   private final Typeface regular, semibold;
+  /** What was searched for, or "", and what that has found, or null while it is under way. */
   private String query;
+  private List<EmojiCatalog.Entry> found;
   private TextView findView;
   private final LinearLayout categories;
   private final EmojiStrip strip;
@@ -31,7 +33,9 @@ public final class EmbeddedEmojiView extends LinearLayout {
   private final boolean dark, glass, blurred;
   private final LinearLayout searchBar;
   private final Paint glassPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  /** The emoji whose skin tones are shown, or null, and where the strip stood before. */
   private EmojiCatalog.Entry choosing;
+  private float before;
   private final android.graphics.Typeface emojiFont;
   private final String[] names = {
     getContext().getString(R.string.emoji_recent),
@@ -45,10 +49,15 @@ public final class EmbeddedEmojiView extends LinearLayout {
     getContext().getString(R.string.emoji_flags)
   };
 
+  /**
+   * @param text what was searched for, or ""; {@link #show} brings what that has found
+   * @param clear the user has chosen a category in place of the search
+   */
   public EmbeddedEmojiView(
       Context context,
       KeyboardSettings prefs,
       String text,
+      Runnable clear,
       Consumer<String> commit,
       Runnable delete,
       Runnable back,
@@ -63,11 +72,13 @@ public final class EmbeddedEmojiView extends LinearLayout {
     regular = inter(context, 400);
     semibold = inter(context, 600);
     query = text;
+    searchEnded = clear;
     insert = commit;
     erase = delete;
     letters = back;
     search = find;
     category = Math.max(0, Math.min(8, settings.number("emoji_category", 1)));
+    if (category == 0 && emoji(0).isEmpty()) category = 1; // It opens with emoji to choose from.
     setOrientation(VERTICAL);
     dark =
         settings.text("theme", "system").equals("dark")
@@ -124,12 +135,18 @@ public final class EmbeddedEmojiView extends LinearLayout {
             new EmojiStrip.Listener() {
               @Override
               public void pick(EmojiCatalog.Entry entry) {
+                boolean chosen = choosing != null;
+                choosing = null;
                 insert.accept(entry.emoji);
+                if (!chosen || getParent() == null) return; // The letters may have come back instead.
+                render();
+                strip.goTo(before);
               }
 
               @Override
               public void hold(EmojiCatalog.Entry entry) {
                 if (catalog.variants(entry).size() < 2) return;
+                if (choosing == null) before = strip.place();
                 choosing = entry;
                 render();
               }
@@ -215,21 +232,36 @@ public final class EmbeddedEmojiView extends LinearLayout {
     return t;
   }
 
-  /** Every category in one strip; a search or a skin-tone choice shows only its own emoji. */
+  /** Shows what the search has found, and for which text: Telex may have made another one of the keys. */
+  void show(EmojiCatalog.Found result) {
+    if (query.isEmpty()) return; // A category was chosen meanwhile.
+    query = result.text();
+    found = result.emoji();
+    findView.setText(query);
+    if (choosing == null) render();
+  }
+
+  /** The emoji of a category that this phone can draw. */
+  private List<EmojiCatalog.Entry> emoji(int group) {
+    return catalog.renderable(getContext(), catalog.filter(settings, group, "", settings.language()));
+  }
+
+  /**
+   * Every category in one strip; a search, a skin-tone choice or a list of recent emoji that is still empty shows only
+   * its own.
+   */
   private void render() {
     List<EmojiStrip.Section> sections = new ArrayList<>();
     sectionCategory.clear();
-    String language = settings.language();
     if (choosing != null) {
       sections.add(new EmojiStrip.Section(
           getContext().getString(R.string.skin_variants), catalog.renderable(getContext(), catalog.variants(choosing))));
     } else if (!query.isEmpty()) {
-      sections.add(new EmojiStrip.Section(
-          "", catalog.renderable(getContext(), catalog.filter(settings, category, query, language))));
+      sections.add(new EmojiStrip.Section("", found == null ? List.of() : found));
     } else {
       for (int i = 0; i < names.length; i++) {
-        List<EmojiCatalog.Entry> items =
-            catalog.renderable(getContext(), catalog.filter(settings, i, "", language));
+        List<EmojiCatalog.Entry> items = emoji(i);
+        if (items.isEmpty() && i == 0 && category == 0) break;
         if (items.isEmpty()) continue;
         sections.add(new EmojiStrip.Section(names[i], items));
         sectionCategory.add(i);
@@ -237,7 +269,7 @@ public final class EmbeddedEmojiView extends LinearLayout {
     }
     boolean nothing = sections.stream().allMatch(section -> section.items().isEmpty());
     empty.setText(query.isEmpty() ? R.string.no_recent_emoji : R.string.no_results);
-    empty.setVisibility(nothing ? VISIBLE : GONE);
+    empty.setVisibility(nothing && (query.isEmpty() || found != null) ? VISIBLE : GONE);
     strip.setSections(nothing ? List.of() : sections);
     int start = sectionCategory.indexOf(category);
     if (start < 0 && !sectionCategory.isEmpty()) {
@@ -267,16 +299,20 @@ public final class EmbeddedEmojiView extends LinearLayout {
           v -> {
             category = selected;
             settings.prefs.edit().putInt("emoji_category", selected).apply();
-            if (!query.isEmpty() || choosing != null) {
-              query = "";
-              findView.setText(getContext().getString(R.string.search_emoji));
-              choosing = null;
-              render();
+            int section = query.isEmpty() && choosing == null ? sectionCategory.indexOf(selected) : -1;
+            if (section >= 0) {
+              strip.showSection(section, true);
+              renderCategories();
               return;
             }
-            int section = sectionCategory.indexOf(selected);
-            if (section >= 0) strip.showSection(section, true);
-            renderCategories();
+            if (!query.isEmpty()) {
+              query = "";
+              findView.setText(getContext().getString(R.string.search_emoji));
+              searchEnded.run();
+            }
+            found = null;
+            choosing = null;
+            render();
           });
       categories.addView(icon, new LayoutParams(0, dp(40), 1));
     }
@@ -342,6 +378,13 @@ public final class EmbeddedEmojiView extends LinearLayout {
                   v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 handler.postDelayed(holdFeedback, holdMs);
                 return true;
+              case MotionEvent.ACTION_MOVE:
+                // A finger that travels means something else, wherever it is lifted.
+                if (globeDown && outside(v, event)) {
+                  handler.removeCallbacks(holdFeedback);
+                  globeDown = false;
+                }
+                return true;
               case MotionEvent.ACTION_UP:
                 handler.removeCallbacks(holdFeedback);
                 if (!globeDown) return true;
@@ -404,6 +447,13 @@ public final class EmbeddedEmojiView extends LinearLayout {
     }
   }
 
+  /** Whether a finger has left a key, with some room for one that only rolls. */
+  private static boolean outside(View key, MotionEvent event) {
+    int slop = ViewConfiguration.get(key.getContext()).getScaledTouchSlop();
+    float x = event.getX(), y = event.getY();
+    return x < -slop || y < -slop || x >= key.getWidth() + slop || y >= key.getHeight() + slop;
+  }
+
   /** A key that goes on while it is held, as Backspace does on the letters. */
   private final class Repeat implements OnTouchListener {
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -430,6 +480,9 @@ public final class EmbeddedEmojiView extends LinearLayout {
         case MotionEvent.ACTION_DOWN -> {
           went = false;
           handler.postDelayed(again, settings.number("delete_delay", 380));
+        }
+        case MotionEvent.ACTION_MOVE -> {
+          if (outside(key, event)) handler.removeCallbacks(again);
         }
         case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
           handler.removeCallbacks(again);

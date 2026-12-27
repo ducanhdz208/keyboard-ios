@@ -314,4 +314,19 @@ public final class SpokenTextTest {
       assertEquals(heard, "mẹ ơi con về", transcript.text().toLowerCase().replace(",", ""));
     }
   }
+
+  /** "foo_bar" is one written word, but two when it is heard. Marks after it went one word too far. */
+  @Test
+  public void marksFindTheirPlaceAfterAWordOfSeveralPieces() {
+    assertEquals(
+        "Mở file foo_bar, rồi lưu lại.",
+        settled("Mở file foo bar phẩy rồi lưu lại {chấm}", "Mở file foo_bar phẩy rồi lưu lại dấu chấm."));
+    assertEquals(
+        "Gửi a_b_c cho Linh, mai xem", settled("Gửi a b c cho Linh phẩy mai xem", "Gửi a_b_c cho Linh phẩy mai xem."));
+    assertEquals(
+        "Gửi a_b_c cho Linh, mai xem",
+        settled("Gửi a b c cho Linh mai xem", "Gửi a_b_c cho Linh phẩy mai xem.")); // Only the model has heard it.
+    assertEquals("Run my_test, then stop", settled("Run my test then stop", "Run my_test comma then stop."));
+    assertEquals("We made it!", settled("We made it", "We made it {exclamation_mark}"));
+  }
 }

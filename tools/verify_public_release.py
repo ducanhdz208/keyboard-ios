@@ -143,5 +143,15 @@ permissions = {node.get(android + "name") for node in manifest.findall("uses-per
 require(permissions == {"android.permission.INTERNET", "android.permission.RECORD_AUDIO",
                         "android.permission.REQUEST_INSTALL_PACKAGES"}, "Unexpected permission")
 require(manifest.find("application").get(android + "allowBackup") == "false", "Backup policy changed")
+# allowBackup does not count when a new phone is set up from this one: that is what these rules are for.
+require(manifest.find("application").get(android + "dataExtractionRules") == "@xml/data_extraction_rules",
+        "The rules for a transfer to another phone are not in use")
+rules = ET.parse(ROOT / "ui-demo/app/src/main/res/xml/data_extraction_rules.xml").getroot()
+folders = {place + name for place in ("", "device_") for name in ("root", "file", "database", "sharedpref")} | {"external"}
+for way in ("cloud-backup", "device-transfer"):
+    section = rules.find(way)
+    require(section is not None and not section.findall("include")
+            and {node.get("domain") for node in section.findall("exclude") if node.get("path") == "."} == folders,
+            f"The app's data could leave the phone: {way}")
 print("Verified public-source boundary, the English wordlist, font/Unicode provenance, "
       "APK notices and generated key geometry.")

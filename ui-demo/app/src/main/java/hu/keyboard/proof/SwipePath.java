@@ -71,7 +71,8 @@ final class SwipePath {
     for (int i = 1; i < size; i++)
       way[i] = way[i - 1] + Math.hypot(x[i] - x[i - 1], (y[i] - y[i - 1]) * stretch);
     double length = way[size - 1], lasted = time[size - 1] - time[0];
-    if (length <= 0 || lasted <= 0) return null;
+    // Neither may a place that is no number get into the model.
+    if (!Double.isFinite(length) || !(length > 0) || lasted <= 0) return null;
     float[] points = new float[3 * POINTS];
     int i = 0;
     for (int p = 0; p < POINTS; p++) {

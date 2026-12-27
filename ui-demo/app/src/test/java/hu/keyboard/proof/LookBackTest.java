@@ -201,7 +201,6 @@ public final class LookBackTest {
   }
 
   private static void swipe(Typist typist, LookBack look, List<SwipeWords.Word> words) {
-    typist.session.startSwipe();
     typist.session.beforeSwipe();
     CompositionSession.Finished last = typist.session.beforeSwipeWord();
     CompositionSession.Back back =

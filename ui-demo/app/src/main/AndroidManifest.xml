@@ -10,7 +10,7 @@
     <!-- The two apps of Google's tell whether a recognizer with Google's name is the real one; see Dictation. -->
     <queries><intent><action android:name="android.speech.RecognitionService"/></intent>
         <package android:name="com.google.android.googlequicksearchbox"/><package android:name="com.android.vending"/></queries>
-    <application android:enableOnBackInvokedCallback="true" android:theme="@style/AppTheme" android:label="Keyboard iOS" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:allowBackup="false" android:supportsRtl="false" android:localeConfig="@xml/locales_config">
+    <application android:enableOnBackInvokedCallback="true" android:theme="@style/AppTheme" android:label="Keyboard iOS" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction_rules" android:supportsRtl="false" android:localeConfig="@xml/locales_config">
         <service android:name=".KeyboardService" android:label="@string/ime_name" android:permission="android.permission.BIND_INPUT_METHOD" android:exported="true"><intent-filter><action android:name="android.view.InputMethod"/></intent-filter><meta-data android:name="android.view.im" android:resource="@xml/input_method"/></service>
         <activity android:name=".TypingActivity" android:exported="false" android:theme="@style/AppTheme.Pages" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".MicPermissionActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true"/>

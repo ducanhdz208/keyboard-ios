@@ -7,12 +7,16 @@ import android.app.Instrumentation;
 import android.content.Context;
 import android.content.Intent;
 import android.os.SystemClock;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -139,5 +143,72 @@ public final class ClipboardPanelTest {
         if (found != null) return found;
       }
     return null;
+  }
+
+  /** Rows and the lines between them, as "row" and "line". */
+  private List<String> card() {
+    List<String> children = new ArrayList<>();
+    instrumentation.runOnMainSync(
+        () -> {
+          View row = row("synthetic 1");
+          while (row.getParent() instanceof ViewGroup parent && !(parent instanceof LinearLayout)) row = parent;
+          ViewGroup card = (ViewGroup) row.getParent();
+          for (int i = 0; i < card.getChildCount(); i++)
+            children.add(card.getChildAt(i) instanceof FrameLayout ? "row" : "line");
+        });
+    return children;
+  }
+
+  /** The second one goes while the first still folds up, and both look at the same line. */
+  @Test
+  public void rowsThatGoAtOnceLeaveNoLineBehind() throws Exception {
+    try (Animations on = new Animations()) {
+      for (String[] going : new String[][] {{"5", "4"}, {"4", "5"}, {"5", "4", "3"}, {"4", "2", "3"}, {"2", "4"}}) {
+        while (!history.items().isEmpty()) history.remove(history.items().get(0).text());
+        for (int i = 1; i <= 5; i++) history.add("synthetic " + i, i, false);
+        show();
+        assertEquals(9, card().size());
+        for (String one : going) delete("synthetic " + one);
+        assertEquals("They still fold up", 9, card().size());
+        settle();
+        List<String> wanted = new ArrayList<>(List.of("row"));
+        for (int i = 1; i < 5 - going.length; i++) wanted.addAll(List.of("line", "row"));
+        assertEquals(String.join(", ", going), wanted, card());
+      }
+    }
+  }
+
+  /** A swipe far enough to delete, which then belongs to somebody else, such as the list or the phone. */
+  @Test
+  public void aSwipeThatThePhoneTakesAwayDeletesNothing() {
+    history.add("synthetic 1", 1, false);
+    history.add("synthetic 2", 2, false);
+    show();
+    for (float far : new float[] {0.3f, 0.8f}) {
+      swipe("synthetic 1", far, MotionEvent.ACTION_CANCEL);
+      settle();
+      assertEquals("Nothing is deleted", 2, history.items().size());
+      instrumentation.runOnMainSync(
+          () -> assertEquals("Nor left open", 0, row("synthetic 1").getTranslationX(), 0.5f));
+    }
+    swipe("synthetic 1", 0.8f, MotionEvent.ACTION_UP);
+    settle();
+    assertEquals("The finger itself does", 1, history.items().size());
+  }
+
+  private void swipe(String text, float far, int last) {
+    instrumentation.runOnMainSync(
+        () -> {
+          View row = (View) row(text).getParent();
+          long down = SystemClock.uptimeMillis();
+          float from = row.getWidth() * 0.95f, y = row.getHeight() / 2f;
+          for (int i = 0; i <= 11; i++) {
+            int action = i == 0 ? MotionEvent.ACTION_DOWN : i > 10 ? last : MotionEvent.ACTION_MOVE;
+            float x = from - row.getWidth() * far * Math.min(i, 10) / 10;
+            MotionEvent event = MotionEvent.obtain(down, down + 16 * i, action, x, y, 0);
+            row.dispatchTouchEvent(event);
+            event.recycle();
+          }
+        });
   }
 }

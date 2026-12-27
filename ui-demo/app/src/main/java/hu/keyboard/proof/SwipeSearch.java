@@ -39,7 +39,7 @@ final class SwipeSearch {
   private final int steps;
   /** For each step and key its chance, against the step's likeliest. */
   private final float[] chance;
-  /** The log of what was divided out. */
+  /** The log of what was divided out. No number where the model read something that is none: then no word fits. */
   private final double most;
 
   /** @param read for each step the log chance of no key and of each key a to z */
@@ -64,6 +64,7 @@ final class SwipeSearch {
 
   /** Finds the words of a tree that fit best. */
   void words(Tree words, Found found) {
+    if (!Double.isFinite(most)) return;
     KeyTree tree = words.tree;
     float[] promise = words.promise;
     int[] place = words.place;
@@ -72,48 +73,54 @@ final class SwipeSearch {
     open[0] = 1;
     shut[0] = 0;
     double log = most;
-    for (int t = 0; t < steps; t++) {
-      int row = t * KEYS;
-      float none = chance[row];
-      count = 0;
-      for (int i = 0; i < n; i++) {
-        int at = node[i];
-        float a = open[i], b = shut[i], all = a + b;
-        int own = at == 0 ? -1 : tree.letter(at);
-        int here = slot(place, at);
-        nextOpen[here] += all * none;
-        if (own >= 0) nextShut[here] += b * chance[row + 1 + own];
-        for (int c = at + 1, end = tree.after(at); c < end; c = tree.after(c)) {
-          int letter = tree.letter(c);
-          float to = (letter == own ? a : all) * chance[row + 1 + letter];
-          if (to <= 1e-20f) continue;
-          int there = slot(place, c); // Before the array, which it may exchange for a longer one.
-          nextShut[there] += to;
+    count = 0;
+    try {
+      for (int t = 0; t < steps; t++) {
+        int row = t * KEYS;
+        float none = chance[row];
+        count = 0;
+        for (int i = 0; i < n; i++) {
+          int at = node[i];
+          float a = open[i], b = shut[i], all = a + b;
+          int own = at == 0 ? -1 : tree.letter(at);
+          int here = slot(place, at);
+          nextOpen[here] += all * none;
+          if (own >= 0) nextShut[here] += b * chance[row + 1 + own];
+          for (int c = at + 1, end = tree.after(at); c < end; c = tree.after(c)) {
+            int letter = tree.letter(c);
+            float to = (letter == own ? a : all) * chance[row + 1 + letter];
+            if (!(to > 1e-20f)) continue;
+            int there = slot(place, c); // Before the array, which it may exchange for a longer one.
+            nextShut[there] += to;
+          }
         }
+        float best = 0;
+        for (int i = 0; i < count; i++) {
+          place[nextNode[i]] = -1;
+          value[i] = (nextOpen[i] + nextShut[i]) * promise[nextNode[i]];
+          best = Math.max(best, value[i]);
+        }
+        float least = Math.max(best * BEHIND, count > WIDTH ? nth(value, count, WIDTH) : 0);
+        float scale = 0;
+        n = 0;
+        for (int i = 0; i < count; i++) {
+          if (value[i] < least) continue;
+          node[n] = nextNode[i];
+          open[n] = nextOpen[i];
+          shut[n] = nextShut[i];
+          scale = Math.max(scale, open[n] + shut[n]);
+          n++;
+        }
+        if (!Float.isFinite(scale) || !(scale > 0)) return;
+        for (int i = 0; i < n; i++) {
+          open[i] /= scale;
+          shut[i] /= scale;
+        }
+        log += Math.log(scale);
       }
-      float best = 0;
-      for (int i = 0; i < count; i++) {
-        place[nextNode[i]] = -1;
-        value[i] = (nextOpen[i] + nextShut[i]) * promise[nextNode[i]];
-        best = Math.max(best, value[i]);
-      }
-      float least = Math.max(best * BEHIND, count > WIDTH ? nth(value, count, WIDTH) : 0);
-      float scale = 0;
-      n = 0;
-      for (int i = 0; i < count; i++) {
-        if (value[i] < least) continue;
-        node[n] = nextNode[i];
-        open[n] = nextOpen[i];
-        shut[n] = nextShut[i];
-        scale = Math.max(scale, open[n] + shut[n]);
-        n++;
-      }
-      if (scale <= 0) return;
-      for (int i = 0; i < n; i++) {
-        open[i] /= scale;
-        shut[i] /= scale;
-      }
-      log += Math.log(scale);
+    } finally {
+      // All swipes share the tree: what an error leaves behind in it would spoil every one that follows.
+      for (int i = 0; i < count; i++) place[nextNode[i]] = -1;
     }
     for (int i = 0; i < n; i++)
       if (node[i] != 0 && tree.ends(node[i])) found.word(node[i], log + Math.log(open[i] + shut[i]));
@@ -168,7 +175,7 @@ final class SwipeSearch {
   /** The log-likelihood of the swipe if exactly these keys a to z were meant. */
   double keys(String keys) {
     int n = keys.length();
-    if (n == 0 || n > steps) return Double.NEGATIVE_INFINITY;
+    if (n == 0 || n > steps || !Double.isFinite(most)) return Double.NEGATIVE_INFINITY;
     double log = most;
     // Before the first key, then for each key on it and after it.
     double[] at = new double[2 * n + 1];

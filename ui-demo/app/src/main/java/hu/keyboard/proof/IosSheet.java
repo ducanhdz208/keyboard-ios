@@ -10,7 +10,8 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.view.*;
 import android.widget.*;
-import java.util.function.IntSupplier;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 /**
  * An iOS 26 sheet: a card floating just inside the screen's edges, with a grabber, a close button
@@ -113,10 +114,10 @@ final class IosSheet extends Dialog {
   }
 
   /**
-   * Adds a glass button floating at the bottom of the sheet. Its action returns the message that
+   * Adds a glass button floating at the bottom of the sheet. Once its action is done, it tells the message that
    * takes the label's place for a moment, so the result shows where the finger is.
    */
-  void action(int label, boolean prominent, IntSupplier action) {
+  void action(int label, boolean prominent, Consumer<IntConsumer> action) {
     int tint = prominent ? (ui.accent & 0xffffff) | 0xeb000000 : ui.dark ? 0x80404044 : 0xccffffff;
     LiquidGlass.Button button = new LiquidGlass.Button(ui, backdrop, tint);
     TextView text =
@@ -132,10 +133,15 @@ final class IosSheet extends Dialog {
     Runnable restore = () -> text.setText(label);
     button.setOnClickListener(
         v -> {
-          text.setText(action.getAsInt());
-          text.announceForAccessibility(text.getText());
-          text.removeCallbacks(restore);
-          text.postDelayed(restore, 2200);
+          button.setEnabled(false); // Once is enough while it is at it.
+          action.accept(
+              message -> {
+                button.setEnabled(true);
+                text.setText(message);
+                text.announceForAccessibility(text.getText());
+                text.removeCallbacks(restore);
+                text.postDelayed(restore, 2200);
+              });
         });
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, ui.dp(50));
     lp.topMargin = ui.dp(12);
@@ -207,6 +213,17 @@ final class IosSheet extends Dialog {
       return pulling || wasPulling || super.onTouchEvent(event);
     }
 
+    private void recycle() {
+      if (tracker != null) tracker.recycle();
+      tracker = null;
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+      recycle();
+      super.onDetachedFromWindow();
+    }
+
     private void follow(MotionEvent event) {
       if (closing) return;
       switch (event.getActionMasked()) {
@@ -214,6 +231,8 @@ final class IosSheet extends Dialog {
           downX = event.getX();
           downY = event.getY();
           pulling = false;
+          // Beside the card nobody takes the touch, so it comes by here twice.
+          recycle();
           tracker = VelocityTracker.obtain();
           tracker.addMovement(event);
           break;
@@ -243,8 +262,7 @@ final class IosSheet extends Dialog {
           if (tracker == null) return;
           tracker.computeCurrentVelocity(1000);
           float speed = tracker.getYVelocity();
-          tracker.recycle();
-          tracker = null;
+          recycle();
           if (!pulling) return;
           pulling = false;
           if (speed > ui.dp(700) || card.getTranslationY() > card.getHeight() * 0.35f) dismiss();

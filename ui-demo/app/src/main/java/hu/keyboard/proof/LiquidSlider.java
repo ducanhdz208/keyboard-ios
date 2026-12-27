@@ -28,6 +28,8 @@ final class LiquidSlider extends View {
   private int value;
   private float downX, downFraction;
   private boolean dragging, releasing;
+  /** Whether a click comes from a finger, which has a place on the track, and not from a screen reader or a key. */
+  private boolean tapped;
 
   LiquidSlider(IosUi ui, int min, int max, int home, int value, IntConsumer onChange) {
     super(ui.activity);
@@ -82,6 +84,11 @@ final class LiquidSlider extends View {
     return inset + (getWidth() - 2 * inset) * fraction;
   }
 
+  /** How long the track is, or 0 where the slider has no room for one. */
+  private float length() {
+    return Math.max(0, trackX(1) - trackX(0));
+  }
+
   @Override
   public boolean onTouchEvent(MotionEvent event) {
     switch (event.getActionMasked()) {
@@ -101,9 +108,9 @@ final class LiquidSlider extends View {
           downX = event.getX();
           getParent().requestDisallowInterceptTouchEvent(true);
         }
-        if (dragging) {
+        if (dragging && length() > 0) {
           thumb.hold(true);
-          float at = downFraction + (event.getX() - downX) / (trackX(1) - trackX(0));
+          float at = downFraction + (event.getX() - downX) / length();
           at = Math.max(0, Math.min(1, at));
           // The default value holds the thumb a little, like the neutral value of an iOS slider.
           if (Math.abs(at - fraction(home)) < 0.018f) at = fraction(home);
@@ -114,7 +121,11 @@ final class LiquidSlider extends View {
         return true;
       case MotionEvent.ACTION_UP:
         if (dragging) settle();
-        else performClick();
+        else {
+          tapped = true;
+          performClick();
+          tapped = false;
+        }
         return true;
       case MotionEvent.ACTION_CANCEL:
         settle();
@@ -135,7 +146,8 @@ final class LiquidSlider extends View {
   @Override
   public boolean performClick() {
     super.performClick();
-    float at = (downX - trackX(0)) / (trackX(1) - trackX(0));
+    if (!tapped || length() <= 0) return true;
+    float at = (downX - trackX(0)) / length();
     glideTo(Math.round(min + Math.max(0, Math.min(1, at)) * (max - min)));
     return true;
   }

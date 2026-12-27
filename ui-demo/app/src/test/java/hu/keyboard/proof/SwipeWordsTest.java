@@ -187,4 +187,44 @@ public final class SwipeWordsTest {
     assertEquals(swipe.keys("hello"), found[0], 0.01);
     assertEquals("helo", read("helo").literal());
   }
+
+  private static int found(SwipeSearch swipe, SwipeSearch.Tree tree) {
+    int[] found = {0};
+    swipe.words(tree, (node, log) -> found[0]++);
+    return found[0];
+  }
+
+  private static SwipeSearch.Tree tree() {
+    KeyTree words = TypingData.ENGLISH_WORDS.words.tree;
+    float[] promise = new float[words.size()];
+    java.util.Arrays.fill(promise, 1);
+    return new SwipeSearch.Tree(words, promise);
+  }
+
+  /** No comparison with such a value is true, so none of the limits held, and the search went through all words. */
+  @Test
+  public void aReadingThatIsNoNumberFindsNothing() {
+    SwipeSearch.Tree tree = tree();
+    for (float odd : new float[] {Float.NaN, Float.POSITIVE_INFINITY}) {
+      float[] read = new float[32 * 27];
+      java.util.Arrays.fill(read, (float) Math.log(0.002));
+      read[5 * 27 + 3] = odd;
+      SwipeSearch swipe = new SwipeSearch(read);
+      assertEquals(0, found(swipe, tree));
+      assertEquals(Double.NEGATIVE_INFINITY, swipe.keys("hello"), 0);
+      assertEquals(List.of(), ENGLISH.find(swipe, "", List.of(), 5));
+    }
+    assertTrue(found(read("hello"), tree) > 0);
+  }
+
+  /** The tree is one for all swipes: what a failure leaves in it would spoil them all. */
+  @Test
+  public void aFailureInTheMiddleLeavesTheTreeClean() throws Exception {
+    KeyTree words = TypingData.ENGLISH_WORDS.words.tree;
+    SwipeSearch.Tree broken = new SwipeSearch.Tree(words, new float[1]);
+    assertThrows(IndexOutOfBoundsException.class, () -> found(read("hello"), broken));
+    var place = SwipeSearch.Tree.class.getDeclaredField("place");
+    place.setAccessible(true);
+    for (int at : (int[]) place.get(broken)) assertEquals(-1, at);
+  }
 }

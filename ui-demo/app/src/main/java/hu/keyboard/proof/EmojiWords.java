@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -39,6 +40,8 @@ final class EmojiWords {
           "without", "don't", "dont", "doesn't", "didn't", "isn't", "wasn't", "aren't", "won't", "can't", "cannot");
 
   private final Map<String, Entry> entries = new HashMap<>();
+  /** Whether a tone goes to its usual place, "hoà" as "hòa". Other languages keep theirs: "réunion". */
+  private final boolean vietnamese;
 
   /** The words right before the open one, the nearest first, and how far from it each begins. */
   private final String[] earlier = new String[MOST];
@@ -48,7 +51,9 @@ final class EmojiWords {
   private String known = "";
   private boolean plain;
 
-  private EmojiWords() {}
+  private EmojiWords(String language) {
+    vietnamese = language.equals("vi");
+  }
 
   /** Reads the words of all languages from assets/emoji/words.tsv, by the codes of the languages. */
   static Map<String, EmojiWords> load(InputStream in) throws IOException {
@@ -56,8 +61,10 @@ final class EmojiWords {
     try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
       EmojiWords words = null;
       for (String line = reader.readLine(); line != null; line = reader.readLine()) {
-        if (line.startsWith("[")) languages.put(line.substring(1, line.length() - 1), words = new EmojiWords());
-        else if (words != null) words.add(line);
+        if (line.startsWith("[")) {
+          String language = line.substring(1, line.length() - 1);
+          languages.put(language, words = new EmojiWords(language));
+        } else if (words != null) words.add(line);
       }
     }
     return languages;
@@ -127,12 +134,12 @@ final class EmojiWords {
     return Character.isLetter(cp) || cp == '\'' || cp == '\u2019' || Character.getType(cp) == Character.NON_SPACING_MARK;
   }
 
-  /** A word in small letters, with its tone where the table has it. */
-  private static String usual(String word) {
-    String small = word.toLowerCase(Locale.ROOT);
+  /** A word in small letters, with its marks and apostrophes as the table has them. */
+  private String usual(String word) {
+    String small = word.toLowerCase(Locale.ROOT).replace('\u2019', '\'');
     for (int i = 0; i < small.length(); i++)
-      if (small.charAt(i) == '\u2019') small = small.replace('\u2019', '\'');
-      else if (small.charAt(i) >= 128) return VietnameseModel.normalize(small);
+      if (small.charAt(i) >= 128)
+        return vietnamese ? VietnameseModel.normalize(small) : Normalizer.normalize(small, Normalizer.Form.NFC);
     return small;
   }
 

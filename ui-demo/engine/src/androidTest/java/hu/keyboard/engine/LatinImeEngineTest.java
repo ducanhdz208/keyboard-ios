@@ -83,6 +83,18 @@ public final class LatinImeEngineTest {
     }
   }
 
+  /** The decoder adds to the size of the board, which ran over near the largest number. */
+  @Test
+  public void aBoardLargerThanAnyScreenIsRefused() throws Exception {
+    int[] codes = {'a', 'b'}, keys = {0, 0, 100, 100, 100, 0, 100, 100};
+    try (var e = open("en")) {
+      for (int[] size : new int[][] {{Integer.MAX_VALUE, 906}, {1179, Integer.MAX_VALUE}, {100_001, 906}, {0, 906}, {1179, -1}})
+        assertThrows(IllegalArgumentException.class, () -> e.setLayout(size[0], size[1], codes, keys));
+      e.setLayout(100_000, 100_000, codes, keys);
+      assertNotNull(e.suggest("ab", new int[] {50, 150}, new int[] {50, 50}, ""));
+    }
+  }
+
   @Test
   public void limitsAndLifecycle() throws Exception {
     var e = open("en");

@@ -456,4 +456,26 @@ public final class GiveBackTest {
     engine.waiting.forEach(Runnable::run);
     engine.waiting.clear();
   }
+
+  /** "teh" was the third word. Text that comes before it since brings the first "the" to where that one stood. */
+  @Test
+  public void theSameWordInThePlaceOfTheChangedOneOffersNothing() {
+    type("the cat teh ");
+    assertEquals("the cat the ", field.text.toString());
+    field.text.insert(0, "so then ");
+    put(10);
+    assertEquals("It ends where the changed one did", CompositionSession.Suggestions.NONE, strip);
+    assertFalse(session.pick("teh"));
+    assertEquals("so then the cat the ", field.text.toString());
+  }
+
+  @Test
+  public void theChangedWordIsStillKnownAfterTheWordBeforeItHasChanged() {
+    type("one cat teh ");
+    field.text.replace(4, 7, "dog");
+    put(10);
+    assertEquals("There is no other one", "teh", strip.typed());
+    session.pick("teh");
+    assertEquals("one dog teh ", field.text.toString());
+  }
 }

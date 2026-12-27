@@ -716,4 +716,125 @@ public final class OnlineDictationTest {
     assertEquals(List.of(0, 1, 2, 3, 4), second.sound);
     assertFalse("It ended the new one", second.ended);
   }
+
+  /** Neither what was said nor the key stays in memory longer than it is needed. */
+  @Test
+  public void nothingOfADictationStaysInMemory() throws Exception {
+    start(true);
+    setup(line());
+    microphone.record(5);
+    assertFalse("It is at work", dictation.forgotten());
+    main(dictation::cancel);
+    assertTrue("After typing on", dictation.forgotten());
+
+    start(true);
+    Line google = line();
+    setup(google);
+    google.say("{\"setupComplete\":{}}");
+    microphone.record(4);
+    google.guess("Mai gặp");
+    google.settle("Mai gặp.", "0.100s");
+    await("text", () -> shown.equals("Mai gặp"));
+    main(dictation::stop);
+    await("end", () -> end != null);
+    assertEquals(0, (int) end);
+    assertTrue("After an ordinary end", dictation.forgotten());
+
+    // The phone's recognizer needs the sound, and takes it.
+    end = null;
+    start(true);
+    Line refused = line();
+    setup(refused);
+    microphone.record(3);
+    refused.socket.close(1008, "API key not valid. Please pass a valid API key.");
+    await("end", () -> end != null);
+    assertFalse(dictation.forgotten());
+    assertEquals(3, dictation.unheard().size());
+    assertTrue(dictation.forgotten());
+  }
+
+  /** Whoever has stopped and got their text needs no other recognizer, so the sound goes too. */
+  @Test
+  public void anErrorAfterTheTextIsWrittenKeepsNoSound() throws Exception {
+    start(true);
+    Line google = line();
+    setup(google);
+    google.say("{\"setupComplete\":{}}");
+    microphone.record(4);
+    google.guess("Mai gặp nhé");
+    google.settle("Mai gặp nhé.", "0.100s");
+    await("text", () -> shown.equals("Mai gặp nhé"));
+    main(dictation::stop);
+    google.socket.close(1008, "API key not valid. Please pass a valid API key.");
+    await("end", () -> end != null);
+    assertEquals(0, (int) end);
+    assertEquals(List.of("Mai gặp nhé"), written);
+    assertTrue(dictation.forgotten());
+  }
+
+  @Test
+  public void anEmptyGuessIsNoWord() throws Exception {
+    start(true);
+    Line google = line();
+    setup(google);
+    google.say("{\"setupComplete\":{}}");
+    google.guess("Mai gặp");
+    await("guess", () -> shown.equals("Mai gặp"));
+    google.say("{\"serverContent\":{\"interimInputTranscription\":{\"text\":null}}}");
+    google.say("{\"serverContent\":{\"interimInputTranscription\":{}}}");
+    SystemClock.sleep(300);
+    assertEquals("Mai gặp", shown);
+    google.guess("Mai gặp nhé");
+    await("more", () -> shown.equals("Mai gặp nhé"));
+    main(dictation::stop);
+    await("end", () -> end != null);
+    assertFalse(written.toString(), written.toString().contains("null"));
+  }
+
+  /** The connection took longer than Google may take to answer. Its time to do so begins when it can hear. */
+  @Test
+  public void aConnectionThatTakesLongGetsItsTimeToo() throws Exception {
+    start(true);
+    Line google = line();
+    setup(google);
+    microphone.record(1, 1);
+    microphone.record(6); // Somebody speaks at once.
+    SystemClock.sleep(3300);
+    google.say("{\"setupComplete\":{}}");
+    await("the sound", () -> google.sound.size() >= 6);
+    assertNull("It hung up on a connection that had just begun", lines.poll(1700, TimeUnit.MILLISECONDS));
+    google.guess("Mai gặp");
+    await("words", () -> shown.equals("Mai gặp"));
+  }
+
+  /** A long text is written for good in the middle of a dictation. What was asked about it then says nothing any more. */
+  @Test
+  public void aQuestionAboutATextThatIsWrittenHoldsUpNoLaterCorrection() throws Exception {
+    // Nobody answers the first question before the text is written.
+    for (int i = 0; i < 2; i++) answers.add(answer("Hello, I am Tommy.").setHeadersDelay(5, TimeUnit.SECONDS));
+    start(true);
+    Line first = line();
+    setup(first);
+    first.say("{\"setupComplete\":{}}");
+    String much = "one two three four five six seven eight nine ten ".repeat(64).strip();
+    first.guess("Hello, I am Gemini. I mean,");
+    first.settle("Hello, I am Gemini. I mean,", "1.000s");
+    first.guess(" Jimmy.");
+    first.settle(" Jimmy.", "2.000s");
+    assertNotNull("The question", questions.poll(5, TimeUnit.SECONDS));
+    first.settle(much, "3.000s");
+    await("the text is written", () -> written.size() == 1);
+    Line second = line();
+    setup(second);
+    second.say("{\"setupComplete\":{}}");
+    questions.clear();
+    answers.clear();
+    answers.add(answer("Hello, I am Jimmy."));
+    second.guess("Hello, I am Gemini. I mean,");
+    second.settle("Hello, I am Gemini. I mean,", "1.000s");
+    second.guess(" Jimmy.");
+    second.settle(" Jimmy.", "2.000s");
+    await("the correction", () -> shown.equals("Hello I am Jimmy"));
+    assertEquals("Hello, I am Gemini. I mean, Jimmy.", questions.poll(5, TimeUnit.SECONDS).getString("text"));
+  }
 }

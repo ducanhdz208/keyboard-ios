@@ -11,6 +11,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import java.net.InetAddress;
 import java.security.MessageDigest;
+import java.util.List;
 import java.util.function.BooleanSupplier;
 import okhttp3.OkHttpClient;
 import okhttp3.mockwebserver.MockResponse;
@@ -219,5 +220,104 @@ public final class UpdatesTest {
     main(() -> updates.check("1.7.0"));
     await(Updates.State.AVAILABLE);
     assertEquals(2, github.getRequestCount());
+  }
+
+  /** A key that cannot be read for a moment must not be missing until the app ends. */
+  @Test
+  public void aKeyThatCannotBeReadIsLookedForAgain() {
+    SharedPreferences store = context.getSharedPreferences("online_speech", Context.MODE_PRIVATE);
+    String before = Secret.GOOGLE.read(context), key = "AQ." + "synthetic-".repeat(4), sealed = Secret.seal(key);
+    try {
+      store.edit().putString("key", "v1:12:bm90IGVuY3J5cHRlZCBieSB0aGlzIHBob25l").commit();
+      Secret.restart();
+      assertEquals("", Secret.GOOGLE.read(context));
+      store.edit().putString("key", sealed).commit(); // The keystore answers again.
+      assertEquals(key, Secret.GOOGLE.read(context));
+      store.edit().remove("key").commit();
+      assertEquals("What was read is remembered", key, Secret.GOOGLE.read(context));
+      Secret.restart();
+      assertEquals("", Secret.GOOGLE.read(context));
+      store.edit().putString("key", sealed).commit();
+      assertEquals("So is that there is none", "", Secret.GOOGLE.read(context));
+    } finally {
+      Secret.restart();
+      if (before.isEmpty()) Secret.GOOGLE.forget(context);
+      else Secret.GOOGLE.save(context, before);
+    }
+  }
+
+  private List<Integer> sessions() {
+    return context.getPackageManager().getPackageInstaller().getMySessions().stream()
+        .map(PackageInstaller.SessionInfo::getSessionId)
+        .collect(java.util.stream.Collectors.toList());
+  }
+
+  /** What is downloaded is handed over as it is, and never lies beside the next download. */
+  @Test
+  public void aDownloadIsUsedOnceAndNotKeptBesideTheNext() throws Exception {
+    byte[] apk = new byte[50_000];
+    String json = release("9.0.0", apk);
+    github.enqueue(new MockResponse().setBody(json));
+    main(() -> assertTrue(updates.check("1.5.4")));
+    await(Updates.State.AVAILABLE);
+    github.enqueue(new MockResponse().setBody(new Buffer().write(apk)));
+    main(updates::fetch);
+    await(Updates.State.READY);
+    List<Integer> first = sessions();
+    assertEquals(1, first.size());
+
+    // Fetched once more, for example by the next look for updates.
+    github.enqueue(new MockResponse().setBody(new Buffer().write(apk)));
+    main(updates::fetch);
+    await(Updates.State.READY);
+    await("the first download goes", () -> sessions().size() == 1 && !sessions().equals(first));
+    assertEquals(3, github.getRequestCount());
+
+    // It is no app, so Android refuses it; what counts is that nothing is downloaded again.
+    main(updates::install);
+    await(Updates.State.FAILED);
+    assertEquals("Downloaded again", 3, github.getRequestCount());
+    await("nothing is left behind", () -> sessions().isEmpty());
+  }
+
+  @Test
+  public void aStoppedDownloadLeavesNothingAndSaysNothing() throws Exception {
+    byte[] apk = new byte[400_000];
+    github.enqueue(new MockResponse().setBody(release("9.0.0", apk)));
+    main(() -> updates.check("1.5.4"));
+    await(Updates.State.AVAILABLE);
+    github.enqueue(
+        new MockResponse()
+            .setBody(new Buffer().write(apk))
+            .throttleBody(50_000, 200, java.util.concurrent.TimeUnit.MILLISECONDS));
+    main(updates::fetch);
+    await("some of it", () -> updates.percent() > 0);
+    List<Updates.State> seen = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+    main(
+        () -> {
+          updates.listen(() -> seen.add(updates.state()));
+          updates.cancel();
+        });
+    await("the connection ends", () -> client.dispatcher().runningCallsCount() == 0);
+    await("nothing is left behind", () -> sessions().isEmpty());
+    assertEquals("The version is still there to get", List.of(Updates.State.AVAILABLE), seen);
+  }
+
+  @Test
+  public void onlyAQuestionThatIsAskedCounts() throws Exception {
+    String[] token = {""};
+    updates = new Updates(context, client, () -> new Updates.Source(closed.latest(), closed.files(), token[0]));
+    main(() -> assertFalse("Nobody to ask", updates.check("1.7.0-beta.1")));
+    token[0] = closed.token();
+    github.enqueue(new MockResponse().setResponseCode(401).setHeadersDelay(300, java.util.concurrent.TimeUnit.MILLISECONDS));
+    main(
+        () -> {
+          assertTrue(updates.check("1.7.0-beta.1"));
+          assertFalse("One is under way", updates.check("1.7.0-beta.1"));
+        });
+    await(Updates.State.FAILED);
+    assertTrue(updates.refused());
+    main(updates::forgetRefusal);
+    assertFalse("That token is gone", updates.refused());
   }
 }

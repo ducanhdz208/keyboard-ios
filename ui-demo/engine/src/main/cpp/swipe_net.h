@@ -16,7 +16,8 @@ constexpr float PI = 3.14159265358979f;
 class Net {
   public:
     // The file: "SWP1", then as 32-bit numbers the kernel, the expansion, the width of the early and
-    // of the late blocks and how many of each, their dilations, and then all weights as 16-bit floats.
+    // of the late blocks and how many of each, their dilations, and then all weights as 16-bit floats. A file that is
+    // too short or holds no numbers is refused as soon as that shows, before there is memory set aside for the rest.
     bool load(const uint8_t* data, size_t size) {
         Reader in{data, size};
         if (size < 28 || std::memcmp(data, "SWP1", 4) != 0) return false;
@@ -30,17 +31,20 @@ class Net {
             late < 1 || late > 512 || first < 0 || first > 16 || second < 0 || second > 16)
             return false;
         blocks.assign(first + second, {});
-        for (auto& b : blocks) b.dilation = in.number();
+        for (auto& b : blocks) {
+            b.dilation = in.number();
+            if (b.dilation < 1 || b.dilation > 64) return false;
+        }
         stem = in.layer(INPUTS, early);
-        for (int i = 0; i < first + second; i++) {
+        for (int i = 0; i < first + second && in.good; i++) {
             Block& b = blocks[i];
             b.width = i < first ? early : late;
-            if (b.dilation < 1 || b.dilation > 64) return false;
             b.near = in.floats(kernel * b.width);
             b.shift = in.floats(b.width);
             b.up = in.layer(b.width, 2 * expand * b.width);
             b.down = in.layer(expand * b.width, b.width);
         }
+        if (!in.good) return false;
         firstBlocks = first;
         pool = in.layer(2 * early, late);
         scale = in.floats(late);
@@ -51,8 +55,9 @@ class Net {
     }
 
     // points: x, y and time of 64 points, all from 0 to 1. keys: the middle of each key, x and y.
-    // out: 32 rows of the log chance of no key and of each key.
-    void run(const float* points, const float* keys, int count, float plain, float* out) const {
+    // out: 32 rows of the log chance of no key and of each key. False, and nothing written, if a place is no number.
+    bool run(const float* points, const float* keys, int count, float plain, float* out) const {
+        if (!numbers(points, 3 * POINTS) || !numbers(keys, 2 * count) || !std::isfinite(plain)) return false;
         std::vector<float> in(POINTS * INPUTS), x(POINTS * early), y, up, tmp;
         features(points, plain, in.data());
         apply(stem, in.data(), POINTS, x.data());
@@ -85,6 +90,7 @@ class Net {
             row[0] = -soft(gate[t]);
             for (int k = 0; k < count; k++) row[k + 1] += some - all;
         }
+        return true;
     }
 
   private:
@@ -103,7 +109,7 @@ class Net {
         bool good = true;
         int number() {
             int32_t v = 0;
-            if (at + 4 > size) {
+            if (!good || size - at < 4) {
                 good = false;
                 return 0;
             }
@@ -112,11 +118,11 @@ class Net {
             return v;
         }
         std::vector<float> floats(size_t n) {
-            std::vector<float> v(n);
-            if (at + 2 * n > size) {
+            if (!good || n > (size - at) / 2) {
                 good = false;
-                return v;
+                return {};
             }
+            std::vector<float> v(n);
             for (size_t i = 0; i < n; i++, at += 2) {
                 uint16_t h;
                 std::memcpy(&h, data + at, 2);
@@ -132,12 +138,20 @@ class Net {
             l.bias = floats(out);
             return l;
         }
-        static float half(uint16_t h) {
+        float half(uint16_t h) {
             int e = (h >> 10) & 31, m = h & 1023;
+            if (e == 31) {  // Infinite, or no number at all.
+                good = false;
+                return 0;
+            }
             float v = e == 0 ? std::ldexp(static_cast<float>(m), -24) : std::ldexp(static_cast<float>(m + 1024), e - 25);
             return h & 0x8000 ? -v : v;
         }
     };
+
+    static bool numbers(const float* v, int n) {
+        return std::all_of(v, v + n, [](float one) { return std::isfinite(one); });
+    }
 
     static float soft(float v) { return v > 0 ? v + std::log1p(std::exp(-v)) : std::log1p(std::exp(v)); }
 
@@ -158,10 +172,12 @@ class Net {
         }
     }
 
-    // 1 / (1 + e^-v), close enough and without a table, so that it runs as vector code.
+    // 1 / (1 + e^-v), close enough and without a table, so that it runs as vector code. What is no number must not be
+    // turned into a whole one below.
     static void gateBy(float* __restrict a, const float* __restrict b, int n) {
         for (int i = 0; i < n; i++) {
-            float v = std::min(std::max(-b[i], -30.f), 30.f) * 1.44269504f;
+            const float in = std::isfinite(b[i]) ? b[i] : 0.f;
+            float v = std::min(std::max(-in, -30.f), 30.f) * 1.44269504f;
             float whole = std::floor(v), part = v - whole;
             float p = 1.f + part * (0.693147180f + part * (0.240226507f + part * (0.0555041087f + part * (0.00961812911f + part * 0.00133335581f))));
             int32_t bits = (static_cast<int32_t>(whole) + 127) << 23;

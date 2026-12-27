@@ -245,4 +245,20 @@ public final class EmojiSuggestionsTest {
     k.session.finish();
     assertEquals("big yes heart ", learned.toString());
   }
+
+  /** The emoji would take the place of what is selected. */
+  @Test
+  public void aSelectionIsNotReplacedByAnEmoji() {
+    for (String keys : new String[] {"anh tim ", "anh tim", "meetj quas"}) {
+      for (boolean told : new boolean[] {true, false}) {
+        Keyboard k = vietnamese(keys);
+        assertNotNull(k.strip.emoji());
+        String text = k.field.text;
+        k.field.selected = true;
+        if (told) k.session.selectionChanged(0, text.length(), -1);
+        assertNull(keys, k.session.pickEmoji());
+        assertEquals(text, k.field.text);
+      }
+    }
+  }
 }

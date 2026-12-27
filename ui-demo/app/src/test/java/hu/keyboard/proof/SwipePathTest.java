@@ -82,4 +82,15 @@ public final class SwipePathTest {
     path.add(5, 5, 20, false);
     assertNull(path.points(TypingData.TARGETS, 1));
   }
+
+  @Test
+  public void aPlaceThatIsNoNumberMakesNoPath() {
+    for (float odd : new float[] {Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY})
+      for (boolean across : new boolean[] {true, false}) {
+        SwipePath path = way();
+        path.add(across ? odd : 300, across ? 144 : odd, 1200, false);
+        path.add(310, 144, 1210, false);
+        assertNull(path.points(TypingData.TARGETS, 1.13f));
+      }
+  }
 }

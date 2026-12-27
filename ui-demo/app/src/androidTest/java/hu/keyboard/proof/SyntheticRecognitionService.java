@@ -12,10 +12,12 @@ import java.util.List;
 /**
  * Disposable emulator fixture: delivers controlled partial/final text without opening the mic.
  * Every time it is asked to listen it plays the next of its sessions: a network error, a sentence
- * whose end waits for {@link #FINISH}, and silence. If it is handed sound it tells how much that was.
+ * whose end waits for {@link #FINISH}, and silence. If it is handed sound it tells how much that was. While the
+ * global setting {@link #REFUSES} is 1, it says that it may not listen itself.
  */
 public final class SyntheticRecognitionService extends RecognitionService {
   static final String FINISH = "hu.keyboard.proof.test.FINISH_SPEECH";
+  static final String REFUSES = "keyboard_synthetic_speech_refuses";
   private static int session;
   private Callback callback;
   private final BroadcastReceiver finish = new BroadcastReceiver() {
@@ -56,6 +58,10 @@ public final class SyntheticRecognitionService extends RecognitionService {
     }
     callback = listener;
     try {
+      if (android.provider.Settings.Global.getInt(getContentResolver(), REFUSES, 0) == 1) {
+        listener.error(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS);
+        return;
+      }
       if (!intent.getBooleanExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)) {
         listener.error(SpeechRecognizer.ERROR_CLIENT);
         return;

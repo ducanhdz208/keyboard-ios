@@ -50,6 +50,11 @@ final class CompositionSession {
       return false;
     }
 
+    /** Whether the cursor stands right behind this text, with nothing selected. */
+    default boolean follows(String text) {
+      return !hasSelection() && same(before(text.length()), text);
+    }
+
     default void beginBatch() {}
 
     default void endBatch() {}
@@ -71,6 +76,11 @@ final class CompositionSession {
     default EmojiWords.Found emoji(String before, String word) {
       return null;
     }
+  }
+
+  /** Whether two texts are the same, but for the kind of their spaces: web pages keep one at the end from breaking. */
+  static boolean same(String one, String other) {
+    return one.replace('\u00a0', ' ').equals(other.replace('\u00a0', ' '));
   }
 
   static final int NO_TAP = Integer.MIN_VALUE;
@@ -171,6 +181,11 @@ final class CompositionSession {
     boolean swiped() {
       return !choices.isEmpty();
     }
+
+    /** The same word, written in this way after this text. */
+    Finished as(String written, String before) {
+      return new Finished(written, typed, keys, x, y, before, spaceX, spaceY, choices);
+    }
   }
 
   /**
@@ -262,6 +277,8 @@ final class CompositionSession {
   /** The changed word that the cursor stands in, for which the strip offers what was typed; else null. */
   private Fixed touched;
   private boolean enabled, blocked, autocorrect = true;
+  /** How many letters the word has that is typed where words are not composed. Only the typing score asks. */
+  private int plainLetters;
   /** While a word is written for good. Android 13 reports the cursor in the app's own fields before that is done. */
   private boolean writing;
   // Vietnamese: add tone marks at the boundary to a word typed without any (tieng → tiếng).
@@ -273,6 +290,8 @@ final class CompositionSession {
   private int predictCursor = -1;
   private long generation;
   private Listener listener = value -> {};
+  /** What the listener has heard last. */
+  private Suggestions told = Suggestions.NONE;
   // The open word was swiped: it goes as a whole with one Backspace, takes no correction, and the next
   // word needs no space before it. The strip offers what else the swipe may have been.
   private boolean swiped;
@@ -337,6 +356,11 @@ final class CompositionSession {
     listener = value == null ? v -> {} : value;
   }
 
+  private void tell(Suggestions value) {
+    told = value;
+    listener.suggestions(value);
+  }
+
   /** Another field opens. */
   void open(boolean allowed) {
     fixes.clear();
@@ -363,6 +387,7 @@ final class CompositionSession {
     edited = false;
     late = null;
     blocked = false;
+    plainLetters = 0;
     composeStart = -1;
     predicting = false;
     predictCursor = -1;
@@ -370,7 +395,7 @@ final class CompositionSession {
     refused = "";
     emoji = null;
     clearUndo();
-    listener.suggestions(Suggestions.NONE);
+    tell(Suggestions.NONE);
   }
 
   boolean composing() {
@@ -430,6 +455,7 @@ final class CompositionSession {
   void done() {
     learn();
     teach(word.toString(), null);
+    endPlainWord();
     finish();
   }
 
@@ -479,6 +505,12 @@ final class CompositionSession {
     if (finished.keys() != null) learner.taps(finished.keys(), finished.x(), finished.y());
   }
 
+  /** A word that was typed where words are not composed is over: it counts for the typing score like any other. */
+  private void endPlainWord() {
+    if (plainLetters > 0 && learner != null) learner.count(Tally.Event.WORD);
+    plainLetters = 0;
+  }
+
   /** Another letter: the word before is finished, unless a correction was taken back to go on with it. */
   private void learnBeforeLetter() {
     if (blocked && lesson != null && !lesson.kept().isEmpty()) lesson = null;
@@ -512,8 +544,13 @@ final class CompositionSession {
       if (key != null) type(key, NO_TAP, NO_TAP);
     }
     if (!enabled) {
-      if (swiped) boundary(value);
-      else editor.commit(value);
+      if (swiped) {
+        boundary(value);
+        return;
+      }
+      if (letters || plainLetters > 0 && isApostrophe(value)) plainLetters++;
+      else endPlainWord();
+      editor.commit(value);
       return;
     }
     if (!letters) {
@@ -569,22 +606,38 @@ final class CompositionSession {
 
   // ---- Swipes ----
 
-  /** A finger starts to swipe a word: the typed one before it is finished as by a space. */
-  void startSwipe() {
-    leave();
-    if (composing() && !swiped) boundary(" ");
-  }
-
-  /** The word that one swiped now would follow, where that may still change; else null. */
+  /**
+   * The word that one swiped now would follow, where that may still change; else null. An open word is taken as a
+   * space would leave it, but it stays open: the swipe may still come to nothing.
+   */
   Finished beforeSwipeWord() {
-    return swiped ? finished(word.toString(), NO_TAP, NO_TAP) : composing() ? null : last;
+    if (swiped) return finished(word.toString(), NO_TAP, NO_TAP);
+    if (!composing()) return last;
+    String written = written();
+    Finished done = finished(written, NO_TAP, NO_TAP);
+    Back back = back(written);
+    if (done == null || back == null) return done;
+    return back.joined() ? null : done.as(written, without(before, last.text() + " ") + both(last, back, ""));
   }
 
-  /** The text that a word swiped now would follow. */
+  /** The text that a word swiped now would follow; an open word counts as in {@link #beforeSwipeWord}. */
   String beforeSwipe() {
     if (swiped) return before();
+    if (composing()) {
+      String written = written();
+      Back back = back(written);
+      return back == null
+          ? before + written + " "
+          : without(before, last.text() + " ") + both(last, back, written) + " ";
+    }
     before = editor.before(128);
     return needsSpace(before) ? before + " " : before;
+  }
+
+  /** The open word as a space would write it now. */
+  private String written() {
+    String correction = correction();
+    return correction == null ? word.toString() : correction;
   }
 
   /**
@@ -598,10 +651,18 @@ final class CompositionSession {
   void swipe(List<SwipeWords.Word> words, boolean first, boolean all, Back back) {
     if (words.isEmpty()) return;
     words = withoutRefused(words);
-    startSwipe();
+    leave();
+    endPlainWord();
+    if (composing() && !swiped) boundary(" "); // The typed word before it is finished as by a space.
     learn();
     Finished earlier = beforeSwipeWord();
-    boolean change = back != null && earlier != null && autocorrect && back.next().equals(words.get(0).text());
+    boolean change =
+        back != null
+            && earlier != null
+            && autocorrect
+            && back.next().equals(words.get(0).text())
+            // The answer about a typed word may have changed it since.
+            && !matchCase(earlier.typed(), back.text()).equals(earlier.text());
     // Right after another swipe everything is known: asking the editor would keep the trail waiting.
     String known = swiped ? before + word : null;
     int stands = swiped && composeStart >= 0 ? composeStart + gap.length() + word.length() : -1;
@@ -692,14 +753,14 @@ final class CompositionSession {
     return words.stream().map(word -> cased(word.text(), first, all)).distinct().collect(java.util.stream.Collectors.toList());
   }
 
-  /** Tells the strip again what stands open, after the guesses of a swipe that came to nothing. */
+  /** Tells the strip again what it showed before the guesses of a swipe that came to nothing. */
   void showAgain() {
-    publish();
+    tell(told);
   }
 
-  /** Whether a word swiped now puts a space before itself. */
+  /** Whether a word swiped now puts a space before itself. After an open word comes one that finishes it. */
   boolean bringsSpace() {
-    return swiped || needsSpace(before);
+    return swiped || !composing() && needsSpace(before);
   }
 
   /** How much better than the next word, as a log, one that was just taken back must be to come again. */
@@ -927,7 +988,7 @@ final class CompositionSession {
     String typed = word.toString();
     if (typed.isEmpty()) {
       emoji = null;
-      listener.suggestions(Suggestions.NONE);
+      tell(Suggestions.NONE);
       return;
     }
     emoji = emojiFor(typed);
@@ -936,7 +997,7 @@ final class CompositionSession {
       if (untoned != null) others.add(untoned);
       for (SwipeWords.Word choice : choices) others.add(cased(choice.text()));
       others.remove(typed);
-      listener.suggestions(
+      tell(
           new Suggestions(
               "", null, others.stream().limit(3).collect(java.util.stream.Collectors.toList()), offered()));
       return;
@@ -960,7 +1021,7 @@ final class CompositionSession {
           String text = matchCase(typed, c.text());
           if (seen.add(text.toLowerCase(Locale.ROOT))) others.add(text);
         }
-      listener.suggestions(
+      tell(
           new Suggestions(literal ? literalKeys : typed, correction, List.copyOf(others), offered()));
       return;
     }
@@ -976,7 +1037,7 @@ final class CompositionSession {
         if (!c.known() || !Float.isFinite(c.confidence())) continue;
         if (seen.add(c.text().toLowerCase(Locale.ROOT))) others.add(matchCase(typed, c.text()));
       }
-    listener.suggestions(new Suggestions(typed, correction, List.copyOf(others), offered()));
+    tell(new Suggestions(typed, correction, List.copyOf(others), offered()));
   }
 
   /** Replaces the word being composed with a strip candidate and a trailing space. */
@@ -1024,7 +1085,7 @@ final class CompositionSession {
   /** Inserts a predicted next word with a space, then predicts the one after it. */
   boolean pickPrediction(String value) {
     if (composing() || !predicting || value.isEmpty()) return false;
-    if (gone(editor.cursor(), predictCursor)) {
+    if (left(editor.cursor(), predictCursor)) {
       clearPredictions();
       return false;
     }
@@ -1050,8 +1111,12 @@ final class CompositionSession {
   String pickEmoji() {
     boolean open = composing();
     if (emoji == null || touched != null || !open && !predicting) return null;
-    if (!open && gone(editor.cursor(), predictCursor)) {
+    if (!open && left(editor.cursor(), predictCursor)) {
       clearPredictions();
+      return null;
+    }
+    if (open && editor.hasSelection()) {
+      finish(); // The emoji would take the place of what is selected.
       return null;
     }
     EmojiWords.Found found = emoji;
@@ -1096,9 +1161,9 @@ final class CompositionSession {
         new int[0],
         result -> {
           if (token != generation || !enabled || composing()) return;
-          // By now the space may be deleted, or the cursor be elsewhere.
+          // By now the space may be deleted, the word be selected, or the cursor be elsewhere.
           int cursor = editor.cursor();
-          if (gone(cursor, followsCursor)) return;
+          if (left(cursor, followsCursor)) return;
           if (!telex)
             expected =
                 result.candidates().stream()
@@ -1118,7 +1183,7 @@ final class CompositionSession {
           if (words.isEmpty() && emoji == null) return;
           predicting = true;
           predictCursor = cursor;
-          listener.suggestions(new Suggestions("", null, List.copyOf(words), offered()));
+          tell(new Suggestions("", null, List.copyOf(words), offered()));
         });
   }
 
@@ -1128,7 +1193,7 @@ final class CompositionSession {
     predictCursor = -1;
     generation++;
     emoji = null;
-    listener.suggestions(Suggestions.NONE);
+    tell(Suggestions.NONE);
   }
 
   /** The replacement that the next boundary would apply, or null to keep the typed word. */
@@ -1438,7 +1503,10 @@ final class CompositionSession {
         if (place == null) continue;
         boolean known = fixed.end() >= 0 && cursor >= 0;
         int away = known ? Math.abs(cursor + place[1] - fixed.end()) : 0;
-        if (away > least || (away > 0 || !known) && !moved(fixed, place, cursor)) continue;
+        // Text that came before it since may have brought the same word from elsewhere to its place.
+        boolean there =
+            known && away == 0 && wordBefore(before.substring(0, before.length() - place[0])) == fixed.before();
+        if (away > least || !there && !moved(fixed, place, cursor)) continue;
         least = away;
         found = fixed;
       }
@@ -1448,14 +1516,14 @@ final class CompositionSession {
       return;
     }
     touched = found;
-    listener.suggestions(new Suggestions(found.typed(), found.text(), List.of()));
+    tell(new Suggestions(found.typed(), found.text(), List.of()));
   }
 
   /** The strip no longer offers what a word was typed as. */
   private void leave() {
     if (touched == null) return;
     touched = null;
-    listener.suggestions(Suggestions.NONE);
+    tell(Suggestions.NONE);
   }
 
   /** The user chose what they had typed for the changed word under the cursor, or that it stays. */
@@ -1516,12 +1584,7 @@ final class CompositionSession {
     }
     int own = back == null ? 0 : back.joined() ? -1 : text.length() - written.length();
     if (own > 0) passed(text.substring(0, own));
-    last =
-        finished == null || own < 0
-            ? null
-            : new Finished(
-                written, finished.typed(), finished.keys(), finished.x(), finished.y(), before,
-                finished.spaceX(), finished.spaceY(), finished.choices());
+    last = finished == null || own < 0 ? null : finished.as(written, before);
     passed(own < 0 ? text + separator : written + separator);
   }
 
@@ -1533,7 +1596,11 @@ final class CompositionSession {
 
   /** Takes the end off the text before the next word. */
   private void cut(String end) {
-    before = before.endsWith(end) ? before.substring(0, before.length() - end.length()) : "";
+    before = without(before, end);
+  }
+
+  private static String without(String text, String end) {
+    return text.endsWith(end) ? text.substring(0, text.length() - end.length()) : "";
   }
 
   /** Forgets the word before the open one if something else stands there now. */
@@ -1594,6 +1661,7 @@ final class CompositionSession {
 
   boolean delete() {
     clearPredictions();
+    if (plainLetters > 0) plainLetters--;
     lesson = null;
     late = null;
     edited = composing();
@@ -1676,13 +1744,29 @@ final class CompositionSession {
    * only what stands before the cursor.
    */
   private boolean gone(int cursor, int place) {
-    if (place >= 0) return cursor != place;
-    String tail = before.substring(Math.max(0, before.length() - TELLING));
-    return !editor.before(tail.length()).equals(tail);
+    return place >= 0 ? cursor != place : !same(editor.before(tail().length()), tail());
+  }
+
+  /**
+   * The same for something that is about to be offered or written there. The end of a selection may stand where the
+   * cursor did, and so may the cursor after the text before it has changed.
+   */
+  private boolean left(int cursor, int place) {
+    return place >= 0 && cursor != place || !editor.follows(tail());
+  }
+
+  /** The end of the text before the next word. */
+  private String tail() {
+    return before.substring(Math.max(0, before.length() - TELLING));
   }
 
   void selectionChanged(int start, int end, int candidatesEnd) {
     if (writing) return; // Nobody has moved the cursor.
+    if (start != end && !composing()) {
+      // What is still asked for would take the place of the selected text.
+      generation++;
+      late = null;
+    }
     // One step back may be a late report from before the last space.
     if (!composing()
         && (follows != null || last != null)
@@ -1734,7 +1818,7 @@ final class CompositionSession {
     predicting = false;
     emoji = null;
     unswipe();
-    listener.suggestions(Suggestions.NONE);
+    tell(Suggestions.NONE);
   }
 
   private void clearUndo() {

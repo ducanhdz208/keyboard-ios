@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.7.3 — 2026-12-27
+
+- **Nothing is copied to a new phone.** Setting one up from the old phone could take the app's settings and files along, although its backup was off. On a new phone you now choose your settings again.
+- **The microphone is off once you break a dictation off,** also while the last word still comes in. A recognizer that no longer listens cannot keep it on, and the next recording waits until the last one has ended. Online dictation forgets the sound as soon as it is over.
+- **What you delete stays deleted.** Turning **Learn from my typing** off right after the keyboard had started could bring back what it had learned.
+- **A busy keystore costs nothing any more.** If Android could not encrypt or decrypt for a moment, the clipboard list was deleted or replaced by the next copy, with all pinned items, and the API key was gone until the app started again. Now the keyboard tries again and leaves the file alone until that works.
+- **No letters from nowhere.** Sliding up from below the keys, from the microphone or from the strip could type the letter under your finger, and from the globe it could leave the accents open. A finger that leaves the globe no longer changes the language.
+- **A swipe that Android breaks off** no longer finishes the word before it or leaves a space. Of two quick swipes while the word lists still load, only the first gets a capital, and the second is chosen to fit it.
+- **Suggestions stay in their place.** A next word or an emoji that came late could replace text that you had selected meanwhile. Tapping a word offers what you had typed only for the word that was changed, not for the same one elsewhere.
+- **A double space makes a period** only if nothing comes between the two spaces. A letter and a Backspace did not count.
+- **The return key** also works where an app gives it nothing but a name, such as "Post", and says "Previous" where it goes back a field.
+- **Emoji with accents in English.** The search finds `crêpe`, `café`, `piña`, `türkiye` and `réunion`, and `réunion` gets its flag in the strip.
+- **The emoji panel** returns to where you were once you have chosen a skin tone, says when there are no recent emoji yet, and forgets the search when you tap a category. Backspace and the globe stop when your finger leaves them.
+- **Dictation** no longer writes "null" or gives up a connection that took long to open. It puts a space before a bracket, a price or an emoji, and names such as Linh keep their capital. A word like `foo_bar` no longer costs you another one. If the phone's recognizer itself may not use the microphone, you see an error instead of the same page over and over.
+- **Clipboard list.** A row that Android takes from your finger closes instead of being deleted, and quick deletions leave no loose line behind.
+- **Updates** that are there already are not downloaded again, and if Android's question did not come up, another tap brings it back. If you have refused the microphone twice, **Settings → Dictation** opens Android's settings for it.
+- **Fewer waits.** The clipboard list, the emoji panel after a search, importing a font and saving the QR code no longer hold up the screen.
+- **Crashes fixed:** the emoji panel in a very low window, a change of language while accents are open, and a button in the settings that has no size yet. The native code checks what it is handed, and too little memory there no longer ends the app.
+- TalkBack no longer moves a slider to its start. The typing score also counts words with suggestions and auto-correct turned off.
+
 ## 1.7.2 — 2026-12-26
 
 - **Emoji while you type.** The right end of the strip offers the emoji for a word, as on iPhone: ❤️ for `tim` or `love`, 🎂 for `sinh nhật`, 🧋 for `trà sữa`. Tap it and it takes the place of the word. After a space it goes behind the word instead, and so it does after things you say: `mệt quá` stays and gets its 😫. It knows 1,500 words and phrases in Vietnamese, most of them also without marks, and 1,300 in English, countries besides, and uses your skin tone. `không vui` gets no smile. **Settings → Keyboard → Word and emoji suggestions** turns it off together with the words.

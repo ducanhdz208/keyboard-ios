@@ -620,4 +620,267 @@ public final class KeyboardRenderingTest {
     String expected = InstrumentationRegistry.getArguments().getString("expectedProcess64");
     if (expected != null) assertEquals(Boolean.parseBoolean(expected), Process.is64Bit());
   }
+
+  /** A keyboard of a phone held upright, and what comes out of it. */
+  private final class Board {
+    final Context context = fixture();
+    final KeyboardSettings settings = new KeyboardSettings(context);
+    final StringBuilder typed = new StringBuilder();
+    final List<String> told = new ArrayList<>();
+    final KeyboardProofView view = new KeyboardProofView(context);
+    final int width = 1080, board = KeyboardLayoutMetrics.boardPixels(width, 2400, settings, false);
+    final float unit = board / KeyboardProofView.boardUnits(settings, false);
+    /** When the finger came down, and the last moment that was told: each event has one of its own. */
+    long now, time;
+
+    Board() {
+      settings.prefs.edit().putString("languages", "en,vi").putString("language", "en").commit();
+      view.setOutput(new KeyboardProofView.Output() {
+        public void text(String value) { typed.append(value); }
+        public void delete() { told.add("delete"); }
+        public void enter() { told.add("enter"); }
+        public void emoji() { told.add("emoji"); }
+        public void settings() {}
+        public void next() { told.add("next"); }
+        public void keyboardPicker() { told.add("picker"); }
+        public void cursor(int columns, int rows) {}
+        public void popup(boolean shown) { told.add("popup " + shown); }
+        public void dictate() { told.add("dictate"); }
+        public void pick(String value) { told.add("pick " + value); }
+        public boolean swipes() { return true; }
+        public void swipeStarted() { told.add("swipe"); }
+        public void swiped(SwipePath path, float stretch, boolean capital, boolean capitals) { told.add("swiped"); }
+        public void swipeCancelled() { told.add("swipe cancelled"); }
+      });
+      view.setSuggestionStrip(true);
+      view.startEditor(false, false, false, "", false);
+      view.setImeBoardPixels(board, false);
+      int strip = Math.round(KeyboardProofView.STRIP * unit);
+      view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+          View.MeasureSpec.makeMeasureSpec(board + strip, View.MeasureSpec.EXACTLY));
+      view.layout(0, 0, width, board + strip);
+      draw();
+      told.clear();
+    }
+
+    void draw() {
+      Bitmap bitmap = Bitmap.createBitmap(width, view.getHeight(), Bitmap.Config.ARGB_8888);
+      view.draw(new Canvas(bitmap));
+      bitmap.recycle();
+    }
+
+    /** From a place in the layout to one in the view. */
+    float[] at(float x, float y) {
+      return new float[] {x * width / 1179f, view.getHeight() - (KeyboardProofView.boardBottom(false) - y) * unit};
+    }
+
+    void send(int action, float[]... points) {
+      time = Math.max(time + 8, SystemClock.uptimeMillis());
+      if (action == MotionEvent.ACTION_DOWN) now = time;
+      touch(view, now, time, action, points);
+    }
+
+    /** What has come out since the last question. */
+    String out() {
+      String out = typed + String.join(", ", told);
+      typed.setLength(0);
+      told.clear();
+      return out;
+    }
+  }
+
+  private static void onMain(Runnable action) {
+    InstrumentationRegistry.getInstrumentation().runOnMainSync(action);
+  }
+
+  private static final float[] GLOBE = {124, 2436}, HOME = {589, 2440}, MICROPHONE = {1051, 2436}, E = {300, 1794},
+      S = {241, 1956};
+
+  /**
+   * The way home, and that to another app, begin at the bottom edge. A finger that slides up from there types nothing,
+   * opens no accents and does not switch the language, also right after a letter.
+   */
+  @Test
+  public void aSlideUpFromTheBottomDoesNothing() {
+    Board[] made = {null};
+    onMain(() -> made[0] = new Board());
+    Board board = made[0];
+    float[][] starts = {GLOBE, HOME, MICROPHONE};
+    for (boolean held : new boolean[] {false, true})
+      for (float[] start : starts) {
+        float[] from = board.at(start[0], start[1]), letter = board.at(E[0], E[1]), other = board.at(S[0], S[1]);
+        onMain(() -> {
+          board.send(MotionEvent.ACTION_DOWN, letter);
+          board.send(MotionEvent.ACTION_UP, letter);
+          assertEquals("A letter before it", "e", board.out());
+          board.send(MotionEvent.ACTION_DOWN, from);
+          for (int i = 1; i <= 8; i++)
+            board.send(MotionEvent.ACTION_MOVE,
+                new float[] {from[0] + (other[0] - from[0]) * i / 8, from[1] + (other[1] - from[1]) * i / 8});
+          board.send(MotionEvent.ACTION_MOVE, letter);
+        });
+        if (held) SystemClock.sleep(650); // Longer than a hold for accents, or for the other keyboards.
+        onMain(() -> {
+          board.draw();
+          board.send(MotionEvent.ACTION_UP, letter);
+          assertEquals("From " + start[0] + (held ? ", held" : ""), "", board.out());
+        });
+      }
+    onMain(() -> {
+      float[] globe = board.at(GLOBE[0], GLOBE[1]);
+      board.send(MotionEvent.ACTION_DOWN, globe);
+      board.send(MotionEvent.ACTION_UP, new float[] {globe[0], globe[1] - 300});
+      assertEquals("Lifted elsewhere at once", "", board.out());
+      board.send(MotionEvent.ACTION_DOWN, globe);
+      board.send(MotionEvent.ACTION_MOVE, new float[] {globe[0] + 6, globe[1] - 6});
+      board.send(MotionEvent.ACTION_UP, new float[] {globe[0] + 6, globe[1] - 6});
+      assertEquals("A tap still counts, also of a finger that rolls", "next", board.out());
+    });
+  }
+
+  @Test
+  public void aFingerThatLeavesTheStripTypesNothing() {
+    onMain(() -> {
+      Board board = new Board();
+      board.view.showSuggestions(new CompositionSession.Suggestions("teh", "the", List.of("ten")), null);
+      float[] letter = board.at(E[0], E[1]), strip = board.at(589, 1650 - 20);
+      board.send(MotionEvent.ACTION_DOWN, letter);
+      board.send(MotionEvent.ACTION_UP, letter);
+      board.out();
+      board.send(MotionEvent.ACTION_DOWN, strip);
+      for (int i = 0; i < 3; i++) board.send(MotionEvent.ACTION_MOVE, letter);
+      board.send(MotionEvent.ACTION_UP, letter);
+      assertEquals("", board.out());
+      board.send(MotionEvent.ACTION_DOWN, strip);
+      board.send(MotionEvent.ACTION_UP, strip);
+      assertEquals("pick the", board.out());
+    });
+  }
+
+  /** The phone's language changes while a finger chooses an accent: the key may have none in the new one. */
+  @Test
+  public void anotherLanguageClosesTheAccents() {
+    Board[] made = {null};
+    onMain(() -> {
+      made[0] = new Board();
+      made[0].send(MotionEvent.ACTION_DOWN, made[0].at(E[0], E[1]));
+    });
+    Board board = made[0];
+    SystemClock.sleep(600);
+    onMain(() -> {
+      assertEquals("popup true", board.out());
+      board.settings.prefs.edit().putString("language", "vi").commit();
+      board.draw();
+      board.send(MotionEvent.ACTION_MOVE, board.at(E[0] + 90, E[1]));
+      board.send(MotionEvent.ACTION_MOVE, board.at(E[0] + 180, E[1]));
+      board.draw();
+      board.send(MotionEvent.ACTION_UP, board.at(E[0] + 180, E[1]));
+      assertEquals("", board.typed.toString());
+      board.send(MotionEvent.ACTION_DOWN, board.at(S[0], S[1]));
+      board.send(MotionEvent.ACTION_UP, board.at(S[0], S[1]));
+      assertEquals("The next key works", "s", board.typed.toString());
+    });
+  }
+
+  /** A setting or another field takes the keys away from under a finger. Whoever made room for it has to hear of that. */
+  @Test
+  public void whatAFingerHasBegunEndsWithTheField() {
+    for (boolean field : new boolean[] {false, true}) {
+      Board[] made = {null};
+      onMain(() -> {
+        made[0] = new Board();
+        made[0].send(MotionEvent.ACTION_DOWN, made[0].at(E[0], E[1]));
+      });
+      Board board = made[0];
+      Runnable change = () -> {
+        if (field) board.view.startEditor(false, false, false, "", false);
+        else board.view.refreshSettings();
+      };
+      SystemClock.sleep(600);
+      onMain(() -> {
+        assertEquals("popup true", board.out());
+        change.run();
+        assertEquals("popup false", board.out());
+        board.send(MotionEvent.ACTION_MOVE, board.at(S[0], S[1]));
+        board.send(MotionEvent.ACTION_UP, board.at(S[0], S[1]));
+        assertEquals("That finger is forgotten", "", board.out());
+
+        float[] from = board.at(S[0], S[1]);
+        board.send(MotionEvent.ACTION_DOWN, from);
+        for (int i = 1; i <= 6; i++) board.send(MotionEvent.ACTION_MOVE, new float[] {from[0] + 60 * i, from[1]});
+        assertEquals("swipe", board.out());
+        change.run();
+        assertEquals("swipe cancelled", board.out());
+        board.send(MotionEvent.ACTION_UP, new float[] {from[0] + 360, from[1]});
+        assertEquals("", board.out());
+      });
+    }
+  }
+
+  @Test
+  public void aViewThatLeavesItsWindowLetsGoOfEverything() {
+    var instrumentation = InstrumentationRegistry.getInstrumentation();
+    var activity = (TypingActivity) instrumentation.startActivitySync(
+        new android.content.Intent(instrumentation.getTargetContext(), TypingActivity.class)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+    try {
+      Board[] made = {null};
+      onMain(() -> {
+        made[0] = new Board();
+        activity.setContentView(made[0].view, new ViewGroup.LayoutParams(1080, made[0].view.getHeight()));
+      });
+      instrumentation.waitForIdleSync();
+      Board board = made[0];
+      onMain(() -> board.send(MotionEvent.ACTION_DOWN, board.at(E[0], E[1])));
+      SystemClock.sleep(600);
+      onMain(() -> {
+        assertEquals("popup true", board.out());
+        activity.setContentView(new View(activity));
+        board.out();
+        board.send(MotionEvent.ACTION_MOVE, board.at(S[0], S[1]));
+        board.send(MotionEvent.ACTION_UP, board.at(S[0], S[1]));
+        assertEquals("", board.out());
+        activity.setContentView(board.view, new ViewGroup.LayoutParams(1080, board.view.getHeight()));
+      });
+      instrumentation.waitForIdleSync();
+      onMain(() -> {
+        board.send(MotionEvent.ACTION_DOWN, board.at(S[0], S[1]));
+        board.send(MotionEvent.ACTION_UP, board.at(S[0], S[1]));
+        assertEquals("It works again in the next one", "s", board.out());
+      });
+    } finally {
+      instrumentation.runOnMainSync(activity::finish);
+    }
+  }
+
+  /** Android draws half an emoji as a box. */
+  @Test
+  public void aLongWordInTheStripIsCutBetweenCharacters() {
+    onMain(() -> {
+      Board board = new Board();
+      for (String word : new String[] {"👨‍👩‍👧".repeat(30), "a👍🏽".repeat(30), "🇻🇳".repeat(40), "x".repeat(200)}) {
+        List<String> drawn = new ArrayList<>();
+        board.view.showSuggestions(new CompositionSession.Suggestions(word, null, List.of(word)), null);
+        Canvas canvas = new Canvas(Bitmap.createBitmap(1080, board.view.getHeight(), Bitmap.Config.ARGB_8888)) {
+          @Override
+          public void drawText(String text, float x, float y, android.graphics.Paint paint) {
+            if (text.endsWith("…")) drawn.add(text.substring(0, text.length() - 1));
+            super.drawText(text, x, y, paint);
+          }
+        };
+        board.view.draw(canvas);
+        assertFalse(word, drawn.isEmpty());
+        for (String text : drawn) {
+          String whole = text.replace("“", "").replace("\"", "");
+          assertTrue(text, word.startsWith(whole));
+          // A cut in the middle of a character would leave one that the whole word does not have there.
+          int end = whole.length();
+          var characters = java.util.regex.Pattern.compile("\\X").matcher(word);
+          boolean border = end == 0;
+          while (!border && characters.find()) border = characters.end() == end;
+          assertTrue("Cut inside a character: " + text, border);
+        }
+      }
+    });
+  }
 }

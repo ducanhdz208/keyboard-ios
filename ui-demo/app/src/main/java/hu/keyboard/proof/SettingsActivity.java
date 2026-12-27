@@ -24,6 +24,9 @@ import hu.keyboard.proof.IosPage.Accessory;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.IntConsumer;
 
 /**
  * Settings in the manner of iOS 26: inset grouped lists that scroll under a floating glass back
@@ -50,6 +53,12 @@ public final class SettingsActivity extends Activity {
           : this::navigateBack;
   boolean backRegistered;
   IosSheet donateDialog;
+  /** For what takes too long on the main thread, one after the other. It goes on when the phone is turned meanwhile. */
+  private static final ExecutorService WORK = Executors.newSingleThreadExecutor(task -> new Thread(task, "settings"));
+  private final android.content.SharedPreferences.OnSharedPreferenceChangeListener fontChanged =
+      (prefs, key) -> {
+        if ("emoji_font_changed".equals(key) && screen.equals("keyboard")) refresh();
+      };
 
   @Override
   public void onCreate(Bundle state) {
@@ -75,6 +84,7 @@ public final class SettingsActivity extends Activity {
             | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
     if (controller != null) controller.setSystemBarsAppearance(ui.dark ? 0 : lightBars, lightBars);
     replace(state == null ? 0 : state.getInt("scroll", 0));
+    settings.prefs.registerOnSharedPreferenceChangeListener(fontChanged);
     updates.listen(updated);
     Secret.dropToken(this);
     long last = settings.prefs.getLong("update_checked", 0), now = System.currentTimeMillis();
@@ -110,6 +120,12 @@ public final class SettingsActivity extends Activity {
   @Override
   protected void onDestroy() {
     updates.unlisten(updated);
+    settings.prefs.unregisterOnSharedPreferenceChangeListener(fontChanged);
+    if (sliding != null) {
+      sliding.removeAllListeners(); // What comes after the slide would build a page that nobody sees.
+      sliding.cancel();
+      sliding = null;
+    }
     if (donateDialog != null && donateDialog.isShowing()) donateDialog.dismissNow();
     if (backRegistered) {
       getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
@@ -817,7 +833,7 @@ public final class SettingsActivity extends Activity {
     toggle(R.string.microphone_dictation, "dictation", true);
     if (!microphone())
       page.row(getString(R.string.microphone_permission), getString(R.string.grant), "", Accessory.PUSH,
-          () -> requestPermissions(new String[] {android.Manifest.permission.RECORD_AUDIO}, 31));
+          this::askMicrophone);
     if (settings.enabled(MicPermissionActivity.CONSENT_KEY, false))
       page.button(
           getString(R.string.withdraw_consent),
@@ -836,7 +852,11 @@ public final class SettingsActivity extends Activity {
             R.string.online_get,
             "https://aistudio.google.com/apikey",
             keyState,
-            this::checkKey));
+            this::checkKey,
+            () -> {
+              keyChecks++; // What Google says about it no longer counts.
+              keyState = 0;
+            }));
     toggle(R.string.online_smart, OnlineDictation.CORRECT, true);
     page.note(getString(R.string.online_note));
 
@@ -851,10 +871,10 @@ public final class SettingsActivity extends Activity {
 
   /**
    * A key or token to enter: what it is called, the hint in its field, what to say to something else, where to
-   * get one, what is known about the saved one (or 0), and what happens after one was saved.
+   * get one, what is known about the saved one (or 0), and what happens after one was saved or removed.
    */
   record SecretEntry(
-      Secret secret, int title, int hint, int wrong, int get, String address, int state, Runnable saved) {}
+      Secret secret, int title, int hint, int wrong, int get, String address, int state, Runnable saved, Runnable removed) {}
 
   /** Whether the key is being replaced, and what was entered so far, for when the page is drawn anew. */
   private boolean changing;
@@ -891,7 +911,7 @@ public final class SettingsActivity extends Activity {
                         false,
                         () -> {
                           entry.secret().forget(this);
-                          keyState = 0;
+                          entry.removed().run();
                           refresh();
                         })));
   }
@@ -955,12 +975,18 @@ public final class SettingsActivity extends Activity {
   private static final long CHECK_MS = 20 * 60 * 60 * 1000L;
 
   void checkForUpdate() {
-    settings.prefs.edit().putLong("update_checked", System.currentTimeMillis()).apply();
-    updates.check(Updates.installed(this));
+    if (updates.check(Updates.installed(this)))
+      settings.prefs.edit().putLong("update_checked", System.currentTimeMillis()).apply();
   }
 
+  /** The row that tells how much of a version is there, as long as that is all that changes; else null. */
+  private View downloading;
+
   private void updateChanged() {
-    if (screen.equals("update") || screen.equals("home")) refresh();
+    boolean goesOn = updates.state() == Updates.State.DOWNLOADING;
+    if (screen.equals("update") && goesOn && downloading != null) IosPage.value(downloading, updates.percent() + " %");
+    // The first page says nothing about a download.
+    else if (screen.equals("update") || screen.equals("home") && !goesOn) refresh();
   }
 
   /** The version to update to, or this one's. */
@@ -992,8 +1018,8 @@ public final class SettingsActivity extends Activity {
           case OFFLINE -> getString(R.string.update_offline);
           case FAILED -> getString(R.string.update_failed);
         };
-    if (progress.isEmpty()) page.button(title, action);
-    else page.row(title, progress, "", Accessory.NONE, action);
+    View row = progress.isEmpty() ? page.button(title, action) : page.row(title, progress, "", Accessory.NONE, action);
+    downloading = state == Updates.State.DOWNLOADING ? row : null;
     toggle(R.string.update_auto, CHECK, true);
     Channel.settings(this, page);
     news(install);
@@ -1023,15 +1049,19 @@ public final class SettingsActivity extends Activity {
 
   /** What Google said about the key; 0 before it was asked. */
   private int keyState;
+  /** Counts the questions, as only the last one is about the key that is there now. */
+  private int keyChecks;
 
   /** Asks Google at once whether the key that was entered works. */
   private void checkKey() {
     String key = Secret.GOOGLE.read(this);
+    int check = ++keyChecks;
     keyState = R.string.online_checking;
     refresh();
     OnlineDictation.check(
         key,
         reason -> {
+          if (check != keyChecks || isFinishing() || isDestroyed()) return;
           keyState =
               switch (reason) {
                 case 0 -> R.string.online_works;
@@ -1039,13 +1069,42 @@ public final class SettingsActivity extends Activity {
                 case OnlineDictation.LIMIT_REACHED -> R.string.online_works;
                 default -> R.string.online_saved;
               };
-          if (!isDestroyed() && screen.equals("dictation")) refresh();
+          if (screen.equals("dictation")) refresh();
         });
   }
 
+  private static final int MICROPHONE = 31;
+  /** Nobody reads a question and answers it this fast. */
+  private static final int UNASKED_MS = 1500;
+  /** When the microphone was asked for, and whether the user had refused it before and could still be asked. */
+  private long askedAt;
+  private boolean askedAgain;
+
+  private void askMicrophone() {
+    askedAgain = shouldShowRequestPermissionRationale(android.Manifest.permission.RECORD_AUDIO);
+    askedAt = android.os.SystemClock.uptimeMillis();
+    requestPermissions(new String[] {android.Manifest.permission.RECORD_AUDIO}, MICROPHONE);
+  }
+
+  /** Whoever has refused twice is not asked any more: Android says no at once, and only its own settings help. */
   @Override
   public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
     super.onRequestPermissionsResult(code, permissions, results);
+    boolean unasked = askedAt != 0 && android.os.SystemClock.uptimeMillis() - askedAt < UNASKED_MS;
+    if (code == MICROPHONE
+        && results.length > 0
+        && !microphone()
+        && !askedAgain
+        && unasked
+        && !shouldShowRequestPermissionRationale(android.Manifest.permission.RECORD_AUDIO))
+      try {
+        startActivity(
+            new Intent(
+                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.fromParts("package", getPackageName(), null)));
+      } catch (ActivityNotFoundException without) {
+        Toast.makeText(this, R.string.microphone_denied, Toast.LENGTH_LONG).show();
+      }
     refresh();
   }
 
@@ -1140,15 +1199,34 @@ public final class SettingsActivity extends Activity {
     java.io.File file = new java.io.File(getFilesDir(), "emoji-font.ttf");
     if (file.exists()) file.delete();
     settings.prefs.edit().putLong("emoji_font_changed", System.currentTimeMillis()).apply();
-    refresh();
   }
 
   @Override
   protected void onActivityResult(int request, int result, Intent data) {
     super.onActivityResult(request, result, data);
     if (request != 24 || result != RESULT_OK || data == null || data.getData() == null) return;
+    android.net.Uri from = data.getData();
+    WORK.execute(
+        () -> {
+          boolean there = importFont(from);
+          getMainExecutor()
+              .execute(
+                  () -> {
+                    if (there)
+                      settings.prefs.edit().putLong("emoji_font_changed", System.currentTimeMillis()).apply();
+                    Toast.makeText(
+                            getApplicationContext(),
+                            getString(there ? R.string.font_imported : R.string.font_failed),
+                            there ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG)
+                        .show();
+                  });
+        });
+  }
+
+  /** Copies a font and looks whether it is one. It may be large and come from the network, so not on the main thread. */
+  private boolean importFont(android.net.Uri from) {
     java.io.File temp = new java.io.File(getFilesDir(), "emoji-font-import.tmp");
-    try (java.io.InputStream in = getContentResolver().openInputStream(data.getData());
+    try (java.io.InputStream in = getContentResolver().openInputStream(from);
         java.io.FileOutputStream out = new java.io.FileOutputStream(temp)) {
       byte[] buffer = new byte[16384];
       int count, total = 0;
@@ -1164,12 +1242,10 @@ public final class SettingsActivity extends Activity {
           temp.toPath(),
           new java.io.File(getFilesDir(), "emoji-font.ttf").toPath(),
           java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-      settings.prefs.edit().putLong("emoji_font_changed", System.currentTimeMillis()).apply();
-      Toast.makeText(this, getString(R.string.font_imported), Toast.LENGTH_SHORT).show();
-      refresh();
+      return true;
     } catch (Exception ex) {
       temp.delete();
-      Toast.makeText(this, getString(R.string.font_failed), Toast.LENGTH_LONG).show();
+      return false;
     }
   }
 
@@ -1260,7 +1336,7 @@ public final class SettingsActivity extends Activity {
     code.addView(account, ap);
 
     sheet.action(R.string.donate_save_qr, true, this::saveDonateQrImage);
-    sheet.action(R.string.donate_copy_account, false, this::copyDonateAccount);
+    sheet.action(R.string.donate_copy_account, false, done -> done.accept(copyDonateAccount()));
     sheet.show();
   }
 
@@ -1270,8 +1346,16 @@ public final class SettingsActivity extends Activity {
     return R.string.donate_account_copied;
   }
 
-  /** Writes the QR picture to Photos and returns the message that says how it went. */
-  private int saveDonateQrImage() {
+  private void saveDonateQrImage(IntConsumer done) {
+    WORK.execute(
+        () -> {
+          int message = writeDonateQrImage();
+          getMainExecutor().execute(() -> done.accept(message));
+        });
+  }
+
+  /** Writes the QR picture to Photos and returns the message that says how it went. Not for the main thread. */
+  private int writeDonateQrImage() {
     int w = 1080, h = 1360;
     Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
     Canvas c = new Canvas(bmp);

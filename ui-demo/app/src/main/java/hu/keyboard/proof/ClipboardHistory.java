@@ -28,6 +28,36 @@ final class ClipboardHistory {
   /** Display order: pinned items first, then the rest, each newest first. */
   private final List<Item> items = new ArrayList<>();
   private String lastKey = "";
+  /** Whether the file has a list that could not be read: it is not here, and nothing may be written over it. */
+  private boolean unread;
+
+  /** An empty list in place of one that is there but cannot be read for now. */
+  static ClipboardHistory unreadable() {
+    ClipboardHistory history = new ClipboardHistory();
+    history.unread = true;
+    return history;
+  }
+
+  boolean unread() {
+    return unread;
+  }
+
+  /** Takes in the list of the file, which could be read after all. What was copied since then goes on top. */
+  void recover(ClipboardHistory saved) {
+    if (!unread) return;
+    unread = false;
+    List<Item> since = List.copyOf(items);
+    items.clear();
+    items.addAll(saved.items);
+    if (lastKey.isEmpty()) lastKey = saved.lastKey;
+    // The clip that was the last one then is no new copy: it may have been deleted, or not be meant for the list.
+    else if (lastKey.equals(saved.lastKey)) return;
+    for (int i = since.size() - 1; i >= 0; i--) {
+      Item item = since.get(i);
+      add(item.text(), item.time(), item.secret());
+      if (item.pinned() && !items.get(indexOf(item.text())).pinned()) togglePin(item.text());
+    }
+  }
 
   List<Item> items() {
     return Collections.unmodifiableList(items);
@@ -75,6 +105,7 @@ final class ClipboardHistory {
 
   void clear() {
     items.clear();
+    unread = false;
   }
 
   private int indexOf(String text) {
@@ -92,6 +123,7 @@ final class ClipboardHistory {
     ClipboardHistory copy = new ClipboardHistory();
     copy.items.addAll(items);
     copy.lastKey = lastKey;
+    copy.unread = unread;
     return copy;
   }
 

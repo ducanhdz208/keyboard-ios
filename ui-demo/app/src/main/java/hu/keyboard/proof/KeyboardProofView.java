@@ -324,12 +324,7 @@ public final class KeyboardProofView extends View {
       String action,
       boolean primary) {
     primaryEnter = primary;
-    globeDown = microphoneDown = false;
-    handler.removeCallbacksAndMessages(null);
-    pressed = null;
-    popupKey = null;
-    endTrackpad();
-    dropSwipe();
+    letGo();
     trail.clear();
     lastTrail.clear();
     input.setLength(0);
@@ -338,7 +333,6 @@ public final class KeyboardProofView extends View {
     privateEditor = sensitive;
     numpadMode = numpad == null ? KeyboardLayoutMetrics.NumpadMode.NONE : numpad;
     numericEditor = numpadMode != KeyboardLayoutMetrics.NumpadMode.NONE;
-    stripSlot = -1;
     suggestions = CompositionSession.Suggestions.NONE;
     enterLabel = action;
     page = numericEditor ? "numpad" : "letters";
@@ -712,15 +706,24 @@ public final class KeyboardProofView extends View {
       ADD = new PorterDuffXfermode(PorterDuff.Mode.ADD);
 
   public void refreshSettings() {
+    letGo();
+    trail.clear();
+    lastTrail.clear();
+    invalidate();
+  }
+
+  /** Forgets every finger that is still down, and ends what it has begun. */
+  private void letGo() {
+    boolean swiped = swiping, opened = popupKey != null;
     handler.removeCallbacksAndMessages(null);
-    globeDown = microphoneDown = false;
+    globeDown = microphoneDown = slidingText = false;
+    activePointer = stripSlot = -1;
     pressed = null;
     popupKey = null;
     endTrackpad();
     dropSwipe();
-    trail.clear();
-    lastTrail.clear();
-    invalidate();
+    if (swiped) output.swipeCancelled();
+    if (opened && imeMode) output.popup(false);
   }
 
   private boolean isDark() {
@@ -806,6 +809,14 @@ public final class KeyboardProofView extends View {
       String variants = accents.get(k.label);
       if (variants != null) languagePopups.put(k.label, new Popup(k, language.popupLabels(k.label, k.rect.centerX() < W / 2)));
     }
+    if (popupKey == null) return;
+    // The open accents were for the keys of before. The window hears of it later, as this may be in the middle of a frame.
+    popupKey = null;
+    if (imeMode)
+      post(
+          () -> {
+            if (popupKey == null) output.popup(false);
+          });
   }
 
   /** Letter keys keep their size on every layout, so one step between neighbours fits them all. */
@@ -1389,8 +1400,7 @@ public final class KeyboardProofView extends View {
       String value = slots[i];
       while (paint.measureText(value) > room && size > 30) paint.setTextSize(size -= 2);
       if (paint.measureText(value) > room) {
-        while (value.length() > 1 && paint.measureText(value + "…") > room)
-          value = value.substring(0, value.length() - 1);
+        while (value.length() > 1 && paint.measureText(value + "…") > room) value = KeyboardService.removeLast(value);
         value += "…";
       }
       float textWidth = paint.measureText(value);
@@ -2337,6 +2347,7 @@ public final class KeyboardProofView extends View {
     if (action == MotionEvent.ACTION_DOWN) {
       activePointer = e.getPointerId(index);
       pressTime = e.getEventTime();
+      slidingText = false; // Only a finger that comes down on a letter slides on to others.
       if (!imeMode && screenY >= 650 && screenY <= 750) {
         getContext()
             .startActivity(new android.content.Intent(getContext(), SettingsActivity.class));
@@ -2381,6 +2392,8 @@ public final class KeyboardProofView extends View {
             // that delivers the release late cannot turn a tap into a hold.
             globeDown = true;
             longPressed = false;
+            downX = x;
+            downY = y;
             if (settings.enabled("haptic", false))
               performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             handler.postDelayed(
@@ -2440,6 +2453,14 @@ public final class KeyboardProofView extends View {
         if (travel(x, y) > 2 * slop()) microphoneDown = false;
         return true;
       }
+      if (globeDown && pressed == null) {
+        // The same goes for the globe below the keys. In landscape it is a key like others.
+        if (travel(x, y) > 2 * slop()) {
+          globeDown = false;
+          handler.removeCallbacksAndMessages(null);
+        }
+        return true;
+      }
       if (stripSlot >= 0) {
         if (stripSlotAt(x, y) != stripSlot) {
           stripSlot = -1;
@@ -2497,11 +2518,14 @@ public final class KeyboardProofView extends View {
     }
     if (action == MotionEvent.ACTION_UP) {
       handler.removeCallbacksAndMessages(null);
+      slidingText = false;
       if (globeDown) {
+        boolean left = pressed == null && travel(x, y) > 2 * slop();
         globeDown = false;
         pressed = null;
         activePointer = -1;
         invalidate();
+        if (left) return true;
         if (!imeMode) previewNextLanguage();
         else if (e.getEventTime() - pressTime >= emojiHoldMs()) output.keyboardPicker();
         else output.next();
@@ -2530,8 +2554,8 @@ public final class KeyboardProofView extends View {
       }
       path = null;
       lastTap = e.getEventTime();
-      if (popupKey != null) {
-        Popup popup = popups().get(popupKey);
+      Popup popup = popupKey == null ? null : popups().get(popupKey);
+      if (popup != null) {
         String value = popup.cells.get(popupSelection).label;
         emit(upper ? value : value.toLowerCase(locale()));
         popupKey = null;
@@ -2557,17 +2581,8 @@ public final class KeyboardProofView extends View {
       return true;
     }
     if (action == MotionEvent.ACTION_CANCEL) {
-      handler.removeCallbacksAndMessages(null);
-      globeDown = microphoneDown = false;
-      stripSlot = -1;
-      pressed = null;
-      activePointer = -1;
-      popupKey = null;
-      if (swiping) output.swipeCancelled();
       trail.release();
-      dropSwipe();
-      endTrackpad();
-      if (imeMode) output.popup(false);
+      letGo();
       invalidate();
       return true;
     }
@@ -2602,6 +2617,7 @@ public final class KeyboardProofView extends View {
 
   private void updatePopupSelection(float x) {
     Popup popup = popups().get(popupKey);
+    if (popup == null) return; // Another language has come meanwhile, without accents for this key.
     int before = popupSelection;
     float best = Float.MAX_VALUE;
     for (int i = 0; i < popup.cells.size(); i++) {
@@ -2632,7 +2648,12 @@ public final class KeyboardProofView extends View {
   @Override
   protected void onDetachedFromWindow() {
     settings.prefs.unregisterOnSharedPreferenceChangeListener(settingsListener);
-    handler.removeCallbacksAndMessages(null);
+    popupKey = null; // The window that made room for the accents goes too, or has been told already.
+    letGo();
+    trail.clear();
+    lastTrail.clear();
+    removeCallbacks(nextFrame);
+    hurry(false);
     motion.stop();
     super.onDetachedFromWindow();
   }

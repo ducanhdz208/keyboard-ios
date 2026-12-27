@@ -557,4 +557,13 @@ public final class TelexTest {
     assertTrue(s.delete());
     assertEquals("HàNooij", e.text);
   }
+
+  /** For Backspace, and for a word that is too long for the strip. */
+  @Test
+  public void aCharacterGoesAsAWhole() {
+    for (String one : new String[] {"a", "ế", "e\u0302\u0301", "😀", "👍🏽", "👨‍👩‍👧", "🇻🇳", "❤️", "1️⃣"})
+      assertEquals("Hi " + one, "Hi ", KeyboardService.removeLast("Hi " + one));
+    assertEquals("", KeyboardService.removeLast(""));
+    assertEquals("", KeyboardService.removeLast("😀"));
+  }
 }

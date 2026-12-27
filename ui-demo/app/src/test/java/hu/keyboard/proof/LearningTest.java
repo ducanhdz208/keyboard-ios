@@ -159,9 +159,26 @@ public final class LearningTest {
     assertEquals(habit.shift().x('k'), again.shift().x('k'), 1e-6);
     assertEquals(habit.shift().spreadY, again.shift().spreadY, 1e-6);
     for (String damaged : new String[] {"", "1 2", "NaN 1\n1 1 1", habit.save().substring(0, 90)}) {
+      TapHabit empty = new TapHabit();
+      empty.load(damaged);
+      assertSame(TapHabit.Shift.NONE, empty.shift());
+      String before = again.save();
       again.load(damaged);
-      assertSame(TapHabit.Shift.NONE, again.shift());
+      assertEquals("What was learned since stays", before, again.save());
     }
+  }
+
+  /** The file is read a moment after the keyboard has started, and somebody may type by then. */
+  @Test
+  public void tapsBeforeTheFileIsReadStay() {
+    TapHabit saved = habit(500, 0.1f, 0), now = habit(300, 0.1f, 0.1f);
+    float fresh = now.shift().y('k');
+    now.load(saved.save());
+    String[] lines = now.save().split("\n");
+    assertEquals("Taps on all keys together", 800, Double.parseDouble(lines[lines.length - 1].split(" ")[0]), 15);
+    assertTrue(now.shift().y('k') > 0.01 && now.shift().y('k') < fresh);
+    now.clear();
+    assertSame(TapHabit.Shift.NONE, now.shift());
   }
 
   @Test

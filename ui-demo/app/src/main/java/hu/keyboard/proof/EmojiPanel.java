@@ -13,11 +13,6 @@ import java.util.function.Consumer;
 
 /** Reference-derived seven-column keyboard panel. Emoji artwork comes from the device font. */
 public final class EmojiPanel {
-  private static String normalize(String s) {
-    return java.text.Normalizer.normalize(s.toLowerCase(Locale.ROOT), java.text.Normalizer.Form.NFD)
-        .replaceAll("\\p{M}", "");
-  }
-
   public static void show(Context c, KeyboardSettings settings, Consumer<String> insert) {
     show(c, settings, insert, null, () -> {});
   }
@@ -165,9 +160,9 @@ public final class EmojiPanel {
     @Override
     public void show() {
       super.show();
-      getWindow()
-          .setLayout(
-              -1, (int) (context.getResources().getDisplayMetrics().widthPixels * 1164f / 1179f));
+      // On its side a phone is wider than high.
+      android.util.DisplayMetrics screen = context.getResources().getDisplayMetrics();
+      getWindow().setLayout(-1, (int) Math.min(screen.widthPixels * 1164f / 1179f, screen.heightPixels * 0.9f));
     }
 
     private int group(String[] item) {
@@ -177,14 +172,14 @@ public final class EmojiPanel {
     void render() {
       grid.removeAllViews();
       categories.removeAllViews();
-      String query = normalize(search.getText().toString());
+      String query = EmojiCatalog.normalize(search.getText().toString());
       List<String[]> filtered = new ArrayList<>();
       if (category == 0 && query.isEmpty()) {
         for (String value : settings.text("emoji_recent", "").split("\\|"))
           if (!value.isEmpty()) filtered.add(new String[] {value, context.getString(R.string.emoji_recent), ""});
       } else
         for (String[] item : EmojiCatalog.get(context).legacy(settings))
-          if ((!query.isEmpty() && normalize(item[0] + " " + item[1]).contains(query))
+          if ((!query.isEmpty() && EmojiCatalog.normalize(item[0] + " " + item[1]).contains(query))
               || (query.isEmpty() && group(item) == category)) filtered.add(item);
       int maxPage = Math.max(0, (filtered.size() - 1) / 28);
       page = Math.min(page, maxPage);
@@ -211,18 +206,7 @@ public final class EmojiPanel {
           cell.setOnClickListener(
               v -> {
                 insert.accept(emoji);
-                LinkedHashSet<String> recent = new LinkedHashSet<>();
-                recent.add(emoji);
-                recent.addAll(Arrays.asList(settings.text("emoji_recent", "").split("\\|")));
-                recent.remove("");
-                List<String> values = new ArrayList<>(recent);
-                settings
-                    .prefs
-                    .edit()
-                    .putString(
-                        "emoji_recent",
-                        String.join("|", values.subList(0, Math.min(30, values.size()))))
-                    .apply();
+                EmojiCatalog.get(context).remember(settings, emoji);
                 if (settings.enabled("emoji_return", false)) dismiss();
               });
           cell.setOnTouchListener(

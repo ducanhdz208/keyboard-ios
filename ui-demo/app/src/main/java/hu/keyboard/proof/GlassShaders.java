@@ -114,7 +114,7 @@ final class GlassShaders {
   static RenderEffect lens(
       float width, float tall, float inset, float radius, float height, float amount, float dispersion) {
     RuntimeShader shader = new RuntimeShader(LENS);
-    shader.setFloatUniform("size", width, tall);
+    shader.setFloatUniform("size", some(width), some(tall));
     shader.setFloatUniform("offset", inset, inset);
     shader.setFloatUniform("radius", radius);
     shader.setFloatUniform("height", height);
@@ -127,25 +127,31 @@ final class GlassShaders {
   static RenderEffect frost(float blur, float saturation) {
     ColorMatrix matrix = new ColorMatrix();
     matrix.setSaturation(saturation);
-    return RenderEffect.createColorFilterEffect(
-        new ColorMatrixColorFilter(matrix),
-        RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP));
+    return RenderEffect.createColorFilterEffect(new ColorMatrixColorFilter(matrix), blur(blur));
+  }
+
+  private static RenderEffect blur(float radius) {
+    float some = Math.max(0.1f, radius);
+    return RenderEffect.createBlurEffect(some, some, Shader.TileMode.CLAMP);
+  }
+
+  /** A length that the shaders can divide by, also for a view that has no size yet. */
+  private static float some(float length) {
+    return Math.max(1, length);
   }
 
   /** Blurred content that dissolves into nothing at the bottom and into the ground at the top. */
   static RenderEffect edge(float blur, float height, int tint) {
     RuntimeShader shader = new RuntimeShader(EDGE);
-    shader.setFloatUniform("height", height);
+    shader.setFloatUniform("height", some(height));
     shader.setColorUniform("tint", tint);
-    return RenderEffect.createChainEffect(
-        RenderEffect.createRuntimeShaderEffect(shader, "content"),
-        RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP));
+    return RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"), blur(blur));
   }
 
   /** Light caught by the rim: strongest at the top left and bottom right corners. */
   static Shader rim(float width, float tall, float radius, int color) {
     RuntimeShader shader = new RuntimeShader(RIM);
-    shader.setFloatUniform("size", width, tall);
+    shader.setFloatUniform("size", some(width), some(tall));
     shader.setFloatUniform("radius", radius);
     shader.setColorUniform("color", color);
     return shader;

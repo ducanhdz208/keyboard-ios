@@ -180,4 +180,117 @@ public final class PrivacyBoundaryTest {
       assertFalse("Re-enabling must not resurrect deleted items", file.exists());
     });
   }
+
+  /** allowBackup="false" is not enough for that since Android 12. */
+  @Test
+  public void nothingIsCopiedToAnotherPhoneOrTheCloud() throws Exception {
+    Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+    int rules = 0;
+    try (var manifest = context.getAssets().openXmlResourceParser("AndroidManifest.xml")) {
+      while (manifest.next() != org.xmlpull.v1.XmlPullParser.END_DOCUMENT)
+        for (int i = 0; i < Math.max(0, manifest.getAttributeCount()); i++)
+          if (manifest.getAttributeNameResource(i) == android.R.attr.dataExtractionRules)
+            rules = manifest.getAttributeResourceValue(i, 0);
+    }
+    assertEquals(R.xml.data_extraction_rules, rules);
+    Set<String> cloud = new HashSet<>(), phone = new HashSet<>();
+    try (var parser = context.getResources().getXml(rules)) {
+      Set<String> section = null;
+      while (parser.next() != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+        if (parser.getEventType() != org.xmlpull.v1.XmlPullParser.START_TAG) continue;
+        switch (parser.getName()) {
+          case "cloud-backup" -> section = cloud;
+          case "device-transfer" -> section = phone;
+          case "exclude" -> {
+            assertEquals(".", parser.getAttributeValue(null, "path"));
+            section.add(parser.getAttributeValue(null, "domain"));
+          }
+          case "include" -> fail("Something is copied after all");
+          default -> {}
+        }
+      }
+    }
+    Set<String> all =
+        Set.of("root", "file", "database", "sharedpref", "external", "device_root", "device_file", "device_database",
+            "device_sharedpref");
+    assertEquals(all, cloud);
+    assertEquals(all, phone);
+  }
+
+  /** Lets everything run that the clipboard file has under way, also what comes back to the main thread. */
+  private static void settleClipboardFile(Context context) {
+    for (int i = 0; i < 3; i++) {
+      ClipboardFile.read(context).join();
+      InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+    }
+  }
+
+  private static void main(Runnable action) {
+    InstrumentationRegistry.getInstrumentation().runOnMainSync(action);
+  }
+
+  /** The keystore turns questions down while it is busy. That must cost nobody their list. */
+  @Test
+  public void aKeystoreThatFailsLeavesTheListInItsFileAlone() throws Exception {
+    Envelope works = ClipboardFile.envelope;
+    try {
+      withClipboardFile((context, file) -> {
+        ClipboardHistory history = new ClipboardHistory();
+        history.add("SYNTHETIC_PINNED", 1, false);
+        history.togglePin("SYNTHETIC_PINNED");
+        main(() -> ClipboardFile.write(context, history));
+        settleClipboardFile(context);
+        String before = text(file);
+
+        // It cannot encrypt. A file that could be written before stays.
+        ClipboardFile.envelope = new Envelope(text -> "", text -> "");
+        history.add("SYNTHETIC_NEW", 2, false);
+        main(() -> ClipboardFile.write(context, history));
+        settleClipboardFile(context);
+        assertEquals(before, text(file));
+
+        // It cannot decrypt at the start of the next keyboard, which has an empty list then, and a new copy.
+        ClipboardHistory next = ClipboardFile.read(context).join();
+        assertTrue(next.unread());
+        assertEquals(List.of(), next.items());
+        next.add("SYNTHETIC_COPY", 3, false);
+        main(() -> ClipboardFile.write(context, next));
+        settleClipboardFile(context);
+        assertEquals("One copy took the place of the whole list", before, text(file));
+        assertEquals("SYNTHETIC_COPY", next.items().get(0).text());
+
+        // It works again: both are there, in the list and in the file.
+        ClipboardFile.envelope = new Envelope(Secret::seal, Secret::open);
+        int[] done = {0};
+        main(() -> ClipboardFile.recover(context, next, () -> done[0]++));
+        settleClipboardFile(context);
+        assertEquals(1, done[0]);
+        assertFalse(next.unread());
+        for (ClipboardHistory one : List.of(next, ClipboardFile.read(context).join()))
+          assertEquals(
+              List.of("SYNTHETIC_PINNED", "SYNTHETIC_COPY"),
+              one.items().stream().map(ClipboardHistory.Item::text).collect(java.util.stream.Collectors.toList()));
+      });
+    } finally {
+      ClipboardFile.envelope = works;
+    }
+  }
+
+  @Test
+  public void turningTheHistoryOffWinsOverAListThatIsReadLate() throws Exception {
+    withClipboardFile((context, file) -> {
+      java.nio.file.Files.write(file.toPath(), "clipboard-sealed\ndamaged".getBytes());
+      ClipboardHistory history = ClipboardFile.read(context).join();
+      assertTrue(history.unread());
+      main(() -> {
+        ClipboardFile.recover(context, history, () -> fail("Nobody wants it any more"));
+        ClipboardFile.delete(context);
+        history.clear();
+        history.add("SYNTHETIC_AFTERWARDS", 1, false);
+        ClipboardFile.write(context, history);
+      });
+      settleClipboardFile(context);
+      assertEquals("A new list", 1, ClipboardFile.read(context).join().items().size());
+    });
+  }
 }

@@ -341,6 +341,12 @@ final class Dictation implements Speech {
           public void end() {
             close(out);
           }
+
+          /** A recognizer that no longer takes anything would otherwise hold on to the microphone. */
+          @Override
+          public void drop() {
+            close(out);
+          }
         };
     if (stopping) play(sink);
     else if (!microphone.start(sink)) {

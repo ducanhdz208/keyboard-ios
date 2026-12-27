@@ -12,6 +12,9 @@ public final class LatinImeEngine implements AutoCloseable {
     System.loadLibrary("keyboard_latinime");
   }
 
+  /** Larger than any screen, and small enough for the decoder to count with. As in bridge.cpp. */
+  private static final int LARGEST = 100_000;
+
   private long handle;
 
   public record Candidate(String text, int score, float confidence) {}
@@ -27,6 +30,8 @@ public final class LatinImeEngine implements AutoCloseable {
     requireOpen();
     if (width <= 0
         || height <= 0
+        || width > LARGEST
+        || height > LARGEST
         || codes.length == 0
         || codes.length > 64
         || rectangles.length != codes.length * 4)

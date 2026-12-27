@@ -94,6 +94,7 @@
     <string name="search_action_works">"Nút tìm kiếm hoạt động"</string>
     <string name="microphone_denied">"Đọc chính tả cần quyền micrô."</string>
     <string name="next">"Tiếp"</string>
+    <string name="previous">"Trước"</string>
     <string name="done">"Xong"</string>
     <string name="send">"Gửi"</string>
     <string name="go">"Đi"</string>
@@ -180,7 +181,7 @@
     <string name="update_confirm">"Xác nhận trong hộp thoại Android"</string>
     <string name="update_failed">"Hãy thử lại sau"</string>
     <string name="update_offline">"Không kết nối được GitHub"</string>
-    <string name="whats_new">"Gợi ý emoji khi gõ.\n\n• Gõ “tim” là thanh gợi ý có ❤️, chạm vào để thay từ vừa gõ.\n• Gõ chữ ngay sau ❤️ không còn làm tắt bàn phím tiếng Việt.\n• Micro chỉ nghe khi bạn nhấc ngón tay khỏi nút.\n• Lịch sử bảng nhớ tạm được mã hóa toàn bộ.\n• Cửa sổ ẩn danh có lại emoji, micro và gợi ý, và không lưu gì.\n• Gõ nhanh hai ngón không còn mất chữ hoa hay gợi ý vừa chạm."</string>
+    <string name="whats_new">"Sửa lỗi và riêng tư hơn.\n\n• Chuyển sang máy mới, dữ liệu của bàn phím không còn bị chép theo. Bạn chọn lại cài đặt trên máy đó.\n• Ngắt đọc chính tả giữa chừng là micro tắt ngay.\n• Bảng nhớ tạm và API key không còn bị mất khi phần mã hóa của Android đang bận.\n• Vuốt lên từ dưới bàn phím không còn gõ nhầm chữ.\n• Gợi ý đến muộn không còn thay mất đoạn chữ bạn đang chọn.\n• Tìm được emoji bằng “crêpe”, “café”, và chọn màu da xong là về đúng chỗ cũ."</string>
     <string name="whats_new_in">"Có gì mới trong %1$s"</string>
     <string name="secret_save">"Lưu"</string>
     <string name="secret_change">"Đổi"</string>

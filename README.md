@@ -137,7 +137,7 @@ Tap the globe to switch between Vietnamese and English.
 
 ## Install
 
-1. Download `Keyboard-iOS-1.7.2.apk` from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and open it. Android asks once whether your browser may install apps.
+1. Download `Keyboard-iOS-1.7.3.apk` from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and open it. Android asks once whether your browser may install apps.
 2. Open **Keyboard iOS**, tap the card at the top, and follow its two steps: enable the keyboard, then select it.
 
 It starts in Liquid Glass. If you prefer solid keys, choose Standard in **Settings → Keyboard → Theme &
@@ -160,7 +160,8 @@ The one exception is **dictation**, which is optional and asks first:
 
 Besides that, the app only asks GitHub for a new version of itself, when you open the settings and once a day
 at most. **Settings → Updates → Check automatically** turns that off. Your API key is encrypted on the phone.
-While the phone is locked, the keyboard shows nothing that you copied or that it learned.
+While the phone is locked, the keyboard shows nothing that you copied or that it learned. None of its data goes into
+a cloud backup or along to a new phone.
 
 ## Known limitations
 

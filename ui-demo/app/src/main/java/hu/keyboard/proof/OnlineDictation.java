@@ -246,15 +246,30 @@ final class OnlineDictation implements Speech {
     return stopping;
   }
 
+  /** Neither what was said nor the key stays here once dictation is over. */
   @Override
   public void cancel() {
     active = false;
     synchronized (tape) {
       sound = null;
+      tape.clear();
     }
+    unheard = List.of();
     handler.removeCallbacksAndMessages(null);
     microphone.cancel();
     hangUp();
+    stopLooking();
+    key = null;
+  }
+
+  /** Whether the last dictation has left neither its sound nor the key here, for tests. */
+  boolean forgotten() {
+    synchronized (tape) {
+      return tape.pieces().isEmpty() && unheard.isEmpty() && key == null;
+    }
+  }
+
+  private void stopLooking() {
     if (look != null) look.cancel();
     look = null;
   }
@@ -269,16 +284,19 @@ final class OnlineDictation implements Speech {
 
   private void finish(int error) {
     if (!active) return;
-    boolean ending = stopping, guessed = transcript.open();
+    boolean guessed = transcript.open();
     keep();
-    cancel();
+    // Without the model the phone's recognizer goes on, also in the middle of a text. Whoever has stopped and got
+    // some text needs no other one.
+    boolean goOn = error < 0 && (!stopping || !wrote);
+    List<byte[]> left = List.of();
     synchronized (tape) {
+      sound = null;
       // The last guess has been written, so nobody must hear its words again.
-      unheard = guessed ? List.of() : tape.pieces();
-      tape.clear();
+      if (goOn && !guessed) left = tape.pieces();
     }
-    // Without the model the phone's recognizer goes on, also in the middle of a text.
-    boolean goOn = error < 0 && !ending;
+    cancel();
+    unheard = left;
     listener.finished(goOn || !wrote ? error : 0);
   }
 
@@ -291,6 +309,7 @@ final class OnlineDictation implements Speech {
 
   /** Writes the text so far for good. */
   private void keep() {
+    stopLooking(); // Its answer would be about a text that is no longer open.
     String text = transcript.text();
     // A guess that was never settled is no text to go on from.
     previous = transcript.open() || text.isBlank() ? null : transcript;
@@ -666,7 +685,7 @@ final class OnlineDictation implements Speech {
         if (stopping) soon();
       }
       JSONObject guess = content.optJSONObject("interimInputTranscription");
-      if (guess != null && !guess.optString("text").isBlank()) {
+      if (guess != null && !guess.isNull("text") && !guess.optString("text").isBlank()) {
         voice();
         since = SystemClock.elapsedRealtime();
         transcript.hear(guess.optString("text"));
@@ -690,6 +709,8 @@ final class OnlineDictation implements Speech {
       synchronized (tape) {
         live = this;
         begun = false;
+        // Google hears a voice from before the connection stood only now, and gets its time to answer.
+        if (voices >= VOICES) unanswered = SystemClock.elapsedRealtime();
         sendTape();
       }
       if (!stopping) listener.status(context.getString(R.string.listening));

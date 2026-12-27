@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package hu.keyboard.proof;
 
+import java.util.function.Predicate;
+
 /** Fits dictated text to what stands before the cursor: the space, and the first letter's case. */
 final class DictationText {
   private DictationText() {}
@@ -8,15 +10,26 @@ final class DictationText {
   /**
    * @param before the text left of the cursor, at least its last line's end
    * @param capital whether the field wants a capital here
+   * @param names tells names, which keep their capital; see {@link SpokenText}
    */
-  static String fit(String text, CharSequence before, boolean capital) {
+  static String fit(String text, CharSequence before, boolean capital, Predicate<String> names) {
     String value = text.strip();
     if (value.isEmpty()) return "";
     int first = value.codePointAt(0), rest = Character.charCount(first);
     if (capital) value = Character.toString(Character.toUpperCase(first)) + value.substring(rest);
-    else if (Character.isUpperCase(first) && inSentence(before) && !name(value))
+    else if (Character.isUpperCase(first) && inSentence(before) && !name(value, names))
       value = Character.toString(Character.toLowerCase(first)) + value.substring(rest);
-    return (spaced(before) && Character.isLetterOrDigit(first) ? " " : "") + value;
+    return (spaced(before) && begins(first) ? " " : "") + value;
+  }
+
+  /** Whether something new begins with this sign: a word, a quotation, a price or an emoji, but no comma. */
+  private static boolean begins(int first) {
+    if (Character.isLetterOrDigit(first)) return true;
+    return switch (Character.getType(first)) {
+      case Character.START_PUNCTUATION, Character.INITIAL_QUOTE_PUNCTUATION, Character.CURRENCY_SYMBOL,
+          Character.OTHER_SYMBOL -> true;
+      default -> false;
+    };
   }
 
   private static boolean spaced(CharSequence before) {
@@ -35,8 +48,9 @@ final class DictationText {
   }
 
   /** Recognizers begin every sentence with a capital, but these words keep theirs anywhere. */
-  private static boolean name(String value) {
+  private static boolean name(String value, Predicate<String> names) {
     String[] words = value.split("\\s+", 3);
+    if (SpokenText.name(words[0].replaceAll("[^\\p{L}\\p{N}]+$", ""), names)) return true;
     if (words[0].equals("I") || words[0].startsWith("I'") || words[0].startsWith("I’")) return true;
     // USB, iOS-like spellings, and names of several words such as Hà Nội.
     if (words[0].length() > 1 && Character.isUpperCase(words[0].charAt(1))) return true;

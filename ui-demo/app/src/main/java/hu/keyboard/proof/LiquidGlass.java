@@ -129,6 +129,7 @@ final class LiquidGlass {
 
     @Override
     protected void onDraw(Canvas canvas) {
+      if (getWidth() <= 0 || getHeight() <= 0) return;
       float w = getWidth(), h = getHeight(), r = corner();
       int inset = Math.round(blur * 2);
       if (canvas.isHardwareAccelerated() && backdrop.record(node, this, inset)) {
@@ -184,6 +185,7 @@ final class LiquidGlass {
 
     @Override
     protected void onDraw(Canvas canvas) {
+      if (getWidth() <= 0 || getHeight() <= 0) return;
       if (!canvas.isHardwareAccelerated() || !backdrop.record(node, this, 0)) return;
       node.setRenderEffect(GlassShaders.edge(blur, getHeight(), backdrop.ground));
       canvas.drawRenderNode(node);
@@ -326,6 +328,7 @@ final class LiquidGlass {
 
     /** The resting capsule alone, to lie under a track's labels. */
     void drawFace(Canvas canvas, float x, float y) {
+      if (width <= 0 || height <= 0) return;
       float p = glass(), w = width * (1 + (swellX.value - 1) * 0.5f), h = Math.min(height * swellY.value, height);
       outline(x - w / 2, y - h / 2, w, h);
       paint.setShader(null);
@@ -341,7 +344,7 @@ final class LiquidGlass {
      */
     void draw(Canvas canvas, float x, float y, float speed, Track track) {
       float p = glass();
-      if (labels && (p <= 0 || !canvas.isHardwareAccelerated())) return;
+      if (width <= 0 || height <= 0 || labels && (p <= 0 || !canvas.isHardwareAccelerated())) return;
       float w = width * swellX.value / (1 - clamp(Math.abs(speed) * 0.75f, 0.2f));
       float h = height * swellY.value * (1 - clamp(Math.abs(speed) * 0.25f, 0.2f));
       float left = x - w / 2, top = y - h / 2, r = h / 2;
@@ -442,7 +445,7 @@ final class LiquidGlass {
         case MotionEvent.ACTION_DOWN:
           downX = event.getRawX();
           downY = event.getRawY();
-          swell.target = 1 + 4 * getResources().getDisplayMetrics().density / getHeight();
+          swell.target = getHeight() <= 0 ? 1 : 1 + 4 * getResources().getDisplayMetrics().density / getHeight();
           break;
         case MotionEvent.ACTION_MOVE:
           x.target = lean(event.getRawX() - downX);
@@ -461,7 +464,7 @@ final class LiquidGlass {
 
     private float lean(float distance) {
       float reach = getHeight() * 0.5f;
-      return reach * (float) Math.tanh(0.12 * distance / reach);
+      return reach <= 0 ? 0 : reach * (float) Math.tanh(0.12 * distance / reach);
     }
 
     @Override

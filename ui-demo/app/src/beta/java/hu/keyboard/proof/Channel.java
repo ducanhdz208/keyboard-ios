@@ -39,7 +39,8 @@ final class Channel {
             R.string.beta_token_get,
             NEW_TOKEN,
             Updates.get(activity).refused() ? R.string.beta_token_refused : 0,
-            activity::checkForUpdate));
+            activity::checkForUpdate,
+            Updates.get(activity)::forgetRefusal));
     boolean allowed = activity.getPackageManager().canRequestPackageInstalls();
     page.row(
         activity.getString(R.string.beta_allow),

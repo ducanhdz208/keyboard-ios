@@ -186,4 +186,28 @@ public final class EmojiWordsTest {
     assertTrue(found > 0);
     assertTrue(micros + " µs for a word", micros < 50);
   }
+
+  /** Vietnamese moves the tone to "reúnion"; English must not. */
+  @Test
+  public void englishWordsKeepTheirMarks() {
+    for (var form : java.text.Normalizer.Form.values()) {
+      expect("en", "🇷🇪", java.text.Normalizer.normalize("réunion", form), java.text.Normalizer.normalize("Réunion", form));
+      expect("en", "🇨🇼", java.text.Normalizer.normalize("curaçao", form));
+      expect("en", "🇹🇷", java.text.Normalizer.normalize("türkiye", form));
+    }
+  }
+
+  @Test
+  public void everyWordOfTheTableIsFoundAsItStandsThere() throws IOException {
+    String language = "";
+    for (String line :
+        new String(TypingData.open("emoji/words.tsv").readAllBytes(), StandardCharsets.UTF_8).split("\n")) {
+      if (line.startsWith("[")) language = line.substring(1, line.length() - 1);
+      if (!language.equals("en") || line.startsWith("[")) continue;
+      String emoji = line.substring(0, line.indexOf('\t')).replace("~", "");
+      for (String word : line.substring(line.indexOf('\t') + 1).split("\\|"))
+        for (String typed : List.of(word, word.replace('\'', '\u2019')))
+          assertEquals(typed, emoji, offered("en", typed.replaceAll("[+?]$", "")));
+    }
+  }
 }

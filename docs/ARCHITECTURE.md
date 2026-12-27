@@ -60,14 +60,17 @@ strip what was typed.
 Swipes: `KeyboardProofView` records the finger's way from a letter key as a `SwipePath`, and `SwipeTrail`
 draws the trail over the kept picture of the board, one mesh for each frame. From 0.85 key widths on it is
 a word. `SwipeTyping` reads it on its own thread, now and then while the finger moves and once when it
-lifts; what the user does next waits for that answer (`settle`). First `SwipeEncoder`, a small convolution
+lifts; what the user does next waits for that answer (`settle`). While the word lists still load, swipes wait in
+line, and each is read once the word before it is written. First `SwipeEncoder`, a small convolution
 net in `swipe_net.h`, says for each of 32 moments which key is meant. It knows paths, not words, so the same
 net serves both languages. Then `SwipeSearch` goes through a tree of all words at once and adds up every way
 to spread a word's keys over the moments, and `SwipeWords` weighs that against how likely the word is after
 the two before it. `VietnameseSwipes` knows the keys of each syllable, without shape marks and with the tone
 key last or before the last letter, chat words (`Teencode`) and English words. The keys as read are the last resort, for names.
 `CompositionSession` keeps a swiped word open: Backspace takes it back whole, the strip exchanges it, and the
-next word brings the space. The model is trained by `tools/swipe/`; see `data/swipe/`.
+next word brings the space. A typed word before a swipe is finished only once the swipe has become a word, as Android
+may take the finger away: until then `beforeSwipe` works out how a space would leave it. The model is trained by
+`tools/swipe/`; see `data/swipe/`.
 
 Learning: `CompositionSession` reports a word once the user has typed on after it. `WordMemory`
 keeps those that no dictionary has, except what `EnglishFixer.misspelled` finds to be a misspelling and
@@ -81,7 +84,8 @@ phrases in `assets/phrases/` come from `tools/auto_correct/`, whose sources are 
 `data/auto_correct/` lists them with their hashes.
 
 `ui-demo/engine` holds the native code: the swipe model's net, and the JNI adapter and read-only AOSP
-LatinIME decoder, which only steps in for English when the app's own word lists cannot be read.
+LatinIME decoder, which only steps in for English when the app's own word lists cannot be read. Every JNI function
+runs in `guard::run`: a C++ exception that left it would end the app, so Java gets one of its own instead.
 Vendored upstream files are byte-verified against `upstream/SOURCE.json`; adapter
 changes belong outside that tree.
 
@@ -89,7 +93,9 @@ changes belong outside that tree.
 labels use Inter and all UI icons are drawn in application code or original vector
 resources. `tools/build_emoji_catalog.py` generates emoji metadata from the included
 Unicode and CLDR sources, with everyday Vietnamese words of our own in `data/unicode/vi-more.tsv`. `EmojiCatalog.search`
-ranks whole words first, and `EmojiQuery` is the search field with Telex. The search runs on a thread of its own and `EmojiResults` shows what it found. The device or a user-imported font supplies emoji glyphs.
+ranks whole words first, and `EmojiQuery` is the search field with Telex. The search runs on a thread of its own, and
+`EmojiResults` above the letters or the emoji panel shows what it found. The device or a user-imported font supplies
+emoji glyphs.
 `EmbeddedEmojiView` shows them in `EmojiStrip`, one horizontally scrolling Canvas strip
 whose visible emoji are virtual accessibility nodes.
 
@@ -102,7 +108,9 @@ are welcome, and would put a flag next to every "anh". A word belongs there only
 
 Clipboard: `ClipboardHistory` is the list and `ClipboardFile` its file, which is read and written on a thread of its
 own, one for all keyboards in the process. `Envelope` encrypts it with a random key of its own, and the keystore
-encrypts only that key, once, as it takes its time over everything that it is handed.
+encrypts only that key, once, as it takes its time over everything that it is handed. Now and then the keystore
+does not answer. The list is then `unread`: the keyboard goes on with an empty one in memory, leaves the file as it is
+and tries again at the next copy or when the list is opened (`ClipboardFile.recover`).
 
 Fast typing: when a second finger comes down, `KeyboardProofView` first finishes what the first one is on, be it a key,
 a swipe or a suggestion. The editor's answer whether a capital comes next may arrive while the next letter is down
@@ -125,10 +133,11 @@ user installed and chose another one (`SpeechEnginePolicy`). An app with a name 
 the phone or be signed like the Google app or the Play Store that did, as it is handed the sound. `Dictation` goes on to the next when one fails
 or hears nothing.
 Google's gets the sound from the keyboard's own `Microphone`, as one session with many pieces: with its
-own recording it often loses what follows a pause. Other recognizers may not take sound from an app, so
-they record themselves and are started again after every piece. From Android 15 on, a downloaded one that
-is not the system's choice can start but hear only silence, so `Dictation.needsSetup` sends the user to
-Android's voice-input settings instead. `SpokenText` turns
+own recording it often loses what follows a pause. Only one recording runs at a time, also while the last word of the
+one before still comes in: a new one first waits until that has let go of the microphone. Other recognizers may not
+take sound from an app, so they record themselves and are started again after every piece. From Android 15 on, a
+downloaded one that is not the system's choice can start but hear only silence, so `Dictation.needsSetup` sends the
+user to Android's voice-input settings instead. `SpokenText` turns
 spoken marks into punctuation and drops the ones that a recognizer adds at pauses, and `DictationText`
 fits each piece to the text before the cursor.
 
@@ -140,6 +149,7 @@ Gemini"). It asks a text model about others only where the words before bear the
 model also turns "It's a cat, not a dog" into "It's a dog".
 
 `Updates` reads `update.json` of the newest release, which `tools/update_file.py` writes, and streams the APK into a
-`PackageInstaller` session, which is only committed if size and checksum match. What it shows about a new
+`PackageInstaller` session, which is only committed if size and checksum match. Only the last request counts, and what
+is downloaded already is not downloaded again. What it shows about a new
 version is the part of the release's text under `## English` or `## Tiếng Việt`, which `tools/release.sh`
 takes from `whats_new`. `Secret` holds the API key, encrypted through Android's keystore.
