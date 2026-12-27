@@ -43,7 +43,7 @@ if a.glued:
 ema = copy.deepcopy(net).eval()
 decay = [p for n, p in net.named_parameters() if p.ndim > 1]; rest = [p for n, p in net.named_parameters() if p.ndim <= 1]
 opt = torch.optim.AdamW([{"params": decay, "weight_decay": 1e-2}, {"params": rest, "weight_decay": 0}], a.lr, betas=(0.9, 0.99))
-WORDS = Path(__file__).resolve().parents[2] / "ui-demo/app/src/main/assets/letters/en_words.tsv"
+WORDS = Path(__file__).resolve().parents[2] / "android/app/src/main/assets/letters/en_words.tsv"
 lex = Lexicon(WORDS, 60000, dev)
 dv = np.load(a.folder / "dev.npz"); dw = [prepare.letters(l.split("\t")[0]) for l in open(a.folder / "dev.tsv", encoding="utf-8")]
 

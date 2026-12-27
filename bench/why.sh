@@ -1,6 +1,6 @@
 #!/bin/bash
 # why.sh "<previous> <word>"...  : the costs behind each decision of TelexFixer for clean taps
-J=/work/app/ui-demo/app/src/main/java/hu/keyboard/proof; cd /work/bench; rm -rf wsrc wout; mkdir -p wsrc wout; cp $J/TelexFixer.java wsrc/
+J=/work/app/android/app/src/main/java/hu/keyboard/proof; cd /work/bench; rm -rf wsrc wout; mkdir -p wsrc wout; cp "$J/vietnamese/TelexFixer.java" wsrc/
 python3 - <<'P'
 p='/work/bench/wsrc/TelexFixer.java'; s=open(p).read()
 m='    String fix = null, meant = null;\n'

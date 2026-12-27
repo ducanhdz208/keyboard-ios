@@ -30,5 +30,5 @@
       "sha256": "ba091e6843ac61ec8580c57cde2ca4adb16927799b599f76c38ee6c4e87568de"
     }
   },
-  "app_assets": "ui-demo/app/src/main/assets/vietnamese/ holds both files as they are."
+  "app_assets": "android/app/src/main/assets/vietnamese/ holds both files as they are."
 }

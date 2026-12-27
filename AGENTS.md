@@ -2,7 +2,7 @@
 
 - Read README.md, docs/BUILD.md and docs/ARCHITECTURE.md first.
 - Keep the GPL license, the component notices and the source inventories. THIRD_PARTY_NOTICES.md must
-  also be in `ui-demo/app/src/main/assets/licenses/NOTICE.txt`, word for word.
+  also be in `android/app/src/main/assets/licenses/NOTICE.txt`, word for word.
 - The INTERNET permission is for dictation and the app's own updates. Only `OnlineDictation` and `Updates`
   may use the network (`NetworkBoundaryTest`), and what is typed must never leave the phone.
 - Other apps may open `SettingsActivity` alone (`PrivacyBoundaryTest`). While the phone is locked, every field is a

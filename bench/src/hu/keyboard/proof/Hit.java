@@ -1,4 +1,7 @@
 package hu.keyboard.proof;
+import hu.keyboard.proof.typing.KeyTargets;
+import hu.keyboard.proof.typing.NextKeys;
+import hu.keyboard.proof.typing.TapHabit;
 import java.util.*;
 /** Wrong letters with fixed and dynamic key areas. */
 public class Hit { public static void main(String[] a) throws Exception { Lab.load(); int reps=Integer.parseInt(a[0]);

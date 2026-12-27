@@ -26,6 +26,6 @@
   },
   "license": "Unicode-3.0",
   "generator": "tools/build_emoji_catalog.py",
-  "asset": "ui-demo/app/src/main/assets/emoji/catalog.json",
+  "asset": "android/app/src/main/assets/emoji/catalog.json",
   "extra_terms": "data/unicode/vi-more.tsv"
 }

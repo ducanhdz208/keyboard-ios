@@ -18,5 +18,5 @@ done
 # The name alone could be that of a phone that is reached over the network.
 [[ "$(property ro.hardware)" =~ ^(ranchu|goldfish)$ ]] || stop "$ANDROID_SERIAL is a real device, not an emulator."
 
-cd "$(dirname "${BASH_SOURCE[0]}")/../ui-demo"
+cd "$(dirname "${BASH_SOURCE[0]}")/../android"
 ./gradlew --no-daemon "$@"

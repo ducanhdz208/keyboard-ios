@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path
 
-RES = Path(__file__).resolve().parents[1] / 'ui-demo/app/src/main/res'
+RES = Path(__file__).resolve().parents[1] / 'android/app/src/main/res'
 
 
 def texts(folder):

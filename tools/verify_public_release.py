@@ -15,7 +15,7 @@ from itertools import combinations
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MAIN = ROOT / "ui-demo/app/src/main"
+MAIN = ROOT / "android/app/src/main"
 
 
 def require(condition, message):
@@ -54,7 +54,7 @@ require(counts["license"] == "CC-BY-SA-4.0" and counts["generator"] == "tools/ex
         "Vietnamese counts lost their license or generator")
 require(all("CC-BY-SA-4.0" in entry["license"] and len(entry["sha256"]) == 64
             for entry in counts["inputs"].values()), "Vietnamese count inputs need pinned CC BY-SA sources")
-bundled_counts = ROOT / "ui-demo/app/src/main/assets/vietnamese"
+bundled_counts = ROOT / "android/app/src/main/assets/vietnamese"
 require({p.name for p in bundled_counts.iterdir()} == {"syllables.tsv", "loans.tsv"},
         "Vietnamese asset inventory is incomplete")
 for name, entry in counts["files"].items():
@@ -78,7 +78,7 @@ require((ROOT / correction["generator"]).is_file(), "Auto-correct data lost its 
 require(all(entry["license"] and len(entry["sha256"]) == 64 for entry in correction["inputs"].values()),
         "Auto-correct inputs need pinned, licensed sources")
 for folder, files in ((ROOT / "data/auto_correct", correction["files"]),
-                      (ROOT / "ui-demo/app/src/main/assets", correction["assets"])):
+                      (ROOT / "android/app/src/main/assets", correction["assets"])):
     for name, entry in files.items():
         require(entry["license"] and digest(folder / name) == entry["sha256"],
                 f"Auto-correct data differs from data/auto_correct/SOURCE.json: {name}")
@@ -88,7 +88,7 @@ require((ROOT / swipes["generator"]).is_file() and swipes["license"].startswith(
         "The swipe model lost its generator or the license of its swipes")
 require(all(len(entry["sha256"]) == 64 for entry in swipes["inputs"].values()), "Swipe inputs need pinned sources")
 for name, entry in swipes["files"].items():
-    require(digest(ROOT / "ui-demo/app/src/main/assets" / name) == entry["sha256"],
+    require(digest(ROOT / "android/app/src/main/assets" / name) == entry["sha256"],
             f"Swipe model differs from data/swipe/SOURCE.json: {name}")
 
 geometry = json.loads((MAIN / "assets/geometry.json").read_text())
@@ -112,7 +112,7 @@ for key in number_row:
             and 1728 - geometry["numberRowStep"] <= top < bottom <= 1728
             and abs((right - left) - (bottom - top)) < 0.01,
             f"Invalid number row key: {key['label']}")
-renderer = (MAIN / "java/hu/keyboard/proof/KeyboardProofView.java").read_text()
+renderer = (MAIN / "java/hu/keyboard/proof/keyboard/KeyboardProofView.java").read_text()
 step = re.search(r"NUMBER_ROW = (\d+);", renderer)
 require(step and int(step.group(1)) == geometry["numberRowStep"],
         "Renderer NUMBER_ROW differs from the generated numberRowStep")
@@ -126,7 +126,7 @@ require(manifest.find("application").get(android + "allowBackup") == "false", "A
 # allowBackup does not count when a new phone is set up from this one: that is what these rules are for.
 require(manifest.find("application").get(android + "dataExtractionRules") == "@xml/data_extraction_rules",
         "The rules for a transfer to another phone are not in use")
-rules = ET.parse(ROOT / "ui-demo/app/src/main/res/xml/data_extraction_rules.xml").getroot()
+rules = ET.parse(ROOT / "android/app/src/main/res/xml/data_extraction_rules.xml").getroot()
 folders = {place + name for place in ("", "device_") for name in ("root", "file", "database", "sharedpref")} | {"external"}
 for way in ("cloud-backup", "device-transfer"):
     section = rules.find(way)

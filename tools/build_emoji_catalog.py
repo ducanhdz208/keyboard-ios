@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / 'data/unicode'
-CATALOG = ROOT / 'ui-demo/app/src/main/assets/emoji/catalog.json'
+CATALOG = ROOT / 'android/app/src/main/assets/emoji/catalog.json'
 LANGUAGES = ['en', 'vi']
 # The categories of the panel, where 0 is for the recent ones. Unicode has two groups for what is one there.
 CATEGORIES = {

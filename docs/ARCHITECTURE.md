@@ -1,6 +1,38 @@
 # Architecture
 
-Android starts `KeyboardService` in `ui-demo/app` when an editor needs the keyboard. The service owns
+## Repository and package layout
+
+```text
+android/
+  app/                 Android application (Java sources, resources, assets, tests)
+  engine/              Native swipe neural-net module (libswipe.so, SwipeEncoder JNI)
+bench/                 Standalone JVM typing simulation and tuning harness (not part of the APK)
+data/                  Pinned upstream sources, word counts, Unicode/CLDR data, swipe specs
+docs/                  Architecture, build, and release guides plus README screenshots
+tools/                 Asset generators, source/translation/APK verifiers, release scripts
+```
+
+Java sources under `android/app/src/*/java/hu/keyboard/proof/` are grouped by feature. The
+manifest components (`KeyboardService`, `SettingsActivity`, `TypingActivity`,
+`MicPermissionActivity`) and `applicationId` stay in `hu.keyboard.proof` so Android keeps the
+enabled keyboard across updates.
+
+| Package | Responsibility |
+| --- | --- |
+| `hu.keyboard.proof` | Android entrypoints (`KeyboardService`, activities), `ActiveEditor`, `KeyboardSettings`, `Languages`, `EnterKey`, `Secret`, `NoticeText` |
+| `hu.keyboard.proof.keyboard` | `KeyboardProofView`, `CompositionSession`, `SuggestionQueue`, `KeyboardLayoutMetrics`, `KeyboardPreview`, `Wallpaper` |
+| `hu.keyboard.proof.typing` | Key targets/areas, word/letter/phrase models, `KeyDecoder`, `Splitter`, `LookBack`, `EnglishFixer`, `TypingMemory`, `CorrectionManager` |
+| `hu.keyboard.proof.vietnamese` | `Telex`, `TelexKeys`, `TelexFixer`, `VietnameseModel`, `VietnameseSuggestions`, `NextSyllables`, `Marks`, `LoanWords`, `SoundAlikes`, `Teencode` |
+| `hu.keyboard.proof.swipe` | `SwipePath`, `SwipeTrail`, `SwipeTyping`, `SwipeSearch`, `SwipeWords`, `EnglishSwipes`, `VietnameseSwipes` |
+| `hu.keyboard.proof.dictation` | `Speech`, `Dictation`, `OnlineDictation`, `Microphone`, `Tape`, `SpeechEnginePolicy`, `SpokenText`, `DictationText`, `LiveTranscript`, `Correction` |
+| `hu.keyboard.proof.emoji` | `EmojiCatalog`, `EmojiIcon`, `EmojiQuery`, `EmojiResults`, `EmojiSearchPanel`, `EmojiStrip`, `EmojiWords`, `EmbeddedEmojiView`, `SearchField` |
+| `hu.keyboard.proof.clipboard` | `ClipboardHistory`, `ClipboardFile`, `ClipboardPanel`, `Envelope` |
+| `hu.keyboard.proof.ui` | `IosUi`, `IosPage`, `IosSheet`, `LiquidGlass`, `LiquidSlider`, `LiquidSwitch`, `LiquidTabs`, `GlassShaders` |
+| `hu.keyboard.proof.update` | `Updates`, release/beta `Channel`, and beta-only `BetaUpdates` |
+
+## Runtime design
+
+Android starts `KeyboardService` in `android/app` when an editor needs the keyboard. The service owns
 the keyboard, emoji and clipboard pages, dispatches gestures and controls dictation. `ActiveEditor`
 looks up the current input connection for each operation. A connection may change even if the keyboard
 stays on screen. The service class name stays stable so Android can keep the selected keyboard on update.
@@ -86,7 +118,7 @@ wordlists, `data/english/` and `data/vietnamese/`. The English words and misspel
 phrases in `assets/phrases/` come from `tools/auto_correct/`, whose sources are too large to check in:
 `data/auto_correct/` lists them with their hashes.
 
-The only native library is `libswipe.so`, built from `ui-demo/engine/src/main/cpp/swipe.cpp`.
+The only native library is `libswipe.so`, built from `android/engine/src/main/cpp/swipe.cpp`.
 `SwipeEncoder` calls it through JNI. `guard.h` catches exceptions at the JNI boundary.
 The [OpenBoard wordlist](../data/dictionaries/SOURCE.json) is a build input. The APK contains
 the resulting English tables. If they cannot load, English input falls back to literal typing.

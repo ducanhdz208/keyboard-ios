@@ -1,4 +1,4 @@
-# The style of the C++ code in ui-demo/engine.
+# The style of the C++ code in android/engine.
 BasedOnStyle: Google
 IndentWidth: 4
 ColumnLimit: 120

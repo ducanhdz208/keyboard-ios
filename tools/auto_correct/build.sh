@@ -8,7 +8,7 @@ set -euo pipefail
 export KEYBOARD_DATA
 tools="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$tools/../.." && pwd)"
-letters="${OUT:-$root}/ui-demo/app/src/main/assets/letters"
+letters="${OUT:-$root}/android/app/src/main/assets/letters"
 mkdir -p "$KEYBOARD_DATA/downloads" "$KEYBOARD_DATA/work" "$letters"
 python3 "$tools/sources.py"
 run() { echo "== $*"; python3 "$tools/$1.py" "${@:2}"; }

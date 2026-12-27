@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Write a trained model for the phone: export.py main.pt ui-demo/app/src/main/assets/swipe/model.bin
+"""Write a trained model for the phone: export.py main.pt android/app/src/main/assets/swipe/model.bin
 
 Batch norms are folded into their neighbours and the weights become 16-bit floats; swipe_net.h reads them.
 """

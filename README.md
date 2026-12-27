@@ -179,7 +179,7 @@ see [SECURITY.md](SECURITY.md).
 Set up the [pinned toolchain](docs/BUILD.md), then:
 
 ```sh
-cd ui-demo
+cd android
 ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 

@@ -18,7 +18,7 @@ import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSETS = ROOT / "ui-demo/app/src/main/assets"
+ASSETS = ROOT / "android/app/src/main/assets"
 #: Android 13, the oldest that the app runs on, draws the emoji up to this version.
 NEWEST = 14.0
 #: As many words as EmojiWords.MOST.

@@ -19,7 +19,7 @@ import re
 import unicodedata
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / 'ui-demo/app/src/main/assets/letters'
+OUT = ROOT / 'android/app/src/main/assets/letters'
 CONTEXT = 5          # previous keys looked at, the word start included
 BACKOFF = 0.15       # share of the shorter context mixed into each longer one
 KEEP = 3000          # contexts kept per language, those that tell the most over a shorter one

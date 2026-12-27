@@ -1,8 +1,18 @@
 package hu.keyboard.proof;
+import hu.keyboard.proof.typing.KeyTargets;
+import hu.keyboard.proof.typing.KeyTree;
+import hu.keyboard.proof.typing.LetterModel;
+import hu.keyboard.proof.typing.NextKeys;
+import hu.keyboard.proof.typing.TapHabit;
+import hu.keyboard.proof.vietnamese.LoanWords;
+import hu.keyboard.proof.vietnamese.Telex;
+import hu.keyboard.proof.vietnamese.TelexFixer;
+import hu.keyboard.proof.vietnamese.TelexKeys;
+import hu.keyboard.proof.vietnamese.VietnameseModel;
 import java.io.*; import java.nio.file.*; import java.text.Normalizer; import java.util.*;
 /** Shared pieces of the typing simulation. */
 public class Lab {
-  static final String A="/work/app/ui-demo/app/src/main/assets", T="/work/bench/text/";
+  static final String A="/work/app/android/app/src/main/assets", T="/work/bench/text/";
   static final char[] L="qwertyuiopasdfghjklzxcvbnm".toCharArray(); static final float[] X=new float[26],Y=new float[26];
   static final float STEP=115.9f,ROW=162; static final String LS=new String(L);
   static { for(int i=0;i<26;i++){ int r=i<10?0:i<19?1:2; int c=i<10?i:i<19?i-10:i-19; X[i]=new float[]{67.95f,125.9f,241.8f}[r]+STEP*c; Y[i]=144+ROW*r; } }

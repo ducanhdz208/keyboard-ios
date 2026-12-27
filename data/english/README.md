@@ -10,7 +10,7 @@ most. It is the unchanged list, compressed:
 
 `tools/build_letter_model.py` combines these counts with the frequencies of the English
 wordlist in `data/dictionaries/` (GPL-3.0) into `en_words.tsv` and `en.txt` under
-`ui-demo/app/src/main/assets/letters/`: words outside that wordlist are dropped, split
+`android/app/src/main/assets/letters/`: words outside that wordlist are dropped, split
 contractions are joined and counts become uses per billion words. These two files are
 GPL-3.0-only, which CC lists as a compatible license for adaptations. The exact input URL
 and SHA-256 hashes are in `SOURCE.json`.

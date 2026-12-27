@@ -1,4 +1,5 @@
 package hu.keyboard.proof;
+import hu.keyboard.proof.typing.TypingMemory;
 import java.io.*; import java.lang.reflect.*; import java.nio.file.*;
 /** Learning through the real service: what is kept, where, and that switching it off removes it. */
 public class Learn {

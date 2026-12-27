@@ -1,4 +1,7 @@
 package hu.keyboard.proof;
+import hu.keyboard.proof.vietnamese.Telex;
+import hu.keyboard.proof.vietnamese.TelexKeys;
+import hu.keyboard.proof.vietnamese.VietnameseModel;
 import java.io.*; import java.util.*;
 public class CheckWays { public static void main(String[] a) throws Exception { String A=a[0];
   long t0=System.nanoTime(); VietnameseModel m=VietnameseModel.load(new FileInputStream(A+"/vietnamese/syllables.tsv"),new FileInputStream(A+"/vietnamese/pairs.tsv")); long t1=System.nanoTime();

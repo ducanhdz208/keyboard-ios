@@ -1,4 +1,6 @@
 package hu.keyboard.proof;
+import hu.keyboard.proof.keyboard.CompositionSession;
+import hu.keyboard.proof.keyboard.KeyboardProofView;
 import android.os.*; import android.view.*; import android.view.inputmethod.*; import java.io.*; import java.lang.reflect.*; import java.nio.file.*; import java.text.Normalizer; import java.util.*;
 /** Types through the real service and view: touch events in, editor text out. Works with older versions of the app too. */
 public class E2E {

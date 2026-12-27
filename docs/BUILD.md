@@ -14,22 +14,22 @@ sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018'
 ```
 
 Set `ANDROID_HOME`, or put `sdk.dir=/absolute/path/to/sdk` in the untracked
-`ui-demo/local.properties`. For an NDK outside the SDK, pass `-PengineNdkPath=/path/to/ndk`.
+`android/local.properties`. For an NDK outside the SDK, pass `-PengineNdkPath=/path/to/ndk`.
 
 ## Build and unit tests
 
 ```bash
-cd ui-demo
+cd android
 ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease :app:testDebugUnitTest :app:lintDebug :app:lintRelease
 ```
 
-| Build | APK in `ui-demo/app/build/outputs/apk/` | Application ID |
+| Build | APK in `android/app/build/outputs/apk/` | Application ID |
 | --- | --- | --- |
 | Debug | `debug/app-debug.apk` | `io.github.ducanhdz208.keyboardios.debug` |
 | Release | `release/app-release-unsigned.apk` | `io.github.ducanhdz208.keyboardios` |
 
 `TypingScoreTest` types the sentences of `bench/text` with the slips of real people and prints how many words come
-out wrong, in `ui-demo/app/build/test-results/`. Look at these numbers before and after a change to auto-correction.
+out wrong, in `android/app/build/test-results/`. Look at these numbers before and after a change to auto-correction.
 
 The two install side by side and have separate settings. Add `-Ptrial=name` to a debug build that is
 only to be tried on a phone: it cannot be debugged or tested then, but runs as fast as a release and shows the name
@@ -64,7 +64,7 @@ On GitHub the engine is also tested with 32 bits, on Android TV, as emulators of
 ```bash
 python3 tools/verify_public_release.py
 python3 tools/verify_translations.py
-python3 tools/verify_apk_compatibility.py ui-demo/app/build/outputs/apk/debug/app-debug.apk
+python3 tools/verify_apk_compatibility.py android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
 The first checks the licenses, that the data of others is still what its `SOURCE.json` names, the key layout, and that

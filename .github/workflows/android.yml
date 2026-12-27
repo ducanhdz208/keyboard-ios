@@ -38,27 +38,27 @@ jobs:
           python3 tools/build_emoji_catalog.py
           python3 tools/build_emoji_words.py
           python3 tools/build_letter_model.py
-          git diff --exit-code -- ui-demo/app/src/main/assets/letters ui-demo/app/src/main/assets/emoji/catalog.json ui-demo/app/src/main/assets/emoji/words.tsv ui-demo/app/src/main/assets/geometry.json
+          git diff --exit-code -- android/app/src/main/assets/letters android/app/src/main/assets/emoji/catalog.json android/app/src/main/assets/emoji/words.tsv android/app/src/main/assets/geometry.json
       - name: Install what the build needs of the Android SDK
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018' > /dev/null
       - name: Build, run the unit tests and lint
-        working-directory: ui-demo
+        working-directory: android
         run: >-
           ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease
           :app:testDebugUnitTest :app:lintDebug :app:lintRelease
       - name: Check both APKs
         run: |
           for apk in debug/app-debug release/app-release-unsigned; do
-            python3 tools/verify_apk_compatibility.py "ui-demo/app/build/outputs/apk/$apk.apk"
+            python3 tools/verify_apk_compatibility.py "android/app/build/outputs/apk/$apk.apk"
           done
       - name: Keep the reports of what failed
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: build
-          path: ui-demo/*/build/reports
+          path: android/*/build/reports
 
   device:
     name: ${{ matrix.variant }}, API ${{ matrix.api }}
@@ -103,13 +103,14 @@ jobs:
         timeout-minutes: 10
         run: |
           sudo chmod a+rw /dev/kvm
+          adb start-server
           mkdir -p "$ANDROID_AVD_HOME"
           avdmanager --silent create avd --name checks --device ${{ matrix.profile }} --package "$IMAGE" < /dev/null
           # Without a size of its own it wants 10 GB for the user's data and does not start if the disk has less.
           ram=${{ matrix.ram }}
           printf 'hw.ramSize=%s\ndisk.dataPartition.size=4G\n' "${ram%M}" >> "$ANDROID_AVD_HOME/checks.avd/config.ini"
           "$ANDROID_HOME/emulator/emulator" -avd checks -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim \
-            -gpu software > emulator.log 2>&1 &
+            -gpu swiftshader_indirect > emulator.log 2>&1 &
           until [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; do sleep 1; done
           for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
             adb shell settings put global "$scale" 0
@@ -128,5 +129,5 @@ jobs:
           name: ${{ matrix.variant }}-api-${{ matrix.api }}
           path: |
             emulator.log
-            ui-demo/*/build/reports/androidTests
-            ui-demo/*/build/outputs/androidTest-results
+            android/*/build/reports/androidTests
+            android/*/build/outputs/androidTest-results

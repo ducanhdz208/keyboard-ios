@@ -3,9 +3,9 @@ import re,glob,os
 from pathlib import Path
 here = Path(__file__).resolve().parent
 project = here.parent.parent
-if not (project / 'ui-demo').is_dir():
+if not (project / 'android').is_dir():
     project = Path('/work/app')
-root = str(project / 'ui-demo/app/src/main/res')
+root = str(project / 'android/app/src/main/res')
 n={}
 for f in glob.glob(root+'/values/*.xml'):
     s=open(f,encoding='utf-8').read()

@@ -2,7 +2,7 @@
 """Writes the app's model files from the counts: words and phrases of a language."""
 import sys, struct, re, pickle, math, os
 from lm import *
-A=os.environ.get('OUT',ROOT)+'/ui-demo/app/src/main/assets/'; FLAT=float(os.environ.get('FLAT','1')); CONT=float(os.environ.get('CONT','0'))
+A=os.environ.get('OUT',ROOT)+'/android/app/src/main/assets/'; FLAT=float(os.environ.get('FLAT','1')); CONT=float(os.environ.get('CONT','0'))
 UNIT=12
 def varints(v):
     v=np.asarray(v,dtype=np.int64); out=bytearray()

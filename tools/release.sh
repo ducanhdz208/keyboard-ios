@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
-# Builds, checks and, after asking, publishes the version set in ui-demo/app/build.gradle.
+# Builds, checks and, after asking, publishes the version set in android/app/build.gradle.
 # Usage: tools/release.sh [signing properties file]   (see docs/RELEASE.md, "Signing key")
 set -euo pipefail
 stop() { echo; echo "Stopped: $*" >&2; exit 1; }
@@ -11,7 +11,7 @@ if [[ -n "$signing" ]]; then
   signing="$(cd "$(dirname "$signing")" && pwd)/$(basename "$signing")"
 fi
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-gradle=ui-demo/app/build.gradle
+gradle=android/app/build.gradle
 version="$(sed -n "s/.*versionName '\(.*\)'.*/\1/p" "$gradle")"
 code="$(sed -n 's/.*versionCode \([0-9][0-9]*\).*/\1/p' "$gradle")"
 tag="v$version"
@@ -25,7 +25,7 @@ echo "== $tag (versionCode $code): checking the repository"
 command -v gh >/dev/null || stop "the GitHub command line tool is missing: brew install gh && gh auth login"
 gh auth status >/dev/null 2>&1 || stop "sign in to GitHub first: gh auth login"
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-[[ -n "$sdk" || ! -f ui-demo/local.properties ]] || sdk="$(sed -n 's/^sdk\.dir=//p' ui-demo/local.properties)"
+[[ -n "$sdk" || ! -f android/local.properties ]] || sdk="$(sed -n 's/^sdk\.dir=//p' android/local.properties)"
 export ANDROID_HOME="${sdk:-$HOME/Library/Android/sdk}"
 apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
 [[ -x "$apksigner" ]] || stop "the Android SDK in $ANDROID_HOME lacks build-tools 36.0.0; see docs/BUILD.md"
@@ -44,9 +44,9 @@ news="$(python3 tools/whats_new.py)"
 command -v curl >/dev/null || stop "curl is missing"
 
 echo "== Testing and building (a few minutes)"
-output=ui-demo/app/build/outputs/apk/release
+output=android/app/build/outputs/apk/release
 rm -f "$output"/*.apk
-(cd ui-demo && ./gradlew :app:testDebugUnitTest :app:lintRelease :app:assembleRelease \
+(cd android && ./gradlew :app:testDebugUnitTest :app:lintRelease :app:assembleRelease \
   ${signing:+"-PsigningPropertiesFile=$signing"})
 [[ -f "$output/app-release.apk" ]] || stop "the APK is not signed; pass the signing file: tools/release.sh /path/to/release.properties"
 

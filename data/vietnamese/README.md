@@ -28,4 +28,4 @@ Attribution-ShareAlike 4.0 International license:
 hashes are in `SOURCE.json`. To rebuild, download both inputs and run
 `tools/extract_vietnamese_counts.py --subtitles vi_full.txt --wikipedia shard.parquet`
 (Wikipedia needs `pyarrow`; without it only `loans.tsv` is written), then copy both files to
-`ui-demo/app/src/main/assets/vietnamese/`.
+`android/app/src/main/assets/vietnamese/`.

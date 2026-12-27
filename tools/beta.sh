@@ -9,7 +9,7 @@ stop() { echo; echo "Stopped: $*" >&2; exit 1; }
 signing="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 repository="ducanhdz208/keyboard-ios-beta"
-version="$(sed -n "s/.*versionName '\(.*\)'.*/\1/p" ui-demo/app/build.gradle)"
+version="$(sed -n "s/.*versionName '\(.*\)'.*/\1/p" android/app/build.gradle)"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 tools="$ANDROID_HOME/build-tools/36.0.0"
 
@@ -23,10 +23,10 @@ name="$version-beta.$beta"
 apk="release/Keyboard-iOS-$name.apk"
 
 echo "== $name: testing and building"
-rm -f ui-demo/app/build/outputs/apk/beta/*.apk
-(cd ui-demo && ./gradlew :app:testDebugUnitTest :app:lintBeta :app:assembleBeta "-Pbeta=$beta" "-PsigningPropertiesFile=$signing")
+rm -f android/app/build/outputs/apk/beta/*.apk
+(cd android && ./gradlew :app:testDebugUnitTest :app:lintBeta :app:assembleBeta "-Pbeta=$beta" "-PsigningPropertiesFile=$signing")
 mkdir -p release
-cp ui-demo/app/build/outputs/apk/beta/app-beta.apk "$apk"
+cp android/app/build/outputs/apk/beta/app-beta.apk "$apk"
 
 python3 tools/verify_apk_compatibility.py "$apk" >/dev/null
 signer="$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)"

@@ -8,7 +8,7 @@ row says how many columns it leaves empty at both ends, and its keys share the r
 import json
 from pathlib import Path
 
-GEOMETRY = Path(__file__).resolve().parents[1] / 'ui-demo/app/src/main/assets/geometry.json'
+GEOMETRY = Path(__file__).resolve().parents[1] / 'android/app/src/main/assets/geometry.json'
 WIDTH = 1179
 EDGE, GAP = 18, 16  # At both sides of the keyboard, and between two keys.
 TOP, STEP, HEIGHT = 1728, 162, 132  # Where the first row begins, from one row to the next, and a key itself.

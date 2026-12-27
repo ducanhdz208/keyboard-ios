@@ -1,6 +1,6 @@
 # The swipe model
 
-`ui-demo/app/src/main/assets/swipe/model.bin` reads the path of a finger over the letter keys. It learned
+`android/app/src/main/assets/swipe/model.bin` reads the path of a finger over the letter keys. It learned
 from 895,512 swipes of visitors of [swipe.futo.org](https://swipe.futo.org), who swiped English sentences on
 their phones. FUTO publishes them as
 [futo-org/swipe.futo.org](https://huggingface.co/datasets/futo-org/swipe.futo.org) under the MIT license
@@ -46,7 +46,7 @@ tools/swipe/prepare.py /folder/with/the/downloads
 tools/swipe/train.py /folder/with/the/downloads
 tools/swipe/glue.py /folder/with/the/downloads
 tools/swipe/train.py /folder/with/the/downloads --name tuned --start main.pt --glued glued.npz --lr 4e-4 --epochs 5
-tools/swipe/export.py /folder/with/the/downloads/tuned.pt ui-demo/app/src/main/assets/swipe/model.bin
+tools/swipe/export.py /folder/with/the/downloads/tuned.pt android/app/src/main/assets/swipe/model.bin
 ```
 
 The downloads are 6 GB, too large for this repository; `SOURCE.json` has their addresses and SHA-256. Training

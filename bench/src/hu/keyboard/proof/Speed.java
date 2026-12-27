@@ -1,4 +1,10 @@
 package hu.keyboard.proof;
+import hu.keyboard.proof.typing.EnglishFixer;
+import hu.keyboard.proof.typing.KeyTargets;
+import hu.keyboard.proof.typing.TapHabit;
+import hu.keyboard.proof.typing.Taps;
+import hu.keyboard.proof.typing.WordMemory;
+import hu.keyboard.proof.vietnamese.Telex;
 import java.io.*; import java.util.*;
 public class Speed { static long mem(){ for(int i=0;i<4;i++) System.gc(); return Runtime.getRuntime().totalMemory()-Runtime.getRuntime().freeMemory(); }
   public static void main(String[] a) throws Exception { long m0=mem(); Lab.load(); EnglishFixer ef=new EnglishFixer(Lab.en,Lab.enL); System.out.printf("memory %.1f MB%n",(mem()-m0)/1e6); KeyTargets t=Lab.targets(TapHabit.Shift.NONE); WordMemory mem=new WordMemory(); Random r=new Random(1); List<String> w=new ArrayList<>(); for(String f:new String[]{"slang.txt","compound.txt"}) w.addAll(Lab.lines(f)); for(int i=0;i<150;i++){ StringBuilder s=new StringBuilder(); int n=3+r.nextInt(16); for(int k=0;k<n;k++) s.append((char)('a'+r.nextInt(26))); w.add(s.toString()); } w.add("khoongbieetsnoisgif"); w.add("internationalizationn"); w.add("thankyouforeverythinggg");
