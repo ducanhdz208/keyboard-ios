@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.8.1 — 2026-12-28
 
 A review of 1.8.0 turned these up.
 
@@ -13,9 +13,9 @@ A review of 1.8.0 turned these up.
 - **Words drawn out in a chat,** such as twenty `ư` in a row, are learned like others, and then ended the keyboard at every start.
 - **What the keyboard has learned is no longer lost** if you type and leave right after it has started, and stays deleted once you turn learning off.
 - **English sentences on the Vietnamese keyboard** no longer get names with marks: `luyeb` became "Luyến". Between Vietnamese words it still does.
-- **Backspace takes back the right word** in apps that do not tell where the cursor is, and the words changed before it can still be brought back by a tap.
-- **Crashes and failures fixed:** a clipboard list full of pinned items when the keystore answers late, a lone mark in the emoji search, Ñ after another word, learned words with letters of other languages, which stopped all swiping in Vietnamese, a change of the settings while the keyboard closes, and a sheet in the settings that stayed for good if you went back at once.
-- Dictation without a key notices when the recognizer is gone, instead of waiting for it to take more sound.
+- **Backspace takes back the right word** in apps that do not tell where the cursor is, the words changed earlier or later in the text can still be brought back by a tap, and late autocorrect leaves file extensions after a dot alone.
+- **Crashes and failures fixed:** a clipboard list full of pinned items when the keystore answers late, a null editor info at input start, a lone mark in the emoji search, Ñ after another word, learned words with letters of other languages, which stopped all swiping in Vietnamese, a change of the settings while the keyboard closes, and a sheet in the settings that stayed for good if you went back at once.
+- Dictation without a key notices when the recognizer is gone, instead of waiting for it to take more sound, and a continued online dictation that fails right after you stop keeps the newly recorded audio for fallback.
 - For those who build the app: the auto-correct data is only built from the files that `SOURCE.json` names, unless `--allow-mismatch` says otherwise, models are loaded without running code from them, and the checks of an APK and of the translations also count under `python3 -O`.
 
 ## 1.8.0 — 2026-12-28
