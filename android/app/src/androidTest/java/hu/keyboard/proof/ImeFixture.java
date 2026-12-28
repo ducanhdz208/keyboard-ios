@@ -243,9 +243,20 @@ public abstract class ImeFixture {
     assertTrue("Accessibility click", node.performAction(AccessibilityNodeInfo.ACTION_CLICK));
   }
 
+  /** Where it is on the screen. A slow device may go on telling where it was before it moved, unless it is asked anew. */
+  final Rect placeOf(String label) {
+    Rect place = new Rect();
+    await("the place of " + label, () -> {
+      AccessibilityNodeInfo node = imeNode(label);
+      if (!node.refresh()) return false;
+      node.getBoundsInScreen(place);
+      return true;
+    });
+    return place;
+  }
+
   final Rect keyboardBounds() {
-    Rect bounds = new Rect();
-    imeNode(context.getString(R.string.keyboard_description)).getBoundsInScreen(bounds);
+    Rect bounds = placeOf(context.getString(R.string.keyboard_description));
     assertFalse("Empty IME window", bounds.isEmpty());
     return bounds;
   }

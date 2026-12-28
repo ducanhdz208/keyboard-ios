@@ -586,8 +586,7 @@ public class ImeCompatibilityTest extends ImeFixture {
     EditText field = focus(R.id.test_message);
     key("emoji", false);
     click(imeNode(context.getString(R.string.emoji_people)));
-    Rect first = new Rect();
-    imeNode("😀").getBoundsInScreen(first);
+    Rect first = placeOf("😀");
     // One strip for every category: a swipe glides past the first faces without paging.
     swipeEmoji(first.centerY(), true);
     imeNodeGone("😀");
@@ -1121,8 +1120,7 @@ public class ImeCompatibilityTest extends ImeFixture {
     key("emoji", false);
     imeNode(context.getString(R.string.search_emoji)); // Until then the letters have a delete key of their own.
     SystemClock.sleep(400);
-    Rect delete = new Rect();
-    imeNode(context.getString(R.string.delete)).getBoundsInScreen(delete);
+    Rect delete = placeOf(context.getString(R.string.delete));
     long down = SystemClock.uptimeMillis();
     for (int action : new int[] {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
       MotionEvent event =
