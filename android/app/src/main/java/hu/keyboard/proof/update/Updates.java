@@ -96,6 +96,8 @@ public final class Updates {
   /** The download that waits for {@link #commit} or for the user, or 0, and whether it need not wait. */
   private int session;
   private boolean atOnce;
+  /** The download that Android has got. It takes a moment to answer, and each is handed over only once. */
+  private int committed;
   /** Android's question whether to install that download, for when nobody could see it; else null. */
   private Intent question;
   private boolean refused;
@@ -324,8 +326,9 @@ public final class Updates {
 
   /** Hands what was downloaded to Android, which ends this app to replace it. */
   void commit() {
-    if (state != State.READY) return;
+    if (state != State.READY || committed == session) return;
     try (PackageInstaller.Session open = context.getPackageManager().getPackageInstaller().openSession(session)) {
+      committed = session;
       open.commit(result(session));
     } catch (IOException | RuntimeException gone) {
       Log.w(TAG, "Not installed: " + gone.getClass().getSimpleName());

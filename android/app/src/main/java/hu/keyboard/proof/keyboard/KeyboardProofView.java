@@ -461,6 +461,8 @@ public final class KeyboardProofView extends View {
 
   /** A finger that slides from letter to letter, and one that is on the globe or on the microphone. */
   private boolean slidingText, globeDown, microphoneDown;
+  /** How often this view was taken out of its window. Nobody tells it any more of the fingers that were down then. */
+  private int removals;
   /** How much higher the board is drawn than it was laid out. */
   private float boardHeight = 1;
   /** For the words in the strip and on the space bar. */
@@ -595,7 +597,7 @@ public final class KeyboardProofView extends View {
     boolean trailed = trail.alive(now) || lastTrail.alive(now);
     if ((open == null && !trailed) || !c.isHardwareAccelerated()) drawStill(c, open);
     else {
-      if (!stillRecorded) {
+      if (!stillRecorded || !still.hasDisplayList()) { // The system drops the picture of a hidden keyboard.
         still.setPosition(0, 0, getWidth(), getHeight());
         drawStill(still.beginRecording(), open);
         still.endRecording();
@@ -714,17 +716,22 @@ public final class KeyboardProofView extends View {
     private final Bitmap mask;
 
     Smooth(Path shape) {
+      this(shape, null);
+    }
+
+    /** @param used the mask of a shape that is no longer drawn, to take again if there is room in it, or null */
+    Smooth(Path shape, Bitmap used) {
       Path outline = new Path();
       shape.transform(boardMatrix, outline);
       RectF at = new RectF();
       outline.computeBounds(at, true);
       left = (int) Math.floor(at.left);
       top = (int) Math.floor(at.top);
-      mask =
-          Bitmap.createBitmap(
-              Math.max(1, (int) Math.ceil(at.right) - left),
-              Math.max(1, (int) Math.ceil(at.bottom) - top),
-              Bitmap.Config.ALPHA_8);
+      int width = Math.max(1, (int) Math.ceil(at.right) - left), height = Math.max(1, (int) Math.ceil(at.bottom) - top);
+      if (used != null && used.getWidth() >= width && used.getHeight() >= height) {
+        mask = used;
+        mask.eraseColor(0);
+      } else mask = Bitmap.createBitmap(width, height, Bitmap.Config.ALPHA_8);
       Canvas pixels = new Canvas(mask);
       pixels.translate(-left, -top);
       pixels.drawPath(outline, new Paint(Paint.ANTI_ALIAS_FLAG));
@@ -735,6 +742,12 @@ public final class KeyboardProofView extends View {
       c.drawBitmap(mask, left, top, paint);
     }
   }
+
+  /**
+   * The masks of the highlight among the accents, which is another one in every frame while it glides. They take turns,
+   * as the frame before may still be on its way to the screen.
+   */
+  private Bitmap pillMask, lastPillMask;
 
   private static final PorterDuffXfermode CUT = new PorterDuffXfermode(PorterDuff.Mode.DST_OUT),
       ADD = new PorterDuffXfermode(PorterDuff.Mode.ADD);
@@ -1783,7 +1796,9 @@ public final class KeyboardProofView extends View {
     Path shape = rounded(highlight, Math.max(0, radius));
     int color = isDark() ? 0x33fffffe : 0x37767680;
     if (c.isHardwareAccelerated()) {
-      Smooth smooth = new Smooth(shape);
+      Smooth smooth = new Smooth(shape, lastPillMask);
+      lastPillMask = pillMask;
+      pillMask = smooth.mask;
       fill(color);
       smooth.draw(c);
     }
@@ -1993,7 +2008,7 @@ public final class KeyboardProofView extends View {
 
   /** Goes on deleting while Backspace is held, and after a while by whole words, at a calmer pace. */
   private void deleteMore() {
-    if (pressed == null || !pressed.label.equals("delete")) return;
+    if (pressed == null || !pressed.label.equals("delete") || removals > 0 && !isAttachedToWindow()) return;
     boolean words = !privateEditor && !page.equals("numpad") && ++deleteRepeats > 14;
     if (words) output.deleteWord();
     else output.delete();
@@ -2200,6 +2215,7 @@ public final class KeyboardProofView extends View {
    */
   private boolean takesOver() {
     if (accents != null || trackpad) return false;
+    int before = removals;
     handler.removeCallbacksAndMessages(null);
     if (globeDown) {
       globeDown = false;
@@ -2217,6 +2233,8 @@ public final class KeyboardProofView extends View {
       if (place != null && (place.shows == Shows.WORD || place.shows == Shows.EMOJI)) tap(place);
     } else if (trailing) endSwipe();
     else if (pressed != null && !longPressed) commit(pressed);
+    // The emoji have come in place of the keys, say. A Backspace that began now would go on for ever.
+    if (removals != before) return false;
     path = null;
     pressed = null;
     // What the editor said while the last key was down, such as Backspace, is for this one.
@@ -2402,8 +2420,8 @@ public final class KeyboardProofView extends View {
   @Override
   protected void onDetachedFromWindow() {
     settings.prefs.unregisterOnSharedPreferenceChangeListener(settingsListener);
-    accents = null; // The window that made room for them goes too, or has been told already.
-    letGo();
+    removals++;
+    letGo(); // Tells whoever made room for the accents, too: the keys may come back into the same window.
     trail.clear();
     lastTrail.clear();
     removeCallbacks(nextFrame);

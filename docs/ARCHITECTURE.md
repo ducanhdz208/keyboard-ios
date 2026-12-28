@@ -50,8 +50,9 @@ in `VietnameseModel`, and `NextSyllables` predicts what follows the previous two
 `data/vietnamese/` come from `tools/extract_vietnamese_counts.py`.
 
 Passwords bypass corrections. While the phone is locked, `KeyboardService.locked` applies the same
-restrictions to all fields, including those shown over the lock screen. A field requesting no personalized
-learning can still receive corrections. `KeyboardService.forgetful` prevents learning and hides the clipboard.
+restrictions to all fields, including those shown over the lock screen: Telex goes on, and nobody is asked about the
+word. A field requesting no personalized learning can still receive corrections. `KeyboardService.forgetful` prevents
+learning and hides the clipboard, and `learns` tells the correction threads that they may only read `WordMemory` there.
 
 Dynamic key areas: on touch down, `KeyTargets` scores the letters around the tap by distance and by
 how likely each is to come next, and the middle of a key always wins. `NextKeys` works out those
@@ -111,7 +112,9 @@ Learning: `CompositionSession` reports a word once the user has typed on after i
 keeps those that no dictionary has, except what `EnglishFixer.misspelled` finds to be a misspelling and
 the user did not choose by hand, `TapHabit` the average offset of the taps on each key, and
 `Tally` how many words, fixes, undone fixes and Backspaces there were with each version of the app.
-`TypingMemory` stores all three in no-backup files. See [privacy](../PRIVACY.md#stored-on-the-device).
+`TypingMemory` stores all three in no-backup files, on one thread for all keyboards in the process. It writes nothing
+before it has read them, and nothing that is older than their deletion. See
+[privacy](../PRIVACY.md#stored-on-the-device).
 
 The letter tables in `assets/letters/` are built by `tools/build_letter_model.py` from the checked-in
 wordlists, `data/english/` and `data/vietnamese/`. The English words and misspellings there and the
@@ -144,7 +147,9 @@ Clipboard: `ClipboardHistory` is the list and `ClipboardFile` its file, which is
 own, one for all keyboards in the process. `Envelope` encrypts it with a random key of its own, and the keystore
 encrypts only that key, once, as it takes its time over everything that it is handed. Now and then the keystore
 does not answer. The list is then `unread`: the keyboard goes on with an empty one in memory, leaves the file as it is
-and tries again at the next copy or when the list is opened (`ClipboardFile.recover`).
+and tries again at the next copy or when the list is opened (`ClipboardFile.recover`). Copies are recorded while the
+keyboard is hidden, too, so the last field still tells whether one is private. Nobody can read the clipboard of a locked
+phone: `KeyboardService.copiedLocked` notes when something was copied there, to leave it out afterwards.
 
 Fast typing: when a second finger comes down, `KeyboardProofView` first finishes what the first one is on, be it a key,
 a swipe or a suggestion. The editor's answer whether a capital comes next may arrive while the next letter is down

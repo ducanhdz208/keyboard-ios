@@ -29,7 +29,9 @@ mkdir -p release
 cp android/app/build/outputs/apk/beta/app-beta.apk "$apk"
 
 python3 tools/verify_apk_compatibility.py "$apk" >/dev/null
-signer="$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)"
+certificates="$("$tools/apksigner" verify --print-certs "$apk")"
+signer="$(sed -n 's/.*certificate SHA-256 digest: //p' <<<"$certificates")"
+signer=${signer%%$'\n'*}
 known="$(grep -oE '([0-9A-F]{2}:){31}[0-9A-F]{2}' docs/RELEASE.md | tr -d ':' | tr 'A-F' 'a-f')"
 [[ "$signer" == "$known" ]] || stop "this APK is signed with another key, so the installed beta would refuse it"
 badge="$("$tools/aapt2" dump badging "$apk")"

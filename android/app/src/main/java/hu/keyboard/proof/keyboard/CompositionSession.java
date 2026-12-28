@@ -300,6 +300,8 @@ public final class CompositionSession {
   private Late late;
   /** The words that stay if the user takes the last change back. */
   private List<String> undoWords = List.of();
+  /** How many of {@link #fixes} came with the last change. */
+  private int undoFixes;
   private int undoCursor = -1, composeStart = -1;
   /** The words of this field that were changed, the last one at the end. */
   private final List<Fixed> fixes = new ArrayList<>();
@@ -1450,6 +1452,7 @@ public final class CompositionSession {
     fixes.removeIf(old -> end >= 0 && old.end() == end);
     fixes.add(new Fixed(text, typed, end, wordBefore(before)));
     if (fixes.size() > FIXES) fixes.remove(0);
+    undoFixes++;
   }
 
   /** The hash of the last word of a text: enough to compare, and nothing more of the text is kept. */
@@ -1561,6 +1564,7 @@ public final class CompositionSession {
     String text = back == null ? written : both(earlier, back, written);
     boolean corrected = !typed.equals(written);
     if ((corrected || back != null) && !separator.isEmpty()) {
+      undoFixes = 0;
       undoOriginal = back == null ? typed : earlier.text() + " " + typed;
       undoSuffix = text + separator;
       undoWords = new ArrayList<>();
@@ -1621,7 +1625,7 @@ public final class CompositionSession {
   private void correctLate(Result result) {
     Late finished = late;
     late = null;
-    if (!enabled || composing() || editor.cursor() != finished.cursor()) return;
+    if (!enabled || composing() || !stands(finished.cursor())) return;
     Finished own = last, earlier = finished.last();
     String typed = finished.typed(), separator = finished.separator();
     word.append(typed);
@@ -1716,11 +1720,13 @@ public final class CompositionSession {
     if (!undoSuffix.isEmpty()) {
       String original = undoOriginal, suffix = undoSuffix;
       List<String> words = undoWords;
-      int expectedCursor = undoCursor;
+      int expectedCursor = undoCursor, added = undoFixes;
       clearUndo();
-      if ((expectedCursor < 0 || editor.cursor() == expectedCursor) && exchange(suffix, original)) {
+      if (stands(expectedCursor) && exchange(suffix, original)) {
         blocked = true;
-        fixes.removeIf(old -> old.end() > expectedCursor - suffix.length());
+        // Without the place of the cursor there is none of the words either. The last ones came with this change.
+        if (expectedCursor < 0) fixes.subList(Math.max(0, fixes.size() - added), fixes.size()).clear();
+        else fixes.removeIf(old -> old.end() > expectedCursor - suffix.length());
         // Who goes on deleting takes back the word too, not only its correction.
         if (learner != null) {
           lesson = new Lesson(words);
@@ -1749,6 +1755,14 @@ public final class CompositionSession {
    */
   private boolean left(int cursor, int place) {
     return place >= 0 && cursor != place || !editor.follows(tail());
+  }
+
+  /**
+   * Whether the cursor still stands behind the word that was finished there, so that this can be changed. Where the app
+   * does not tell the place, the same word may stand before the cursor elsewhere, but hardly after the same text.
+   */
+  private boolean stands(int place) {
+    return place < 0 ? editor.follows(tail()) : editor.cursor() == place;
   }
 
   /** The end of the text before the next word. */
@@ -1796,7 +1810,7 @@ public final class CompositionSession {
         if (!stalePreCompose) finish();
       }
     } else if (candidatesEnd < 0
-        && (start != end || undoCursor >= 0 && end != undoCursor)) clearUndo();
+        && (start != end || !undoSuffix.isEmpty() && gone(end, undoCursor))) clearUndo();
   }
 
   /** The letters of the open word, the keys behind them and where those were tapped. */
@@ -1824,6 +1838,7 @@ public final class CompositionSession {
   private void clearUndo() {
     undoOriginal = undoSuffix = "";
     undoWords = List.of();
+    undoFixes = 0;
     undoCursor = -1;
   }
 

@@ -321,4 +321,99 @@ public final class UpdatesTest {
     main(updates::forgetRefusal);
     assertFalse("That token is gone", updates.refused());
   }
+
+  /** Android takes a moment to answer, and the button is still there: whoever taps it twice has not failed. */
+  @Test
+  public void aSecondTapWhileAndroidThinksIsNoFailure() throws Exception {
+    byte[] apk = new byte[50_000];
+    github.enqueue(new MockResponse().setBody(release("9.0.0", apk)));
+    main(() -> updates.check("1.5.4"));
+    await(Updates.State.AVAILABLE);
+    github.enqueue(new MockResponse().setBody(new Buffer().write(apk)));
+    main(updates::fetch);
+    await(Updates.State.READY);
+    List<Updates.State> seen = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+    main(
+        () -> {
+          updates.listen(() -> seen.add(updates.state()));
+          for (int i = 0; i < 3; i++) updates.install();
+          assertEquals("Nobody has answered yet", List.of(), seen);
+          assertEquals(Updates.State.READY, updates.state());
+        });
+    await(Updates.State.FAILED); // Android has looked at it, and it is no app.
+    assertEquals("One answer", List.of(Updates.State.FAILED), seen);
+    // The next download is a new one and may be handed over again.
+    github.enqueue(new MockResponse().setBody(new Buffer().write(apk)));
+    main(updates::fetch);
+    await(Updates.State.READY);
+    main(updates::commit);
+    await(Updates.State.FAILED);
+    await("nothing is left behind", () -> sessions().isEmpty());
+  }
+
+  private static final String KEY = "AQ." + "synthetic-".repeat(4);
+
+  /** Runs a check on the key for dictation, and puts back what was there before. */
+  private void withKey(java.util.concurrent.Callable<?> check) throws Exception {
+    String before = Secret.GOOGLE.read(context);
+    try {
+      check.call();
+    } finally {
+      Secret.restart();
+      if (before.isEmpty()) Secret.GOOGLE.forget(context);
+      else Secret.GOOGLE.save(context, before);
+    }
+  }
+
+  /** The keystore takes its time to encrypt a key. Whoever removes it meanwhile has removed it. */
+  @Test
+  public void aKeyThatIsRemovedWhileItIsSavedStaysAway() throws Exception {
+    withKey(
+        () -> {
+          for (int i = 0; i < 20; i++) {
+            Thread saving = new Thread(() -> Secret.GOOGLE.save(context, KEY));
+            saving.start();
+            while (Secret.GOOGLE.read(context).isEmpty()) Thread.yield(); // It is saved, or about to be.
+            Secret.GOOGLE.forget(context);
+            saving.join();
+            Secret.restart();
+            assertEquals("Round " + i, "", Secret.GOOGLE.read(context));
+          }
+          return null;
+        });
+  }
+
+  /** Version 1.4.1 kept the key as it was. Where the keystore cannot encrypt it for now, that is better than none. */
+  @Test
+  public void aKeyOfTheFirstVersionIsNotLostWhereTheKeystoreFails() throws Exception {
+    org.junit.Assume.assumeTrue(
+        "It makes what else the app has encrypted unreadable", List.of("goldfish", "ranchu").contains(android.os.Build.HARDWARE));
+    SharedPreferences store = context.getSharedPreferences("online_speech", Context.MODE_PRIVATE);
+    var keys = java.security.KeyStore.getInstance("AndroidKeyStore");
+    keys.load(null);
+    withKey(
+        () -> {
+          store.edit().putString("key", KEY).commit();
+          keys.deleteEntry("secrets");
+          try {
+            // A key of this name that is there, but good for something else: encrypting fails.
+            var generator = javax.crypto.KeyGenerator.getInstance("HmacSHA256", "AndroidKeyStore");
+            generator.init(
+                new android.security.keystore.KeyGenParameterSpec.Builder(
+                        "secrets", android.security.keystore.KeyProperties.PURPOSE_SIGN)
+                    .build());
+            generator.generateKey();
+            Secret.restart();
+            assertEquals("It works all the same", KEY, Secret.GOOGLE.read(context));
+            assertEquals("And is still there", KEY, store.getString("key", ""));
+          } finally {
+            keys.deleteEntry("secrets"); // The keystore works again, with a new key.
+            hu.keyboard.proof.clipboard.ClipboardFile.delete(context); // Nobody can read it any more.
+          }
+          Secret.restart();
+          assertEquals(KEY, Secret.GOOGLE.read(context));
+          assertFalse("Now it is encrypted", store.getString("key", "").contains("synthetic"));
+          return null;
+        });
+  }
 }

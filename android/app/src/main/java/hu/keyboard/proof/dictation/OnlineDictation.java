@@ -242,15 +242,25 @@ public final class OnlineDictation implements Speech {
     return previous != null;
   }
 
+  /** Forgets the text of the last dictation, which no other text field may go on from. */
+  public void forget() {
+    previous = null;
+  }
+
   /** Whether the user has stopped the last dictation, so that nobody may listen on. */
   public boolean stopped() {
     return stopping;
   }
 
-  /** Neither what was said nor the key stays here once dictation is over. */
+  /**
+   * Neither what was said nor the key stays here once dictation is over, but for the text that the next one may go on
+   * from; see {@link #forget}.
+   */
   @Override
   public void cancel() {
     active = false;
+    transcript = new LiveTranscript(names);
+    seen = "";
     synchronized (tape) {
       sound = null;
       tape.clear();
@@ -263,10 +273,11 @@ public final class OnlineDictation implements Speech {
     key = null;
   }
 
-  /** Whether the last dictation has left neither its sound nor the key here, for tests. */
+  /** Whether the last dictation has left neither its sound nor an unfinished text nor the key here, for tests. */
   boolean forgotten() {
     synchronized (tape) {
-      return tape.pieces().isEmpty() && unheard.isEmpty() && key == null;
+      boolean text = transcript.open() || !transcript.whole().isEmpty() || !seen.isEmpty();
+      return tape.pieces().isEmpty() && unheard.isEmpty() && key == null && !text;
     }
   }
 

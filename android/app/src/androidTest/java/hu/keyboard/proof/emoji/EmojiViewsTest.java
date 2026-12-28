@@ -44,6 +44,8 @@ public final class EmojiViewsTest {
       };
   private final List<String> written = new ArrayList<>();
   private int cleared, erased, languages, pickers;
+  /** Whether the panel stands in a field of which something may be kept. */
+  private boolean keeps = true;
   private EmbeddedEmojiView panel;
 
   private static void size(View view, int width, int height) {
@@ -153,6 +155,7 @@ public final class EmojiViewsTest {
               new EmbeddedEmojiView(
                   context,
                   new KeyboardSettings(context),
+                  keeps,
                   query,
                   () -> cleared++,
                   written::add,
@@ -282,6 +285,23 @@ public final class EmojiViewsTest {
           assertFalse(says(R.string.no_recent_emoji));
           assertTrue(named(R.string.emoji_people).isSelected());
         });
+  }
+
+  /** In a private window one can look at all emoji, and the panel opens next time as if nobody had. */
+  @Test
+  public void theCategoryIsKeptOnlyWhereItMayBe() {
+    prefs.edit().putInt("emoji_category", 2).commit();
+    for (boolean may : new boolean[] {false, true}) {
+      keeps = may;
+      open("");
+      instrumentation.runOnMainSync(
+          () -> {
+            named(R.string.emoji_food).performClick();
+            layout();
+            assertTrue("It is shown all the same", named(R.string.emoji_food).isSelected());
+          });
+      assertEquals(may ? 3 : 2, prefs.getInt("emoji_category", -1));
+    }
   }
 
   /** The search runs elsewhere, and its answer comes when the panel is there already. */

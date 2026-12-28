@@ -592,6 +592,8 @@ public class KeyboardRenderingTest {
     final float unit = board / KeyboardProofView.boardUnits(settings, false);
     /** When the finger came down, and the last moment that was told: each event has one of its own. */
     long now, time;
+    /** Brings the page that the emoji key asks for. */
+    Runnable page = () -> {};
 
     Board() {
       settings.prefs.edit().putString("languages", "en,vi").putString("language", "en").commit();
@@ -599,7 +601,10 @@ public class KeyboardRenderingTest {
         public void text(String value) { typed.append(value); }
         public void delete() { told.add("delete"); }
         public void enter() { told.add("enter"); }
-        public void emoji() { told.add("emoji"); }
+        public void emoji() {
+          told.add("emoji");
+          page.run();
+        }
         public void backspace() { told.add("backspace"); }
         public void next() { told.add("next"); }
         public void keyboardPicker() { told.add("picker"); }
@@ -652,7 +657,7 @@ public class KeyboardRenderingTest {
   }
 
   private static final float[] GLOBE = {124, 2436}, HOME = {589, 2440}, MICROPHONE = {1051, 2436}, E = {300, 1794},
-      S = {241, 1956};
+      S = {241, 1956}, DELETE = {1090, 2118}, EMOJI = {230, 2280};
 
   /** Who hits Return too low does not want to dictate: the microphone and the globe take only what lands on their picture. */
   @Test
@@ -906,7 +911,7 @@ public class KeyboardRenderingTest {
       onMain(() -> {
         assertEquals("popup true", board.out());
         activity.setContentView(new View(activity));
-        board.out();
+        assertEquals("Whoever made room for the accents hears of it", "popup false", board.out());
         board.send(MotionEvent.ACTION_MOVE, board.at(S[0], S[1]));
         board.send(MotionEvent.ACTION_UP, board.at(S[0], S[1]));
         assertEquals("", board.out());
@@ -921,6 +926,103 @@ public class KeyboardRenderingTest {
     } finally {
       instrumentation.runOnMainSync(activity::finish);
     }
+  }
+
+  /**
+   * Two thumbs in haste: Backspace is down before the finger on the emoji key has left it, and the emoji take the place
+   * of the keys. Nobody tells these any more when that finger lifts, so it must not begin anything.
+   */
+  @Test
+  public void aFingerThatComesDownWhileTheKeysGoDoesNothing() {
+    var instrumentation = InstrumentationRegistry.getInstrumentation();
+    var activity = (TypingActivity) instrumentation.startActivitySync(
+        new android.content.Intent(instrumentation.getTargetContext(), TypingActivity.class)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+    int second = MotionEvent.ACTION_POINTER_DOWN | 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT;
+    try {
+      Board[] made = {null};
+      onMain(() -> {
+        Board board = made[0] = new Board();
+        activity.setContentView(board.view, new ViewGroup.LayoutParams(1080, board.view.getHeight()));
+        board.page = () -> activity.setContentView(new View(activity));
+      });
+      instrumentation.waitForIdleSync();
+      Board board = made[0];
+      for (float[] other : new float[][] {DELETE, E}) {
+        onMain(() -> {
+          float[] emoji = board.at(EMOJI[0], EMOJI[1]);
+          board.send(MotionEvent.ACTION_DOWN, emoji);
+          board.send(second, emoji, board.at(other[0], other[1]));
+        });
+        SystemClock.sleep(900); // Backspace goes on after 380 ms, and accents open after 360.
+        onMain(() -> {
+          assertEquals("emoji", board.out());
+          activity.setContentView(board.view, new ViewGroup.LayoutParams(1080, board.view.getHeight()));
+        });
+        instrumentation.waitForIdleSync();
+      }
+      // Where the keys stay, the second thumb counts as ever.
+      onMain(() -> {
+        board.page = () -> {};
+        float[] emoji = board.at(EMOJI[0], EMOJI[1]), delete = board.at(DELETE[0], DELETE[1]);
+        board.send(MotionEvent.ACTION_DOWN, emoji);
+        board.send(second, emoji, delete);
+        assertEquals("emoji, backspace, delete", board.out());
+        board.send(MotionEvent.ACTION_CANCEL, emoji);
+      });
+    } finally {
+      instrumentation.runOnMainSync(activity::finish);
+    }
+  }
+
+  /** A board with the accents of E open and the finger on one of them, once that has come to rest there. */
+  private Board choosing(float... places) {
+    Board[] made = {null};
+    onMain(() -> {
+      made[0] = new Board();
+      made[0].send(MotionEvent.ACTION_DOWN, made[0].at(E[0], E[1]));
+    });
+    SystemClock.sleep(600);
+    Board board = made[0];
+    for (float place : places) {
+      onMain(() -> {
+        assertTrue(board.told.contains("popup true"));
+        board.send(MotionEvent.ACTION_MOVE, board.at(E[0] + place, E[1]));
+      });
+      SystemClock.sleep(120);
+    }
+    SystemClock.sleep(1500);
+    return board;
+  }
+
+  /** The system drops the picture of a hidden keyboard, and what stands behind the accents is one of its own. */
+  @Test
+  public void theKeysBehindTheAccentsAreDrawnAgainWhenTheirPictureIsGone() throws Exception {
+    Board board = choosing(120);
+    var still = KeyboardProofView.class.getDeclaredField("still");
+    still.setAccessible(true);
+    onMain(() -> {
+      try (Gpu gpu = new Gpu(board.width, board.view.getHeight())) {
+        Bitmap before = gpu.draw(board.view);
+        assertTrue("The same twice", gpu.draw(board.view).sameAs(before));
+        ((RenderNode) still.get(board.view)).discardDisplayList();
+        assertTrue("Nothing but the accents is left", gpu.draw(board.view).sameAs(before));
+      } catch (IllegalAccessException changed) {
+        throw new AssertionError(changed);
+      }
+    });
+  }
+
+  /** However it got there, the highlight looks the same in the end, and nothing of its way is left. */
+  @Test
+  public void theHighlightOfAnAccentLeavesNoTrace() {
+    Board walked = choosing(90, 300, -40, 420, 10, 210), direct = choosing(210);
+    onMain(() -> {
+      try (Gpu gpu = new Gpu(walked.width, walked.view.getHeight());
+          Gpu other = new Gpu(direct.width, direct.view.getHeight())) {
+        for (int i = 0; i < 4; i++) assertTrue("Frame " + i, gpu.draw(walked.view).sameAs(other.draw(direct.view)));
+      }
+    });
   }
 
   /** Android draws half an emoji as a box. */

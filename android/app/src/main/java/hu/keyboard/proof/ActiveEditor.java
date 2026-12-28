@@ -106,7 +106,9 @@ final class ActiveEditor implements CompositionSession.Editor {
     InputConnection target = connection();
     if (target == null) return -1;
     SurroundingText local = target.getSurroundingText(0, 0, 0);
-    if (local != null && local.getOffset() >= 0) return local.getSelectionEnd() + local.getOffset();
+    // An app may know where its text begins and yet have no cursor in it, which it tells as -1.
+    if (local != null && local.getOffset() >= 0 && local.getSelectionEnd() >= 0)
+      return local.getSelectionEnd() + local.getOffset();
     // Extracting the whole document can time out. Give it one chance per field after a failure.
     if (extractionFailed) return -1;
     ExtractedText document = target.getExtractedText(new ExtractedTextRequest(), 0);

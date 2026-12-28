@@ -15,6 +15,7 @@ import java.util.Base64;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
@@ -38,8 +39,11 @@ public enum Secret {
   private static final int TAG_BITS = 128;
   /** How long to leave a busy keystore alone. The main thread waits meanwhile. */
   private static final int PAUSE_MS = 60;
-  private static final Pattern BETWEEN = Pattern.compile("[\\s\"'`<>,;]+");
-  /** Read once; the keyboard needs the key at every tap on the microphone. */
+  /** What keys and tokens are made of. One that is a piece of a longer word is none. */
+  private static final String LETTER = "[A-Za-z0-9_-]";
+  /** What may stand before one: anything else, or the end of a sign that is encoded in an address, as in "key%3D". */
+  private static final String BEFORE = "(?:(?<!" + LETTER + ")|(?<=%[0-9A-Fa-f]{2}))";
+  /** Read once; the keyboard needs the key at every tap on the microphone. Its lock is that of what is stored, too. */
   private static final Map<Secret, String> READ = new EnumMap<>(Secret.class);
 
   private final String name;
@@ -47,7 +51,7 @@ public enum Secret {
 
   Secret(String name, String shape) {
     this.name = name;
-    this.shape = Pattern.compile(shape);
+    this.shape = Pattern.compile(BEFORE + "(?:" + shape + ")(?!" + LETTER + ")");
   }
 
   private static SharedPreferences store(Context context) {
@@ -65,7 +69,11 @@ public enum Secret {
         value = patiently(() -> open(sealed));
         // The next question may find it: only a value that was read is remembered.
         if (value.isEmpty()) return value;
-      } else if (!value.isEmpty()) save(context, value);
+      } else if (!value.isEmpty()) {
+        // If the keystore cannot encrypt it now, it stays as it was for the next start. Taking it away would lose it.
+        String plain = value, sealed = patiently(() -> seal(plain));
+        if (!sealed.isEmpty()) store(context).edit().putString(name, sealed).apply();
+      }
       READ.put(this, value);
       return value;
     }
@@ -79,21 +87,22 @@ public enum Secret {
     return question.get();
   }
 
+  /** Encrypting takes a moment. Whoever removes the key meanwhile waits for that, or it would come back. */
   public void save(Context context, String secret) {
     synchronized (READ) {
       READ.put(this, secret);
+      String sealed = patiently(() -> seal(secret));
+      // Without a keystore it is forgotten when the app ends; it is never written as it is.
+      if (sealed.isEmpty()) store(context).edit().remove(name).apply();
+      else store(context).edit().putString(name, sealed).apply();
     }
-    String sealed = patiently(() -> seal(secret));
-    // Without a keystore it is forgotten when the app ends; it is never written as it is.
-    if (sealed.isEmpty()) store(context).edit().remove(name).apply();
-    else store(context).edit().putString(name, sealed).apply();
   }
 
   public void forget(Context context) {
     synchronized (READ) {
       READ.put(this, "");
+      store(context).edit().remove(name).apply();
     }
-    store(context).edit().remove(name).apply();
   }
 
   /** Updates took a GitHub token from version 1.4.2 to 1.5.4. One that is still here goes. */
@@ -158,8 +167,8 @@ public enum Secret {
 
   /** The secret in what the user entered, which may have more around it; empty if there is none. */
   String find(String text) {
-    for (String word : BETWEEN.split(text)) if (shape.matcher(word).matches()) return word;
-    return "";
+    Matcher found = shape.matcher(text);
+    return found.find() ? found.group() : "";
   }
 
   /** Whether a text holds a key or token, which nobody else may see in the clipboard list either. */

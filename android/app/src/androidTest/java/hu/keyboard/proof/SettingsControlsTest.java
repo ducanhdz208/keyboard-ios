@@ -27,6 +27,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import hu.keyboard.proof.emoji.EmojiCatalog;
 import hu.keyboard.proof.ui.IosPage;
+import hu.keyboard.proof.ui.IosSheet;
 import hu.keyboard.proof.ui.IosUi;
 import hu.keyboard.proof.ui.LiquidGlass;
 import hu.keyboard.proof.ui.LiquidSlider;
@@ -240,6 +241,75 @@ public final class SettingsControlsTest {
       return question.call();
     } catch (Exception failed) {
       throw new AssertionError(failed);
+    }
+  }
+
+  /** Back comes before the sheet has. It used to come up after that all the same, and then nothing closed it any more. */
+  @Test
+  public void aSheetThatIsSentAwayAtOnceGoes() throws Exception {
+    IosSheet[] sheet = {null};
+    Runnable both =
+        () -> {
+          sheet[0] = new IosSheet(new IosUi(activity), "Synthetic", "Done");
+          sheet[0].show();
+          sheet[0].dismiss();
+        };
+    main(both);
+    await("the sheet goes", () -> !sheet[0].isShowing());
+    try (Animations on = new Animations()) {
+      main(both);
+      await("the sheet slides away", () -> !sheet[0].isShowing());
+      main(
+          () -> {
+            sheet[0] = new IosSheet(new IosUi(activity), "Synthetic", "Done");
+            sheet[0].show();
+          });
+      SystemClock.sleep(800);
+      assertTrue("One that may stay does", sheet[0].isShowing());
+      main(sheet[0]::dismiss);
+      await("the sheet slides away later on", () -> !sheet[0].isShowing());
+    } finally {
+      main(() -> {
+        if (sheet[0].isShowing()) sheet[0].dismissNow();
+      });
+    }
+  }
+
+  private static android.widget.EditText entry(View view) {
+    if (view instanceof android.widget.EditText field) return field;
+    if (view instanceof ViewGroup group)
+      for (int i = 0; i < group.getChildCount(); i++) {
+        android.widget.EditText found = entry(group.getChildAt(i));
+        if (found != null) return found;
+      }
+    return null;
+  }
+
+  /** A key is shown as it is entered: not to those who watch a shared screen, and not to whoever comes back later. */
+  @Test
+  public void aKeyThatIsEnteredIsHiddenFromOthersAndForgotten() throws Exception {
+    String before = Secret.GOOGLE.read(target);
+    var draft = SettingsActivity.class.getDeclaredField("draft");
+    draft.setAccessible(true);
+    try {
+      Secret.GOOGLE.forget(target);
+      main(
+          () -> {
+            click(activity.getString(R.string.dictation));
+            android.widget.EditText field = entry(activity.getWindow().getDecorView());
+            assertNotNull("There is a field for the key", field);
+            if (android.os.Build.VERSION.SDK_INT >= 35)
+              assertEquals(View.CONTENT_SENSITIVITY_SENSITIVE, field.getContentSensitivity());
+            field.setText("AQ.synthetic");
+            assertEquals("AQ.synthetic", assertNotThrown(() -> draft.get(activity)));
+            activity.refresh();
+            assertEquals("It outlives a page that is drawn anew", "AQ.synthetic",
+                entry(activity.getWindow().getDecorView()).getText().toString());
+            activity.onBackPressed();
+            assertEquals("Nobody has left the page behind", "", assertNotThrown(() -> draft.get(activity)));
+          });
+    } finally {
+      if (!before.isEmpty()) Secret.GOOGLE.save(target, before);
     }
   }
 

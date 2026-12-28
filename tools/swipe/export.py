@@ -14,7 +14,7 @@ from model import Encoder
 
 
 def export(checkpoint, path):
-    c = torch.load(checkpoint, map_location="cpu"); net = Encoder(**c["arch"]); net.load_state_dict(c["ema"]); net.eval()
+    c = torch.load(checkpoint, map_location="cpu", weights_only=True); net = Encoder(**c["arch"]); net.load_state_dict(c["ema"]); net.eval()
     out = bytearray(b"SWP1"); early, late = list(net.early), list(net.late); blocks = early + late
     head = [blocks[0].dw.kernel_size[0], blocks[0].down.in_features // blocks[0].down.out_features, net.stem.out_channels, net.pool.out_channels, len(early), len(late)]
     out += struct.pack("<%di" % (len(head) + len(blocks)), *head, *[b.dw.dilation[0] for b in blocks])

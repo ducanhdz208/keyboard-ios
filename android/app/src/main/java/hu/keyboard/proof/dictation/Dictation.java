@@ -397,7 +397,7 @@ public final class Dictation implements Speech {
         .start();
   }
 
-  /** The recognizer's end of the pipe; it holds a copy of its own once it listens. */
+  /** The recognizer's end of the pipe, until it listens and holds a copy of its own. */
   private ParcelFileDescriptor source;
   /** Ours: closing it frees the microphone even if the recognizer no longer takes anything. */
   private OutputStream sound;
@@ -430,6 +430,7 @@ public final class Dictation implements Speech {
   @Override
   public void cancel() {
     active = false;
+    partial = "";
     before = List.of();
     handler.removeCallbacksAndMessages(null);
     release();
@@ -538,6 +539,10 @@ public final class Dictation implements Speech {
     public void onReadyForSpeech(Bundle params) {
       android.util.Log.i(TAG, "Ready for speech; current=" + current());
       if (!current()) return;
+      // It has an end of the pipe of its own by now. As long as ours is open too, Android sees somebody who may still
+      // read, and a recording would wait in vain for room in the pipe of a recognizer that is gone.
+      close(source);
+      source = null;
       if (!stopping) handler.removeCallbacks(late);
       spoke = false;
       if (!notified) {

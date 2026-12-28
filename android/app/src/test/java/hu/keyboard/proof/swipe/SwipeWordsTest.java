@@ -232,4 +232,26 @@ public final class SwipeWordsTest {
     place.setAccessible(true);
     for (int at : (int[]) place.get(broken)) assertEquals(-1, at);
   }
+
+  /** Words that were learned in a chat, where people hold a key to stress it. */
+  @Test(timeout = 20000)
+  public void aDrawnOutWordOfTheUserHoldsUpNoSwipe() {
+    List<WordMemory.Own> own = new java.util.ArrayList<>();
+    for (String word : List.of("ươ".repeat(12), "ư".repeat(24), "ưa".repeat(12), "ă".repeat(24))) {
+      Map<String, Double> ways = VietnameseSwipes.ways(word, 2);
+      assertTrue(word + " has " + ways.size(), ways.size() < 20);
+      assertEquals(1, ways.values().stream().mapToDouble(Double::doubleValue).sum(), 1e-9);
+      own.add(new WordMemory.Own(word, 0.001));
+    }
+    assertEquals("không", VIETNAMESE.find(read("khong"), "", own, 5).get(0).text());
+  }
+
+  /** Without its dot below, which is a tone here, this L is one letter and a mark that stands on its own. */
+  @Test
+  public void aLetterOfAnotherLanguageSpoilsNoSwipe() {
+    List<WordMemory.Own> own = new java.util.ArrayList<>();
+    for (String word : List.of("\u1e39a", "\u1e5da", "k\u1e39\u01b0", "\u01b0\u1e5d")) own.add(new WordMemory.Own(word, 0.001));
+    assertEquals("không", VIETNAMESE.find(read("khong"), "", own, 5).get(0).text());
+    assertEquals("chào", VIETNAMESE.find(read("chaof"), "", own, 5).get(0).text());
+  }
 }

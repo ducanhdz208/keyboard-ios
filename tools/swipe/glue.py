@@ -47,7 +47,7 @@ def align(R, Y, N):
 def bank(folder):
     import torch
     from model import Encoder
-    c = torch.load(folder / "main.pt", map_location="cpu"); net = Encoder(**c["arch"]); net.load_state_dict(c["ema"]); net.eval().to("mps")
+    c = torch.load(folder / "main.pt", map_location="cpu", weights_only=True); net = Encoder(**c["arch"]); net.load_state_dict(c["ema"]); net.eval().to("mps")
     d = np.load(folder / "train.npz"); m = d["m"]; ok = np.nonzero((m[:, 1] > 250) & (m[:, 1] < 2500) & (m[:, 2] < 1.2))[0]
     ids = np.sort(np.random.default_rng(1).choice(ok, 70000, replace=False)); X, Y, N, M = d["x"][ids], d["y"][ids].astype(int), d["n"][ids].astype(int), m[ids]
     k = torch.tensor(K, device="mps"); R = []

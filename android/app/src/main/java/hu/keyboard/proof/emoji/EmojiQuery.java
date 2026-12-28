@@ -30,6 +30,7 @@ public final class EmojiQuery {
   }
 
   public void type(String value, boolean vietnamese) {
+    if (value.isEmpty()) return;
     if (vietnamese && value.length() == 1 && (Character.isLetter(value.charAt(0)) || Telex.composes(value))) {
       word = telex.type(word, value);
       keys += value;

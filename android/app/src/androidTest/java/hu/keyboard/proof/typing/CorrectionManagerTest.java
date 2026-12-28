@@ -84,7 +84,7 @@ public class CorrectionManagerTest {
       y[i] = middle[1];
     }
     manager.request(
-        word, before, null, x, y, board(), result -> answers.add(new Answer(result, Looper.getMainLooper().isCurrentThread())));
+        word, before, null, true, x, y, board(), result -> answers.add(new Answer(result, Looper.getMainLooper().isCurrentThread())));
   }
 
   private static void onMain(Runnable task) {

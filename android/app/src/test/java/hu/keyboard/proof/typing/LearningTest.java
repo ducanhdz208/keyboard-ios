@@ -9,6 +9,7 @@ import java.util.Random;
 import org.junit.Test;
 import hu.keyboard.proof.keyboard.CompositionSession;
 import hu.keyboard.proof.keyboard.CompositionSessionTest;
+import hu.keyboard.proof.vietnamese.VietnameseSuggestions;
 
 public final class LearningTest {
   @Test
@@ -98,6 +99,54 @@ public final class LearningTest {
     assertTrue("The first use was saved too", again.knows("skibidi"));
     assertThrows(
         java.io.IOException.class, () -> new WordMemory().load(new StringReader("12\nnonsense")));
+  }
+
+  /** A file that something else has written to may hold what no keyboard would learn. */
+  @Test
+  public void onlyWordsAreReadBack() throws Exception {
+    WordMemory memory = new WordMemory();
+    memory.load(new StringReader("40\n5\tl\u0304a\n5\tx2\n5\ta b\n5\ta\n5\t" + "a".repeat(25) + "\n5\t\n4\tkhôi\n3\trizz\t!\n"));
+    assertEquals(List.of("khôi", "rizz"), texts(memory));
+    assertTrue(memory.chose("rizz"));
+  }
+
+  /** The words are saved in the order in which they were last typed. Looking one up is not typing it. */
+  @Test
+  public void lookingWordsUpLeavesNoTrace() {
+    WordMemory memory = new WordMemory();
+    for (String word : List.of("khoi", "rizz", "hcmut")) memory.keep(word);
+    String saved = memory.save();
+    assertTrue(memory.knows("khoi") && !memory.chose("khoi"));
+    memory.complete("rizz", 3);
+    memory.own();
+    assertNull("Nothing has changed", memory.save());
+    memory.keep("hcmut");
+    assertEquals(saved.replace("3\thcmut", "6\thcmut"), memory.save());
+    memory.keep("khoi");
+    assertTrue("Typed again", memory.save().endsWith("6\tkhoi\n"));
+  }
+
+  /** Private windows read the learned words, and leave them as they are whatever is typed there. */
+  @Test
+  public void aFieldThatTeachesNothingChangesNoLearnedWord() {
+    for (boolean learns : new boolean[] {false, true}) {
+      WordMemory memory = new WordMemory();
+      memory.keep("falculty"); // A misspelling is dropped at the next look at the words, whichever is typed.
+      memory.keep("offc"); // And this goes once somebody means "ofc" by it.
+      memory.keep("rizz");
+      memory.save();
+      int[] x = {0, 0, 0, 0}, y = new int[4];
+      java.util.Arrays.fill(x, CompositionSession.NO_TAP);
+      CompositionSession.Result shown =
+          VietnameseSuggestions.suggest(
+              TypingData.vietnamese(), "ofc", "offc", "offc", "", x, y, TypingData.TARGETS, memory, learns);
+      assertNull("It stays as typed", shown.fix());
+      CorrectionManager.english(TypingData.ENGLISH_FIXER, "rizz", "", x, y, TypingData.TARGETS, memory, learns);
+      assertEquals("Nothing to save unless it learns", learns, memory.save() != null);
+      assertEquals(!learns, memory.knows("falculty"));
+      assertEquals(!learns, memory.knows("offc"));
+      assertTrue("They are used all the same", memory.knows("rizz"));
+    }
   }
 
   @Test

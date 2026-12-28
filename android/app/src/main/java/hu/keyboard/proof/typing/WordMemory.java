@@ -37,8 +37,8 @@ public final class WordMemory {
     boolean checked;
   }
 
-  /** Least recently typed first. */
-  private final LinkedHashMap<String, Entry> words = new LinkedHashMap<>(64, 0.75f, true);
+  /** Least recently typed first: {@link #add} puts a word at the end, and looking one up leaves it where it is. */
+  private final LinkedHashMap<String, Entry> words = new LinkedHashMap<>();
   private long typed;
   private boolean changed;
   /** The answer of {@link #own}, until a word changes. */
@@ -120,18 +120,23 @@ public final class WordMemory {
     return List.copyOf(result.subList(0, Math.min(SIFTED, result.size())));
   }
 
+  private static boolean isWord(String key) {
+    int length = key.codePointCount(0, key.length());
+    return length >= 2 && length <= LONGEST && key.codePoints().allMatch(Character::isLetter);
+  }
+
   /** The word's entry, or null for what is no word. */
   private Entry add(String word, int times) {
     String key = key(word);
-    int length = key.codePointCount(0, key.length());
-    if (length < 2 || length > LONGEST || !key.codePoints().allMatch(Character::isLetter)) return null;
-    Entry entry = words.get(key);
-    if (entry == null) {
+    if (!isWord(key)) return null;
+    Entry entry = words.remove(key);
+    boolean known = entry != null;
+    if (!known) {
       entry = new Entry();
       entry.text = word;
-      words.put(key, entry);
-      if (words.size() > LIMIT) makeRoom();
     }
+    words.put(key, entry);
+    if (!known && words.size() > LIMIT) makeRoom();
     // A capital may only be the start of a sentence; the plainest form seen is the word itself.
     if (capitals(word) < capitals(entry.text)) entry.text = word;
     entry.count = Math.min(entry.count + times, 10000);
@@ -227,17 +232,19 @@ public final class WordMemory {
       if (line == null) return;
       typed += Long.parseLong(line);
       while ((line = reader.readLine()) != null && words.size() < LIMIT) {
-        String[] parts = line.split("\t");
+        String[] parts = line.split("\t", -1);
         Entry entry = new Entry();
         entry.count = Integer.parseInt(parts[0]);
         entry.text = parts[1];
         entry.chosen = parts.length > 2;
-        Entry newer = words.remove(key(entry.text));
+        String key = key(entry.text);
+        if (!isWord(key)) continue; // Only a damaged file has these, and nobody expects them.
+        Entry newer = words.remove(key);
         if (newer != null) {
           entry.count += newer.count;
           entry.chosen |= newer.chosen;
         }
-        words.put(key(entry.text), entry);
+        words.put(key, entry);
       }
       own = null;
       sifted = false;

@@ -41,12 +41,16 @@ public final class DictationTest {
   private String before;
   private SharedPreferences prefs;
 
+  private volatile boolean ready;
+  private volatile Microphone.Sink sink;
+
   /** It would record if it were asked to. */
   private final Microphone microphone =
       new Microphone(target) {
         @Override
-        boolean start(Sink sink) {
+        boolean start(Sink into) {
           opened++;
+          sink = into;
           return true;
         }
       };
@@ -101,6 +105,7 @@ public final class DictationTest {
                 new Dictation(
                     context,
                     new Dictation.Listener() {
+                      public void ready() { ready = true; }
                       public void status(String value) {}
                       public void partial(String text) {}
                       public void piece(String text) { written.add(text); }
@@ -134,5 +139,29 @@ public final class DictationTest {
     assertFalse("It waits for something", dictation.active());
     assertNull("Nobody has begun to listen", end);
     assertEquals(0, opened);
+  }
+
+  /**
+   * While the keyboard holds on to the recognizer's end of the pipe, Android takes it for somebody who still reads: a
+   * recognizer that is gone would leave the recording waiting for room in a full pipe.
+   */
+  @Test
+  public void onlyTheRecognizerHoldsItsEndOfThePipe() throws Exception {
+    Dictation dictation = dictation(true);
+    var source = Dictation.class.getDeclaredField("source");
+    source.setAccessible(true);
+    instrumentation.runOnMainSync(() -> assertTrue(dictation.start("en-US")));
+    long deadline = SystemClock.uptimeMillis() + 10000;
+    while (!ready && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(20);
+    assertTrue("The recognizer is not there", ready);
+    assertEquals(1, opened);
+    instrumentation.runOnMainSync(() -> {});
+    assertNull(source.get(dictation));
+    // What the recognizer has got is its own: the sound still arrives, all of it.
+    for (int i = 0; i < 40; i++) sink.sound(new byte[Microphone.CHUNK]);
+    sink.end();
+    deadline = SystemClock.uptimeMillis() + 10000;
+    while (end == null && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(20);
+    assertEquals(List.of("Heard 40"), written);
   }
 }

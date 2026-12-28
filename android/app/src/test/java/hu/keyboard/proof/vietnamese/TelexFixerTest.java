@@ -3,6 +3,7 @@ package hu.keyboard.proof.vietnamese;
 
 import static org.junit.Assert.*;
 
+import java.util.List;
 import org.junit.Test;
 import hu.keyboard.proof.keyboard.CompositionSession;
 import hu.keyboard.proof.typing.TypingData;
@@ -294,11 +295,39 @@ public final class TelexFixerTest {
     }
   }
 
+  /** Whoever holds a key to stress a word makes one that has several usual ways at each of its letters. */
+  @Test(timeout = 20000)
+  public void aDrawnOutWordHasOnlyAFewWays() {
+    for (String word : new String[] {"ư".repeat(24), "ươ".repeat(12), "thưa".repeat(6), "ưă".repeat(12)}) {
+      List<TelexKeys.Way> ways = TelexKeys.ways(word, 1);
+      assertTrue(word + " has " + ways.size(), ways.size() < 10);
+      assertEquals(1, ways.stream().mapToDouble(TelexKeys.Way::share).sum(), 1e-9);
+      for (TelexKeys.Way way : ways) assertTrue(way.keys(), TelexKeys.letters(way.keys()));
+    }
+    assertEquals("uw".repeat(24) + "s", TelexKeys.ways("ư".repeat(24), 1).get(0).keys());
+    assertEquals("Those of a syllable stay", List.of("uows", "uwows", "uwos", "uo"),
+        TelexKeys.ways("ươ", 1).stream().map(TelexKeys.Way::keys).collect(java.util.stream.Collectors.toList()));
+  }
+
   @Test
   public void keysOfAPartlyComposedWord() {
     assertEquals("tieesng", Telex.keys("tiếng"));
     assertEquals("dduwowjc", Telex.keys("Được"));
     assertEquals("ow", Telex.keys("["));
+  }
+
+  /** A name with its marks belongs into Vietnamese sentences. An English one gets none, as on the English keyboard. */
+  @Test
+  public void anEnglishSentenceGetsNoWordWithMarks() {
+    for (String name : new String[] {"Luyến", "Khôi", "Trâmm"}) memory.keep(name);
+    for (String before : new String[] {"what is the ", "I think that ", "why do you "})
+      for (String keys : new String[] {"luyeb", "luyem", "khpi", "khio", "tramn"}) {
+        String text = typed(before, keys);
+        assertTrue(before + keys + " gives " + text, text.chars().allMatch(c -> c < 128));
+      }
+    assertEquals("Among Vietnamese words it is a name", "Luyến", typed("tôi đi với ", "luyeb"));
+    memory.keep("triêm");
+    assertEquals("triêm", typed("tôi đi với ", "trirem"));
   }
 
   @Test

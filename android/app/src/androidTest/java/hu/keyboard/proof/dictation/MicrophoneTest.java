@@ -6,6 +6,7 @@ import static org.junit.Assert.*;
 import android.app.Instrumentation;
 import android.content.Context;
 import android.media.AudioManager;
+import android.media.AudioRecord;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -188,6 +189,47 @@ public final class MicrophoneTest {
     } finally {
       out.close();
       pipe[0].close();
+    }
+  }
+
+  /**
+   * A recording hangs longer than the next one waits for it. It has been stopped by then, but only its own thread may
+   * let go of what it still reads from.
+   */
+  @Test
+  public void aRecordingThatHangsLetsGoOfItsRecorderItself() throws Exception {
+    CountDownLatch go = new CountDownLatch(1);
+    Ear stuck =
+        listen(
+            new Ear() {
+              @Override
+              public void sound(byte[] pcm) throws IOException {
+                super.sound(pcm);
+                try {
+                  go.await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException stopped) {
+                  throw new IOException(stopped);
+                }
+              }
+            });
+    try {
+      await("the recording is stuck", () -> stuck.pieces.get() == 1);
+      var latest = Microphone.class.getDeclaredField("latest");
+      latest.setAccessible(true);
+      Object recording = latest.get(null);
+      var field = recording.getClass().getDeclaredField("record");
+      field.setAccessible(true);
+      AudioRecord record = (AudioRecord) field.get(recording);
+      Ear next = listen();
+      assertEquals("Taken away from it", AudioRecord.STATE_INITIALIZED, record.getState());
+      assertEquals("It still records", AudioRecord.RECORDSTATE_STOPPED, record.getRecordingState());
+      go.countDown();
+      assertTrue(stuck.ended.await(1, TimeUnit.SECONDS));
+      assertEquals(AudioRecord.STATE_UNINITIALIZED, record.getState());
+      int heard = next.pieces.get();
+      await("the next one goes on", () -> next.pieces.get() > heard);
+    } finally {
+      go.countDown();
     }
   }
 }

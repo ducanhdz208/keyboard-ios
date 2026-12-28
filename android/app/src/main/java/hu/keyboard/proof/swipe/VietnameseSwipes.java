@@ -35,6 +35,8 @@ public final class VietnameseSwipes extends SwipeWords {
    * the first one it leaves no trace.
    */
   private static final double DOUBLED_LAST = 0.03;
+  /** A word with more ư is drawn out, "ưưưưưư", and the ways to swipe each of them would add up to millions. */
+  private static final int HORNS = 2;
   /**
    * The share of tones that come right after the vowels, "tiesng", or before the last of them, "chafo",
    * and of those that come before the very last letter, "tiensg". The others stand at the end.
@@ -85,12 +87,19 @@ public final class VietnameseSwipes extends SwipeWords {
   }
 
   private static Map<String, Double> ways(String base, String plain, int tone) {
+    // The user's own words may come from any language. A mark that Vietnamese does not put on a letter stands on its
+    // own there, "l\u0304a", and which letters the others are on is hard to say then. They do not matter much.
+    if (base.length() != plain.length()) base = plain;
     Map<String, Double> ways = new HashMap<>();
     double bare = 1;
-    if (Telex.keys(base).indexOf('w') >= 0) {
+    String all = Telex.keys(base);
+    if (all.indexOf('w') >= 0) {
       bare -= WITH_W;
       Map<String, Double> spelled = new HashMap<>();
-      withW(base, plain, 0, "", WITH_W * (1 - W_LAST), spelled);
+      int horns = 0;
+      for (int i = 0; i < base.length(); i++) if (plain.charAt(i) == 'u' && shaped(base, i)) horns++;
+      if (horns > HORNS) spelled.put(all, WITH_W * (1 - W_LAST));
+      else withW(base, plain, 0, "", WITH_W * (1 - W_LAST), spelled);
       spelled.forEach((keys, share) -> toned(ways, keys, tone, share));
       toned(ways, plain + "w", tone, WITH_W * W_LAST);
     } else if (!base.equals(plain)) {

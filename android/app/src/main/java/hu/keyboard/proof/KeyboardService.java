@@ -76,6 +76,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   private boolean sensitive, searching, popupVisible;
   /** Whether the strip has emoji for the words in this field. */
   private boolean offersEmoji;
+  /** Whether this field is one to learn from. */
+  private boolean learns;
   /**
    * Whether the phone is locked. Calls, alarms and other apps show text fields over the lock screen, and whoever
    * types there may not be the owner. Such a field gets nothing that was copied or learned.
@@ -97,12 +99,27 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   private ClipboardManager clipboard;
   /** The clipboard list, which may still be on its way from its file; null until it is asked for. */
   private CompletableFuture<ClipboardHistory> clips;
+  /**
+   * When something was last copied while the phone was locked, or 0. Android lets nobody read it until the phone is
+   * unlocked, and then it must not come into the list as if its owner had copied it. Android may start another keyboard
+   * in between, so this is one for all of them.
+   */
+  private static long copiedLocked;
+  /**
+   * The app that asked not to learn from its last field, until it says something else or another app comes; else null.
+   * The menu in which a private window offers to copy a link is a window of its own. It has no field and says nothing.
+   */
+  private String forgetfulApp;
   /** Whether a field is open and the keyboard on the screen. */
   private boolean inputViewActive;
   /** When a space was typed that nothing has followed yet, and how soon a second one makes a full stop of it. */
   private long lastSpace;
   private static final long DOUBLE_SPACE_MS = 700;
-  private final ClipboardManager.OnPrimaryClipChangedListener clipListener = this::clipChanged;
+  private final ClipboardManager.OnPrimaryClipChangedListener clipListener =
+      () -> {
+        if (isLocked()) copiedLocked = System.currentTimeMillis();
+        clipChanged();
+      };
   private Dictation dictation;
   private OnlineDictation online;
   /** What listens now, or listened last. */
@@ -219,14 +236,15 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     @Override
     public void request(
         String word, String keys, String previous, int[] x, int[] y, Consumer<CompositionSession.Result> reply) {
+      if (locked) return; // Telex goes on, but nobody looks anything up among the words of the owner.
       KeyTargets targets = keyboard.targets();
       if ("vi".equals(settings.language())) {
         if (vietnamese == null) vietnamese = new VietnameseSuggestions(models, memory.words);
         vietnamese.request(
             word, keys, composition.raw(), composition.before(), composition.last(), composition.marks(),
-            x, y, targets, reply);
+            learns, x, y, targets, reply);
       } else {
-        correction.request(word, composition.before(), composition.last(), x, y, targets, reply);
+        correction.request(word, composition.before(), composition.last(), learns, x, y, targets, reply);
       }
     }
   }
@@ -289,6 +307,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     if (clipboard != null) clipboard.removePrimaryClipChangedListener(clipListener);
     getSystemService(WindowManager.class).removeCrossWindowBlurEnabledListener(blurListener);
     if (speech != null) speech.cancel();
+    if (online != null) forgetDictation();
     if (correction != null) correction.close();
     if (swiping != null) swiping.close();
     if (vietnamese != null) vietnamese.close();
@@ -302,6 +321,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       memory.save();
       memory.close();
     }
+    mainHandler.removeCallbacksAndMessages(null); // What still waits there is for a keyboard that is gone.
   }
 
   @Override
@@ -397,6 +417,10 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     sensitive = isSensitive(info);
     lastSpace = 0;
     locked = isLocked();
+    if (forgetful(info)) forgetfulApp = info.packageName;
+    else if (!saysNothing(info) || !java.util.Objects.equals(info.packageName, forgetfulApp)) forgetfulApp = null;
+    // A web page is one view for Android, which only starts anew there when the user goes from field to field.
+    if (!restarting || sensitive || locked || dictatedBefore() == 0) forgetDictation();
     editor.open();
     composition.open(correctionAllowed(info));
   }
@@ -509,6 +533,11 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     return info != null && (info.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0;
   }
 
+  /** Whether this is no field at all, but a view that one cannot type into. */
+  private static boolean saysNothing(EditorInfo info) {
+    return info.inputType == InputType.TYPE_NULL && info.imeOptions == EditorInfo.IME_NULL;
+  }
+
   private boolean compactLandscape() {
     return KeyboardLayoutMetrics.compactLandscape(getResources());
   }
@@ -520,8 +549,11 @@ public final class KeyboardService extends InputMethodService implements Keyboar
         && settings.enabled("clipboard_suggest", true);
   }
 
-  /** @param secret whether the app that copied it marks it as sensitive, as password managers do */
-  private record CopiedText(String text, String key, boolean secret) {}
+  /**
+   * @param time when it was copied, or 0 if Android does not tell
+   * @param secret whether the app that copied it marks it as sensitive, as password managers do
+   */
+  private record CopiedText(String text, String key, long time, boolean secret) {}
 
   /**
    * The current clip's text and a key naming this copy: the system's copy timestamp, or a hash when
@@ -540,7 +572,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       if (value == null) return null;
       long stamp = description.getTimestamp();
       String text = value.toString();
-      return new CopiedText(text, stamp > 0 ? "t" + stamp : "h" + text.hashCode(), secret);
+      return new CopiedText(text, stamp > 0 ? "t" + stamp : "h" + text.hashCode(), stamp, secret);
     } catch (RuntimeException refused) {
       return null;
     }
@@ -566,15 +598,17 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   }
 
   /**
-   * Adds a new copy to the list. Copies made while a private field is being edited are skipped and
-   * marked seen, so they are not added later from another field either.
+   * Adds a new copy to the list. Copies made while a private field is being edited or the phone is locked are skipped
+   * and marked seen, so they are not added later from another field either. A field stays the one that is edited also
+   * while the keyboard is hidden, until the user goes to another one or to another app; see {@link #forgetfulApp}.
    */
   private void recordClipboard() {
     if (!settings.enabled("clipboard_suggest", true)) return;
     CopiedText copied = readClipboard();
     if (copied == null) return;
     EditorInfo info = getCurrentInputEditorInfo();
-    boolean privateField = inputViewActive && (privateEditor(info) || forgetful(info));
+    boolean whileLocked = isLocked() || copied.time() > 0 && copied.time() <= copiedLocked;
+    boolean privateField = whileLocked || isSensitive(info) || forgetful(info) || forgetfulApp != null;
     CompletableFuture<ClipboardHistory> list = clips();
     // Right after the start the list may not be there yet, and the keyboard opens without waiting for it.
     if (list.isDone()) keepCopy(copied, privateField, list.join());
@@ -692,6 +726,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     swiping.cancel();
     endDictation();
     inputViewActive = false;
+    mainHandler.removeCallbacks(lockWatch);
     if (composition != null) composition.done();
     if (memory != null) memory.save();
     search(false);
@@ -715,13 +750,13 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     String language = settings.language();
     boolean vietnameseKeys = "vi".equals(language);
     boolean words = info != null && !locked && !searching && prose(info);
-    boolean automatic = info == null || helped(info.inputType);
+    boolean automatic = !locked && (info == null || helped(info.inputType));
     boolean correct = settings.enabled("autocorrect", true);
     boolean suggest = suggestionsEnabled();
-    boolean remember = words && !forgetful(info) && settings.enabled("learn_typing", true);
+    learns = words && !forgetful(info) && settings.enabled("learn_typing", true);
 
     composition.setAutocorrect(correct && (words || !vietnameseKeys));
-    composition.setLearner(remember ? memory : null);
+    composition.setLearner(learns ? memory : null);
     composition.setTelex(vietnameseKeys);
     composition.setApostrophes("en".equals(language));
     composition.setAutoTone(automatic && settings.enabled("vi_auto_marks", false));
@@ -1310,6 +1345,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     String text = query.text(), typed = query.typed();
     int search = ++emojiSearch;
     found = null;
+    if (emojiWork.isShutdown()) return;
     emojiWork.execute(
         () -> {
           if (search != emojiSearch) return;
@@ -1354,9 +1390,17 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     showLetters(true);
   }
 
+  /**
+   * Whether an emoji that is chosen in a field becomes a recent one: not in a password or an address, and not where an
+   * app wants no suggestions or asks not to learn.
+   */
+  static boolean remembersEmoji(EditorInfo info) {
+    return swipeAllowed(info) && helped(info.inputType) && !forgetful(info);
+  }
+
   /** The catalog may still be loading, so remember this choice off the UI thread. */
   private void rememberEmoji(String emoji) {
-    if (!forgetful(getCurrentInputEditorInfo()))
+    if (!locked && remembersEmoji(getCurrentInputEditorInfo()) && !emojiWork.isShutdown())
       emojiWork.execute(() -> EmojiCatalog.get(this).remember(settings, emoji));
   }
 
@@ -1374,6 +1418,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
         new EmbeddedEmojiView(
             this,
             settings,
+            !forgetful(getCurrentInputEditorInfo()),
             blank ? "" : shownQuery(),
             query::clear,
             value -> {
@@ -1461,15 +1506,11 @@ public final class KeyboardService extends InputMethodService implements Keyboar
    */
   private boolean dictateOn() {
     InputConnection ic = getCurrentInputConnection();
-    int length = dictatedLast.length();
+    int length = dictatedBefore();
     if (ic == null || length == 0 || !online.canGoOn()) return false;
-    CharSequence before = ic.getTextBeforeCursor(length + 1, 0);
-    if (before == null) return false;
-    // A space typed after it does not matter.
-    if (before.toString().equals(dictatedLast + " ")) length++;
-    else if (!before.toString().endsWith(dictatedLast)) return false;
     ExtractedText all = ic.getExtractedText(new ExtractedTextRequest(), 0);
     if (all == null || all.selectionStart != all.selectionEnd) return false;
+    if (all.selectionEnd < 0 || all.startOffset < 0) return false; // It has no cursor, or does not say where.
     int end = all.startOffset + all.selectionEnd;
     if (end < length || !ic.setComposingRegion(end - length, end)) return false;
     dictated = dictatedLast;
@@ -1477,6 +1518,18 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     dictationCaps = dictatedCaps;
     ic.setComposingText(new SpannableString(dictated), 1); // Without the underline.
     return true;
+  }
+
+  /**
+   * How much of the text right before the cursor is that of the last online dictation, or 0 if something else stands
+   * there. A space typed after it does not matter and counts as well.
+   */
+  private int dictatedBefore() {
+    int length = dictatedLast.length();
+    if (length == 0) return 0;
+    String before = editor.before(length + 1);
+    if (before.equals(dictatedLast + " ")) return length + 1;
+    return before.endsWith(dictatedLast) ? length : 0;
   }
 
   /**
@@ -1572,8 +1625,18 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     if (speech == null || !speech.active()) return;
     speech.cancel();
     editor.finish();
-    dictated = dictatedLast = "";
+    forgetDictation();
     showDictation(null);
+  }
+
+  /**
+   * What was dictated belongs to the text field that it went to. The next one gets neither the text nor what stood
+   * around it, and nothing of it goes to Google again.
+   */
+  private void forgetDictation() {
+    dictated = dictatedLast = "";
+    dictationBefore = dictatedAfter = "";
+    online.forget();
   }
 
   /** @param text what dictation is at, or null once it is over */

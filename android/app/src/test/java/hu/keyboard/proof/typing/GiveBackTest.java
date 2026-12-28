@@ -475,4 +475,64 @@ public final class GiveBackTest {
     session.pick("teh");
     assertEquals("one dog teh ", field.text.toString());
   }
+
+  /** Taking the last change back says nothing about those before it. */
+  @Test
+  public void theWordsBeforeStayKnownWhenTheLastOneIsTakenBack() {
+    for (boolean secret : new boolean[] {false, true}) {
+      field.secret = secret;
+      again("teh cat falculty ");
+      assertEquals("the cat faculty ", field.text.toString());
+      assertTrue(session.delete());
+      assertEquals("the cat falculty", field.text.toString());
+      put(12);
+      assertEquals("It is as it was typed", CompositionSession.Suggestions.NONE, strip);
+      put(2);
+      assertEquals("teh", strip.typed());
+
+      // Here the last change was that of two words.
+      again("teh cat their is ");
+      assertEquals("the cat there is ", field.text.toString());
+      assertTrue(session.delete());
+      assertEquals("the cat their is", field.text.toString());
+      put(2);
+      assertEquals("teh", strip.typed());
+    }
+  }
+
+  /** Where the app does not tell the place of the cursor, the same word may stand before it there as well. */
+  @Test
+  public void anotherWordThatLooksTheSameIsLeftAlone() {
+    for (boolean secret : new boolean[] {false, true}) {
+      field.secret = secret;
+      again("the cat teh ");
+      assertEquals("the cat the ", field.text.toString());
+      put(4);
+      assertFalse("The app deletes here", session.delete());
+      assertEquals("the cat the ", field.text.toString());
+
+      again("");
+      field.text.append("teh cat ");
+      put(field.text.length());
+      engine.late = true;
+      type("teh ");
+      put(4);
+      answer();
+      engine.late = false;
+      assertEquals("The answer is about the other one", "teh cat teh ", field.text.toString());
+    }
+  }
+
+  @Test
+  public void aLateFixStillComesWhereTheCursorIsNotTold() {
+    field.secret = true;
+    engine.late = true;
+    type("teh ");
+    session.selectionChanged(field.cursor, field.cursor, -1);
+    answer();
+    assertEquals("the ", field.text.toString());
+    session.selectionChanged(field.cursor, field.cursor, -1);
+    assertTrue(session.delete());
+    assertEquals("teh", field.text.toString());
+  }
 }

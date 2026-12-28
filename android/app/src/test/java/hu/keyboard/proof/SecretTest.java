@@ -36,6 +36,29 @@ public final class SecretTest {
     assertFalse(history.items().get(0).secret());
   }
 
+  /** In a file of settings, an address, a program or the middle of a sentence. */
+  @Test
+  public void aKeyIsKnownWhateverStandsAroundIt() {
+    for (String text :
+        new String[] {
+          "GEMINI_API_KEY=%s", "export KEY=%s; make", "https://example.com/v1/models?key=%s&alt=json", "key:%s", "f(%s)",
+          "[%s]", "{%s}", "My key is %s.", "a=%s#1", "https://%s@github.com/a/b.git", "https://user:%s@github.com/a/b",
+          "https://example.com/?next=%%2Fv1%%3Fkey%%3D%s%%26alt%%3Djson", "|%s|", "x/%s/y", "\\%s\\", "là%s"
+        })
+      for (String key : new String[] {OLD, NEW, TOKEN, CLASSIC}) {
+        String copied = String.format(text, key);
+        assertTrue(copied, Secret.in(copied));
+        Secret kind = key.equals(OLD) || key.equals(NEW) ? Secret.GOOGLE : Secret.GITHUB;
+        assertEquals(copied, key, kind.find(copied));
+      }
+  }
+
+  @Test
+  public void aPieceOfALongerWordIsNoKey() {
+    for (String text : new String[] {"x" + OLD, OLD + "x".repeat(200), "a_" + CLASSIC, CLASSIC + "_x", "-" + OLD, TOKEN + "-1"})
+      assertFalse(text, Secret.in(text));
+  }
+
   @Test
   public void onlyHigherNumbersAreNewer() {
     assertTrue(Updates.newer("1.4.3", "1.4.2"));

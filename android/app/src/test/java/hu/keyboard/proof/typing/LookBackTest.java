@@ -241,4 +241,18 @@ public final class LookBackTest {
   public void englishSentencesOnTheVietnameseKeyboard() {
     types(true, "i think that their is a problem ", "i think that there is a problem ");
   }
+
+  /** N held down gives Ñ, which is a letter of no word here, whatever comes before it. */
+  @Test
+  public void aWordWithALetterFromALongPressStays() {
+    for (String[] word : new String[][] {{"pi", "ñ", "ata"}, {"ni", "ñ", "o"}, {"", "ñ", "a"}, {"caf", "é", ""}}) {
+      Typist typist = typist(false).tap("the ").tap(word[0]);
+      typist.think();
+      typist.session.type(word[1], 600, 400);
+      typist.think();
+      typist.tap(word[2]).think();
+      typist.tap(" is ");
+      assertEquals("the " + String.join("", word) + " is ", typist.editor.text);
+    }
+  }
 }

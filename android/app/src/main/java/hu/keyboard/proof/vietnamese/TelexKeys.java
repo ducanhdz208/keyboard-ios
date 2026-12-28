@@ -18,6 +18,11 @@ public final class TelexKeys {
   public record Way(String keys, double share) {}
 
   private static final double TONE_LAST = 0.80, TONE_EARLY = 0.10, SHAPES_LAST = 0.05, BARE = 0.05;
+  /**
+   * With more ư than this a word is no syllable, but one that somebody stresses by holding the key. Each ư can be
+   * typed in several ways, and for twenty of them all ways together are more than the memory holds.
+   */
+  private static final int HORNS = 2;
 
   /** The words are the numbers of {@link VietnameseModel#number}. */
   public final WordTree words;
@@ -95,11 +100,14 @@ public final class TelexKeys {
     return false;
   }
 
-  /** Every usual way to type a syllable given without its tone. The shares add up to one. */
+  /**
+   * Every usual way to type a syllable given without its tone, the first of them with each shape right after its vowel
+   * and the tone at the end. The shares add up to one.
+   */
   public static List<Way> ways(String base, int tone) {
     int n = base.length();
     char[] plain = new char[n], shape = new char[n];
-    int vowelEnd = 0;
+    int vowelEnd = 0, horns = 0;
     boolean shaped = false;
     for (int i = 0; i < n; i++) {
       String keys = Telex.keys(base.substring(i, i + 1));
@@ -107,11 +115,13 @@ public final class TelexKeys {
       shape[i] = keys.length() > 1 ? keys.charAt(1) : 0;
       if ("aeiouy".indexOf(plain[i]) >= 0) vowelEnd = i + 1;
       if (shape[i] != 0) shaped = true;
+      if (horned(plain, shape, i)) horns++;
     }
     String mark = tone == 0 ? "" : Telex.toneKey(tone), bare = new String(plain);
     Map<String, Double> ways = new LinkedHashMap<>();
     if (!shaped && tone == 0) return List.of(new Way(bare, 1));
-    Map<String, Double> inline = inline(plain, shape, 0, n), early = inline(plain, shape, 0, vowelEnd);
+    boolean every = horns <= HORNS;
+    Map<String, Double> inline = inline(plain, shape, 0, n, every), early = inline(plain, shape, 0, vowelEnd, every);
     String tail = bare.substring(vowelEnd);
     inline.forEach((keys, share) -> ways.merge(keys + mark, TONE_LAST * share, Double::sum));
     early.forEach((keys, share) -> ways.merge(keys + mark + tail, TONE_EARLY * share, Double::sum));
@@ -125,29 +135,38 @@ public final class TelexKeys {
     return result;
   }
 
-  /** Shapes typed right where they belong; ươ, ưa and ư have more than one usual way. */
-  private static Map<String, Double> inline(char[] plain, char[] shape, int from, int to) {
+  private static boolean horned(char[] plain, char[] shape, int at) {
+    return plain[at] == 'u' && shape[at] == 'w';
+  }
+
+  /**
+   * Shapes typed right where they belong; ươ, ưa and ư have more than one usual way.
+   *
+   * @param every whether all of these count, or only the first one at each place
+   */
+  private static Map<String, Double> inline(char[] plain, char[] shape, int from, int to, boolean every) {
     Map<String, Double> result = new LinkedHashMap<>();
     if (from >= to) {
       result.put("", 1.0);
       return result;
     }
-    boolean horn = plain[from] == 'u' && shape[from] == 'w';
+    boolean horn = horned(plain, shape, from);
     char next = from + 1 < to ? plain[from + 1] : 0;
-    if (horn && next == 'o' && shape[from + 1] == 'w') {
-      Map<String, Double> rest = inline(plain, shape, from + 2, to);
-      join(result, "uow", 0.5, rest);
-      join(result, "uwow", 0.25, rest);
-      join(result, "uwo", 0.25, rest);
-    } else if (horn && next == 'a' && from + 2 == plain.length) {
-      join(result, "uwa", 0.5, inline(plain, shape, from + 2, to));
-      join(result, "uaw", 0.5, inline(plain, shape, from + 2, to));
+    boolean uo = horn && next == 'o' && shape[from + 1] == 'w', ua = horn && next == 'a' && from + 2 == plain.length;
+    Map<String, Double> rest = inline(plain, shape, from + (uo || ua ? 2 : 1), to, every);
+    if (uo) {
+      join(result, "uow", every ? 0.5 : 1, rest);
+      if (every) join(result, "uwow", 0.25, rest);
+      if (every) join(result, "uwo", 0.25, rest);
+    } else if (ua) {
+      join(result, "uwa", every ? 0.5 : 1, rest);
+      if (every) join(result, "uaw", 0.5, rest);
     } else if (horn) {
-      join(result, "uw", 0.92, inline(plain, shape, from + 1, to));
-      join(result, "w", 0.08, inline(plain, shape, from + 1, to));
+      join(result, "uw", every ? 0.92 : 1, rest);
+      if (every) join(result, "w", 0.08, rest);
     } else {
       String keys = shape[from] == 0 ? plain[from] + "" : "" + plain[from] + shape[from];
-      join(result, keys, 1, inline(plain, shape, from + 1, to));
+      join(result, keys, 1, rest);
     }
     return result;
   }

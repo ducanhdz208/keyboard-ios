@@ -108,4 +108,18 @@ public final class EmojiQueryTest {
     query.delete(true);
     assertTrue(query.isEmpty());
   }
+
+  @Test
+  public void nothingTypedIsNothingToDelete() {
+    for (boolean vietnamese : new boolean[] {false, true}) {
+      query.type("", vietnamese);
+      assertTrue(query.isEmpty());
+      query.delete(false);
+      type("ab", vietnamese);
+      query.type("", vietnamese);
+      query.delete(false);
+      assertEquals("It takes the letter before", "a", query.text());
+      query.clear();
+    }
+  }
 }

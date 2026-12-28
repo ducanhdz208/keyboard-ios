@@ -197,4 +197,24 @@ public final class ClipboardHistoryTest {
     history.clear();
     assertFalse(history.unread());
   }
+
+  /** As many are pinned as the list holds, and those are never pushed out: there is no room for another one. */
+  @Test
+  public void aListFullOfPinnedItemsStaysAsItIsWhenItIsReadLate() {
+    ClipboardHistory saved = new ClipboardHistory();
+    saved.seen("t1");
+    for (int i = 0; i < ClipboardHistory.LIMIT; i++) {
+      saved.add("pinned " + i, i, false);
+      saved.togglePin("pinned " + i);
+    }
+    ClipboardHistory history = ClipboardHistory.unreadable();
+    assertFalse(history.seen("t2"));
+    history.add("new", 100, false);
+    history.add("new pinned", 101, false);
+    history.togglePin("new pinned");
+    history.recover(saved);
+    assertFalse(history.unread());
+    assertEquals(texts(saved), texts(history));
+    assertEquals(ClipboardHistory.LIMIT, history.pinnedCount());
+  }
 }

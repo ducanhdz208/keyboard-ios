@@ -26,9 +26,10 @@ The English wordlist in `data/dictionaries/` and the counts in `data/english/` a
 KEYBOARD_DATA=/folder/outside/the/repository tools/auto_correct/build.sh
 ```
 
-The sources are about 700 MB, too large for this repository. The script fetches them and compares
-their SHA-256 with `SOURCE.json`, which also holds those of the built files. Tatoeba replaces its
-export every week, so a later one gives slightly different English phrases.
+The sources are about 700 MB, too large for this repository. The script fetches them, compares
+their SHA-256 with `SOURCE.json`, which also holds those of the built files, and stops at one that differs.
+Tatoeba replaces its export every week. A later one gives slightly different English phrases: look at it, then
+put its SHA-256 into `SOURCE.json`, or pass `--allow-mismatch` for a trial.
 
 `seen_words.tsv` lists words that the English text uses more often than a misspelling or a missed
 space would explain. They were picked with the app's own fixer, and the keyboard leaves them alone.

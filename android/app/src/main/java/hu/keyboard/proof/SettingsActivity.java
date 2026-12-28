@@ -186,8 +186,7 @@ public final class SettingsActivity extends Activity {
     stack.add(screen);
     offsets.add(page.scroll.getScrollY());
     screen = next;
-    changing = false;
-    draft = "";
+    dropDraft();
     IosPage front = make(next, 0);
     stage.addView(front);
     under = page;
@@ -223,6 +222,7 @@ public final class SettingsActivity extends Activity {
     screen = stack.remove(last);
     if (offsets.size() > last) offsets.remove(last);
     page = under;
+    dropDraft();
     syncBackCallback();
     slide(front, page, from, 1, 420, () -> drop(front));
   }
@@ -894,6 +894,12 @@ public final class SettingsActivity extends Activity {
   private boolean changing;
   private String draft = "";
 
+  /** Whoever leaves the page has not entered a key after all. */
+  private void dropDraft() {
+    changing = false;
+    draft = "";
+  }
+
   public void secret(SecretEntry entry) {
     if (entry.secret().read(this).isEmpty() || changing) secretField(entry);
     else secretRow(entry);
@@ -938,6 +944,9 @@ public final class SettingsActivity extends Activity {
     field.setHintTextColor(ui.chevron);
     // Shown as it is entered, but treated like a password: nothing is learned or corrected.
     field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+    // Android then hides the page from those who watch a shared screen.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM)
+      field.setContentSensitivity(View.CONTENT_SENSITIVITY_SENSITIVE);
     field.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
     field.setSingleLine(true);
     ui.style(field, 17, ui.ink, ui.regular);
@@ -965,8 +974,7 @@ public final class SettingsActivity extends Activity {
             return;
           }
           entry.secret().save(this, found);
-          changing = false;
-          draft = "";
+          dropDraft();
           WindowInsetsController controller = field.getWindowInsetsController();
           if (controller != null) controller.hide(WindowInsets.Type.ime());
           entry.saved().run();

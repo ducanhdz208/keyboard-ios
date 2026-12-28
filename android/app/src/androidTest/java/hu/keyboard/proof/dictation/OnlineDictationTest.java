@@ -754,6 +754,45 @@ public final class OnlineDictationTest {
     assertTrue(dictation.forgotten());
   }
 
+  /** The text that the next dictation could go on from belongs to its field. In another one it is forgotten. */
+  @Test
+  public void theTextIsForgottenWithItsField() throws Exception {
+    start(true);
+    Line google = line();
+    setup(google);
+    google.say("{\"setupComplete\":{}}");
+    google.guess("Mai gặp");
+    google.settle("Mai gặp.", "0.100s");
+    google.guess("nhé");
+    await("text", () -> shown.equals("Mai gặp nhé"));
+    assertFalse(dictation.forgotten());
+    main(dictation::cancel); // The user types on, or taps into another field.
+    assertTrue("Neither what was settled nor the last guess", dictation.forgotten());
+    assertFalse(dictation.canGoOn());
+
+    start(true);
+    Line again = line();
+    setup(again);
+    again.say("{\"setupComplete\":{}}");
+    again.guess("Hẹn gặp lại");
+    again.settle("Hẹn gặp lại.", "0.100s");
+    await("the next text", () -> shown.equals("Hẹn gặp lại"));
+    main(dictation::stop);
+    await("end", () -> end != null);
+    assertTrue("In the same field it can go on", dictation.canGoOn());
+    main(dictation::forget);
+    assertFalse(dictation.canGoOn());
+    written.clear();
+    end = null;
+    main(() -> dictation.start(KEY, List.of("vi-VN"), true, true));
+    Line last = line();
+    setup(last);
+    last.say("{\"setupComplete\":{}}");
+    last.guess("Chào");
+    last.settle("Chào.", "0.100s");
+    await("only the new text", () -> shown.equals("Chào"));
+  }
+
   /** Whoever has stopped and got their text needs no other recognizer, so the sound goes too. */
   @Test
   public void anErrorAfterTheTextIsWrittenKeepsNoSound() throws Exception {

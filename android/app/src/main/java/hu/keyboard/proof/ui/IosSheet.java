@@ -108,6 +108,7 @@ public final class IosSheet extends Dialog {
         d ->
             card.post(
                 () -> {
+                  if (closing || !isShowing()) return; // Somebody was faster, and it is on its way out.
                   card.setTranslationY(travel());
                   card.setVisibility(View.VISIBLE);
                   slide(0, 460, null);

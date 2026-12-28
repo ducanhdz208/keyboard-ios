@@ -37,7 +37,7 @@ arch = dict(early=((128, 1),), width=160, late=(1, 2, 4, 1, 2, 4))
 net = Encoder(**arch).to(dev)
 print(a.name, sum(p.numel() for p in net.parameters()), "params", N, "swipes", steps, "steps", flush=True)
 if a.start:
-    net.load_state_dict(torch.load(a.folder / a.start, map_location=dev)["ema"])
+    net.load_state_dict(torch.load(a.folder / a.start, map_location=dev, weights_only=True)["ema"])
 if a.glued:
     g = np.load(a.folder / a.glued); GX, GY, GN = torch.tensor(g["x"], device=dev), torch.tensor(g["y"], device=dev).long(), torch.tensor(g["n"], device=dev).long()
 ema = copy.deepcopy(net).eval()

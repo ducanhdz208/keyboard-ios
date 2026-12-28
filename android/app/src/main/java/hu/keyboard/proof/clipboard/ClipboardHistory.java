@@ -43,7 +43,10 @@ public final class ClipboardHistory {
     return unread;
   }
 
-  /** Takes in the list of the file, which could be read after all. What was copied since then goes on top. */
+  /**
+   * Takes in the list of the file, which could be read after all. What was copied since then goes on top, as far as the
+   * pinned items there leave room for it.
+   */
   void recover(ClipboardHistory saved) {
     if (!unread) return;
     unread = false;
@@ -56,7 +59,8 @@ public final class ClipboardHistory {
     for (int i = since.size() - 1; i >= 0; i--) {
       Item item = since.get(i);
       add(item.text(), item.time(), item.secret());
-      if (item.pinned() && !items.get(indexOf(item.text())).pinned()) togglePin(item.text());
+      int index = indexOf(item.text());
+      if (index >= 0 && item.pinned() && !items.get(index).pinned()) togglePin(item.text());
     }
   }
 

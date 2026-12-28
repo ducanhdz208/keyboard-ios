@@ -111,7 +111,10 @@ public class Microphone {
     if (last != null) last.cancel();
   }
 
-  /** Waits until the last recording has let go of the microphone, as two at once would get in each other's way. */
+  /**
+   * Waits until the last recording has let go of the microphone, as two at once would get in each other's way. One that
+   * takes longer has been stopped at least. Only its own thread may release what it may still be reading from.
+   */
   private static void handOver(Recording last) {
     if (last == null) return;
     last.cancel();
@@ -120,7 +123,6 @@ public class Microphone {
     } catch (InterruptedException stopped) {
       Thread.currentThread().interrupt();
     }
-    if (last.isAlive()) last.record.release();
   }
 
   /** A recording has let go of the microphone: music goes on, unless the next one has begun. */

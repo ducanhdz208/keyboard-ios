@@ -23,19 +23,34 @@ import hu.keyboard.proof.vietnamese.Teencode;
 public final class TypingMemory implements CompositionSession.Learner, AutoCloseable {
   private static final String TALLY = "typing_score.txt", WORDS = "learned_words.txt", TAPS = "learned_taps.txt";
 
+  /**
+   * Reads and writes the files. It is one for all keyboards that Android starts, so that the next one reads what the
+   * last one has still to write, and it goes on for a keyboard that is closed already.
+   */
+  private static final ExecutorService WORK =
+      Executors.newSingleThreadExecutor(task -> new Thread(task, "typing memory"));
+  /**
+   * How often the files were deleted. What was read before that is not learned again, and what was still to be written
+   * is not. Changes under the lock of the class, under which the files are written too.
+   */
+  private static volatile int deletions;
+
+  private final Context context;
   private final File wordsFile, tapsFile, tallyFile;
   private final Executor main;
-  private final ExecutorService worker = Executors.newSingleThreadExecutor(task -> new Thread(task, "typing memory"));
   public final WordMemory words = new WordMemory();
   /** Phones are held differently on their side, so each way has a habit of its own. */
   private final TapHabit upright = new TapHabit(), sideways = new TapHabit();
   private KeyboardProofView keyboard;
   private boolean onSide, tapsChanged;
+  /** Whether the files are still being read. Main thread only, like the next one. */
+  private boolean loading;
+  /** The count of {@link #deletions} when something was last to be saved meanwhile, or -1. */
+  private int unsaved = -1;
   private final Tally tally;
-  /** How often everything was forgotten: what was read before that is not learned again. Guarded by {@link #words}. */
-  private int clears;
 
   public TypingMemory(Context context) {
+    this.context = context;
     main = context.getMainExecutor();
     tally = new Tally(Updates.installed(context));
     tallyFile = new File(context.getNoBackupFilesDir(), TALLY);
@@ -51,36 +66,37 @@ public final class TypingMemory implements CompositionSession.Learner, AutoClose
     return tally;
   }
 
-  private int clears() {
-    synchronized (words) {
-      return clears;
-    }
-  }
-
   /** Reads what earlier sessions learned, and adds it to what was learned since. */
   public void load() {
-    int before = clears();
-    worker.execute(
+    int before = deletions;
+    loading = true;
+    WORK.execute(
         () -> {
           String savedWords = read(wordsFile), savedTaps = read(tapsFile), savedTally = read(tallyFile);
           if (savedWords != null) loadWords(savedWords, before);
           main.execute(
               () -> {
-                if (clears() != before) return;
-                if (savedTally != null) tally.load(savedTally);
-                if (savedTaps == null) return;
-                String[] habits = savedTaps.split("\n\n");
-                upright.load(habits[0]);
-                if (habits.length > 1) sideways.load(habits[1]);
-                move();
+                loading = false;
+                if (deletions == before) add(savedTaps, savedTally);
+                if (deletions == unsaved) save(); // Else it was deleted before it was written.
               });
         });
+  }
+
+  /** @param savedTaps what the files hold, or null; {@code savedTally} the same */
+  private void add(String savedTaps, String savedTally) {
+    if (savedTally != null) tally.load(savedTally);
+    if (savedTaps == null) return;
+    String[] habits = savedTaps.split("\n\n");
+    upright.load(habits[0]);
+    if (habits.length > 1) sideways.load(habits[1]);
+    move();
   }
 
   private void loadWords(String saved, int before) {
     // The lock of the words themselves: nobody can forget them between the question and the answer.
     synchronized (words) {
-      if (clears != before) return;
+      if (deletions != before) return;
       try {
         words.load(new StringReader(saved));
       } catch (IOException damaged) {
@@ -153,23 +169,35 @@ public final class TypingMemory implements CompositionSession.Learner, AutoClose
     move();
   }
 
-  /** Writes what changed; called when the keyboard closes. */
+  /**
+   * Writes what changed; called when the keyboard closes. While the files are still being read it waits, as what was
+   * learned since then alone would take the place of all that they hold.
+   */
   public void save() {
+    if (loading) {
+      unsaved = deletions;
+      return;
+    }
     String changedWords = words.save();
     String changedTaps = tapsChanged ? upright.save() + "\n" + sideways.save() : null;
     String changedTally = tally.save();
     tapsChanged = false;
     if (changedWords == null && changedTaps == null && changedTally == null) return;
-    worker.execute(
+    int before = deletions;
+    WORK.execute(
         () -> {
-          if (changedTally != null) write(tallyFile, changedTally);
-          if (changedWords != null) write(wordsFile, changedWords);
-          if (changedTaps != null) write(tapsFile, changedTaps);
+          if (changedTally != null) write(tallyFile, changedTally, before);
+          if (changedWords != null) write(wordsFile, changedWords, before);
+          if (changedTaps != null) write(tapsFile, changedTaps, before);
         });
   }
 
-  /** Deletes the files, also while no keyboard is running that would do so with {@link #clear}. */
-  public static void delete(Context context) {
+  /**
+   * Deletes the files at once, with what is still to be written, also while no keyboard is running that would do so
+   * with {@link #clear}.
+   */
+  public static synchronized void delete(Context context) {
+    deletions++;
     for (String name : new String[] {WORDS, TAPS, TALLY})
       new AtomicFile(new File(context.getNoBackupFilesDir(), name)).delete();
   }
@@ -177,7 +205,7 @@ public final class TypingMemory implements CompositionSession.Learner, AutoClose
   /** Forgets everything, also on disk. */
   public void clear() {
     synchronized (words) {
-      clears++;
+      delete(context);
       words.clear();
       words.save();
     }
@@ -187,12 +215,6 @@ public final class TypingMemory implements CompositionSession.Learner, AutoClose
     tally.clear();
     tally.save();
     move();
-    worker.execute(
-        () -> {
-          new AtomicFile(tallyFile).delete();
-          new AtomicFile(wordsFile).delete();
-          new AtomicFile(tapsFile).delete();
-        });
   }
 
   private static String read(File file) {
@@ -203,7 +225,8 @@ public final class TypingMemory implements CompositionSession.Learner, AutoClose
     }
   }
 
-  private static void write(File file, String text) {
+  private static synchronized void write(File file, String text, int before) {
+    if (deletions != before) return;
     AtomicFile target = new AtomicFile(file);
     FileOutputStream out = null;
     try {
@@ -218,6 +241,5 @@ public final class TypingMemory implements CompositionSession.Learner, AutoClose
   @Override
   public void close() {
     keyboard = null;
-    worker.shutdown();
   }
 }

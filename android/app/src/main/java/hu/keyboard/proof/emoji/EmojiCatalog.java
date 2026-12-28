@@ -94,6 +94,7 @@ public final class EmojiCatalog {
       }
       if (search.text.isEmpty() || emoji.equals(search.text) || name.equalsIgnoreCase(search.text)
           || search.text.equals(nickname)) return 0;
+      if (search.plain.isEmpty()) return NO; // Nothing but marks, and no word is made of those.
       int rank = fit(search.english ? english : own, search.text);
       if (rank < NO) return rank;
       if (search.marked) {
@@ -119,6 +120,7 @@ public final class EmojiCatalog {
      * its first or another word starts so.
      */
     private static int fit(String keywords, String text) {
+      if (text.isEmpty()) return NO;
       int best = NO, place = -1, from = 0;
       for (int at = keywords.indexOf(text); at >= 0; at = keywords.indexOf(text, at + 1)) {
         for (; from < at; from++) if (keywords.charAt(from) == '|') place++;

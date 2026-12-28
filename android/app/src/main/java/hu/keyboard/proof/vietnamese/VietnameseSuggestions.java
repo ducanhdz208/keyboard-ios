@@ -45,6 +45,7 @@ public final class VietnameseSuggestions implements AutoCloseable {
    * @param before the text before the word
    * @param last the word before it, where that may still change; else null
    * @param marks whether words typed without marks get them
+   * @param learns whether the field is one to learn from: elsewhere the learned words are only read
    * @param targets where the taps for each key land
    */
   public void request(
@@ -54,6 +55,7 @@ public final class VietnameseSuggestions implements AutoCloseable {
       String before,
       CompositionSession.Finished last,
       boolean marks,
+      boolean learns,
       int[] x,
       int[] y,
       KeyTargets targets,
@@ -63,7 +65,7 @@ public final class VietnameseSuggestions implements AutoCloseable {
         TypingModels.Vietnamese loaded = models.vietnamese();
         if (loaded != null) {
           if (word.isEmpty()) return predict(loaded.following(), before);
-          var candidates = suggest(loaded, word, keys, raw, before, x, y, targets, memory);
+          var candidates = suggest(loaded, word, keys, raw, before, x, y, targets, memory, learns);
           return again(loaded, last, marks, word, keys, before, x, y, targets, candidates);
         }
       } catch (RuntimeException | OutOfMemoryError failed) {
@@ -81,6 +83,7 @@ public final class VietnameseSuggestions implements AutoCloseable {
     return new CompositionSession.Result(false, List.copyOf(candidates));
   }
 
+  /** The same for a field to learn from. */
   public static CompositionSession.Result suggest(
       TypingModels.Vietnamese loaded,
       String word,
@@ -91,6 +94,21 @@ public final class VietnameseSuggestions implements AutoCloseable {
       int[] y,
       KeyTargets targets,
       WordMemory memory) {
+    return suggest(loaded, word, keys, raw, before, x, y, targets, memory, true);
+  }
+
+  /** @param learns whether what is found out about the learned words is kept, or these are only read */
+  public static CompositionSession.Result suggest(
+      TypingModels.Vietnamese loaded,
+      String word,
+      String keys,
+      String raw,
+      String before,
+      int[] x,
+      int[] y,
+      KeyTargets targets,
+      WordMemory memory,
+      boolean learns) {
     // The list offers what Telex made of the keys.
     if (abbreviation(word, keys, raw, before, loaded.syllables()))
       return new CompositionSession.Result(
@@ -98,13 +116,13 @@ public final class VietnameseSuggestions implements AutoCloseable {
           List.of(new CompositionSession.Candidate(word, 0, true)),
           word.equalsIgnoreCase(keys) ? null : keys,
           null);
-    memory.sift(keys, own -> loaded.english().misspelled(own, targets));
+    if (learns) memory.sift(keys, own -> loaded.english().misspelled(own, targets));
     Taps taps = targets.read(keys, x, y);
     TelexFixer.Fix fix = loaded.fixer().fix(word, taps, before, memory);
     // Typing a mark key twice already said which word is meant.
     boolean meantSo = fix.known && fix.word == null && TelexKeys.doubled(word.toLowerCase(Locale.ROOT), keys);
     // The keys themselves may have been learned when "offc" still turned back from "ofc".
-    if (meantSo) memory.unlearn(keys);
+    if (meantSo && learns) memory.unlearn(keys);
     if (TelexKeys.letters(keys) && !meantSo) {
       // Inside an English sentence, words are fixed as on the English keyboard.
       String meant = (fix.word == null ? word : fix.word).toLowerCase(Locale.ROOT);
@@ -219,7 +237,8 @@ public final class VietnameseSuggestions implements AutoCloseable {
     String typed = taps.keys, capitals = typed.toUpperCase(Locale.ROOT);
     if (word.length() > 1 && word.equals(word.toUpperCase(Locale.ROOT))) typed = capitals;
     else if (Character.isUpperCase(word.charAt(0))) typed = capitals.charAt(0) + typed.substring(1);
-    EnglishFixer.Fix fix = fixer.fix(typed, taps, before, memory.own(), named);
+    // The user's own words with marks belong into Vietnamese sentences. In an English one they are only offered.
+    EnglishFixer.Fix fix = fixer.fix(typed, taps, before, named ? memory.own() : memory.plain(), named);
     List<CompositionSession.Candidate> candidates = new ArrayList<>();
     for (String own : memory.complete(typed, 1)) candidates.add(new CompositionSession.Candidate(own, 0, true));
     for (String other : fix.others) candidates.add(new CompositionSession.Candidate(other, 0, true));

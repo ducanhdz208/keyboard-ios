@@ -32,6 +32,8 @@ public final class EmbeddedEmojiView extends LinearLayout {
   };
 
   private final KeyboardSettings settings;
+  /** Whether the category that the user goes to is kept for the next time. */
+  private final boolean keeps;
   private final EmojiCatalog catalog;
   private final Handler handler = new Handler(Looper.getMainLooper());
   private final Runnable erase, letters, searchEnded;
@@ -55,12 +57,14 @@ public final class EmbeddedEmojiView extends LinearLayout {
   private float before;
 
   /**
+   * @param keeps whether the panel opens with the same category the next time, or forgets it
    * @param text what was searched for, or ""; {@link #show} brings what that has found
    * @param clear the user has chosen a category in place of the search
    */
   public EmbeddedEmojiView(
       Context context,
       KeyboardSettings settings,
+      boolean keeps,
       String text,
       Runnable clear,
       Consumer<String> insert,
@@ -74,6 +78,7 @@ public final class EmbeddedEmojiView extends LinearLayout {
     setOrientation(VERTICAL);
     setWillNotDraw(false);
     this.settings = settings;
+    this.keeps = keeps;
     this.erase = erase;
     this.letters = letters;
     catalog = EmojiCatalog.get(context);
@@ -243,10 +248,10 @@ public final class EmbeddedEmojiView extends LinearLayout {
     return catalog.renderable(getContext(), catalog.filter(settings, group, "", settings.language()));
   }
 
-  /** The panel opens with this category from now on. */
+  /** The panel opens with this category from now on, unless nothing of this field is to be kept. */
   private void choose(int chosen) {
     category = chosen;
-    settings.prefs.edit().putInt("emoji_category", chosen).apply();
+    if (keeps) settings.prefs.edit().putInt("emoji_category", chosen).apply();
   }
 
   /**

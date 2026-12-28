@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+A review of 1.8.0 turned these up.
+
+- **The clipboard list leaves private copies out also while the keyboard is hidden.** What you copied after hiding the keyboard in a password field or a private window came into the list, and so did a link from the menu of such a window. Text copied over the lock screen came in once the phone was unlocked.
+- **A locked phone uses nothing of its owner's words.** **Add marks** still acted there. Private windows no longer change what was learned before, or the category that the emoji panel opens with, and an emoji chosen in an address or where an app wants no suggestions is no recent one.
+- **Keys and tokens are known inside a line as well,** such as `GEMINI_API_KEY=…` or an address. On Android 15 and later the clipboard list is then hidden from those who watch your shared screen, and now so is the page where you enter your own key. It forgets an unfinished key when you go back.
+- **What you dictated stays with its text field.** If another one happened to end in the same words, the next online dictation went on from the last one and sent it to Google again.
+- **A key that you remove stays away,** also if it was still being saved. A busy keystore no longer costs you a key from version 1.4.1.
+- **Backspace no longer deletes everything.** With two thumbs in haste, the emoji key and then Backspace, it went on by itself until the text was gone.
+- **Words drawn out in a chat,** such as twenty `ư` in a row, are learned like others, and then ended the keyboard at every start.
+- **What the keyboard has learned is no longer lost** if you type and leave right after it has started, and stays deleted once you turn learning off.
+- **English sentences on the Vietnamese keyboard** no longer get names with marks: `luyeb` became "Luyến". Between Vietnamese words it still does.
+- **Backspace takes back the right word** in apps that do not tell where the cursor is, and the words changed before it can still be brought back by a tap.
+- **Crashes and failures fixed:** a clipboard list full of pinned items when the keystore answers late, a lone mark in the emoji search, Ñ after another word, learned words with letters of other languages, which stopped all swiping in Vietnamese, a change of the settings while the keyboard closes, and a sheet in the settings that stayed for good if you went back at once.
+- Dictation without a key notices when the recognizer is gone, instead of waiting for it to take more sound.
+- For those who build the app: the auto-correct data is only built from the files that `SOURCE.json` names, unless `--allow-mismatch` says otherwise, models are loaded without running code from them, and the checks of an APK and of the translations also count under `python3 -O`.
+
 ## 1.8.0 — 2026-12-28
 
 - Rebuilt keyboard rendering and touch handling, the editor connection, emoji search, dictation,

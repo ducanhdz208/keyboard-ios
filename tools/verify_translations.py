@@ -3,6 +3,7 @@
 """Checks that the app says the same in English and in Vietnamese: no text is missing, empty or there twice, each has
 the same arguments in both, and Android is told of both languages, for the app and for the keyboard."""
 import re
+import sys
 import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path
@@ -10,14 +11,19 @@ from pathlib import Path
 RES = Path(__file__).resolve().parents[1] / 'android/app/src/main/res'
 
 
+def require(condition, message):
+    if not condition:  # Not an assert, which python3 -O leaves out.
+        sys.exit(message)
+
+
 def texts(folder):
     nodes = ET.parse(RES / folder / 'strings.xml').iter('string')
     found = [node for node in nodes if node.get('translatable') != 'false']
     twice = [name for name, times in Counter(node.get('name') for node in found).items() if times > 1]
-    assert not twice, f'{folder} has these twice: {twice}'
+    require(not twice, f'{folder} has these twice: {twice}')
     result = {node.get('name'): ''.join(node.itertext()).strip('" ') for node in found}
     empty = [name for name, text in result.items() if not text]
-    assert not empty, f'{folder} has no text for these: {empty}'
+    require(not empty, f'{folder} has no text for these: {empty}')
     return result
 
 
@@ -35,12 +41,13 @@ base = texts('values')
 for code in ['vi']:
     translated = texts(f'values-{code}')
     missing = base.keys() ^ translated.keys()
-    assert not missing, f'Only one of the two languages has these: {sorted(missing)}'
+    require(not missing, f'Only one of the two languages has these: {sorted(missing)}')
     for name, text in base.items():
-        assert arguments(text) == arguments(translated[name]), f'{name} has other arguments in {code}'
+        require(arguments(text) == arguments(translated[name]), f'{name} has other arguments in {code}')
 locales = set(listed('locales_config.xml', 'locale', 'name'))
-assert locales == {'en', 'vi'}
+require(locales == {'en', 'vi'}, f'Android is told of these languages for the app: {sorted(locales)}')
 subtypes = listed('input_method.xml', 'subtype', 'languageTag')
-assert len(subtypes) == 2 and {tag.split('-')[0] for tag in subtypes} == locales
+require(len(subtypes) == 2 and {tag.split('-')[0] for tag in subtypes} == locales,
+        f'Android is told of these languages for the keyboard: {subtypes}')
 print(f'Complete: {len(base)} translated strings in English and Vietnamese; '
       f'{len(subtypes)} Android input subtypes')

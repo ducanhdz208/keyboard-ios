@@ -178,4 +178,11 @@ public final class EmojiCatalogTest {
     assertEquals("No chocolate", List.of(), search("chó", "en"));
     assertEquals("🐶", EmojiCatalog.search(ALL, "chó", "en", both).get(0).emoji);
   }
+
+  /** A mark on its own has no letter left once the marks are taken off. */
+  @Test
+  public void aMarkAloneFindsNothing() {
+    for (String mark : List.of("\u0301", "\u0302\u0323", "\u0301 \u0301")) assertEquals(List.of(), search(mark, "en"));
+    for (String mark : List.of("\u0301", "\u0302\u0323")) search(mark, "vi");
+  }
 }

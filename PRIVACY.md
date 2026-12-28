@@ -28,15 +28,17 @@ and review the source for the version you're using. This project has had no inde
 Only `OnlineDictation` and `Updates` use the app's Internet permission in the public build.
 The app uses local word tables for corrections and predictions. To let you undo a correction, it
 keeps up to 40 changes from the current field in memory, including a checksum of the preceding word.
-Opening another field resets that history. The app keeps no transcript of what you type or dictate.
+Opening another field resets that history. The app keeps no transcript of what you type or dictate. Only the text of
+the last online dictation stays in memory until you go to another field, so that you can still correct it by voice.
 
 Swipes are read on the phone, by a model that never changes; their paths are not stored.
 
 Password fields have no suggestions, correction, emoji, microphone or clipboard list.
 While the phone is locked, every field counts as one of them, as when an app shows
-a field over the lock screen to answer a call. Where an app asks keyboards not to learn, as private
-browsing does, words and emoji are suggested and corrected as usual, but nothing that you type,
-choose or copy there is kept, and the clipboard list is not shown.
+a field over the lock screen to answer a call. Telex goes on there, but adds no marks by itself. Where an app asks
+keyboards not to learn, as private browsing does, words and emoji are suggested and corrected as usual, but nothing
+that you type, choose or copy there is kept, the words learned before are only read, and the clipboard list is not
+shown.
 
 The keyboard relies on the app to mark passwords and private fields correctly.
 If an app presents a password as ordinary text, the usual typing rules apply.
@@ -60,7 +62,7 @@ deletes everything it learned. Three small files in private, no-backup app stora
 
 Nothing is learned in password, email, web address and number fields, in fields that ask for
 no suggestions, in apps that ask keyboards not to learn, as private browsing does, or while the phone is locked. An
-emoji chosen in such an app does not become a recent one. A
+emoji chosen in such a field does not become a recent one either. A
 name you type in an ordinary field can be learned. Nothing of it leaves the device.
 
 **Clipboard history.** It is on by default and can be turned off in settings. While
@@ -75,8 +77,10 @@ Anybody who uses your unlocked
 phone can still open the list and read it, so delete such an item or turn the history off if that
 matters to you. On Android 15 and later the keyboard asks Android to hide the list from those who watch your
 shared screen if it holds something that the copying app marks as sensitive (as password managers and
-authenticators do) or that looks like a key or token. Text copied while the keyboard is in a password or
-no-learning field is not added. The list is opened from the middle of the
+authenticators do) or that holds what looks like a key or token. Text copied while you are in a password or
+no-learning field is not added, also if you have hidden the keyboard there. After a no-learning field that goes for the
+menus and other pages of the same app as well, at most until you tap an ordinary field or go to another app.
+Neither is text added that was copied while the phone is locked. The list is opened from the middle of the
 suggestion strip and is not shown in such fields or while the phone is locked. Nothing in it leaves the device.
 If the keystore cannot open the file for a moment, the file stays as it is until it can.
 
@@ -94,7 +98,7 @@ without granting either.
 keyboard sends the sound of the microphone to Google's live transcription model while dictation is
 on, together with the languages you type in. Dictated text that may hold a spoken correction goes to
 a Google text model, also with what was recognized just before. If you go on dictating right after
-an earlier dictation, that text is included. Nothing that you type is sent. Google's terms for the
+an earlier dictation in the same field, that text is included. Nothing that you type is sent. Google's terms for the
 Gemini API apply; with a free key, Google may use the data to improve its products. The key is sent to
 Google alone and kept as described under "Your API key"; you can remove it in the same place. The app forgets the
 sound as soon as the dictation ends, unless the phone's recognizer has to go on with it.
@@ -117,7 +121,8 @@ compares the APK with the SHA-256 checksum in that file, and Android checks the 
 
 Your API key is not part of the APK. It is encrypted with AES-GCM in private app storage that is not backed
 up; the encryption key is kept by Android's keystore and cannot be exported. A key that you copied also
-stays in the clipboard history until you delete it there. Somebody who controls the unlocked or rooted phone
+stays in the clipboard history until you delete it there. On Android 15 and later the page where you enter it asks
+Android to hide it from those who watch your shared screen. Somebody who controls the unlocked or rooted phone
 could still use the key, so delete it at Google if the phone is lost.
 
 Versions 1.4.2 to 1.5.4 took a GitHub token for updates. Now none is needed, and one that you had entered is

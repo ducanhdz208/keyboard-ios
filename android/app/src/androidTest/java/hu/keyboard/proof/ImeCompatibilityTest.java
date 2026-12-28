@@ -145,6 +145,9 @@ public class ImeCompatibilityTest extends ImeFixture {
       key("emoji", false);
       assertTrue(imeNode("😀").performAction(AccessibilityNodeInfo.ACTION_CLICK));
       expect(message, "the zorblax zorblax zorblax 😀");
+      click(imeNode(context.getString(R.string.emoji_food)));
+      SystemClock.sleep(300);
+      assertFalse("Nor what was looked at", prefs.contains("emoji_category"));
       focus(R.id.test_search);
       SystemClock.sleep(300);
       assertEquals("No recent emoji", "", prefs.getString("emoji_recent", ""));
@@ -197,26 +200,17 @@ public class ImeCompatibilityTest extends ImeFixture {
     }
   }
 
-  /** Calls, alarms and other apps show text fields over the lock screen, where the phone may be in other hands. */
-  @Test
-  public void aLockedPhoneOffersNothingThatWasCopiedOrLearned() throws Exception {
+  /** Locks the phone with a PIN for the first part, over which this screen still shows, and unlocks it for the second. */
+  private void whileLocked(Check locked, Check unlocked) throws Exception {
     var keyguard = context.getSystemService(android.app.KeyguardManager.class);
-    prefs.edit().putBoolean("suggestions", true).putBoolean("clipboard_suggest", true).commit();
     instrumentation.runOnMainSync(() -> activity.setShowWhenLocked(true));
-    focus(R.id.test_password);
-    int bare = keyboardBounds().height();
-    EditText message = focus(R.id.test_message);
-    assertTrue("Positive control: an unlocked phone shows the strip", keyboardBounds().height() > bare);
     try {
       shell("locksettings set-pin 1357");
       shell("input keyevent KEYCODE_SLEEP");
       await("the lock", keyguard::isDeviceLocked);
       shell("input keyevent KEYCODE_WAKEUP");
-      focus(R.id.test_message);
+      locked.run();
       assertTrue(keyguard.isDeviceLocked());
-      assertEquals("A locked phone hides suggestions and the clipboard", bare, keyboardBounds().height());
-      type("a");
-      expect(message, "a");
       // The owner enters the PIN, and everything is there again.
       for (int i = 0; i < 4 && keyguard.isDeviceLocked(); i++) {
         shell("wm dismiss-keyguard");
@@ -226,12 +220,210 @@ public class ImeCompatibilityTest extends ImeFixture {
         SystemClock.sleep(1200);
       }
       assertFalse("The PIN did not unlock the phone", keyguard.isDeviceLocked());
-      focus(R.id.test_message);
-      await("the strip", () -> keyboardBounds().height() > bare);
+      unlocked.run();
     } finally {
       shell("locksettings clear --old 1357");
       shell("wm dismiss-keyguard");
     }
+  }
+
+  /** Calls, alarms and other apps show text fields over the lock screen, where the phone may be in other hands. */
+  @Test
+  public void aLockedPhoneOffersNothingThatWasCopiedOrLearned() throws Exception {
+    prefs.edit().putBoolean("suggestions", true).putBoolean("clipboard_suggest", true).commit();
+    focus(R.id.test_password);
+    int bare = keyboardBounds().height();
+    EditText message = focus(R.id.test_message);
+    assertTrue("Positive control: an unlocked phone shows the strip", keyboardBounds().height() > bare);
+    whileLocked(
+        () -> {
+          focus(R.id.test_message);
+          assertEquals("A locked phone hides suggestions and the clipboard", bare, keyboardBounds().height());
+          type("a");
+          expect(message, "a");
+        },
+        () -> {
+          focus(R.id.test_message);
+          await("the strip", () -> keyboardBounds().height() > bare);
+        });
+  }
+
+  /** Telex goes on there, but which marks a word gets by itself is up to what the keyboard knows of its owner. */
+  @Test
+  public void aLockedPhoneAddsNoMarksByItself() throws Exception {
+    prefs.edit().putBoolean("vi_auto_marks", true).putBoolean("suggestions", true).putBoolean("learn_typing", false).commit();
+    EditText field = focusInVietnamese();
+    typeUntil(field, "hom ", "hôm ");
+    whileLocked(
+        () -> {
+          focus(R.id.test_message);
+          write(field, "");
+          type("hom");
+          SystemClock.sleep(500);
+          type(" ");
+          SystemClock.sleep(500);
+          type("chaof ");
+          expect(field, "hom chào ");
+        },
+        () -> {
+          focus(R.id.test_message);
+          typeUntil(field, "hom ", "hôm ");
+        });
+  }
+
+  private void copy(ClipboardManager clipboard, String text) {
+    instrumentation.runOnMainSync(() -> clipboard.setPrimaryClip(ClipData.newPlainText("synthetic test", text)));
+    SystemClock.sleep(300);
+  }
+
+  /** What the clipboard list has in its file, once all is written. */
+  private List<String> kept() {
+    return ClipboardFile.read(context).join().items().stream()
+        .map(ClipboardHistory.Item::text).collect(java.util.stream.Collectors.toList());
+  }
+
+  /** Takes the keyboard off the screen. The field is still the one that is typed into. */
+  private void hideKeyboard(EditText field) {
+    instrumentation.runOnMainSync(() -> activity.getSystemService(InputMethodManager.class)
+        .hideSoftInputFromWindow(field.getWindowToken(), 0));
+    imeNodeGone(context.getString(R.string.keyboard_description));
+    SystemClock.sleep(200);
+  }
+
+  /** What is copied is read while the keyboard is hidden, too. That it is hidden makes a password no ordinary text. */
+  @Test
+  public void aHiddenKeyboardKeepsNoCopyFromAPrivateField() throws Exception {
+    ClipboardManager clipboard = context.getSystemService(ClipboardManager.class);
+    ClipData previous = onUi(clipboard::getPrimaryClip);
+    prefs.edit().putBoolean("clipboard_suggest", true).commit();
+    try {
+      EditText message = focus(R.id.test_message);
+      hideKeyboard(message);
+      copy(clipboard, "SYNTHETIC_ORDINARY");
+      assertTrue("Positive control: " + kept(), kept().contains("SYNTHETIC_ORDINARY"));
+      hideKeyboard(focus(R.id.test_password));
+      copy(clipboard, "SYNTHETIC_PASSWORD");
+      assertFalse("From a password", kept().contains("SYNTHETIC_PASSWORD"));
+      focus(R.id.test_search);
+      SystemClock.sleep(300);
+      assertFalse("Not from the next field either", kept().contains("SYNTHETIC_PASSWORD"));
+      instrumentation.runOnMainSync(() -> message.setImeOptions(message.getImeOptions()
+          | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING));
+      hideKeyboard(focus(R.id.test_message));
+      copy(clipboard, "SYNTHETIC_PRIVATE");
+      focus(R.id.test_search);
+      SystemClock.sleep(300);
+      assertFalse("From a private window", kept().contains("SYNTHETIC_PRIVATE"));
+      // The password says nothing about another app, even if that has no field at all.
+      hideKeyboard(focus(R.id.test_password));
+      shell("input keyevent KEYCODE_HOME");
+      await("another app", () -> !onUi(activity::hasWindowFocus));
+      SystemClock.sleep(1500);
+      copy(clipboard, "SYNTHETIC_ELSEWHERE");
+      assertTrue("Copied in another app", kept().contains("SYNTHETIC_ELSEWHERE"));
+    } finally {
+      restoreClipboard(clipboard, previous);
+    }
+  }
+
+  /** The menu in which a private window offers to copy a link is a window of its own, and does not say that it is private. */
+  @Test
+  public void aMenuOfAPrivateWindowIsPrivateToo() throws Exception {
+    ClipboardManager clipboard = context.getSystemService(ClipboardManager.class);
+    ClipData previous = onUi(clipboard::getPrimaryClip);
+    prefs.edit().putBoolean("clipboard_suggest", true).commit();
+    try {
+      EditText message = activity.findViewById(R.id.test_message);
+      instrumentation.runOnMainSync(() -> message.setImeOptions(message.getImeOptions()
+          | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING));
+      hideKeyboard(focus(R.id.test_message));
+      // Not an AlertDialog, which keeps the keyboard out of it as long as it has no field.
+      android.app.Dialog menu = onUi(() -> {
+        android.app.Dialog plain = new android.app.Dialog(activity);
+        android.widget.Button copy = new android.widget.Button(activity);
+        copy.setText("Copy");
+        plain.setContentView(copy);
+        plain.show();
+        return plain;
+      });
+      await("the menu", () -> onUi(() -> menu.getWindow().getDecorView().hasWindowFocus()));
+      SystemClock.sleep(700);
+      copy(clipboard, "SYNTHETIC_LINK");
+      instrumentation.runOnMainSync(menu::dismiss);
+      assertFalse(kept().contains("SYNTHETIC_LINK"));
+      // An ordinary field of the same app ends it, and so does another app.
+      hideKeyboard(focus(R.id.test_search));
+      copy(clipboard, "SYNTHETIC_ORDINARY");
+      assertTrue("After another field: " + kept(), kept().contains("SYNTHETIC_ORDINARY"));
+      hideKeyboard(focus(R.id.test_message));
+      shell("input keyevent KEYCODE_HOME");
+      await("another app", () -> !onUi(activity::hasWindowFocus));
+      SystemClock.sleep(1500);
+      copy(clipboard, "SYNTHETIC_ELSEWHERE");
+      assertTrue("In another app: " + kept(), kept().contains("SYNTHETIC_ELSEWHERE"));
+      assertFalse("Nor later on", kept().contains("SYNTHETIC_LINK"));
+    } finally {
+      restoreClipboard(clipboard, previous);
+    }
+  }
+
+  /** Whoever copies something over the lock screen may not be the owner. It does not turn up later on. */
+  @Test
+  public void whatIsCopiedOnALockedPhoneIsNotKept() throws Exception {
+    ClipboardManager clipboard = context.getSystemService(ClipboardManager.class);
+    ClipData previous = onUi(clipboard::getPrimaryClip);
+    prefs.edit().putBoolean("clipboard_suggest", true).commit();
+    try {
+      hideKeyboard(focus(R.id.test_message));
+      copy(clipboard, "SYNTHETIC_BEFORE");
+      whileLocked(
+          () -> copy(clipboard, "SYNTHETIC_LOCKED"),
+          () -> {
+            focus(R.id.test_message);
+            SystemClock.sleep(300);
+            assertFalse("Copied over the lock screen", kept().contains("SYNTHETIC_LOCKED"));
+            assertTrue("The list itself is as it was", kept().contains("SYNTHETIC_BEFORE"));
+            copy(clipboard, "SYNTHETIC_AFTER");
+            assertTrue("The owner copies again", kept().contains("SYNTHETIC_AFTER"));
+          });
+    } finally {
+      restoreClipboard(clipboard, previous);
+    }
+  }
+
+  /** Nothing is learned from addresses and where an app wants no suggestions, and an emoji is no exception. */
+  @Test
+  public void anEmojiFromAnAddressIsNoRecentOne() throws Exception {
+    int text = InputType.TYPE_CLASS_TEXT;
+    int[] types = {text | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, text | InputType.TYPE_TEXT_VARIATION_URI,
+        text | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, text};
+    for (int type : types) {
+      focus(R.id.test_search);
+      EditText field = onUi(() -> {
+        EditText message = activity.findViewById(R.id.test_message);
+        message.setText("");
+        message.setInputType(type);
+        return message;
+      });
+      focus(R.id.test_message);
+      key("emoji", false);
+      click(imeNode("😀"));
+      expect(field, "😀");
+      SystemClock.sleep(300);
+      assertEquals(Integer.toHexString(type), type == text ? "😀" : "", prefs.getString("emoji_recent", ""));
+    }
+  }
+
+  /** Two thumbs in haste: Backspace is down before the other one has left the emoji key, and with it go the keys. */
+  @Test
+  public void backspaceDoesNotGoOnBehindTheEmoji() throws Exception {
+    EditText field = focus(R.id.test_message);
+    String text = "one two three four five six seven";
+    write(field, text);
+    overlap(middle("emoji"), middle("delete"));
+    imeNode(context.getString(R.string.search_emoji));
+    SystemClock.sleep(1500);
+    expect(field, text);
   }
 
   private void microphone() {
@@ -1079,6 +1271,7 @@ public class ImeCompatibilityTest extends ImeFixture {
     click(imeNode(context.getString(R.string.emoji_symbols)));
     imeNode("💘");
     imeNode("❤️");
+    assertEquals("It opens there again", 7, prefs.getInt("emoji_category", -1));
   }
 
   /** The recognizer fails once, hears a sentence and then nothing: see the fixture's sessions. */

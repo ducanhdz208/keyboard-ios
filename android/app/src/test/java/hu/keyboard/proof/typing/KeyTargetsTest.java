@@ -152,4 +152,12 @@ public final class KeyTargetsTest {
           assertTrue(misses + " of " + plainMisses, misses < 0.55 * plainMisses);
         });
   }
+
+  /** The keys of the user's own words are worked out on the main thread, with the first letter after a new one. */
+  @Test(timeout = 20000)
+  public void aDrawnOutWordOfTheUserHoldsUpNoKey() {
+    var own = List.of(new WordMemory.Own("ư".repeat(24), 0.2), new WordMemory.Own("ươ".repeat(12), 0.1));
+    NextKeys.Odds odds = VIETNAMESE.after("uwuwuw", NextKeys.Expected.NOTHING, own);
+    for (int i = 0; i < 26; i++) if (i != 'u' - 'a') assertTrue(odds.log('u') > odds.log((char) ('a' + i)));
+  }
 }
