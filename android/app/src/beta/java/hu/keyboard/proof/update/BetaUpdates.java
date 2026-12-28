@@ -43,20 +43,28 @@ public final class BetaUpdates extends JobService {
               .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
               .build());
     if (listening) return;
-    listening = true;
     jobs.schedule(
         new JobInfo.Builder(NOW, service)
             .setMinimumLatency(20_000)
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
             .build());
-    app.registerReceiver(
-        new BroadcastReceiver() {
-          @Override
-          public void onReceive(Context context, Intent intent) {
-            letIn();
-          }
-        },
-        new IntentFilter(Intent.ACTION_SCREEN_OFF));
+    watchScreen(app);
+  }
+
+  /** Listens for the screen going off, also when a job woke the app before the keyboard ever started. */
+  private static void watchScreen(Context context) {
+    if (listening) return;
+    listening = true;
+    context
+        .getApplicationContext()
+        .registerReceiver(
+            new BroadcastReceiver() {
+              @Override
+              public void onReceive(Context context, Intent intent) {
+                letIn();
+              }
+            },
+            new IntentFilter(Intent.ACTION_SCREEN_OFF));
   }
 
   private static void letIn() {
@@ -72,6 +80,7 @@ public final class BetaUpdates extends JobService {
     // Without this Android would ask each time, and with the screen off nobody is there to answer.
     boolean allowed = getPackageManager().canRequestPackageInstalls();
     if (running != null || waiting != null || !wanted || !allowed) return false;
+    watchScreen(this);
     if (updates == null) updates = Updates.create(this);
     running = parameters;
     updates.listen(this::follow);

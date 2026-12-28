@@ -744,10 +744,11 @@ public final class KeyboardProofView extends View {
   }
 
   /**
-   * The masks of the highlight among the accents, which is another one in every frame while it glides. They take turns,
-   * as the frame before may still be on its way to the screen.
+   * The masks of the highlight among the accents, which is another one in every frame while it glides. Three take turns,
+   * so triple-buffered frames on the way to the screen are never overwritten in place.
    */
-  private Bitmap pillMask, lastPillMask;
+  private final Bitmap[] pillMasks = new Bitmap[3];
+  private int pillMaskSlot;
 
   private static final PorterDuffXfermode CUT = new PorterDuffXfermode(PorterDuff.Mode.DST_OUT),
       ADD = new PorterDuffXfermode(PorterDuff.Mode.ADD);
@@ -1796,9 +1797,9 @@ public final class KeyboardProofView extends View {
     Path shape = rounded(highlight, Math.max(0, radius));
     int color = isDark() ? 0x33fffffe : 0x37767680;
     if (c.isHardwareAccelerated()) {
-      Smooth smooth = new Smooth(shape, lastPillMask);
-      lastPillMask = pillMask;
-      pillMask = smooth.mask;
+      Smooth smooth = new Smooth(shape, pillMasks[pillMaskSlot]);
+      pillMasks[pillMaskSlot] = smooth.mask;
+      pillMaskSlot = (pillMaskSlot + 1) % pillMasks.length;
       fill(color);
       smooth.draw(c);
     }

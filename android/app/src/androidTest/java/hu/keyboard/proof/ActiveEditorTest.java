@@ -71,4 +71,43 @@ public final class ActiveEditorTest {
     assertEquals(-1, cursor(new Answers(null, whole(-1, 5))));
     assertEquals(-1, cursor(new Answers(null, null)));
   }
+
+  /** When getSurroundingText returns null, follows() falls back to getTextBeforeCursor and getSelectedText. */
+  @Test
+  public void followsFallsBackWhenSurroundingTextIsNull() {
+    boolean[] results = new boolean[3];
+    InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+      View view = new View(InstrumentationRegistry.getInstrumentation().getTargetContext());
+      String[] selected = {""};
+      InputConnection connection = new BaseInputConnection(view, true) {
+        @Override
+        public SurroundingText getSurroundingText(int before, int after, int flags) {
+          return null;
+        }
+
+        @Override
+        public CharSequence getTextBeforeCursor(int n, int flags) {
+          return "hello ";
+        }
+
+        @Override
+        public CharSequence getSelectedText(int flags) {
+          return selected[0];
+        }
+      };
+      ActiveEditor editor = new ActiveEditor(new InputMethodService() {
+        @Override
+        public InputConnection getCurrentInputConnection() {
+          return connection;
+        }
+      });
+      results[0] = editor.follows("hello ");
+      results[1] = editor.follows("world ");
+      selected[0] = "x";
+      results[2] = editor.follows("hello ");
+    });
+    assertTrue(results[0]);
+    assertFalse(results[1]);
+    assertFalse(results[2]);
+  }
 }

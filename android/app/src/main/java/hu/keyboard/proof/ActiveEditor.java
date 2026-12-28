@@ -133,7 +133,7 @@ final class ActiveEditor implements CompositionSession.Editor {
     InputConnection target = connection();
     if (target == null) return false;
     SurroundingText local = target.getSurroundingText(expected.length(), 0, 0);
-    if (local == null) return !hasSelection();
+    if (local == null) return CompositionSession.Editor.super.follows(expected);
     int cursor = local.getSelectionEnd();
     if (local.getSelectionStart() != cursor || cursor < 0 || cursor > local.getText().length()) return false;
     String actual = local.getText().subSequence(0, cursor).toString();

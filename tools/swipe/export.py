@@ -20,7 +20,9 @@ def export(checkpoint, path):
     out += struct.pack("<%di" % (len(head) + len(blocks)), *head, *[b.dw.dilation[0] for b in blocks])
 
     def put(t):
-        a = t.detach().double().numpy(); assert np.abs(a).max() < 65000
+        a = t.detach().double().numpy()
+        if not (np.abs(a).max() < 65000):
+            raise ValueError("Weight exceeds float16 range")
         out.extend(a.astype("<f2").tobytes())
 
     def layer(w, b):  # weight by input, then output

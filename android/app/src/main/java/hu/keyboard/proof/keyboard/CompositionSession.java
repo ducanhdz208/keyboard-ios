@@ -1627,7 +1627,8 @@ public final class CompositionSession {
     late = null;
     if (!enabled || composing() || !stands(finished.cursor())) return;
     Finished own = last, earlier = finished.last();
-    String typed = finished.typed(), separator = finished.separator();
+    String typed = finished.typed(), separator = finished.separator(), savedBefore = before;
+    cut(typed + separator);
     word.append(typed);
     raw.append(finished.raw());
     ready = result;
@@ -1638,7 +1639,10 @@ public final class CompositionSession {
     raw.setLength(0);
     ready = null;
     last = own;
-    if (correction == null && back == null) return;
+    if (correction == null && back == null) {
+      before = savedBefore;
+      return;
+    }
     boolean changed;
     editor.beginBatch();
     try {
@@ -1652,12 +1656,14 @@ public final class CompositionSession {
     } finally {
       editor.endBatch();
     }
-    if (!changed) return;
+    if (!changed) {
+      before = savedBefore;
+      return;
+    }
     if (learner != null && correction != null) {
       lesson = new Lesson(correction, true, null, new int[0], new int[0]);
       learner.count(Tally.Event.CORRECTED);
     }
-    cut(typed + separator);
     settle(typed, written, separator, own, earlier, back);
     boolean space = separator.equals(" ");
     follow(space ? lastWord(before) : "");
@@ -1724,9 +1730,8 @@ public final class CompositionSession {
       clearUndo();
       if (stands(expectedCursor) && exchange(suffix, original)) {
         blocked = true;
-        // Without the place of the cursor there is none of the words either. The last ones came with this change.
-        if (expectedCursor < 0) fixes.subList(Math.max(0, fixes.size() - added), fixes.size()).clear();
-        else fixes.removeIf(old -> old.end() > expectedCursor - suffix.length());
+        // The last entries came with this change; removing by cursor alone would drop earlier fixes further down the text.
+        fixes.subList(Math.max(0, fixes.size() - added), fixes.size()).clear();
         // Who goes on deleting takes back the word too, not only its correction.
         if (learner != null) {
           lesson = new Lesson(words);

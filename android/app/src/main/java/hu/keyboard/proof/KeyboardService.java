@@ -535,7 +535,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
   /** Whether this is no field at all, but a view that one cannot type into. */
   private static boolean saysNothing(EditorInfo info) {
-    return info.inputType == InputType.TYPE_NULL && info.imeOptions == EditorInfo.IME_NULL;
+    return info != null && info.inputType == InputType.TYPE_NULL && info.imeOptions == EditorInfo.IME_NULL;
   }
 
   private boolean compactLandscape() {

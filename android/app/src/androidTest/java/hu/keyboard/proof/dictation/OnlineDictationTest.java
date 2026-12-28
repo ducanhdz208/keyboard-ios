@@ -877,4 +877,31 @@ public final class OnlineDictationTest {
     await("the correction", () -> shown.equals("Hello I am Jimmy"));
     assertEquals("Hello, I am Gemini. I mean, Jimmy.", questions.poll(5, TimeUnit.SECONDS).getString("text"));
   }
+
+  /** When a continued dictation fails after stop before any new words arrive, the new audio is kept and the error reported. */
+  @Test
+  public void aContinuedDictationErrorAfterStopKeepsNewAudio() throws Exception {
+    start(true);
+    Line first = line();
+    setup(first);
+    first.say("{\"setupComplete\":{}}");
+    first.guess("Mai gặp");
+    first.settle("Mai gặp.", "0.100s");
+    await("first text", () -> shown.equals("Mai gặp"));
+    main(dictation::stop);
+    await("first end", () -> end != null);
+    assertEquals(0, (int) end);
+    assertTrue(dictation.canGoOn());
+
+    end = null;
+    main(() -> dictation.start(KEY, List.of("vi-VN"), true, true));
+    Line second = line();
+    setup(second);
+    microphone.record(3);
+    main(dictation::stop);
+    second.socket.close(1008, "API key not valid. Please pass a valid API key.");
+    await("second end", () -> end != null);
+    assertNotEquals(0, (int) end);
+    assertEquals(3, dictation.unheard().size());
+  }
 }

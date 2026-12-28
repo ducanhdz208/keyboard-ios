@@ -292,4 +292,40 @@ public final class LearningTest {
     session.backspace();
     assertEquals(java.util.Map.of(Tally.Event.WORD, 4, Tally.Event.CORRECTED, 2, Tally.Event.BACKSPACE, 2, Tally.Event.UNDONE, 1), counts);
   }
+
+  /** Loading a full saved list keeps the newest saved words, puts fresh in-memory words last, and keeps lower-case spelling. */
+  @Test
+  public void loadingAFullListKeepsNewestAndFreshWords() throws Exception {
+    StringBuilder saved = new StringBuilder("0\n");
+    String newest = null;
+    for (int i = 0; i < 1500; i++) {
+      StringBuilder name = new StringBuilder("w");
+      int n = i;
+      for (int d = 0; d < 4; d++) {
+        name.append((char) ('a' + (n % 26)));
+        n /= 26;
+      }
+      if (i == 1499) {
+        newest = name.toString();
+        name.setCharAt(0, 'W');
+      }
+      saved.append("3\t").append(name).append('\n');
+    }
+    WordMemory memory = new WordMemory();
+    memory.keep("freshword");
+    memory.keep(newest);
+    memory.load(new StringReader(saved.toString()));
+    String[] lines = memory.save().split("\n");
+    assertEquals(1501, lines.length);
+    assertFalse("Oldest saved word evicted", memory.knows("waaaa"));
+    assertTrue("Second-oldest saved word still present", memory.knows("wbaaa"));
+    assertTrue("Newest saved word kept", memory.knows(newest));
+    assertTrue("Fresh in-memory word kept", memory.knows("freshword"));
+    assertEquals("Fresh word is near newest end", "freshword", lines[lines.length - 2].split("\t")[1]);
+    assertEquals("Lowercase spelling preserved on merge at newest end", newest, lines[lines.length - 1].split("\t")[1]);
+    memory.keep("afterload");
+    assertFalse("Next eviction drops second-oldest saved word", memory.knows("wbaaa"));
+    assertTrue(memory.knows("freshword"));
+    assertTrue(memory.knows(newest));
+  }
 }

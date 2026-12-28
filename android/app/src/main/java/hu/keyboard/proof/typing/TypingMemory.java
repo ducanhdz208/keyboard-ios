@@ -43,7 +43,7 @@ public final class TypingMemory implements CompositionSession.Learner, AutoClose
   private final TapHabit upright = new TapHabit(), sideways = new TapHabit();
   private KeyboardProofView keyboard;
   private boolean onSide, tapsChanged;
-  /** Whether the files are still being read. Main thread only, like the next one. */
+  /** Whether the files are still being read. Guarded by this, like the tap habits and the score. */
   private boolean loading;
   /** The count of {@link #deletions} when something was last to be saved meanwhile, or -1. */
   private int unsaved = -1;
@@ -69,17 +69,33 @@ public final class TypingMemory implements CompositionSession.Learner, AutoClose
   /** Reads what earlier sessions learned, and adds it to what was learned since. */
   public void load() {
     int before = deletions;
-    loading = true;
+    synchronized (this) {
+      loading = true;
+    }
     WORK.execute(
         () -> {
           String savedWords = read(wordsFile), savedTaps = read(tapsFile), savedTally = read(tallyFile);
           if (savedWords != null) loadWords(savedWords, before);
-          main.execute(
-              () -> {
-                loading = false;
-                if (deletions == before) add(savedTaps, savedTally);
-                if (deletions == unsaved) save(); // Else it was deleted before it was written.
-              });
+          String changedWords = null, changedTaps = null, changedTally = null;
+          int saveBefore = 0;
+          synchronized (this) {
+            if (deletions == before) add(savedTaps, savedTally);
+            loading = false;
+            boolean flush = deletions == unsaved;
+            unsaved = -1;
+            if (flush) {
+              changedWords = words.save();
+              changedTaps = tapsChanged ? upright.save() + "\n" + sideways.save() : null;
+              changedTally = tally.save();
+              tapsChanged = false;
+              saveBefore = deletions;
+            }
+          }
+          // Write before the next keyboard's load() on WORK can read the files.
+          if (changedTally != null) write(tallyFile, changedTally, saveBefore);
+          if (changedWords != null) write(wordsFile, changedWords, saveBefore);
+          if (changedTaps != null) write(tapsFile, changedTaps, saveBefore);
+          main.execute(this::move);
         });
   }
 
@@ -90,7 +106,6 @@ public final class TypingMemory implements CompositionSession.Learner, AutoClose
     String[] habits = savedTaps.split("\n\n");
     upright.load(habits[0]);
     if (habits.length > 1) sideways.load(habits[1]);
-    move();
   }
 
   private void loadWords(String saved, int before) {
@@ -107,8 +122,10 @@ public final class TypingMemory implements CompositionSession.Learner, AutoClose
 
   /** The keyboard whose taps are learned, and whether the phone lies on its side. */
   public void attach(KeyboardProofView view, boolean landscape) {
-    keyboard = view;
-    onSide = landscape;
+    synchronized (this) {
+      keyboard = view;
+      onSide = landscape;
+    }
     move();
   }
 
@@ -117,7 +134,13 @@ public final class TypingMemory implements CompositionSession.Learner, AutoClose
   }
 
   private void move() {
-    if (keyboard != null) keyboard.setTapShift(habit().shift());
+    KeyboardProofView view;
+    TapHabit.Shift shift;
+    synchronized (this) {
+      view = keyboard;
+      shift = habit().shift();
+    }
+    if (view != null) view.setTapShift(shift);
   }
 
   @Override
@@ -152,20 +175,26 @@ public final class TypingMemory implements CompositionSession.Learner, AutoClose
   }
 
   @Override
-  public void count(Tally.Event event) {
+  public synchronized void count(Tally.Event event) {
     tally.count(event);
   }
 
   @Override
   public void taps(String keys, int[] x, int[] y) {
-    if (keyboard == null) return;
-    KeyTargets targets = keyboard.targets();
-    for (int i = 0; i < x.length; i++) {
-      float[] offset =
-          x[i] == CompositionSession.NO_TAP ? null : targets.offset(x[i], y[i], keys.charAt(i));
-      if (offset != null) habit().learn(keys.charAt(i), offset[0], offset[1]);
+    KeyboardProofView view;
+    synchronized (this) {
+      view = keyboard;
     }
-    tapsChanged = true;
+    if (view == null) return;
+    KeyTargets targets = view.targets();
+    synchronized (this) {
+      for (int i = 0; i < x.length; i++) {
+        float[] offset =
+            x[i] == CompositionSession.NO_TAP ? null : targets.offset(x[i], y[i], keys.charAt(i));
+        if (offset != null) habit().learn(keys.charAt(i), offset[0], offset[1]);
+      }
+      tapsChanged = true;
+    }
     move();
   }
 
@@ -174,16 +203,20 @@ public final class TypingMemory implements CompositionSession.Learner, AutoClose
    * learned since then alone would take the place of all that they hold.
    */
   public void save() {
-    if (loading) {
-      unsaved = deletions;
-      return;
+    String changedWords, changedTaps, changedTally;
+    int before;
+    synchronized (this) {
+      if (loading) {
+        unsaved = deletions;
+        return;
+      }
+      changedWords = words.save();
+      changedTaps = tapsChanged ? upright.save() + "\n" + sideways.save() : null;
+      changedTally = tally.save();
+      tapsChanged = false;
+      if (changedWords == null && changedTaps == null && changedTally == null) return;
+      before = deletions;
     }
-    String changedWords = words.save();
-    String changedTaps = tapsChanged ? upright.save() + "\n" + sideways.save() : null;
-    String changedTally = tally.save();
-    tapsChanged = false;
-    if (changedWords == null && changedTaps == null && changedTally == null) return;
-    int before = deletions;
     WORK.execute(
         () -> {
           if (changedTally != null) write(tallyFile, changedTally, before);
@@ -204,16 +237,19 @@ public final class TypingMemory implements CompositionSession.Learner, AutoClose
 
   /** Forgets everything, also on disk. */
   public void clear() {
-    synchronized (words) {
-      delete(context);
-      words.clear();
-      words.save();
+    synchronized (this) {
+      unsaved = -1;
+      synchronized (words) {
+        delete(context);
+        words.clear();
+        words.save();
+      }
+      upright.clear();
+      sideways.clear();
+      tapsChanged = false;
+      tally.clear();
+      tally.save();
     }
-    upright.clear();
-    sideways.clear();
-    tapsChanged = false;
-    tally.clear();
-    tally.save();
     move();
   }
 
@@ -239,7 +275,7 @@ public final class TypingMemory implements CompositionSession.Learner, AutoClose
   }
 
   @Override
-  public void close() {
+  public synchronized void close() {
     keyboard = null;
   }
 }

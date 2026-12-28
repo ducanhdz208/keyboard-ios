@@ -328,7 +328,7 @@ public final class OnlineDictation implements Speech {
     transcript = new LiveTranscript(names);
     seen = "";
     if (text.isBlank()) return;
-    wrote = true;
+    if (spoken) wrote = true;
     listener.piece(text);
   }
 

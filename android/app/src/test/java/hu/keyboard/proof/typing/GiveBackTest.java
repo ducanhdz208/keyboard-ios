@@ -535,4 +535,45 @@ public final class GiveBackTest {
     assertTrue(session.delete());
     assertEquals("teh", field.text.toString());
   }
+
+  /** A late correction sees the dot before the typed word, so file extensions are left alone. */
+  @Test
+  public void aLateFixLeavesAttachedWordsAlone() {
+    Field localField = new Field();
+    @SuppressWarnings("unchecked")
+    java.util.function.Consumer<CompositionSession.Result>[] pending = new java.util.function.Consumer[1];
+    CompositionSession.Engine delayed = (word, previous, x, y, callback) -> {
+      if ("py".equals(word)) pending[0] = callback;
+    };
+    CompositionSession localSession = new CompositionSession(localField, delayed);
+    localSession.open(true);
+    CompositionSessionTest.tap(localSession, "py ");
+    assertNotNull(pending[0]);
+    pending[0].accept(new CompositionSession.Result(false, List.of(), "by", null));
+    assertEquals("Standalone py gets the late fix", "by ", localField.text.toString());
+
+    pending[0] = null;
+    localSession.open(true);
+    localField.text.setLength(0);
+    localField.cursor = 0;
+    CompositionSessionTest.tap(localSession, "example.");
+    CompositionSessionTest.tap(localSession, "py ");
+    assertNotNull(pending[0]);
+    pending[0].accept(new CompositionSession.Result(false, List.of(), "by", null));
+    assertEquals("example.py ", localField.text.toString());
+  }
+
+  /** Undoing a fix typed earlier in the document keeps fixes recorded after it. */
+  @Test
+  public void undoingAnEarlierFixKeepsLaterFixes() {
+    type("cat falculty ");
+    assertEquals("cat faculty ", field.text.toString());
+    put(0);
+    type("teh ");
+    assertEquals("the cat faculty ", field.text.toString());
+    assertTrue(session.delete());
+    assertEquals("tehcat faculty ", field.text.toString());
+    put(9);
+    assertEquals("falculty", strip.typed());
+  }
 }

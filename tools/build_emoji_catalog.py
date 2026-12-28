@@ -111,7 +111,8 @@ def build():
                 'subgroup': subgroup,
                 'version': found['version'],
             })
-    assert not own, f'Unknown emoji in vi-more.tsv: {own}'
+    if own:
+        sys.exit(f'Unknown emoji in vi-more.tsv: {own}')
     return {'version': version, 'languages': LANGUAGES, 'entries': entries}
 
 

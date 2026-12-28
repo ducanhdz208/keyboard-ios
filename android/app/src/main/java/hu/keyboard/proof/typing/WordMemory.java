@@ -230,8 +230,9 @@ public final class WordMemory {
     try {
       String line = reader.readLine();
       if (line == null) return;
-      typed += Long.parseLong(line);
-      while ((line = reader.readLine()) != null && words.size() < LIMIT) {
+      long savedTyped = Long.parseLong(line);
+      LinkedHashMap<String, Entry> loaded = new LinkedHashMap<>();
+      while ((line = reader.readLine()) != null && loaded.size() < LIMIT) {
         String[] parts = line.split("\t", -1);
         Entry entry = new Entry();
         entry.count = Integer.parseInt(parts[0]);
@@ -239,13 +240,29 @@ public final class WordMemory {
         entry.chosen = parts.length > 2;
         String key = key(entry.text);
         if (!isWord(key)) continue; // Only a damaged file has these, and nobody expects them.
-        Entry newer = words.remove(key);
-        if (newer != null) {
-          entry.count += newer.count;
-          entry.chosen |= newer.chosen;
+        Entry old = loaded.remove(key);
+        if (old != null) {
+          entry.count = Math.min(old.count + entry.count, 10000);
+          entry.chosen |= old.chosen;
+          if (capitals(old.text) < capitals(entry.text)) entry.text = old.text;
         }
-        words.put(key, entry);
+        loaded.put(key, entry);
       }
+      // Words typed while the file was being read are newer, so they go at the end and are not evicted first.
+      for (Map.Entry<String, Entry> recent : words.entrySet()) {
+        String key = recent.getKey();
+        Entry newer = recent.getValue(), old = loaded.remove(key);
+        if (old != null) {
+          newer.count = Math.min(old.count + newer.count, 10000);
+          newer.chosen |= old.chosen;
+          if (capitals(old.text) < capitals(newer.text)) newer.text = old.text;
+        }
+        loaded.put(key, newer);
+      }
+      typed += savedTyped;
+      words.clear();
+      words.putAll(loaded);
+      while (words.size() > LIMIT) makeRoom();
       own = null;
       sifted = false;
     } catch (RuntimeException damaged) {
