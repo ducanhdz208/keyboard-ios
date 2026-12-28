@@ -170,7 +170,7 @@
     <string name="update_confirm">"Xác nhận trong hộp thoại Android"</string>
     <string name="update_failed">"Hãy thử lại sau"</string>
     <string name="update_offline">"Không kết nối được GitHub"</string>
-    <string name="whats_new">"Bản cài đặt Keyboard iOS nhẹ hơn.\n\n• Đã viết lại phần xử lý phím, nhập bằng giọng nói và tìm emoji. Các cài đặt của bạn vẫn được giữ nguyên.\n• Bảng emoji và phím xóa có biểu tượng mới.\n• Tính năng tự sửa tiếng Anh giờ chỉ dùng dữ liệu từ vựng của bàn phím. Nếu không tải được dữ liệu, bạn vẫn gõ được nhưng sẽ không có gợi ý.\n• Mục Giấy phép mã nguồn mở hiển thị từng thành phần kèm nguồn theo một cột."</string>
+    <string name="whats_new">"Sửa lỗi bảo mật và một số lỗi khi gõ.\n\n• Những gì bạn sao chép trong ô mật khẩu, trong cửa sổ ẩn danh hay trên màn hình khóa không còn vào lịch sử bảng nhớ tạm, kể cả khi bàn phím đang ẩn.\n• Phím xóa không còn tự chạy đến khi mất hết chữ.\n• Từ đã học không còn bị mất khi bạn gõ nhanh rồi thoát, và không còn làm sập bàn phím.\n• Gõ câu tiếng Anh trên bàn phím tiếng Việt không còn bị đổi thành tên có dấu."</string>
     <string name="whats_new_in">"Có gì mới trong %1$s"</string>
     <string name="secret_save">"Lưu"</string>
     <string name="secret_change">"Đổi"</string>
