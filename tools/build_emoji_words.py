@@ -78,11 +78,6 @@ def plural(word):
     return word[:-1] + "ies" if re.search(r"[^aeiou]y$", word) else word + "s"
 
 
-def require(condition, message):
-    if not condition:
-        sys.exit(str(message))
-
-
 def read():
     """The words of both languages as they are listed, each with its emoji, and the phrases that stay before it."""
     words, stay = {"vi": {}, "en": {}}, set()
@@ -95,10 +90,13 @@ def read():
                 stays, word = word.endswith("+"), word.rstrip("+")
                 word = classic(word) if language == "vi" else word
                 if stays:
-                    require(" " in word, f"A single word goes: {word}")
+                    if " " not in word:
+                        sys.exit(f"A single word goes: {word}")
                     stay.add(word)
-                require(len(word.split(" ")) <= MOST_WORDS, f"Too long: {word}")
-                require(word not in words[language], f"{language} {word}: {words[language][word]} and {emoji}")
+                if len(word.split(" ")) > MOST_WORDS:
+                    sys.exit(f"Too long: {word}")
+                if word in words[language]:
+                    sys.exit(f"{language} {word}: {words[language][word]} and {emoji}")
                 words[language][word] = emoji
     return words, stay
 
@@ -110,8 +108,10 @@ def main():
     notes = collections.defaultdict(list)
     for language in words:
         for word, emoji in words[language].items():
-            require(emoji in catalog, f"Not in the catalog as written: {emoji} {word}")
-            require(float(catalog[emoji]["version"]) <= NEWEST, f"Too new: {emoji} {word}")
+            if emoji not in catalog:
+                sys.exit(f"Not in the catalog as written: {emoji} {word}")
+            if float(catalog[emoji]["version"]) > NEWEST:
+                sys.exit(f"Too new: {emoji} {word}")
 
     for entry in entries:
         if entry["subgroup"] != "country-flag":
@@ -169,7 +169,8 @@ def main():
         elif word not in words["vi"]:
             notes["Left out, English on the Vietnamese keyboard"].append(word)
 
-    require(UNCLEAR <= set(listed) and DOUBTFUL <= set(listed), (UNCLEAR | DOUBTFUL) - set(listed))
+    if not (UNCLEAR <= set(listed) and DOUBTFUL <= set(listed)):
+        sys.exit(str((UNCLEAR | DOUBTFUL) - set(listed)))
     out = ["# Built by tools/build_emoji_words.py: an emoji, with ~ if it has skin tones, and the words that offer it,",
            "# with + if they stay before it, and ? if they mostly mean something else in a text without marks."]
     for language in sorted(words):
@@ -181,7 +182,8 @@ def main():
             first = emoji.replace("\ufe0f", "", 1) if emoji[1:2] == "\ufe0f" else emoji
             toned = [first[0] + tone + first[1:] for tone in TONES]
             has = [tone in catalog and float(catalog[tone]["version"]) <= NEWEST for tone in toned]
-            require(all(has) or not any(has), emoji)
+            if not (all(has) or not any(has)):
+                sys.exit(str(emoji))
             group = [word + ("+" if word in stay else "?" if language == "vi" and word in DOUBTFUL else "")
                      for word in group]
             out.append(f"{emoji}{'~' if all(has) else ''}\t{'|'.join(group)}")
