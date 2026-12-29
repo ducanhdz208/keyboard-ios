@@ -39,7 +39,8 @@ stays on screen. The service class name stays stable so Android can keep the sel
 
 `KeyboardProofView` draws resting keys into a cached GPU picture. Only changed keys, the suggestion
 strip and popups need to be drawn over it. Include anything that changes a resting key in `Look` so that
-the view knows when to rebuild the picture. `Languages` lists layouts, accents and dictation locales.
+the view knows when to rebuild the picture. `Languages` lists layouts, long-press popups (letter accents,
+symbols, currencies and email domains) and dictation locales.
 `SettingsActivity` changes the preferences that `KeyboardSettings` reads.
 
 `CompositionSession` tracks the open word, rejects stale answers and undoes a correction on Backspace.

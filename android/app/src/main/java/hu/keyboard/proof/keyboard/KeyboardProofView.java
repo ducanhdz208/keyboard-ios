@@ -512,8 +512,10 @@ public final class KeyboardProofView extends View {
 
     static Accents over(Key key, List<String> labels) {
       int own = Math.max(0, labels.indexOf(key.label)), many = labels.size();
-      float cell = Math.min(98, (W - 40 - 2 * PAD) / many), width = 2 * PAD + many * cell;
-      // The key's own letter stands right over the key, unless the row would leave the screen.
+      boolean wide = false;
+      for (String label : labels) if (label.length() > 1) wide = true;
+      float cell = Math.min(wide ? 148 : 98, (W - 40 - 2 * PAD) / many), width = 2 * PAD + many * cell;
+      // The key's own label stands right over the key, unless the row would leave the screen.
       float left = Math.max(20, Math.min(key.rect.centerX() - PAD - (own + 0.5f) * cell, W - 20 - width));
       float bottom = key.rect.top - 4, top = bottom - HEIGHT;
       List<Key> cells = new ArrayList<>();
@@ -1813,21 +1815,36 @@ public final class KeyboardProofView extends View {
       String label = cased(cell.label);
       pen();
       paint.setTypeface(keyFont);
-      paint.setTextSize(letterSize(label));
+      if (label.length() > 1) {
+        paint.setLetterSpacing(LABEL_LETTER_SPACING);
+        fit(label, 42, cell.rect.width() / glyphFactor() - 16);
+      } else {
+        paint.setTextSize(letterSize(label));
+      }
       write(c, label, cell.rect);
     }
     c.restore();
   }
 
-  /** Opens the accents of a key, if it has some, once it has been held for long enough. */
-  private void awaitAccents(Key key) {
+  /** What holding this key offers, from left to right, or null when the key has no popup. */
+  private List<String> popupLabels(Key key) {
+    if (page.equals("numpad")) return null;
     Languages.Language language = settings.current();
-    if (!page.equals("letters") || !language.accentMap().containsKey(key.label)) return;
+    boolean opensRight = key.rect.centerX() < W / 2;
+    if (page.equals("letters") && addressKeys && !privateEditor && key.label.equals("."))
+      return language.domainLabels(opensRight);
+    return language.hasPopup(key.label) ? language.popupLabels(key.label, opensRight) : null;
+  }
+
+  /** Opens the alternates of a key, if it has some, once it has been held for long enough. */
+  private void awaitAccents(Key key) {
+    List<String> labels = popupLabels(key);
+    if (labels == null) return;
     handler.postDelayed(
         () -> {
           if (pressed != key) return;
           // They open towards the middle of the screen.
-          accents = Accents.over(key, language.popupLabels(key.label, key.rect.centerX() < W / 2));
+          accents = Accents.over(key, labels);
           chosen = accents.own;
           pill.snap(chosen);
           longPressed = true;
@@ -2387,8 +2404,12 @@ public final class KeyboardProofView extends View {
     path = null;
     lastTap = e.getEventTime();
     if (accents != null) {
-      emit(cased(accents.cells.get(chosen).label));
+      askForCapital();
+      String picked = cased(accents.cells.get(chosen).label);
+      emit(picked);
       lettersGoOn();
+      unsure = !page.equals("letters");
+      if (!page.equals("numpad") && (picked.equals("\u2019") || picked.equals("'"))) page = "letters";
       output.popup(false);
     } else if (pressed != null) {
       // As with the globe, judge space taps by the touch's own timestamps: a busy main thread

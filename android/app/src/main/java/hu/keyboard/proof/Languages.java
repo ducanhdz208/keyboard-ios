@@ -9,12 +9,37 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * The typing languages in one place: letter layouts, long-press accents and the dictation locale. English
+ * The typing languages in one place: letter layouts, long-press popups and the dictation locale. English
  * has word lists of its own, and Vietnamese types through extended Telex (see {@link Telex}).
  */
 public final class Languages {
   /** What a phone in any other language starts with. */
   private static final String DEFAULT = "en";
+
+  /** Long-press alternates shared across languages on number, symbol and punctuation keys. */
+  private static final Map<String, String> SYMBOLS =
+      Map.ofEntries(
+          Map.entry("0", "\u00B0"),
+          Map.entry("-", "_\u2013\u2014\u2022"),
+          Map.entry("_", "-\u2013\u2014\u2022"),
+          Map.entry("/", "\\"),
+          Map.entry("\\", "/"),
+          Map.entry("(", "[{<"),
+          Map.entry(")", "]}>"),
+          Map.entry("&", "\u00A7"),
+          Map.entry("\u201D", "\"\u201C\u201E\u00AB\u00BB"),
+          Map.entry("\"", "\u201D\u201C\u201E\u00AB\u00BB"),
+          Map.entry(".", "\u2026"),
+          Map.entry("?", "\u00BF"),
+          Map.entry("!", "\u00A1"),
+          Map.entry("\u2019", "'\u2018`\u201A"),
+          Map.entry("'", "\u2019\u2018`\u201A"),
+          Map.entry("%", "\u2030"),
+          Map.entry("*", "\u00D7"),
+          Map.entry("+", "\u00B1"),
+          Map.entry("=", "\u2260\u2248"),
+          Map.entry("<", "\u2264"),
+          Map.entry(">", "\u2265"));
 
   /**
    * One typing language.
@@ -22,9 +47,18 @@ public final class Languages {
    * @param code the ISO 639 code, which the settings store
    * @param speech the locale that dictation asks a recognizer for
    * @param layouts the letter layouts to choose from, the usual one first
-   * @param accents what holding a key offers: a capital, a space and its accents, with bars between the keys
+   * @param accents what holding a letter offers: a capital, a space and its accents, with bars between the keys
+   * @param currencies currency signs in preference order; holding any one offers the rest
+   * @param domains top-level domains offered when holding the period key of an address bar
    */
-  public record Language(String code, String name, String speech, List<String> layouts, String accents) {
+  public record Language(
+      String code,
+      String name,
+      String speech,
+      List<String> layouts,
+      String accents,
+      String currencies,
+      List<String> domains) {
     public Locale locale() {
       return Locale.forLanguageTag(code);
     }
@@ -39,6 +73,11 @@ public final class Languages {
       return '\u201C' + word + '\u201D';
     }
 
+    /** Whether holding this key opens a popup of alternates. */
+    public boolean hasPopup(String key) {
+      return alternates(key) != null;
+    }
+
     /**
      * The labels of the callout over a held key, from left to right.
      *
@@ -47,10 +86,28 @@ public final class Languages {
     public List<String> popupLabels(String key, boolean opensRight) {
       List<String> labels = new ArrayList<>();
       labels.add(key);
-      String accented = accentMap().getOrDefault(key, "");
-      for (int i = 0; i < accented.length(); i++) labels.add(accented.substring(i, i + 1));
+      String offered = alternates(key);
+      if (offered != null)
+        for (int i = 0; i < offered.length(); i++) labels.add(offered.substring(i, i + 1));
       if (!opensRight) Collections.reverse(labels);
       return labels;
+    }
+
+    /** The period and domain suffixes over a held address-bar period, from left to right. */
+    public List<String> domainLabels(boolean opensRight) {
+      List<String> labels = new ArrayList<>();
+      labels.add(".");
+      labels.addAll(domains);
+      if (!opensRight) Collections.reverse(labels);
+      return labels;
+    }
+
+    private String alternates(String key) {
+      if (key == null || key.isEmpty()) return null;
+      String accented = accentMap().get(key);
+      if (accented != null) return accented;
+      if (key.length() == 1 && currencies.contains(key)) return currencies.replace(key, "");
+      return SYMBOLS.get(key);
     }
 
     /** The accents of each key that has some, by its capital letter. */
@@ -72,13 +129,17 @@ public final class Languages {
               "English",
               "en-US",
               List.of("QWERTY", "QWERTZ", "AZERTY"),
-              "A ÀÁÂÄÆÃÅĀ|E ÈÉÊËĒĖĘ|I ÎÏÍĪĮÌ|O ÔÖÒÓŒØŌÕ|U ÛÜÙÚŪ|C ÇĆČ|N ÑŃ|S ßŚŠ|Y ŸÝ|Z ŽŹŻ"),
+              "A ÀÁÂÄÆÃÅĀ|E ÈÉÊËĒĖĘ|I ÎÏÍĪĮÌ|O ÔÖÒÓŒØŌÕ|U ÛÜÙÚŪ|C ÇĆČ|L Ł|N ÑŃ|S ßŚŠ|Y ŸÝ|Z ŽŹŻ",
+              "$\u20AC\u00A3\u00A5\u20A9\u00A2\u20BD\u20AB",
+              List.of(".com", ".net", ".org", ".edu")),
           new Language(
               "vi",
               "Tiếng Việt",
               "vi-VN",
               List.of("QWERTY"),
-              "A ĂÂÁÀẢÃẠ|E ÊÉÈẺẼẸ|I ÍÌỈĨỊ|O ÔƠÓÒỎÕỌ|U ƯÚÙỦŨỤ|Y ÝỲỶỸỴ|D Đ"));
+              "A ĂÂÁÀẢÃẠ|E ÊÉÈẺẼẸ|I ÍÌỈĨỊ|O ÔƠÓÒỎÕỌ|U ƯÚÙỦŨỤ|Y ÝỲỶỸỴ|D Đ",
+              "\u20AB$\u20AC\u00A3\u00A5\u20A9\u00A2\u20BD",
+              List.of(".com", ".vn", ".net", ".org", ".edu")));
 
   private Languages() {}
 

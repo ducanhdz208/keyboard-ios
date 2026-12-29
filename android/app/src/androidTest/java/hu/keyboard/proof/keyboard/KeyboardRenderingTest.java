@@ -1055,4 +1055,148 @@ public class KeyboardRenderingTest {
       }
     });
   }
+
+  /** Holding a sign or digit offers its alternates, and a straight apostrophe brings the letters back too. */
+  @Test
+  public void symbolsAndNumbersOpenPopupsWhenHeld() {
+    Board[] made = {null};
+    onMain(() -> {
+      Board board = made[0] = new Board();
+      board.view.turnTo("numbers");
+      board.send(MotionEvent.ACTION_DOWN, board.at(68, 1956)); // -
+    });
+    Board board = made[0];
+    SystemClock.sleep(600);
+    onMain(() -> {
+      assertEquals("popup true", board.out());
+      board.send(MotionEvent.ACTION_MOVE, board.at(177, 1956)); // _
+      board.draw();
+      board.send(MotionEvent.ACTION_UP, board.at(177, 1956));
+      assertEquals("_popup false", board.out());
+
+      board.send(MotionEvent.ACTION_DOWN, board.at(1111, 1794)); // 0
+    });
+    SystemClock.sleep(600);
+    onMain(() -> {
+      assertEquals("popup true", board.out());
+      board.send(MotionEvent.ACTION_MOVE, board.at(1002, 1794)); // °
+      board.draw();
+      board.send(MotionEvent.ACTION_UP, board.at(1002, 1794));
+      assertEquals("°popup false", board.out());
+
+      board.send(MotionEvent.ACTION_DOWN, board.at(1111, 1956)); // ”
+    });
+    SystemClock.sleep(600);
+    onMain(() -> {
+      assertEquals("popup true", board.out());
+      board.send(MotionEvent.ACTION_MOVE, board.at(1002, 1956)); // "
+      board.draw();
+      board.send(MotionEvent.ACTION_UP, board.at(1002, 1956));
+      assertEquals("\"popup false", board.out());
+
+      board.settings.prefs.edit().putString("language", "vi").commit();
+      board.draw();
+      board.send(MotionEvent.ACTION_DOWN, board.at(763, 1956)); // € in Vietnamese
+    });
+    SystemClock.sleep(600);
+    onMain(() -> {
+      assertEquals("popup true", board.out());
+      board.send(MotionEvent.ACTION_MOVE, board.at(667, 1956)); // ₫
+      board.draw();
+      board.send(MotionEvent.ACTION_UP, board.at(667, 1956));
+      assertEquals("₫popup false", board.out());
+      board.settings.prefs.edit().putString("language", "en").commit();
+      board.draw();
+
+      board.send(MotionEvent.ACTION_DOWN, board.at(914, 2118)); // ’
+    });
+    SystemClock.sleep(600);
+    onMain(() -> {
+      assertEquals("popup true", board.out());
+      board.send(MotionEvent.ACTION_MOVE, board.at(816, 2118)); // '
+      board.draw();
+      board.send(MotionEvent.ACTION_UP, board.at(816, 2118));
+      assertEquals("'popup false", board.out());
+      // Straight apostrophe returns to letters, like the curly one.
+      board.send(MotionEvent.ACTION_DOWN, board.at(E[0], E[1]));
+      board.send(MotionEvent.ACTION_UP, board.at(E[0], E[1]));
+      assertEquals("e", board.out());
+
+      board.view.turnTo("symbols");
+      board.send(MotionEvent.ACTION_DOWN, board.at(1111, 1794)); // =
+    });
+    SystemClock.sleep(600);
+    onMain(() -> {
+      assertEquals("popup true", board.out());
+      board.send(MotionEvent.ACTION_MOVE, board.at(1002, 1794)); // ≠
+      board.draw();
+      board.send(MotionEvent.ACTION_UP, board.at(1002, 1794));
+      assertEquals("≠popup false", board.out());
+
+      // Email address bar offers domain suffixes on '.', passwords do not.
+      board.view.turnTo("letters");
+      board.view.setFieldLayout(true, false);
+      board.draw();
+      board.send(MotionEvent.ACTION_DOWN, board.at(820, 2280)); // .
+    });
+    SystemClock.sleep(600);
+    onMain(() -> {
+      assertEquals("popup true", board.out());
+      board.send(MotionEvent.ACTION_MOVE, board.at(672, 2280)); // .com
+      board.draw();
+      board.send(MotionEvent.ACTION_UP, board.at(672, 2280));
+      assertEquals(".compopup false", board.out());
+
+      board.view.startEditor(false, false, true, "", false);
+      board.view.setFieldLayout(true, false);
+      board.draw();
+      board.send(MotionEvent.ACTION_DOWN, board.at(820, 2280)); // . in password field
+    });
+    SystemClock.sleep(600);
+    onMain(() -> {
+      assertEquals("popup true", board.out());
+      board.send(MotionEvent.ACTION_MOVE, board.at(722, 2280)); // … instead of .com
+      board.draw();
+      board.send(MotionEvent.ACTION_UP, board.at(722, 2280));
+      assertEquals("…popup false", board.out());
+
+      // Optional number row above letters also offers ° on 0.
+      board.view.setFieldLayout(false, false);
+      board.view.startEditor(false, false, false, "", false);
+      board.settings.prefs.edit().putBoolean("number_row", true).commit();
+      int tall = KeyboardLayoutMetrics.boardPixels(board.width, 2400, board.settings, false);
+      float tallUnit = tall / KeyboardProofView.boardUnits(board.settings, false);
+      board.view.setImeBoardPixels(tall, false);
+      layout(board.view, board.width, tall + Math.round(KeyboardProofView.STRIP * tallUnit));
+      board.draw();
+      float y0 = board.view.getHeight() - (KeyboardProofView.boardBottom(false) - 1648f) * tallUnit;
+      board.send(MotionEvent.ACTION_DOWN, new float[] {1111f * board.width / 1179f, y0});
+    });
+    SystemClock.sleep(600);
+    onMain(() -> {
+      assertEquals("popup true", board.out());
+      float tallUnit =
+          KeyboardLayoutMetrics.boardPixels(board.width, 2400, board.settings, false)
+              / KeyboardProofView.boardUnits(board.settings, false);
+      float y0 = board.view.getHeight() - (KeyboardProofView.boardBottom(false) - 1648f) * tallUnit;
+      board.send(MotionEvent.ACTION_MOVE, new float[] {1002f * board.width / 1179f, y0});
+      board.draw();
+      board.send(MotionEvent.ACTION_UP, new float[] {1002f * board.width / 1179f, y0});
+      assertEquals("°popup false", board.out());
+
+      // Numpad stays plain and opens no popups.
+      board.settings.prefs.edit().putBoolean("number_row", false).commit();
+      board.view.setImeBoardPixels(board.board, false);
+      layout(board.view, board.width, board.board + Math.round(KeyboardProofView.STRIP * board.unit));
+      board.view.startEditor(false, true, false, "", false);
+      board.draw();
+      board.send(MotionEvent.ACTION_DOWN, board.at(589, 2340)); // 0 on numpad
+    });
+    SystemClock.sleep(600);
+    onMain(() -> {
+      assertEquals("", board.out());
+      board.send(MotionEvent.ACTION_UP, board.at(589, 2340));
+      assertEquals("0", board.out());
+    });
+  }
 }

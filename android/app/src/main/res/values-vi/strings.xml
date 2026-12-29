@@ -170,7 +170,7 @@
     <string name="update_confirm">"Xác nhận trong hộp thoại Android"</string>
     <string name="update_failed">"Hãy thử lại sau"</string>
     <string name="update_offline">"Không kết nối được GitHub"</string>
-    <string name="whats_new">"Sửa lỗi bảo mật và một số lỗi khi gõ.\n\n• Những gì bạn sao chép trong ô mật khẩu, trong cửa sổ ẩn danh hay trên màn hình khóa không còn vào lịch sử bảng nhớ tạm, kể cả khi bàn phím đang ẩn.\n• Phím xóa không còn tự chạy đến khi mất hết chữ.\n• Từ đã học không còn bị mất khi bạn gõ nhanh rồi thoát, và không còn làm sập bàn phím.\n• Gõ câu tiếng Anh trên bàn phím tiếng Việt không còn bị đổi thành tên có dấu."</string>
+    <string name="whats_new" formatted="false">"Nhấn giữ phím số và ký tự để hiện ký tự thay thế.\n\n• Giữ - để gõ _, –, — và •; giữ 0 để gõ ° (kể cả trên hàng số).\n• Giữ ” hoặc ’ để gõ nháy thẳng \", \', ` và các dấu ngoặc kép/đơn; giữ €, $, £ hoặc ¥ để chọn tiền tệ khác, gồm cả ₫.\n• Giữ . để gõ … (hoặc .com, .vn, .net, .org, .edu trong ô email), ? ra ¿, ! ra ¡, &amp; ra §, % ra ‰, và các phím toán ra ×, ±, ≠, ≈, ≤, ≥.\n• Chọn dấu \' thẳng từ phím ’ tự quay về bảng chữ cái giống phím ’."</string>
     <string name="whats_new_in">"Có gì mới trong %1$s"</string>
     <string name="secret_save">"Lưu"</string>
     <string name="secret_change">"Đổi"</string>

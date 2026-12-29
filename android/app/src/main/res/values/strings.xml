@@ -174,7 +174,7 @@
     <string name="update_failed">"Try again later"</string>
     <string name="update_offline">"No connection to GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new">"Security and bug fixes.\n\n• What you copy in a password field, in a private window or over the lock screen stays out of the clipboard history, also while the keyboard is hidden.\n• Backspace no longer goes on by itself until all text is gone.\n• Learned words are no longer lost when you type and leave quickly, and can no longer crash the keyboard.\n• English sentences on the Vietnamese keyboard no longer turn into names with marks."</string>
+    <string name="whats_new" formatted="false">"Long-press popups for symbols and digits.\n\n• Hold - for _, –, — and •, and hold 0 for ° (also on the number row).\n• Hold ” or ’ for straight quotes \", \', ` and directional quotes, and hold €, $, £ or ¥ for other currencies including ₫.\n• Hold . for … (or .com, .vn, .net, .org, .edu in email fields), ? for ¿, ! for ¡, &amp; for §, % for ‰, and math keys for ×, ±, ≠, ≈, ≤, ≥.\n• Choosing a straight \' from ’ returns to letters, just like ’."</string>
     <string name="whats_new_in">"New in %1$s"</string>
     <string name="secret_save">"Save"</string>
     <string name="secret_change">"Change"</string>
