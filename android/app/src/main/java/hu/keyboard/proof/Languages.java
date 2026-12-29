@@ -79,25 +79,30 @@ public final class Languages {
     }
 
     /**
-     * The labels of the callout over a held key, from left to right.
+     * The labels of the callout over a held key, from left to right. Letters keep the key itself first;
+     * digits, currencies and punctuation list only their alternates so holding and lifting types the first one.
      *
-     * @param opensRight whether the key itself comes first; it is last where the callout opens to the left
+     * @param opensRight whether the default choice comes first; it is last where the callout opens to the left
      */
     public List<String> popupLabels(String key, boolean opensRight) {
       List<String> labels = new ArrayList<>();
-      labels.add(key);
-      String offered = alternates(key);
-      if (offered != null)
-        for (int i = 0; i < offered.length(); i++) labels.add(offered.substring(i, i + 1));
+      String accented = key == null ? null : accentMap().get(key);
+      if (accented != null) {
+        labels.add(key);
+        for (int i = 0; i < accented.length(); i++) labels.add(accented.substring(i, i + 1));
+      } else {
+        String offered = symbolAlternates(key);
+        if (offered != null)
+          for (int i = 0; i < offered.length(); i++) labels.add(offered.substring(i, i + 1));
+        else if (key != null) labels.add(key);
+      }
       if (!opensRight) Collections.reverse(labels);
       return labels;
     }
 
-    /** The period and domain suffixes over a held address-bar period, from left to right. */
+    /** The domain suffixes over a held address-bar period, from left to right. */
     public List<String> domainLabels(boolean opensRight) {
-      List<String> labels = new ArrayList<>();
-      labels.add(".");
-      labels.addAll(domains);
+      List<String> labels = new ArrayList<>(domains);
       if (!opensRight) Collections.reverse(labels);
       return labels;
     }
@@ -105,7 +110,11 @@ public final class Languages {
     private String alternates(String key) {
       if (key == null || key.isEmpty()) return null;
       String accented = accentMap().get(key);
-      if (accented != null) return accented;
+      return accented != null ? accented : symbolAlternates(key);
+    }
+
+    private String symbolAlternates(String key) {
+      if (key == null || key.isEmpty()) return null;
       if (key.length() == 1 && currencies.contains(key)) return currencies.replace(key, "");
       return SYMBOLS.get(key);
     }

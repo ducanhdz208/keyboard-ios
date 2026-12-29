@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.3 — 2026-12-29
+
+- **Holding a symbol or digit now selects its first alternate right away,** without repeating the key itself in the popup: holding `-` opens `_ – — •` with `_` pre-selected so releasing types `_` immediately (and the same for `0` → `°`, `/` → `\`, `”` → `"`, `’` → `'`, `€` → `₫`/`$`, `.` → `…`/`.com`, `?` → `¿`, `!` → `¡`, `=` → `≠`, etc.).
+
 ## 1.8.2 — 2026-12-29
 
 - **Holding symbols and digits now opens their alternates,** just like letters: `-` offers `_`, `–`, `—` and `•` (and `_` offers `-`, `–`, `—`, `•`), `0` offers `°` (also on the optional number row), `/` and `\` switch to each other, `(` and `)` offer brackets, `”` and `’` offer straight `"`, `'`, `` ` `` and directional quotes, `€`/`$`/`£`/`¥` offer other currencies (including `₫`), `.` offers `…` (and `.com`, `.vn`, `.net`, `.org`, `.edu` in email fields), `?` and `!` offer `¿` and `¡`, `&` offers `§`, `%` offers `‰`, and `*`, `+`, `=`, `<`, `>` offer `×`, `±`, `≠`, `≈`, `≤`, `≥`. English `L` also offers `Ł`. Choosing a straight `'` from `’` returns to the letters, like `’`.

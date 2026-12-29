@@ -510,12 +510,12 @@ public final class KeyboardProofView extends View {
     /** Over the top row this height ends right under the strip's upper edge. */
     static final float HEIGHT = 126, PAD = 10, RADIUS = 44;
 
-    static Accents over(Key key, List<String> labels) {
-      int own = Math.max(0, labels.indexOf(key.label)), many = labels.size();
+    static Accents over(Key key, List<String> labels, boolean opensRight) {
+      int many = labels.size(), own = opensRight ? 0 : many - 1;
       boolean wide = false;
       for (String label : labels) if (label.length() > 1) wide = true;
       float cell = Math.min(wide ? 148 : 98, (W - 40 - 2 * PAD) / many), width = 2 * PAD + many * cell;
-      // The key's own label stands right over the key, unless the row would leave the screen.
+      // The default choice stands right over the key, unless the row would leave the screen.
       float left = Math.max(20, Math.min(key.rect.centerX() - PAD - (own + 0.5f) * cell, W - 20 - width));
       float bottom = key.rect.top - 4, top = bottom - HEIGHT;
       List<Key> cells = new ArrayList<>();
@@ -1827,10 +1827,9 @@ public final class KeyboardProofView extends View {
   }
 
   /** What holding this key offers, from left to right, or null when the key has no popup. */
-  private List<String> popupLabels(Key key) {
+  private List<String> popupLabels(Key key, boolean opensRight) {
     if (page.equals("numpad")) return null;
     Languages.Language language = settings.current();
-    boolean opensRight = key.rect.centerX() < W / 2;
     if (page.equals("letters") && addressKeys && !privateEditor && key.label.equals("."))
       return language.domainLabels(opensRight);
     return language.hasPopup(key.label) ? language.popupLabels(key.label, opensRight) : null;
@@ -1838,13 +1837,14 @@ public final class KeyboardProofView extends View {
 
   /** Opens the alternates of a key, if it has some, once it has been held for long enough. */
   private void awaitAccents(Key key) {
-    List<String> labels = popupLabels(key);
+    boolean opensRight = key.rect.centerX() < W / 2;
+    List<String> labels = popupLabels(key, opensRight);
     if (labels == null) return;
     handler.postDelayed(
         () -> {
           if (pressed != key) return;
           // They open towards the middle of the screen.
-          accents = Accents.over(key, labels);
+          accents = Accents.over(key, labels, opensRight);
           chosen = accents.own;
           pill.snap(chosen);
           longPressed = true;

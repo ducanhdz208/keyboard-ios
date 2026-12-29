@@ -1056,7 +1056,7 @@ public class KeyboardRenderingTest {
     });
   }
 
-  /** Holding a sign or digit offers its alternates, and a straight apostrophe brings the letters back too. */
+  /** Holding a sign or digit pre-selects its first alternate without repeating the key itself. */
   @Test
   public void symbolsAndNumbersOpenPopupsWhenHeld() {
     Board[] made = {null};
@@ -1069,19 +1069,27 @@ public class KeyboardRenderingTest {
     SystemClock.sleep(600);
     onMain(() -> {
       assertEquals("popup true", board.out());
-      board.send(MotionEvent.ACTION_MOVE, board.at(177, 1956)); // _
+      board.draw();
+      board.send(MotionEvent.ACTION_UP, board.at(68, 1956)); // hold & release -> _
+      assertEquals("_popup false", board.out());
+
+      board.send(MotionEvent.ACTION_DOWN, board.at(68, 1956)); // - again, slide to –
+    });
+    SystemClock.sleep(600);
+    onMain(() -> {
+      assertEquals("popup true", board.out());
+      board.send(MotionEvent.ACTION_MOVE, board.at(177, 1956)); // –
       board.draw();
       board.send(MotionEvent.ACTION_UP, board.at(177, 1956));
-      assertEquals("_popup false", board.out());
+      assertEquals("–popup false", board.out());
 
       board.send(MotionEvent.ACTION_DOWN, board.at(1111, 1794)); // 0
     });
     SystemClock.sleep(600);
     onMain(() -> {
       assertEquals("popup true", board.out());
-      board.send(MotionEvent.ACTION_MOVE, board.at(1002, 1794)); // °
       board.draw();
-      board.send(MotionEvent.ACTION_UP, board.at(1002, 1794));
+      board.send(MotionEvent.ACTION_UP, board.at(1111, 1794)); // hold & release -> °
       assertEquals("°popup false", board.out());
 
       board.send(MotionEvent.ACTION_DOWN, board.at(1111, 1956)); // ”
@@ -1089,9 +1097,8 @@ public class KeyboardRenderingTest {
     SystemClock.sleep(600);
     onMain(() -> {
       assertEquals("popup true", board.out());
-      board.send(MotionEvent.ACTION_MOVE, board.at(1002, 1956)); // "
       board.draw();
-      board.send(MotionEvent.ACTION_UP, board.at(1002, 1956));
+      board.send(MotionEvent.ACTION_UP, board.at(1111, 1956)); // hold & release -> "
       assertEquals("\"popup false", board.out());
 
       board.settings.prefs.edit().putString("language", "vi").commit();
@@ -1101,9 +1108,8 @@ public class KeyboardRenderingTest {
     SystemClock.sleep(600);
     onMain(() -> {
       assertEquals("popup true", board.out());
-      board.send(MotionEvent.ACTION_MOVE, board.at(667, 1956)); // ₫
       board.draw();
-      board.send(MotionEvent.ACTION_UP, board.at(667, 1956));
+      board.send(MotionEvent.ACTION_UP, board.at(763, 1956)); // hold & release -> ₫
       assertEquals("₫popup false", board.out());
       board.settings.prefs.edit().putString("language", "en").commit();
       board.draw();
@@ -1113,9 +1119,8 @@ public class KeyboardRenderingTest {
     SystemClock.sleep(600);
     onMain(() -> {
       assertEquals("popup true", board.out());
-      board.send(MotionEvent.ACTION_MOVE, board.at(816, 2118)); // '
       board.draw();
-      board.send(MotionEvent.ACTION_UP, board.at(816, 2118));
+      board.send(MotionEvent.ACTION_UP, board.at(914, 2118)); // hold & release -> '
       assertEquals("'popup false", board.out());
       // Straight apostrophe returns to letters, like the curly one.
       board.send(MotionEvent.ACTION_DOWN, board.at(E[0], E[1]));
@@ -1128,9 +1133,8 @@ public class KeyboardRenderingTest {
     SystemClock.sleep(600);
     onMain(() -> {
       assertEquals("popup true", board.out());
-      board.send(MotionEvent.ACTION_MOVE, board.at(1002, 1794)); // ≠
       board.draw();
-      board.send(MotionEvent.ACTION_UP, board.at(1002, 1794));
+      board.send(MotionEvent.ACTION_UP, board.at(1111, 1794)); // hold & release -> ≠
       assertEquals("≠popup false", board.out());
 
       // Email address bar offers domain suffixes on '.', passwords do not.
@@ -1142,9 +1146,8 @@ public class KeyboardRenderingTest {
     SystemClock.sleep(600);
     onMain(() -> {
       assertEquals("popup true", board.out());
-      board.send(MotionEvent.ACTION_MOVE, board.at(672, 2280)); // .com
       board.draw();
-      board.send(MotionEvent.ACTION_UP, board.at(672, 2280));
+      board.send(MotionEvent.ACTION_UP, board.at(820, 2280)); // hold & release -> .com
       assertEquals(".compopup false", board.out());
 
       board.view.startEditor(false, false, true, "", false);
@@ -1155,9 +1158,8 @@ public class KeyboardRenderingTest {
     SystemClock.sleep(600);
     onMain(() -> {
       assertEquals("popup true", board.out());
-      board.send(MotionEvent.ACTION_MOVE, board.at(722, 2280)); // … instead of .com
       board.draw();
-      board.send(MotionEvent.ACTION_UP, board.at(722, 2280));
+      board.send(MotionEvent.ACTION_UP, board.at(820, 2280)); // hold & release -> … instead of .com
       assertEquals("…popup false", board.out());
 
       // Optional number row above letters also offers ° on 0.
@@ -1179,9 +1181,8 @@ public class KeyboardRenderingTest {
           KeyboardLayoutMetrics.boardPixels(board.width, 2400, board.settings, false)
               / KeyboardProofView.boardUnits(board.settings, false);
       float y0 = board.view.getHeight() - (KeyboardProofView.boardBottom(false) - 1648f) * tallUnit;
-      board.send(MotionEvent.ACTION_MOVE, new float[] {1002f * board.width / 1179f, y0});
       board.draw();
-      board.send(MotionEvent.ACTION_UP, new float[] {1002f * board.width / 1179f, y0});
+      board.send(MotionEvent.ACTION_UP, new float[] {1111f * board.width / 1179f, y0}); // hold & release -> °
       assertEquals("°popup false", board.out());
 
       // Numpad stays plain and opens no popups.
