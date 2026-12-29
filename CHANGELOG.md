@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Smoother keyboard opening:** Reuses the keyboard view in place when opening letters, caches the window blur/outline state, avoids duplicate strip refreshes and window theme passes in `onStartInputView`, and hides the Android 15+ caption bar once per window session to stop the opening stutter and jump.
+
 ## 1.8.3 — 2026-12-29
 
 - **Holding a symbol or digit now selects its first alternate right away,** without repeating the key itself in the popup: holding `-` opens `_ – — •` with `_` pre-selected so releasing types `_` immediately (and the same for `0` → `°`, `/` → `\`, `”` → `"`, `’` → `'`, `€` → `₫`/`$`, `.` → `…`/`.com`, `?` → `¿`, `!` → `¡`, `=` → `≠`, etc.).

@@ -112,6 +112,11 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   private String forgetfulApp;
   /** Whether a field is open and the keyboard on the screen. */
   private boolean inputViewActive;
+  /** Whether Android's caption bar was already hidden for this window session. */
+  private boolean imeBarHidden;
+  /** Cached window theme signature so unchanged opens skip a surface re-layout. */
+  private int lastThemeKey;
+  private boolean hasThemeKey;
   /** When a space was typed that nothing has followed yet, and how soon a second one makes a full stop of it. */
   private long lastSpace;
   private static final long DOUBLE_SPACE_MS = 700;
@@ -433,10 +438,13 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     locked = isLocked();
     searching = false;
     syncComposition(info);
-    applyWindowTheme();
+    recordClipboard();
     hideSystemImeBar();
-    if (root != null && !(restarting && goOn(info))) showLetters(true);
-    clipChanged();
+    if (root != null && !(restarting && goOn(info))) {
+      showLetters(true);
+    } else {
+      applyWindowTheme();
+    }
     watchLock();
     // Back from the question about the microphone: go on with what the user wanted.
     if (MicPermissionActivity.justAllowed())
@@ -469,17 +477,26 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     hideSystemImeBar();
   }
 
+  @Override
+  public void onWindowHidden() {
+    imeBarHidden = false;
+    super.onWindowHidden();
+  }
+
   /**
    * Since Android 15 the phone draws its own back and keyboard-switch buttons over the bottom of the
    * keyboard, exactly where the globe and the microphone sit (iOS has no such buttons). Tapping the
    * microphone switched keyboards. The IME may hide that bar (captionBar insets);
-   * Android brings it back with the window, so it is hidden each time.
+   * Android brings it back with the window, so it is hidden once per window session.
    */
   private void hideSystemImeBar() {
-    if (android.os.Build.VERSION.SDK_INT < 35) return;
+    if (android.os.Build.VERSION.SDK_INT < 35 || imeBarHidden) return;
     Window window = getWindow().getWindow();
     WindowInsetsController bars = window == null ? null : window.getInsetsController();
-    if (bars != null) bars.hide(WindowInsets.Type.captionBar());
+    if (bars != null) {
+      bars.hide(WindowInsets.Type.captionBar());
+      imeBarHidden = true;
+    }
   }
 
   @Override
@@ -1000,23 +1017,33 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     final int radius =
         KeyboardLayoutMetrics.surfaceRadiusPixels(
             width(), boardHeight(), settings.enabled("number_row", false), compactLandscape());
-    window.setBackgroundDrawable(
-        new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT) {
-          @Override
-          public void getOutline(android.graphics.Outline outline) {
-            android.graphics.Rect b = getBounds();
-            outline.setRoundRect(b.left, b.top, b.right, b.bottom + radius, radius);
-          }
-        });
-    float density = getResources().getDisplayMetrics().density;
-    // Liquid Glass blurs a little less so the colours behind the board read through.
-    int blurDp = settings.liquidGlass() ? 30 : 36;
-    window.setBackgroundBlurRadius(blur ? Math.round(blurDp * density) : 0);
-    if (keyboard != null) keyboard.setBlurred(blur);
     boolean dark = settings.dark(getResources());
+    boolean liquid = settings.liquidGlass();
+    int themeKey =
+        ((blur ? 1 : 0) << 24)
+            | ((dark ? 1 : 0) << 25)
+            | ((liquid ? 1 : 0) << 26)
+            | (radius & 0x00FFFFFF);
+    if (!hasThemeKey || themeKey != lastThemeKey) {
+      hasThemeKey = true;
+      lastThemeKey = themeKey;
+      window.setBackgroundDrawable(
+          new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT) {
+            @Override
+            public void getOutline(android.graphics.Outline outline) {
+              android.graphics.Rect b = getBounds();
+              outline.setRoundRect(b.left, b.top, b.right, b.bottom + radius, radius);
+            }
+          });
+      float density = getResources().getDisplayMetrics().density;
+      // Liquid Glass blurs a little less so the colours behind the board read through.
+      int blurDp = liquid ? 30 : 36;
+      window.setBackgroundBlurRadius(blur ? Math.round(blurDp * density) : 0);
+    }
+    if (keyboard != null) keyboard.setBlurred(blur);
     if (root != null)
       root.setFoot(
-          KeyboardProofView.footColor(KeyboardProofView.boardTint(dark, blur && settings.liquidGlass(), blur), dark));
+          KeyboardProofView.footColor(KeyboardProofView.boardTint(dark, blur && liquid, blur), dark));
   }
 
   private int width() {
@@ -1094,25 +1121,41 @@ public final class KeyboardService extends InputMethodService implements Keyboar
    */
   private void showLetters(boolean reset) {
     if (root == null) return;
-    root.removeAllViews();
-    searchPanel = null;
-    if (searching) {
-      searchPanel = new EmojiSearchPanel(this, settings, this::showEmoji, () -> {
-        query.clear();
-        showEmoji();
-      }, this::takeFound);
-      root.addView(searchPanel, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-      updateEmojiResults();
-    }
-    if (keyboard == null) {
-      keyboard = new KeyboardProofView(this);
-      keyboard.setOutput(this);
-    } else if (keyboard.getParent() instanceof ViewGroup earlier) earlier.removeView(keyboard);
-    keyboard.setSuggestionStrip(stripEnabled());
+    boolean reuse =
+        !searching
+            && keyboard != null
+            && keyboard.getParent() == root
+            && root.getChildCount() == 1;
     int height = boardHeight();
+    if (!reuse) {
+      root.removeAllViews();
+      searchPanel = null;
+      if (searching) {
+        searchPanel = new EmojiSearchPanel(this, settings, this::showEmoji, () -> {
+          query.clear();
+          showEmoji();
+        }, this::takeFound);
+        root.addView(searchPanel, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        updateEmojiResults();
+      }
+      if (keyboard == null) {
+        keyboard = new KeyboardProofView(this);
+        keyboard.setOutput(this);
+      } else if (keyboard.getParent() instanceof ViewGroup earlier) earlier.removeView(keyboard);
+    }
+    keyboard.setSuggestionStrip(stripEnabled());
     keyboard.setImeBoardPixels(height, compactLandscape());
     memory.attach(keyboard, compactLandscape());
-    root.addView(keyboard, new LinearLayout.LayoutParams(-1, height + extraHeight(height)));
+    int wanted = height + extraHeight(height);
+    if (reuse) {
+      ViewGroup.LayoutParams lp = keyboard.getLayoutParams();
+      if (lp.height != wanted) {
+        lp.height = wanted;
+        keyboard.setLayoutParams(lp);
+      }
+    } else {
+      root.addView(keyboard, new LinearLayout.LayoutParams(-1, wanted));
+    }
     applyWindowTheme();
     if (reset) {
       EditorInfo info = getCurrentInputEditorInfo();
