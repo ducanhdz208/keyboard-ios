@@ -47,7 +47,7 @@
     <string name="score_undone">"Corrections annulées"</string>
     <string name="score_words">"Mots"</string>
     <string name="score_note">"Moins d’effacements, moins d’erreurs. Seuls les chiffres sont conservés."</string>
-    <string name="speech_recognition">"Sans clé ni connexion"</string>
+    <string name="speech_recognition">"Sans clé ou sans connexion"</string>
     <string name="microphone_dictation">"Activer la dictée"</string>
     <string name="microphone_permission">"Accès au microphone"</string>
     <string name="grant">"Autoriser"</string>

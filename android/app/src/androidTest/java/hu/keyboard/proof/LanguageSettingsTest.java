@@ -102,7 +102,8 @@ public final class LanguageSettingsTest {
           .putString("layout_en", "AZERTY").commit();
       assertEquals(language, settings.language());
       List<String> valid = Languages.ALL.stream().map(Languages.Language::code)
-          .filter(code -> List.of(language, "vi", "de").contains(code)).toList();
+          .filter(code -> List.of(language, "vi", "de").contains(code))
+          .collect(java.util.stream.Collectors.toList());
       assertEquals("Drops the unknown code, keeps German", valid, settings.languages());
       settings.setLanguages(Arrays.asList("vi", "en", "vi", "unsupported"));
       assertEquals("The cycle follows the order Settings shows", List.of("en", "vi"), settings.languages());
