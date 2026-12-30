@@ -4,6 +4,11 @@
     <string name="ime_name" translatable="false">Keyboard iOS</string>
     <string name="language_en" translatable="false">English</string>
     <string name="language_vi" translatable="false">Tiếng Việt</string>
+    <string name="language_es" translatable="false">Español</string>
+    <string name="language_fr" translatable="false">Français</string>
+    <string name="language_de" translatable="false">Deutsch</string>
+    <string name="language_pt" translatable="false">Português</string>
+    <string name="language_it" translatable="false">Italiano</string>
     <string name="back_settings">"Back to settings"</string>
     <string name="settings">"Settings"</string>
     <string name="try_keyboard">"Try the keyboard"</string>

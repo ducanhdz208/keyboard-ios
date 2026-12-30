@@ -785,6 +785,7 @@ public final class KeyboardProofView extends View {
   private static final Map<String, List<String>> ROWS =
       Map.of(
           "QWERTY", List.of("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"),
+          "QWERTY-Ñ", List.of("QWERTYUIOP", "ASDFGHJKLÑ", "ZXCVBNM"),
           "QWERTZ", List.of("QWERTZUIOP", "ASDFGHJKL", "YXCVBNM"),
           "AZERTY", List.of("AZERTYUIOP", "QSDFGHJKLM", "WXCVBN'"));
 

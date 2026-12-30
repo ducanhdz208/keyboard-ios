@@ -148,7 +148,47 @@ public final class Languages {
               List.of("QWERTY"),
               "A ĂÂÁÀẢÃẠ|E ÊÉÈẺẼẸ|I ÍÌỈĨỊ|O ÔƠÓÒỎÕỌ|U ƯÚÙỦŨỤ|Y ÝỲỶỸỴ|D Đ",
               "\u20AB$\u20AC\u00A3\u00A5\u20A9\u00A2\u20BD",
-              List.of(".com", ".vn", ".net", ".org", ".edu")));
+              List.of(".com", ".vn", ".net", ".org", ".edu")),
+          new Language(
+              "es",
+              "Español",
+              "es-ES",
+              List.of("QWERTY-Ñ", "QWERTY"),
+              "A ÁÀÂÄÆÃÅĀ|E ÉÈÊËĒĖĘ|I ÍÌÎÏĪĮ|O ÓÒÔÖŒØŌÕ|U ÚÜÙÛŪ|N ÑŃ|C ÇĆČ|S ßŚŠ|Y ŸÝ|Z ŽŹŻ",
+              "\u20AC$\u00A3\u00A5\u20A9\u00A2\u20BD\u20AB",
+              List.of(".com", ".es", ".net", ".org", ".edu")),
+          new Language(
+              "fr",
+              "Français",
+              "fr-FR",
+              List.of("AZERTY", "QWERTY", "QWERTZ"),
+              "A ÀÂÆÁÄÃÅĀ|E ÉÈÊËĒĖĘ|I ÎÏÍÌĪĮ|O ÔŒÖÒÓØŌÕ|U ÙÛÜÚŪ|C ÇĆČ|Y ŸÝ|N ÑŃ|S ßŚŠ",
+              "\u20AC$\u00A3\u00A5\u20A9\u00A2\u20BD\u20AB",
+              List.of(".com", ".fr", ".net", ".org", ".edu")),
+          new Language(
+              "de",
+              "Deutsch",
+              "de-DE",
+              List.of("QWERTZ", "QWERTY"),
+              "A ÄÀÁÂÆÃÅĀ|O ÖÔÒÓŒØŌÕ|U ÜÛÙÚŪ|S ßŚŠ|E ÈÉÊËĒĖĘ|I ÎÏÍĪĮÌ|C ÇĆČ|N ÑŃ|Y ŸÝ|Z ŽŹŻ",
+              "\u20AC$\u00A3\u00A5\u20A9\u00A2\u20BD\u20AB",
+              List.of(".com", ".de", ".net", ".org", ".edu")),
+          new Language(
+              "pt",
+              "Português",
+              "pt-BR",
+              List.of("QWERTY", "QWERTZ", "AZERTY"),
+              "A ÁÀÂÃÄÆÅĀ|E ÉÊÈËĒĖĘ|I ÍÌÎÏĪĮ|O ÓÔÕÒÖŒØŌ|U ÚÜÙÛŪ|C ÇĆČ|N ÑŃ|S ßŚŠ",
+              "$\u20AC\u00A3\u00A5\u20A9\u00A2\u20BD\u20AB",
+              List.of(".com", ".br", ".pt", ".net", ".org")),
+          new Language(
+              "it",
+              "Italiano",
+              "it-IT",
+              List.of("QWERTY", "QWERTZ", "AZERTY"),
+              "A ÀÁÂÄÆÃÅĀ|E ÈÉÊËĒĖĘ|I ÌÍÎÏĪĮ|O ÒÓÔÖŒØŌÕ|U ÙÚÛÜŪ|C ÇĆČ|N ÑŃ|S ßŚŠ",
+              "\u20AC$\u00A3\u00A5\u20A9\u00A2\u20BD\u20AB",
+              List.of(".com", ".it", ".net", ".org", ".edu")));
 
   private Languages() {}
 

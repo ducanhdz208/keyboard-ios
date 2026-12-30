@@ -137,13 +137,23 @@ public final class KeyboardSettings {
   /** The language that Android has on file for this keyboard, as far as it is known. */
   private static final String ANDROID_LANGUAGE = "android_language";
 
-  /** Typing languages before the user changes the list: English and Vietnamese. */
-  static final String DEFAULT_LANGUAGES = "en,vi";
+  /** Default globe-cycle languages on a fresh install for the given phone language. */
+  static String defaultLanguagesFor(String phoneLanguage) {
+    if (phoneLanguage != null && !phoneLanguage.equals("en") && Languages.get(phoneLanguage) != null)
+      return "en," + phoneLanguage;
+    return "en";
+  }
 
   /** Languages the globe cycles through, in the order Settings lists them; always includes the active one. */
   public List<String> languages() {
-    List<String> chosen = List.of(text("languages", DEFAULT_LANGUAGES).split(","));
+    String stored = text("languages", null);
     String active = language();
+    return resolveLanguages(stored, active, stored != null ? null : fallbackLanguage());
+  }
+
+  static List<String> resolveLanguages(String stored, String active, String phoneLanguage) {
+    String raw = stored != null ? stored : defaultLanguagesFor(phoneLanguage);
+    List<String> chosen = List.of(raw.split(","));
     List<String> result = new ArrayList<>();
     for (Languages.Language language : Languages.ALL)
       if (chosen.contains(language.code()) || language.code().equals(active)) result.add(language.code());
@@ -213,6 +223,6 @@ public final class KeyboardSettings {
   }
 
   public boolean qwerty() {
-    return layout().equals("QWERTY");
+    return layout().startsWith("QWERTY");
   }
 }

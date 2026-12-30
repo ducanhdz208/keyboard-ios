@@ -1049,11 +1049,15 @@ public final class SettingsActivity extends Activity {
 
   /** What is new in the version to update to, or in this one. */
   private void news(boolean coming) {
-    boolean vietnamese = getResources().getConfiguration().getLocales().get(0).getLanguage().equals("vi");
-    String text =
-        coming
-            ? updates.news(getString(vietnamese ? R.string.language_vi : R.string.language_en))
-            : getString(R.string.whats_new);
+    Languages.Language locale =
+        Languages.forLocale(getResources().getConfiguration().getLocales().get(0).toLanguageTag());
+    String text;
+    if (coming) {
+      text = locale == null ? "" : updates.news(locale.name());
+      if (text.isEmpty()) text = updates.news(getString(R.string.language_en));
+    } else {
+      text = getString(R.string.whats_new);
+    }
     if (text.isEmpty()) return;
     page.section(getString(R.string.whats_new_in, coming ? updates.version() : Updates.installed(this)));
     TextView news = ui.text(text, 15, ui.ink, ui.regular);
