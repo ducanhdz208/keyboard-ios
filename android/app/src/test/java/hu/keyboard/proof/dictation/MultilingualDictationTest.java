@@ -39,6 +39,32 @@ public final class MultilingualDictationTest {
   }
 
   @Test
+  public void commaNamesCanBeOrdinaryWords() {
+    for (String[] example : new String[][] {
+        {"es-ES", "El paciente está en coma"},
+        {"es-ES", "Espero que coma bien"},
+        {"es-ES", "No coma eso"},
+        {"fr-FR", "Il manque une virgule"},
+        {"de-DE", "Das Komma fehlt"},
+        {"pt-BR", "Falta uma vírgula"},
+        {"it-IT", "Manca una virgola"}
+    }) {
+      String tag = example[0], words = example[1];
+      assertEquals(words, phone(tag, words));
+      LiveTranscript transcript = new LiveTranscript(word -> false, tag);
+      transcript.hear(words);
+      transcript.settle(words + ".");
+      assertEquals(words, transcript.text());
+    }
+    assertEquals("No, gracias", phone("es-ES", "No {coma} gracias"));
+    assertEquals("No, gracias", phone("es-ES", "No signo de coma gracias"));
+    LiveTranscript transcript = new LiveTranscript(word -> false, "es-ES");
+    transcript.hear("No coma gracias");
+    transcript.settle("No, gracias.");
+    assertEquals("No, gracias", transcript.text());
+  }
+
+  @Test
   public void liveRevisionsKeepTheLocalizedMark() {
     LiveTranscript transcript = new LiveTranscript(word -> false, "fr-FR");
     transcript.hear("Salut {virgule}");

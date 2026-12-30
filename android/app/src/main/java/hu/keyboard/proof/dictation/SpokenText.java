@@ -54,14 +54,15 @@ final class SpokenText {
   private static final class Punctuation {
     final Map<String, Command> commands = new HashMap<>();
     final Map<String, String> named = new HashMap<>();
-    final Set<String> takeAway, before, lines, beginnings;
+    final Set<String> takeAway, before, lines, beginnings, literalCommaAfter;
     int longest;
 
-    Punctuation(String takeAway, String before, String lines, String beginnings) {
+    Punctuation(String takeAway, String before, String lines, String beginnings, String literalCommaAfter) {
       this.takeAway = Set.of(takeAway.split(" "));
       this.before = Set.of(before.split(" "));
       this.lines = Set.of(lines.split(" "));
       this.beginnings = Set.of(beginnings.split(" "));
+      this.literalCommaAfter = Set.of(literalCommaAfter.split(" "));
     }
 
     Punctuation add(String mark, boolean sure, String... names) {
@@ -77,7 +78,7 @@ final class SpokenText {
   private static final Punctuation EN_VI = new Punctuation(
       "bỏ xóa xoá bớt delete remove the",
       "nước đồ đang giáo khảo a the long short first second third last trial",
-      "xuống new next dòng đoạn", "")
+      "xuống new next dòng đoạn", "", "")
       .add(",", true, "phẩy", "dấu phẩy", "comma")
       .add(".", true, "dấu chấm", "full stop")
       .add(".", false, "chấm", "period")
@@ -97,8 +98,9 @@ final class SpokenText {
 
   private static final Map<String, Punctuation> LOCALIZED = Map.of(
       "es", new Punctuation("borra quita elimina", "un el este ese otro al cada en la una", "nueva nuevo salto",
-          "yo tú él ella nosotros usted el la los las un una que y pero entonces después no sí mañana")
-          .add(",", true, "coma").add(".", true, "punto y seguido", "punto final").add(".", false, "punto")
+          "yo tú él ella nosotros usted el la los las un una que y pero entonces después no sí mañana",
+          "en el la un una esa esta otra del de que no quien cuando aunque")
+          .add(",", true, "coma", "signo de coma").add(".", true, "punto y seguido", "punto final").add(".", false, "punto")
           .add("?", true, "signo de interrogación", "interrogación")
           .add("!", true, "signo de exclamación", "signo de admiración")
           .add(":", true, "dos puntos").add(";", true, "punto y coma").add("…", true, "puntos suspensivos")
@@ -106,7 +108,8 @@ final class SpokenText {
           .add("(", true, "abre paréntesis", "abrir paréntesis").add(")", true, "cierra paréntesis", "cerrar paréntesis")
           .add("“", true, "abre comillas", "abrir comillas").add("”", true, "cierra comillas", "cerrar comillas"),
       "fr", new Punctuation("supprime retire efface", "un le ce du au en des dernier", "nouvelle nouveau retour",
-          "je tu il elle nous vous ils elles le la les un une et mais donc alors ensuite pas non oui demain")
+          "je tu il elle nous vous ils elles le la les un une et mais donc alors ensuite pas non oui demain",
+          "une la cette aucune chaque sans")
           .add(",", true, "virgule").add(".", true, "point final").add(".", false, "point")
           .add("?", true, "point d'interrogation").add("!", true, "point d'exclamation")
           .add(":", true, "deux points", "double point").add(";", true, "point virgule", "point-virgule")
@@ -115,7 +118,8 @@ final class SpokenText {
           .add("(", true, "ouvrez la parenthèse", "ouvrir parenthèse").add(")", true, "fermez la parenthèse", "fermer parenthèse")
           .add("“", true, "ouvrez les guillemets", "ouvrir les guillemets").add("”", true, "fermez les guillemets", "fermer les guillemets"),
       "de", new Punctuation("lösche entferne streiche", "ein einen der den dem diesem anderen",
-          "neue neuer nächster", "ich du er sie es wir ihr der die das ein eine und aber dann danach nein ja")
+          "neue neuer nächster", "ich du er sie es wir ihr der die das ein eine und aber dann danach nein ja",
+          "das dem ein einem kein keinem dieses jedem ohne")
           .add(",", true, "komma").add(".", true, "satzpunkt").add(".", false, "punkt")
           .add("?", true, "fragezeichen").add("!", true, "ausrufezeichen")
           .add(":", true, "doppelpunkt").add(";", true, "semikolon", "strichpunkt")
@@ -125,7 +129,8 @@ final class SpokenText {
           .add("“", true, "anführungszeichen auf", "anführungszeichen unten")
           .add("”", true, "anführungszeichen zu", "anführungszeichen oben"),
       "pt", new Punctuation("apague retire remova", "um o este esse outro ao cada no", "nova novo quebra",
-          "eu tu ele ela nós vocês eles elas o a os as um uma e mas então depois não sim amanhã")
+          "eu tu ele ela nós vocês eles elas o a os as um uma e mas então depois não sim amanhã",
+          "uma a essa esta nenhuma cada sem")
           .add(",", true, "vírgula").add(".", true, "ponto final").add(".", false, "ponto")
           .add("?", true, "ponto de interrogação").add("!", true, "ponto de exclamação")
           .add(":", true, "dois pontos").add(";", true, "ponto e vírgula").add("…", true, "reticências")
@@ -133,7 +138,8 @@ final class SpokenText {
           .add("(", true, "abre parênteses", "abrir parênteses").add(")", true, "fecha parênteses", "fechar parênteses")
           .add("“", true, "abre aspas", "abrir aspas").add("”", true, "fecha aspas", "fechar aspas"),
       "it", new Punctuation("togli cancella elimina", "un il al dal questo quel ogni altro sul", "nuova nuovo a",
-          "io tu lui lei noi voi loro il la lo gli le un una e ma allora poi non no sì domani")
+          "io tu lui lei noi voi loro il la lo gli le un una e ma allora poi non no sì domani",
+          "una la questa quella nessuna ogni senza")
           .add(",", true, "virgola").add(".", true, "punto fermo").add(".", false, "punto")
           .add("?", true, "punto interrogativo", "punto di domanda").add("!", true, "punto esclamativo")
           .add(":", true, "due punti").add(";", true, "punto e virgola").add("…", true, "puntini di sospensione")
@@ -222,7 +228,10 @@ final class SpokenText {
       }
       if (late) words.set(before - 1, new Heard(last(words).text(), spoken.size(), last(words).place()));
       for (int k = 0; k < length; k++) words.add(new Heard(keys.get(i + k), spoken.size(), places.get(i + k)));
-      boolean sure = marked || command.sure() || meant(words, before, keys.get(i + length - 1), next);
+      // The model may settle an ambiguous "coma" as a comma, or keep it as part of a sentence.
+      boolean literalComma = length == 1 && command.mark().equals(",") && before > 0
+          && punctuation.literalCommaAfter.contains(words.get(before - 1).key());
+      boolean sure = marked || (!literalComma && (command.sure() || meant(words, before, keys.get(i + length - 1), next)));
       spoken.add(new Spoken(command.mark(), sure, late ? before - 1 : before, words.size()));
       i += marked ? length + 1 : length;
     }
@@ -620,7 +629,7 @@ final class SpokenText {
     boolean starts = true;
     for (int w = 0; w < words.size(); w++) {
       Spoken one = words.get(w).command() < 0 ? null : spoken.get(words.get(w).command());
-      boolean mark = one != null && (one.sure || (done && one.to == words.size() && one.from > 1));
+      boolean mark = one != null && (one.sure || (punctuation == EN_VI && done && one.to == words.size() && one.from > 1));
       Written word = Written.of(words.get(w).text());
       if (mark) {
         if (w == one.from) order.add(one);
