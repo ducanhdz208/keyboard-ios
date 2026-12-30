@@ -4,7 +4,7 @@
 
 It holds the same fields as GitHub's API, which answers one internet address only 60 times an hour. People on
 one mobile network or VPN share that; a file of the release has no such limit.
-Usage: tools/update_file.py <version> <apk>
+Usage: tools/update_file.py <version> <apk> [tag of the release that has the APK, if it is not that of the version]
 """
 from pathlib import Path
 import hashlib
@@ -13,6 +13,7 @@ import subprocess
 import sys
 
 version, apk = sys.argv[1], Path(sys.argv[2])
+release = sys.argv[3] if len(sys.argv) > 3 else f'v{version}'
 name = f'Keyboard-iOS-{version}.apk'
 if apk.name != name:
     sys.exit(f'{apk.name} is not {name}')
@@ -23,7 +24,7 @@ print(json.dumps({
                            check=True, capture_output=True, text=True).stdout,
     'assets': [{
         'name': name,
-        'browser_download_url': f'https://github.com/ducanhdz208/keyboard-ios/releases/download/v{version}/{name}',
+        'browser_download_url': f'https://github.com/ducanhdz208/keyboard-ios/releases/download/{release}/{name}',
         'digest': 'sha256:' + hashlib.sha256(data).hexdigest(),
         'size': len(data),
     }],

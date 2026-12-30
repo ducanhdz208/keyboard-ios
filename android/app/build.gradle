@@ -52,6 +52,15 @@ android {
             versionNameSuffix '-beta.' + providers.gradleProperty('beta').getOrElse('0')
             if (signingPath == null) signingConfig signingConfigs.debug // Only to test how it updates itself.
         }
+        // The public beta with seven typing languages: an app next to the released one, so that neither replaces the
+        // other. It asks before it updates, like the released one; tools/multilingual.sh builds it.
+        multilingual {
+            initWith release
+            matchingFallbacks = ['release']
+            applicationIdSuffix '.multilingual'
+            versionNameSuffix '-beta.' + providers.gradleProperty('beta').getOrElse('0')
+            if (signingPath == null) signingConfig signingConfigs.debug // Only to try it.
+        }
         debug {
             // An app of its own next to the released one, unless -PupdateOriginal asks for its place.
             if (!providers.gradleProperty('updateOriginal').present) applicationIdSuffix '.debug'
@@ -75,9 +84,11 @@ android {
 }
 
 androidComponents {
-    onVariants(selector().withBuildType('beta')) { variant ->
-        def beta = providers.gradleProperty('beta').getOrElse('0').toInteger()
-        variant.outputs.each { it.versionCode.set(it.versionCode.get() * 1000 + beta) }
+    ['beta', 'multilingual'].each { type ->
+        onVariants(selector().withBuildType(type)) { variant ->
+            def beta = providers.gradleProperty('beta').getOrElse('0').toInteger()
+            variant.outputs.each { it.versionCode.set(it.versionCode.get() * 1000 + beta) }
+        }
     }
 }
 

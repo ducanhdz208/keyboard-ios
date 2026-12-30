@@ -28,7 +28,7 @@ is `io.github.ducanhdz208.keyboardios`. Android uses these identities to keep th
 | `hu.keyboard.proof.emoji` | `EmojiCatalog`, `EmojiIcon`, `EmojiQuery`, `EmojiResults`, `EmojiSearchPanel`, `EmojiStrip`, `EmojiWords`, `EmbeddedEmojiView`, `SearchField` |
 | `hu.keyboard.proof.clipboard` | `ClipboardHistory`, `ClipboardFile`, `ClipboardPanel`, `Envelope` |
 | `hu.keyboard.proof.ui` | `IosUi`, `IosPage`, `IosSheet`, `LiquidGlass`, `LiquidSlider`, `LiquidSwitch`, `LiquidTabs`, `GlassShaders` |
-| `hu.keyboard.proof.update` | `Updates`, release/beta `Channel`, and beta-only `BetaUpdates` |
+| `hu.keyboard.proof.update` | `Updates`, release, multilingual and developer beta `Channel`, and beta-only `BetaUpdates` |
 
 ## Runtime design
 

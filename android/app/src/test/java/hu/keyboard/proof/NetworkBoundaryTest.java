@@ -17,8 +17,8 @@ public final class NetworkBoundaryTest {
 
   @Test
   public void onlyDictationAndUpdatesUseTheNetwork() throws Exception {
-    // The released app is main with stable, the developer beta main with beta.
-    try (Stream<Path> files = Stream.of("main", "stable", "beta").flatMap(NetworkBoundaryTest::sources)) {
+    // The released app is main with stable, the developer beta main with beta, the public one main with multilingual.
+    try (Stream<Path> files = Stream.of("main", "stable", "beta", "multilingual").flatMap(NetworkBoundaryTest::sources)) {
       List<String> users =
           files.filter(file -> file.toString().endsWith(".java")).filter(NetworkBoundaryTest::usesNetwork)
               .map(file -> file.getFileName().toString()).sorted().collect(Collectors.toList());
@@ -40,6 +40,8 @@ public final class NetworkBoundaryTest {
     assertFalse(read(Path.of("src/main/AndroidManifest.xml")).contains("WITHOUT_USER_ACTION"));
     assertFalse(read(Path.of("src/stable/java/hu/keyboard/proof/update/Channel.java")).contains("Secret"));
     assertFalse(Files.exists(Path.of("src/stable/AndroidManifest.xml")));
+    assertFalse(read(Path.of("src/multilingual/AndroidManifest.xml")).contains("uses-permission"));
+    assertFalse(read(Path.of("src/multilingual/java/hu/keyboard/proof/update/Channel.java")).contains("Secret"));
   }
 
   private static boolean usesNetwork(Path file) {

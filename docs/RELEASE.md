@@ -39,6 +39,21 @@ one in the release notes.
    turns the earlier releases into drafts: only the newest APK can be downloaded, while tags and source
    stay public. `gh release edit v1.2.3 --draft=false` brings one back.
 
+## Multilingual beta
+
+**Keyboard iOS Multilingual** is a public beta with seven typing languages. It is an app of its own
+(`io.github.ducanhdz208.keyboardios.multilingual`), so it installs next to the released keyboard and has settings of its
+own. Commit, then build it with a number that goes up with every beta of a version:
+
+```bash
+tools/multilingual.sh /absolute/private/release.properties 1
+```
+
+It tests, builds and signs the APK and writes `release/update-multilingual.json`. Attach both to the GitHub release of the
+stable version, and push the commit with a tag such as `v1.9.0-beta.1`, as the license asks for the source. The app looks
+for its updates in the newest release, so attach the two files to every later release as well, built again with its tag as
+the third argument if the beta itself has not changed.
+
 ## Developer beta
 
 **Keyboard iOS Beta** is an app of its own (`io.github.ducanhdz208.keyboardios.beta`, graphite icon), so a

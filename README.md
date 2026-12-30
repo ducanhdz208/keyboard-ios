@@ -118,7 +118,8 @@ No time for marks? Turn on **Settings → Keyboard → Add marks** and `hom nay 
 
 ## Languages
 
-The five additional languages described here are in the development build. The latest public release has English and Vietnamese.
+The five additional languages described here are a beta: **Keyboard iOS Multilingual**, an app of its own that installs next to
+the stable **Keyboard iOS**, which has English and Vietnamese. Both are in the [latest release](https://github.com/ducanhdz208/keyboard-ios/releases/latest).
 
 Choose your typing languages, layout and interface language in **Settings → Languages and layout**.
 Tap the globe to cycle through your enabled typing languages. Each language remembers its layout.
@@ -151,7 +152,7 @@ For an English word that Telex would change, type the mark key twice: `didd` giv
 
 ## Install
 
-1. Download `Keyboard-iOS-1.8.3.apk` from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and open it. Android asks once whether your browser may install apps.
+1. Download `Keyboard-iOS-1.9.0.apk`, or `Keyboard-iOS-1.9.0-beta.1.apk` for the multilingual beta, from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and open it. Android asks once whether your browser may install apps.
 2. Open **Keyboard iOS**, tap the card at the top, and follow its two steps: enable the keyboard, then select it.
 
 It starts in Liquid Glass. If you prefer solid keys, choose Standard in **Settings → Keyboard → Theme &
