@@ -7,12 +7,14 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import org.junit.Test;
 import hu.keyboard.proof.keyboard.CompositionSession;
 
@@ -170,17 +172,20 @@ public final class LatinEngineTest {
             "ami\t3000000",
             "amie\t1000000",
             "cest\t5000000\tc'est",
+            "d\t8000000\td'\t!",
+            "dune\t5000000",
             "est\t6000000",
             "et\t6000000",
             "j\t5000000\tj'\t!",
             "l\t8000000\tl'\t!",
             "ordinateur\t2000000",
             "rouge\t4000000",
+            "un\t5000000",
             "vu\t3000000")
             + "\n";
-    // IDs: 4=ai, 5=ami, 6=amie, 7=c'est, 8=est, 9=et, 10=j', 11=l', 12=ordinateur, 13=rouge, 14=vu
+    // IDs: 4=ai, 5=ami, 6=amie, 7=c'est, 8=d', 9=dune, 10=est, 11=et, 12=j', 13=l', 14=ordinateur, 15=rouge, 16=un, 17=vu
     Phrases frPhrases =
-        phrases(0, 15, new int[][] {{11, 12, 1}, {11, 6, 1}, {6, 13, 1}});
+        phrases(0, 18, new int[][] {{13, 14, 1}, {13, 6, 1}, {6, 15, 1}, {8, 16, 1}, {10, 15, 1}});
     EnglishWords frWords =
         new EnglishWords(new ByteArrayInputStream(frTsv.getBytes(StandardCharsets.UTF_8)), frPhrases, fr);
     EnglishFixer frFixer = new EnglishFixer(frWords, frPhrases, flatLetters(), Mistakes.EMPTY, fr);
@@ -195,8 +200,8 @@ public final class LatinEngineTest {
     assertNull(frFixer.fix("l", tapsFor(TypingData.TARGETS, "l"), "", List.of()).word);
 
     int[] ctx = frWords.context("j'ai vu l'ordinateur");
-    assertEquals(11, ctx[0]);
-    assertEquals(12, ctx[1]);
+    assertEquals(13, ctx[0]);
+    assertEquals(14, ctx[1]);
 
     // LookBack preserves elided prefix when revising "l'ami" -> "l'amie" before "rouge" (bigram amie -> rouge).
     int[][] lamiXy = coordsFor(TypingData.TARGETS, "l'ami");
@@ -209,6 +214,26 @@ public final class LatinEngineTest {
         frFixer.again.look(finishedLami, "rouge", TypingData.TARGETS.read("rouge", rougeXy[0], rougeXy[1]), TypingData.TARGETS);
     assertNotNull(back);
     assertEquals("l'amie", back.text());
+
+    // LookBack on an elided word must not mutate this.before/this.left or drop the apostrophe via joined().
+    int[][] dunXy = coordsFor(TypingData.TARGETS, "d'un");
+    int[][] eXy = coordsFor(TypingData.TARGETS, "e");
+    CompositionSession.Finished finishedDun =
+        new CompositionSession.Finished(
+            "d'un", "d'un", "dun", new int[] {dunXy[0][0], dunXy[0][2], dunXy[0][3]},
+            new int[] {dunXy[1][0], dunXy[1][2], dunXy[1][3]}, "", 600, 630, List.of());
+    assertNull(
+        "d'un + e must not join into dune",
+        frFixer.again.look(finishedDun, "e", TypingData.TARGETS.read("e", eXy[0], eXy[1]), TypingData.TARGETS));
+
+    // A non-elided LookBack immediately afterward still uses the word's own before context (et -> est before rouge).
+    int[][] etXy = coordsFor(TypingData.TARGETS, "et");
+    CompositionSession.Finished finishedEt =
+        new CompositionSession.Finished("et", "et", "et", etXy[0], etXy[1], "", 600, 630, List.of());
+    CompositionSession.Back backEt =
+        frFixer.again.look(finishedEt, "rouge", TypingData.TARGETS.read("rouge", rougeXy[0], rougeXy[1]), TypingData.TARGETS);
+    assertNotNull(backEt);
+    assertEquals("est", backEt.text());
 
     // Even when the typed stem was longer than the corrected stem ("l'amii" -> "l'ami"), LookBack still runs.
     int[][] lamiiXy = coordsFor(TypingData.TARGETS, "l'amii");
@@ -344,5 +369,82 @@ public final class LatinEngineTest {
     assertEquals(2, cache.size());
     assertTrue(cache.contains("en"));
     assertEquals(Integer.valueOf(2), loads.get("es"));
+  }
+
+  @Test
+  public void nextCacheAndNameLookupReleaseEvictedLatinWordTrees() throws Exception {
+    LetterModel letters = flatLetters();
+    Phrases p = phrases(0, 5, new int[0][]);
+    Map<String, EnglishWords> created = new HashMap<>();
+    TypingModels.LatinCache<EnglishWords> latinCache =
+        new TypingModels.LatinCache<>(
+            2,
+            lang -> {
+              try {
+                String tsv = "en".equals(lang) ? "jimmy\t5000000\tJimmy\n" : "hola\t5000000\n";
+                EnglishWords w =
+                    new EnglishWords(
+                        new ByteArrayInputStream(tsv.getBytes(StandardCharsets.UTF_8)), p, LanguageProfile.of(lang));
+                created.put(lang, w);
+                return w;
+              } catch (IOException e) {
+                throw new AssertionError(e);
+              }
+            });
+    TypingModels.NextCache nextCache = new TypingModels.NextCache(2);
+
+    // Load es and fr word trees into both caches.
+    for (String lang : List.of("es", "fr")) {
+      EnglishWords w = latinCache.get(lang);
+      nextCache.put(lang, new NextKeys(letters, w.words.tree), latinCache.residentKeys(), latinCache.isPinned());
+    }
+    assertEquals(2, nextCache.latinSize());
+
+    // Loading vi pins en in LatinCache (evicting es) and shrinks NextCache non-en capacity to 1.
+    latinCache.pin("en");
+    nextCache.put("vi", new NextKeys(letters, null), latinCache.residentKeys(), latinCache.isPinned());
+    assertFalse("evicted es must be pruned from NextCache when vi pins en", nextCache.containsLatin("es"));
+    assertTrue(nextCache.containsLatin("fr"));
+    assertEquals(1, nextCache.latinSize());
+
+    // Adding en to NextCache while vi is active retains en + fr (still max 2 distinct Latin trees).
+    nextCache.put(
+        "en",
+        new NextKeys(letters, latinCache.get("en").words.tree),
+        latinCache.residentKeys(),
+        latinCache.isPinned());
+    assertTrue(nextCache.containsLatin("en"));
+    assertTrue(nextCache.containsLatin("fr"));
+
+    // Loading de while vi is active evicts fr from both LatinCache and NextCache.
+    EnglishWords de = latinCache.get("de");
+    nextCache.put("de", new NextKeys(letters, de.words.tree), latinCache.residentKeys(), latinCache.isPinned());
+    assertFalse(nextCache.containsLatin("fr"));
+    assertTrue(nextCache.containsLatin("en"));
+    assertTrue(nextCache.containsLatin("de"));
+
+    // Without vi pinning, evicting en drops strong references from both NextCache and nameLookup.
+    latinCache.clear();
+    nextCache.clear();
+    created.clear();
+    EnglishWords en = latinCache.get("en");
+    WeakReference<EnglishWords> enWeak = new WeakReference<>(en);
+    Predicate<String> names = TypingModels.nameLookup(enWeak);
+    assertTrue(names.test("Jimmy"));
+    nextCache.put("en", new NextKeys(letters, en.words.tree), latinCache.residentKeys(), latinCache.isPinned());
+    en = null;
+    created.clear();
+    for (String lang : List.of("es", "fr")) {
+      EnglishWords w = latinCache.get(lang);
+      nextCache.put(lang, new NextKeys(letters, w.words.tree), latinCache.residentKeys(), latinCache.isPinned());
+    }
+    assertFalse(latinCache.contains("en"));
+    assertFalse(nextCache.containsLatin("en"));
+    for (int i = 0; i < 10 && enWeak.get() != null; i++) {
+      System.gc();
+      Thread.sleep(20);
+    }
+    assertNull("Evicted en EnglishWords should be GC-eligible", enWeak.get());
+    assertFalse(names.test("Jimmy"));
   }
 }

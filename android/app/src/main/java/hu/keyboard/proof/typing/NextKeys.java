@@ -94,6 +94,10 @@ public final class NextKeys {
   private List<WordMemory.Own> ownWords = List.of();
   private List<TelexKeys.Way> ownKeys = List.of();
 
+  boolean hasWordTree() {
+    return english != null;
+  }
+
   /**
    * @param english every English word, or null for a language that has no such list
    */

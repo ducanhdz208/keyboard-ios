@@ -3,12 +3,17 @@ package hu.keyboard.proof.swipe;
 
 import static org.junit.Assert.*;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import org.junit.Test;
+import hu.keyboard.proof.typing.EnglishWords;
 import hu.keyboard.proof.typing.KeyTree;
+import hu.keyboard.proof.typing.LanguageProfile;
 import hu.keyboard.proof.typing.Phrases;
 import hu.keyboard.proof.typing.TypingData;
 import hu.keyboard.proof.typing.WordMemory;
@@ -258,5 +263,35 @@ public final class SwipeWordsTest {
     for (String word : List.of("\u1e39a", "\u1e5da", "k\u1e39\u01b0", "\u01b0\u1e5d")) own.add(new WordMemory.Own(word, 0.001));
     assertEquals("không", VIETNAMESE.find(read("khong"), "", own, 5).get(0).text());
     assertEquals("chào", VIETNAMESE.find(read("chaof"), "", own, 5).get(0).text());
+  }
+
+  @Test
+  public void nonEnglishSwipesDisableEnglishPlainBiasAndSkipElisionPrefixTokens() throws Exception {
+    assertEquals(1f, ENGLISH.plain(), 1e-6f);
+    // Minimal KBPH binary with 0 floor, 8 words, 0 pairs/triples.
+    ByteBuffer header = ByteBuffer.allocate(24 + 8 + 16).putInt(0x4b425048).putInt(0).putInt(8).putInt(0).putInt(0).putInt(0);
+    for (int i = 0; i < 8; i++) header.put((byte) 12);
+    Phrases empty = Phrases.load(new ByteArrayInputStream(header.array()));
+    String itTsv = "bonjour\t5000000\ndell\t8000000\tdell'\t!\nelle\t5000000\nl\t8000000\tl'\t!\n";
+    EnglishWords itWords =
+        new EnglishWords(
+            new ByteArrayInputStream(itTsv.getBytes(StandardCharsets.UTF_8)), empty, LanguageProfile.of("it"));
+    EnglishSwipes itSwipes = new EnglishSwipes(itWords, empty, TypingData.letters("new_words"));
+    assertEquals(0f, itSwipes.plain(), 1e-6f);
+
+    for (String code : List.of("es", "fr", "de", "pt", "it")) {
+      EnglishWords langWords =
+          new EnglishWords(
+              new ByteArrayInputStream("hola\t5000000\n".getBytes(StandardCharsets.UTF_8)),
+              empty,
+              LanguageProfile.of(code));
+      assertEquals(code, 0f, new EnglishSwipes(langWords, empty, TypingData.letters("new_words")).plain(), 1e-6f);
+    }
+
+    List<SwipeWords.Word> dellFound = itSwipes.find(read("dell"), "", List.of(), 5);
+    assertFalse(dellFound.isEmpty());
+    for (SwipeWords.Word w : dellFound)
+      assertFalse("Elision token must not be a standalone swipe: " + w.text(), w.text().endsWith("'"));
+    assertEquals("elle", itSwipes.find(read("elle"), "", List.of(), 5).get(0).text());
   }
 }

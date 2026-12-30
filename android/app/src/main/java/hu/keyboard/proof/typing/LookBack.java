@@ -35,11 +35,15 @@ public abstract class LookBack {
   /** The most keys that two words may have to be one. */
   private static final int LONGEST = 24;
 
-  /** A word that the taps may stand for, its number in {@link Phrases}, and what it costs after the words before. */
-  record Reading(String text, int word, float cost) {}
+  /** A word that the taps may stand for, its preceding phrase ID (-1 for {@link #before}), its own ID, and cost. */
+  record Reading(String text, int previous, int word, float cost) {
+    Reading(String text, int word, float cost) {
+      this(text, -1, word, cost);
+    }
+  }
 
   final WordTree words;
-  private final Phrases phrases;
+  final Phrases phrases;
   /** What the words before the finished one make likely. */
   final Likely left;
   private CompositionSession.Finished seen;
@@ -99,14 +103,15 @@ public abstract class LookBack {
     String text = readings.get(0).text();
     Reading best = null;
     for (Reading reading : readings) {
-      float cost = reading.cost() + phrases.after(before, reading.word()).cost(Math.max(following, Phrases.UNKNOWN), alone);
+      int prev = reading.previous() >= 0 ? reading.previous() : before;
+      float cost = reading.cost() + phrases.after(prev, reading.word()).cost(Math.max(following, Phrases.UNKNOWN), alone);
       if (reading.text().equals(text)) own = Math.min(own, cost);
       else if (cost < least) {
         least = cost;
         best = reading;
       }
     }
-    if (tapped != null && !word.swiped() && !Character.isUpperCase(next.charAt(0))) {
+    if (tapped != null && !word.swiped() && !Character.isUpperCase(next.charAt(0)) && canJoin(word)) {
       String one = joined(word, tapped, targets, own + tapped(next, tapped) - SURE);
       if (one != null) return new CompositionSession.Back(one, next, true, false);
     }
@@ -161,6 +166,11 @@ public abstract class LookBack {
         });
   }
 
+  /** Whether the finished word may be joined with the next one; deliberate apostrophes must stay intact. */
+  boolean canJoin(CompositionSession.Finished word) {
+    return word.typed().indexOf('\'') < 0 && word.typed().indexOf('\u2019') < 0;
+  }
+
   /** What another word must cost less than the written one, beyond {@link #SURE}. */
   private static float extra(CompositionSession.Finished word) {
     return extra(word.text().equalsIgnoreCase(word.typed()), word.keys().length() == 1);
@@ -170,17 +180,13 @@ public abstract class LookBack {
     return (sameAsTyped ? AS_TYPED : 0) + (singleKey ? SINGLE : 0);
   }
 
-  final void setContext(int[] context) {
-    before = context[1];
-    left.after(context[0], context[1]);
-  }
-
   /** Latin: slips, misspellings, and words that sound the same. */
   static final class English extends LookBack {
     private final EnglishWords english;
     private final Mistakes mistakes;
     private final EnglishFixer fixer;
     private final LanguageProfile profile;
+    private Likely stemLeft;
 
     English(
         EnglishWords english,
@@ -241,6 +247,11 @@ public abstract class LookBack {
     }
 
     @Override
+    boolean canJoin(CompositionSession.Finished word) {
+      return super.canJoin(word) && profile.splitElision(word.text()) == null;
+    }
+
+    @Override
     List<Reading> read(CompositionSession.Finished word, Taps taps, float most) {
       String[] elided = profile.splitElision(word.text());
       if (elided != null && (english.find(elided[0], true) >= 0 || english.find(word.text(), false) < 0)) {
@@ -254,18 +265,22 @@ public abstract class LookBack {
                 : stem;
         if (taps.size() > prefixKeys.length() && stemPlain.indexOf('\'') < 0 && profile.splitElision(stem) == null) {
           String stemBefore = EnglishFixer.appendContext(word.before(), prefix);
-          setContext(english.context(stemBefore));
+          int[] stemCtx = english.context(stemBefore);
+          if (stemLeft == null) stemLeft = new Likely(phrases, words);
+          stemLeft.after(stemCtx[0], stemCtx[1]);
           Taps stemTaps = taps.part(prefixKeys.length(), taps.size());
           List<Reading> stemReadings =
               readPlain(
                   stem,
                   typedStem,
                   stemTaps,
+                  stemLeft,
+                  stemCtx[1],
                   EnglishFixer.starts(stemBefore),
                   word.text().equalsIgnoreCase(word.typed()),
                   most);
           List<Reading> result = new ArrayList<>(stemReadings.size());
-          for (Reading r : stemReadings) result.add(new Reading(prefix + r.text(), r.word(), r.cost()));
+          for (Reading r : stemReadings) result.add(new Reading(prefix + r.text(), r.previous(), r.word(), r.cost()));
           return result;
         }
       }
@@ -273,13 +288,22 @@ public abstract class LookBack {
           word.text(),
           word.typed(),
           taps,
+          left,
+          -1,
           EnglishFixer.starts(word.before()),
           word.text().equalsIgnoreCase(word.typed()),
           most);
     }
 
     private List<Reading> readPlain(
-        String text, String typedText, Taps taps, boolean startsSentence, boolean sameAsTyped, float most) {
+        String text,
+        String typedText,
+        Taps taps,
+        Likely contextLeft,
+        int prevWord,
+        boolean startsSentence,
+        boolean sameAsTyped,
+        float most) {
       List<Reading> result = new ArrayList<>();
       String keys = keys(text), plain = text.toLowerCase(Locale.ROOT).replace('\u2019', '\'');
       // Whoever typed the apostrophe meant it, though "it's" is often one too many.
@@ -289,18 +313,18 @@ public abstract class LookBack {
       boolean valid = profile.acceptsEnye() ? KeyTree.isKeySequence(keys) : TelexKeys.letters(keys);
       if (!valid || (entry < 0 && keys.length() < text.length())) return result;
       float tapped = tapped(text, taps), extra = extra(sameAsTyped, keys.length() == 1);
-      float own = tapped + (entry < 0 ? fixer.unlisted(keys) : left.word(entry));
-      result.add(new Reading(text, entry < 0 ? Phrases.UNKNOWN : words.word(entry), own));
+      float own = tapped + (entry < 0 ? fixer.unlisted(keys) : contextLeft.word(entry));
+      result.add(new Reading(text, prevWord, entry < 0 ? Phrases.UNKNOWN : words.word(entry), own));
       KeyDecoder decoder = decoder(taps);
       decoder.search(
           words.tree,
-          left,
+          contextLeft,
           own + most,
           (node, length, cost) -> {
             for (int e = words.first(node); e < words.first(node + 1); e++) {
-              float whole = cost + left.word(e) + (decoder.path(length).equals(keys) ? 0 : extra);
+              float whole = cost + contextLeft.word(e) + (decoder.path(length).equals(keys) ? 0 : extra);
               if (e != entry && whole < own + most && english.target(e))
-                result.add(new Reading(english.text(e), words.word(e), whole));
+                result.add(new Reading(english.text(e), prevWord, words.word(e), whole));
             }
             return own + most;
           });
@@ -310,7 +334,8 @@ public abstract class LookBack {
           .forEach(
               (other, mixed) -> {
                 int e = english.find(other, true);
-                if (e >= 0) result.add(new Reading(other, words.word(e), tapped + mixed + left.word(e)));
+                if (e >= 0)
+                  result.add(new Reading(other, prevWord, words.word(e), tapped + mixed + contextLeft.word(e)));
               });
       return result;
     }

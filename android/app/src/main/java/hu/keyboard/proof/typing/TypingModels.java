@@ -8,6 +8,7 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -54,6 +55,8 @@ public final class TypingModels implements AutoCloseable {
     private final LinkedHashMap<String, V> lru = new LinkedHashMap<>(4, 0.75f, true);
     private String pinnedKey;
     private V pinnedValue;
+    private volatile Set<String> residentKeys = Set.of();
+    private volatile boolean pinned;
 
     LatinCache(int maxTotal, Function<String, V> loader) {
       this.maxTotal = maxTotal;
@@ -68,6 +71,7 @@ public final class TypingModels implements AutoCloseable {
       if (loaded == null) return null;
       lru.put(language, loaded);
       trim();
+      updateSnapshot();
       return loaded;
     }
 
@@ -79,6 +83,7 @@ public final class TypingModels implements AutoCloseable {
       pinnedKey = language;
       pinnedValue = value;
       trim();
+      updateSnapshot();
       return value;
     }
 
@@ -88,6 +93,21 @@ public final class TypingModels implements AutoCloseable {
         String eldest = lru.keySet().iterator().next();
         lru.remove(eldest);
       }
+    }
+
+    private void updateSnapshot() {
+      Set<String> keys = new HashSet<>(lru.keySet());
+      if (pinnedKey != null && pinnedValue != null) keys.add(pinnedKey);
+      residentKeys = Set.copyOf(keys);
+      pinned = pinnedValue != null;
+    }
+
+    Set<String> residentKeys() {
+      return residentKeys;
+    }
+
+    boolean isPinned() {
+      return pinned;
     }
 
     synchronized int size() {
@@ -106,6 +126,81 @@ public final class TypingModels implements AutoCloseable {
       lru.clear();
       pinnedKey = null;
       pinnedValue = null;
+      updateSnapshot();
+    }
+  }
+
+  /**
+   * Main-thread {@link NextKeys} cache bounded in lockstep with {@link LatinCache} so evicted Latin
+   * word trees are released immediately instead of being pinned on the main thread.
+   */
+  static final class NextCache {
+    private final int maxTotal;
+    private final LinkedHashMap<String, NextKeys> latin = new LinkedHashMap<>(4, 0.75f, true);
+    private final Set<String> asked = new HashSet<>();
+    private NextKeys vietnamese;
+
+    NextCache(int maxTotal) {
+      this.maxTotal = maxTotal;
+    }
+
+    NextKeys get(String language) {
+      return "vi".equals(language) ? vietnamese : latin.get(language);
+    }
+
+    boolean shouldLoad(String language) {
+      return asked.add(language);
+    }
+
+    void put(String language, NextKeys value, Set<String> residentLatin, boolean enPinned) {
+      if ("vi".equals(language)) {
+        vietnamese = value;
+      } else if (value != null) {
+        latin.put(language, value);
+      }
+      prune(residentLatin, enPinned);
+    }
+
+    void prune(Set<String> residentLatin, boolean enPinned) {
+      boolean pinEn = enPinned || vietnamese != null;
+      Iterator<Map.Entry<String, NextKeys>> it = latin.entrySet().iterator();
+      while (it.hasNext()) {
+        Map.Entry<String, NextKeys> entry = it.next();
+        String lang = entry.getKey();
+        if (entry.getValue().hasWordTree() && !residentLatin.contains(lang)) {
+          it.remove();
+          asked.remove(lang);
+        }
+      }
+      int nonEnLimit = Math.max(0, maxTotal - (pinEn ? 1 : 0));
+      int nonEnCount = 0;
+      for (String lang : latin.keySet()) {
+        if (!(pinEn && "en".equals(lang))) nonEnCount++;
+      }
+      if (nonEnCount > nonEnLimit) {
+        Iterator<String> keys = latin.keySet().iterator();
+        while (keys.hasNext() && nonEnCount > nonEnLimit) {
+          String oldest = keys.next();
+          if (pinEn && "en".equals(oldest)) continue;
+          keys.remove();
+          asked.remove(oldest);
+          nonEnCount--;
+        }
+      }
+    }
+
+    int latinSize() {
+      return latin.size();
+    }
+
+    boolean containsLatin(String language) {
+      return latin.containsKey(language);
+    }
+
+    void clear() {
+      latin.clear();
+      vietnamese = null;
+      asked.clear();
     }
   }
 
@@ -113,18 +208,8 @@ public final class TypingModels implements AutoCloseable {
 
   public final Executor main;
   private final ExecutorService loader = Executors.newSingleThreadExecutor(task -> new Thread(task, "typing models"));
-  /** Main thread only: bounded so evicted languages drop their KeyTree references too. */
-  private final Set<String> asked = new HashSet<>();
-  private final Map<String, NextKeys> readyLatin =
-      new LinkedHashMap<>(4, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<String, NextKeys> eldest) {
-          if (size() <= MAX_LATIN_MODELS) return false;
-          asked.remove(eldest.getKey());
-          return true;
-        }
-      };
-  private NextKeys readyVietnamese;
+  /** Main thread only: bounded alongside {@link Data#latin} so evicted word trees are not retained. */
+  private final NextCache ready = new NextCache(MAX_LATIN_MODELS);
   private Map<String, EmojiWords> emoji = Map.of();
   private boolean emojiAsked;
   /** Null once this is closed. */
@@ -137,18 +222,19 @@ public final class TypingModels implements AutoCloseable {
 
   /** What tends to come next in a typing language, or null while it loads. Main thread only. */
   public NextKeys next(String language) {
-    NextKeys next = "vi".equals(language) ? readyVietnamese : readyLatin.get(language);
-    if (next != null || data == null || !asked.add(language)) return next;
+    Data open = data;
+    if (open != null) ready.prune(open.residentLatin(), open.isEnglishPinned());
+    NextKeys next = ready.get(language);
+    if (next != null || open == null || !ready.shouldLoad(language)) return next;
     loader.execute(
         () -> {
-          Data open = data;
-          NextKeys loaded = open == null ? null : open.next(language);
+          Data current = data;
+          NextKeys loaded = current == null ? null : current.next(language);
           if (loaded != null)
             main.execute(
                 () -> {
-                  if (data == null) return;
-                  if ("vi".equals(language)) readyVietnamese = loaded;
-                  else readyLatin.put(language, loaded);
+                  Data live = data;
+                  if (live != null) ready.put(language, loaded, live.residentLatin(), live.isEnglishPinned());
                 });
         });
     return null;
@@ -213,9 +299,7 @@ public final class TypingModels implements AutoCloseable {
   @Override
   public void close() {
     data = null;
-    readyLatin.clear();
-    readyVietnamese = null;
-    asked.clear();
+    ready.clear();
     emoji = Map.of();
     loader.shutdown();
   }
@@ -262,11 +346,21 @@ public final class TypingModels implements AutoCloseable {
     /** Guarded by a lock of its own, as this small table need not wait for all the words. */
     private Map<String, EmojiWords> emoji;
     private final Object emojiLock = new Object();
+    /** Held weakly so evicting {@code en} frees its {@link EnglishWords} and {@link WordTree}. */
+    private volatile WeakReference<EnglishWords> englishWords = new WeakReference<>(null);
     /** Tells names as far as the word data is loaded. */
     volatile Predicate<String> names = word -> false;
 
     private Data(AssetManager assets) {
       this.assets = assets;
+    }
+
+    Set<String> residentLatin() {
+      return latin.residentKeys();
+    }
+
+    boolean isEnglishPinned() {
+      return latin.isPinned();
     }
 
     static synchronized Data shared(AssetManager assets) {
@@ -374,7 +468,10 @@ public final class TypingModels implements AutoCloseable {
             }
           }
           EnglishFixer fixer = new EnglishFixer(loaded, phrases, novel, mistakes, profile);
-          if ("en".equals(language) && vietnamese == null) names = loaded::name;
+          if ("en".equals(language)) {
+            englishWords = new WeakReference<>(loaded);
+            if (vietnamese == null) names = nameLookup(englishWords);
+          }
           return new LatinBundle(loaded, phrases, fixer, langLetters, novel);
         }
       } catch (IOException | OutOfMemoryError failure) {
@@ -414,5 +511,12 @@ public final class TypingModels implements AutoCloseable {
         if (shared.get() == this) shared.clear();
       }
     }
+  }
+
+  static Predicate<String> nameLookup(WeakReference<EnglishWords> englishRef) {
+    return word -> {
+      EnglishWords en = englishRef.get();
+      return en != null && en.name(word);
+    };
   }
 }

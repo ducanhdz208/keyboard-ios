@@ -23,7 +23,7 @@ public final class EnglishWords {
   private static final float NO_APOSTROPHE = 0.22f, NO_CAPITAL = 0.1f;
 
   public final WordTree words;
-  private final LanguageProfile profile;
+  public final LanguageProfile profile;
   /** How the words are written whose keys do not say it, by entry. */
   private final Map<Integer, String> written = new HashMap<>();
   private final BitSet kept = new BitSet(), rare = new BitSet(), rude = new BitSet();
