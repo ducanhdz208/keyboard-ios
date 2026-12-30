@@ -16,8 +16,9 @@ public final class EmojiCatalogTest {
   /** An entry as tools/build_emoji_catalog.py writes it: Android's own JSON reader is missing in unit tests. */
   private static final Pattern ENTRY =
       Pattern.compile(
-          "\\{\"emoji\":\"([^\"]+)\",\"name\":\"([^\"]+)\",\"kw\":\\{(?:\"en\":\"([^\"]*)\",?)?(?:\"vi\":\"([^\"]*)\")?\\},"
+          "\\{\"emoji\":\"([^\"]+)\",\"name\":\"([^\"]+)\",\"kw\":\\{([^}]*)\\},"
               + "\"group\":(\\d+),\"subgroup\":\"([^\"]+)\"");
+  private static final Pattern KEYWORD = Pattern.compile("\"([a-z]{2})\":\"((?:\\\\.|[^\"])*)\"");
 
   /** The emoji that ship with the app, without the skin tones that the panel leaves out too. */
   private static final List<EmojiCatalog.Entry> ALL = all();
@@ -30,11 +31,11 @@ public final class EmojiCatalogTest {
       int count = 0;
       for (; entries.find(); count++) {
         Map<String, String> words = new HashMap<>();
-        if (entries.group(3) != null) words.put("en", entries.group(3));
-        if (entries.group(4) != null) words.put("vi", entries.group(4));
+        Matcher kw = KEYWORD.matcher(entries.group(3));
+        while (kw.find()) words.put(kw.group(1), kw.group(2).replace("\\\"", "\""));
         EmojiCatalog.Entry entry =
             new EmojiCatalog.Entry(
-                entries.group(1), entries.group(2), words, Integer.parseInt(entries.group(5)), entries.group(6));
+                entries.group(1), entries.group(2), words, Integer.parseInt(entries.group(4)), entries.group(5));
         if (entry.key.equals(entry.emoji) && entry.group != 9) all.add(entry);
       }
       assertTrue("Only " + count + " entries read", count > 3900);

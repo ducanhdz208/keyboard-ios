@@ -1,5 +1,369 @@
 # Built by tools/build_emoji_words.py: an emoji, with ~ if it has skin tones, and the words that offer it,
 # with + if they stay before it, and ? if they mostly mean something else in a text without marks.
+[de]
+😂	lachen|haha|lustig
+😊	glücklich|glucklich|froh|lächeln
+😍	verliebt|wunderschön
+🥰	süß|niedlich|hab dich lieb+
+😘	kuss|küssen
+😜	spaß
+🤪	verrückt
+🤔	nachdenken|hmm
+🤫	geheim
+😴	schlafen|müde|mude|gute nacht+|zzz
+😫	erschöpft
+🤒	fieber|krank
+🥵	heiß
+🥶	kalt
+🥳	party|feiern
+😎	cool
+😢	traurig|träne
+😭	weinen|heulen
+😳	peinlich
+🥺	vermisse dich+
+😱	oh mein gott+|schock
+😡	wütend|sauer|wut
+💩	kacke|scheiße
+👻	geist
+❤️	herz|liebe|ich liebe dich+
+💔	liebeskummer
+👋~	hallo|tschüss
+👌~	perfekt
+✌️~	frieden
+👍~	gefällt mir+|einverstanden
+👎~	gefällt mir nicht+|schrecklich
+👏~	applaus|bravo
+🙏~	danke|vielen dank+|danke schön+
+💪~	stark|fitness
+👶~	baby
+👪	familie
+🐶	hund|welpe
+🐱	katze|kätzchen
+🐰	hase
+🐻	bär
+🐼	panda
+🦁	löwe
+🐷	schwein
+🦄	einhorn
+🦋	schmetterling
+🐝	biene
+🌹	rose
+🌸	blume|blumen
+🌳	baum|wald
+🍀	glück|viel glück+
+🌍	welt
+🌙	mond
+☀️	sonne|guten morgen+
+⭐	stern
+🔥	feuer
+🌈	regenbogen
+🌧️	regen|regnet
+⛈️	gewitter
+❄️	schnee|winter
+🌊	meer
+🏖️	strand|urlaub
+⛰️	berg
+🍎	apfel
+🍊	orange
+🍌	banane
+🍓	erdbeere
+🍞	brot
+🧀	käse|kase
+🍕	pizza
+🍔	burger|hamburger
+🍟	pommes
+🍦	eiscreme
+🎂	geburtstag|alles gute zum geburtstag+
+🍰	kuchen|torte
+🍫	schokolade
+☕	kaffee
+🍺	bier
+🍻	prost
+🍷	wein
+🍾	sekt
+🍽️	hunger|restaurant
+🎉	glückwunsch|herzlichen glückwunsch+
+🎁	geschenk|geschenke
+🎈	luftballon
+🎄	weihnachten|frohe weihnachten+
+🎃	halloween
+🏆	pokal|gewinner
+⚽	fußball|fussball
+🎮	zocken
+🎬	film|kino
+🎤	singen
+🎧	kopfhörer
+🎵	musik|lied
+🎸	gitarre
+🚗	auto
+🚲	fahrrad
+🚆	zug|bahn
+✈️	flugzeug|reise
+🚀	rakete
+🏠	haus|zuhause
+🏫	schule|universität
+🏥	krankenhaus
+📱	handy|telefon
+💻	computer|laptop
+📷	kamera|foto
+💡	idee
+📚	bücher|lernen
+⏰	wecker
+💰	geld
+💎	diamant
+💍	ring|hochzeit
+👑	krone
+👗	kleid
+👟	schuhe
+🕶️	sonnenbrille
+💊	medizin
+🔑	schlüssel
+⚠️	warnung|gefahr
+✅	erledigt|fertig
+💯	hundert prozent+
+🇺🇸	usa|vereinigte staaten
+🇬🇧	großbritannien|uk|vereinigtes königreich
+🇦🇨	ascension
+🇦🇩	andorra
+🇦🇪	vereinigte arabische emirate
+🇦🇫	afghanistan
+🇦🇬	antigua und barbuda
+🇦🇮	anguilla
+🇦🇱	albanien
+🇦🇲	armenien
+🇦🇴	angola
+🇦🇶	antarktis
+🇦🇷	argentinien
+🇦🇸	amerikanisch samoa
+🇦🇹	österreich
+🇦🇺	australien
+🇦🇼	aruba
+🇦🇽	ålandinseln
+🇦🇿	aserbaidschan
+🇧🇦	bosnien und herzegowina
+🇧🇧	barbados
+🇧🇩	bangladesch
+🇧🇪	belgien
+🇧🇫	burkina faso
+🇧🇬	bulgarien
+🇧🇭	bahrain
+🇧🇮	burundi
+🇧🇯	benin
+🇧🇲	bermuda
+🇧🇳	brunei darussalam
+🇧🇴	bolivien
+🇧🇶	karibische niederlande
+🇧🇷	brasilien
+🇧🇸	bahamas
+🇧🇹	bhutan
+🇧🇻	bouvetinsel
+🇧🇼	botsuana
+🇧🇾	belarus
+🇧🇿	belize
+🇨🇦	kanada
+🇨🇨	kokosinseln
+🇨🇩	kongo kinshasa
+🇨🇫	zentralafrikanische republik
+🇨🇬	kongo brazzaville
+🇨🇭	schweiz
+🇨🇰	cookinseln
+🇨🇱	chile
+🇨🇲	kamerun
+🇨🇳	china
+🇨🇴	kolumbien
+🇨🇵	clipperton insel
+🇨🇷	costa rica
+🇨🇺	kuba
+🇨🇻	cabo verde
+🇨🇼	curaçao
+🇨🇽	weihnachtsinsel
+🇨🇾	zypern
+🇨🇿	tschechien
+🇩🇪	deutschland
+🇩🇬	diego garcia
+🇩🇯	dschibuti
+🇩🇰	dänemark
+🇩🇴	dominikanische republik
+🇩🇿	algerien
+🇪🇦	ceuta und melilla
+🇪🇨	ecuador
+🇪🇪	estland
+🇪🇬	ägypten
+🇪🇭	westsahara
+🇪🇷	eritrea
+🇪🇸	spanien
+🇪🇹	äthiopien
+🇪🇺	europäische union
+🇫🇮	finnland
+🇫🇯	fidschi
+🇫🇰	falklandinseln
+🇫🇲	mikronesien
+🇫🇴	färöer
+🇫🇷	frankreich
+🇬🇦	gabun
+🇬🇩	grenada
+🇬🇪	georgien
+🇬🇫	französisch guayana
+🇬🇬	guernsey
+🇬🇭	ghana
+🇬🇮	gibraltar
+🇬🇱	grönland
+🇬🇲	gambia
+🇬🇵	guadeloupe
+🇬🇶	äquatorialguinea
+🇬🇷	griechenland
+🇬🇹	guatemala
+🇬🇺	guam
+🇬🇼	guinea bissau
+🇬🇾	guyana
+🇭🇰	sonderverwaltungsregion hongkong
+🇭🇲	heard und mcdonaldinseln
+🇭🇳	honduras
+🇭🇷	kroatien
+🇭🇹	haiti
+🇭🇺	ungarn
+🇮🇨	kanarische inseln
+🇮🇩	indonesien
+🇮🇪	irland
+🇮🇱	israel
+🇮🇲	isle of man
+🇮🇳	indien
+🇮🇶	irak
+🇮🇷	iran
+🇮🇸	island
+🇮🇹	italien
+🇯🇲	jamaika
+🇯🇴	jordanien
+🇯🇵	japan
+🇰🇪	kenia
+🇰🇬	kirgisistan
+🇰🇭	kambodscha
+🇰🇮	kiribati
+🇰🇲	komoren
+🇰🇵	nordkorea
+🇰🇷	südkorea
+🇰🇼	kuwait
+🇰🇾	kaimaninseln
+🇰🇿	kasachstan
+🇱🇦	laos
+🇱🇧	libanon
+🇱🇮	liechtenstein
+🇱🇰	sri lanka
+🇱🇷	liberia
+🇱🇸	lesotho
+🇱🇹	litauen
+🇱🇺	luxemburg
+🇱🇻	lettland
+🇱🇾	libyen
+🇲🇦	marokko
+🇲🇨	monaco
+🇲🇩	republik moldau
+🇲🇪	montenegro
+🇲🇬	madagaskar
+🇲🇭	marshallinseln
+🇲🇰	nordmazedonien
+🇲🇱	mali
+🇲🇲	myanmar
+🇲🇳	mongolei
+🇲🇴	sonderverwaltungsregion macau
+🇲🇵	nördliche marianen
+🇲🇶	martinique
+🇲🇷	mauretanien
+🇲🇸	montserrat
+🇲🇹	malta
+🇲🇺	mauritius
+🇲🇻	malediven
+🇲🇼	malawi
+🇲🇽	mexiko
+🇲🇾	malaysia
+🇲🇿	mosambik
+🇳🇦	namibia
+🇳🇨	neukaledonien
+🇳🇪	niger
+🇳🇫	norfolkinsel
+🇳🇬	nigeria
+🇳🇮	nicaragua
+🇳🇱	niederlande
+🇳🇴	norwegen
+🇳🇵	nepal
+🇳🇷	nauru
+🇳🇺	niue
+🇳🇿	neuseeland
+🇴🇲	oman
+🇵🇦	panama
+🇵🇪	peru
+🇵🇫	französisch polynesien
+🇵🇬	papua neuguinea
+🇵🇭	philippinen
+🇵🇰	pakistan
+🇵🇱	polen
+🇵🇳	pitcairninseln
+🇵🇷	puerto rico
+🇵🇸	palästinensische autonomiegebiete
+🇵🇹	portugal
+🇵🇼	palau
+🇵🇾	paraguay
+🇶🇦	katar
+🇷🇪	réunion
+🇷🇴	rumänien
+🇷🇸	serbien
+🇷🇺	russland
+🇷🇼	ruanda
+🇸🇦	saudi arabien
+🇸🇧	salomonen
+🇸🇨	seychellen
+🇸🇩	sudan
+🇸🇪	schweden
+🇸🇬	singapur
+🇸🇮	slowenien
+🇸🇯	spitzbergen und jan mayen
+🇸🇰	slowakei
+🇸🇱	sierra leone
+🇸🇲	san marino
+🇸🇳	senegal
+🇸🇴	somalia
+🇸🇷	suriname
+🇸🇸	südsudan
+🇸🇹	são tomé und príncipe
+🇸🇻	el salvador
+🇸🇽	sint maarten
+🇸🇾	syrien
+🇸🇿	eswatini
+🇹🇦	tristan da cunha
+🇹🇩	tschad
+🇹🇬	togo
+🇹🇭	thailand
+🇹🇯	tadschikistan
+🇹🇰	tokelau
+🇹🇱	timor leste
+🇹🇲	turkmenistan
+🇹🇳	tunesien
+🇹🇴	tonga
+🇹🇷	türkei
+🇹🇹	trinidad und tobago
+🇹🇻	tuvalu
+🇹🇼	taiwan
+🇹🇿	tansania
+🇺🇦	ukraine
+🇺🇬	uganda
+🇺🇲	amerikanische überseeinseln
+🇺🇳	vereinte nationen
+🇺🇾	uruguay
+🇺🇿	usbekistan
+🇻🇦	vatikanstadt
+🇻🇪	venezuela
+🇻🇬	britische jungferninseln
+🇻🇮	amerikanische jungferninseln
+🇻🇳	vietnam
+🇻🇺	vanuatu
+🇼🇫	wallis und futuna
+🇼🇸	samoa
+🇽🇰	kosovo
+🇾🇪	jemen
+🇾🇹	mayotte
+🇿🇦	südafrika
+🇿🇲	sambia
+🇿🇼	simbabwe
 [en]
 😂	haha|lol|lmao|funny|laugh|laughing|hilarious|joke|funnies|laughs|jokes
 🤣	rofl|lmfao|roflmao
@@ -799,6 +1163,1448 @@
 🇿🇦	south africa
 🇿🇲	zambia
 🇿🇼	zimbabwe
+[es]
+😂	risa|jaja
+😊	feliz|sonrisa
+😍	enamorado|enamorada
+🥰	adorable|cariño
+😘	beso|besos
+🤪	loco
+🤔	pensando
+🤫	secreto
+😴	dormir|sueño|buenas noches+|zzz
+😫	cansado|cansada
+🤒	fiebre|enfermo
+🥵	calor
+🥶	frío
+🥳	fiesta|celebrar
+😎	genial
+😢	triste|tristeza
+😭	llorar|llorando
+😳	vergüenza
+🥺	te extraño+
+😱	susto|dios mío+
+😡	enojado|furioso
+💩	caca
+👻	fantasma
+❤️	corazón|corazon|amor|te amo+
+💔	corazón roto
+👋~	hola|adiós|adios
+👌~	perfecto
+✌️~	paz
+👍~	me gusta+|de acuerdo+
+👎~	no me gusta+|horrible
+👏~	aplausos|felicidades
+🙏~	gracias|muchas gracias+|por favor+
+💪~	fuerza|gimnasio
+👶~	bebé
+👪	familia
+🐶	perro|perrito
+🐱	gato|gatito
+🐰	conejo
+🐻	oso
+🐼	panda
+🦁	león
+🐷	cerdo
+🦄	unicornio
+🦋	mariposa
+🐝	abeja
+🌹	rosa
+🌸	flor|flores
+🌳	árbol
+🍀	suerte|buena suerte+
+🌍	mundo
+🌙	luna
+☀️	sol|buenos días+
+⭐	estrella
+🔥	fuego
+🌈	arcoíris
+🌧️	lluvia|lloviendo
+❄️	nieve
+🌊	mar
+🏖️	playa|vacaciones
+⛰️	montaña
+🍎	manzana
+🍊	naranja
+🍌	plátano
+🍓	fresa
+🍞	pan
+🧀	queso
+🍕	pizza
+🍔	hamburguesa
+🍦	helado
+🎂	cumpleaños|cumpleanos|feliz cumpleaños+
+🍰	pastel
+🍫	chocolate
+☕	café|cafe
+🍺	cerveza
+🍻	brindis
+🍷	vino tinto
+🍽️	hambre|restaurante
+🎉	enhorabuena
+🎁	regalo|regalos
+🎈	globo
+🎄	navidad|feliz navidad+
+🎃	halloween
+🏆	campeón|trofeo
+⚽	fútbol|futbol
+🎮	videojuegos
+🎬	película|cine
+🎤	cantar
+🎵	música|musica
+🎸	guitarra
+🚗	coche|carro
+🚲	bicicleta
+🚆	tren
+✈️	avión|avion|viajar
+🚀	cohete
+🏠	hogar
+🏫	escuela|universidad
+🏥	hospital
+📱	teléfono|telefono|móvil
+💻	computadora
+📷	foto|fotos
+💡	idea
+📚	libros|estudiar
+⏰	despertador
+💰	dinero
+💎	diamante
+💍	anillo|boda
+👑	corona
+👗	vestido
+👟	zapatos
+🕶️	gafas de sol
+💊	medicina
+🔑	llave
+⚠️	peligro
+✅	listo|correcto
+💯	cien por ciento+
+🇺🇸	eeuu|estados unidos
+🇦🇨	isla de la ascensión
+🇦🇩	andorra
+🇦🇪	emiratos árabes unidos
+🇦🇫	afganistán
+🇦🇬	antigua y barbuda
+🇦🇮	anguila
+🇦🇱	albania
+🇦🇲	armenia
+🇦🇴	angola
+🇦🇶	antártida
+🇦🇷	argentina
+🇦🇸	samoa americana
+🇦🇹	austria
+🇦🇺	australia
+🇦🇼	aruba
+🇦🇽	islas aland
+🇦🇿	azerbaiyán
+🇧🇦	bosnia y herzegovina
+🇧🇧	barbados
+🇧🇩	bangladés
+🇧🇪	bélgica
+🇧🇫	burkina faso
+🇧🇬	bulgaria
+🇧🇭	baréin
+🇧🇮	burundi
+🇧🇯	benín
+🇧🇱	san bartolomé
+🇧🇲	bermudas
+🇧🇳	brunéi
+🇧🇴	bolivia
+🇧🇶	caribe neerlandés
+🇧🇷	brasil
+🇧🇸	bahamas
+🇧🇹	bután
+🇧🇻	isla bouvet
+🇧🇼	botsuana
+🇧🇾	bielorrusia
+🇧🇿	belice
+🇨🇦	canadá
+🇨🇨	islas cocos
+🇨🇩	república democrática del congo
+🇨🇫	república centroafricana
+🇨🇬	congo
+🇨🇭	suiza
+🇨🇰	islas cook
+🇨🇲	camerún
+🇨🇳	china
+🇨🇴	colombia
+🇨🇵	isla clipperton
+🇨🇷	costa rica
+🇨🇺	cuba
+🇨🇻	cabo verde
+🇨🇼	curazao
+🇨🇽	isla de navidad
+🇨🇾	chipre
+🇨🇿	chequia
+🇩🇪	alemania
+🇩🇬	diego garcía
+🇩🇯	yibuti
+🇩🇰	dinamarca
+🇩🇴	república dominicana
+🇩🇿	argelia
+🇪🇦	ceuta y melilla
+🇪🇨	ecuador
+🇪🇪	estonia
+🇪🇬	egipto
+🇪🇭	sáhara occidental
+🇪🇷	eritrea
+🇪🇸	españa
+🇪🇹	etiopía
+🇪🇺	unión europea
+🇫🇮	finlandia
+🇫🇯	fiyi
+🇫🇰	islas malvinas
+🇫🇲	micronesia
+🇫🇴	islas feroe
+🇫🇷	francia
+🇬🇦	gabón
+🇬🇧	reino unido
+🇬🇫	guayana francesa
+🇬🇬	guernesey
+🇬🇭	ghana
+🇬🇮	gibraltar
+🇬🇱	groenlandia
+🇬🇲	gambia
+🇬🇶	guinea ecuatorial
+🇬🇷	grecia
+🇬🇹	guatemala
+🇬🇺	guam
+🇬🇼	guinea bisáu
+🇬🇾	guyana
+🇭🇲	islas heard y mcdonald
+🇭🇳	honduras
+🇭🇷	croacia
+🇭🇹	haití
+🇭🇺	hungría
+🇮🇨	canarias
+🇮🇩	indonesia
+🇮🇪	irlanda
+🇮🇱	israel
+🇮🇲	isla de man
+🇮🇳	india
+🇮🇶	irak
+🇮🇷	irán
+🇮🇸	islandia
+🇮🇹	italia
+🇯🇲	jamaica
+🇯🇴	jordania
+🇯🇵	japón
+🇰🇪	kenia
+🇰🇬	kirguistán
+🇰🇭	camboya
+🇰🇮	kiribati
+🇰🇲	comoras
+🇰🇳	san cristóbal y nieves
+🇰🇵	corea del norte
+🇰🇷	corea del sur
+🇰🇼	kuwait
+🇰🇾	islas caimán
+🇰🇿	kazajistán
+🇱🇦	laos
+🇱🇧	líbano
+🇱🇮	liechtenstein
+🇱🇰	sri lanka
+🇱🇷	liberia
+🇱🇸	lesoto
+🇱🇹	lituania
+🇱🇺	luxemburgo
+🇱🇻	letonia
+🇱🇾	libia
+🇲🇦	marruecos
+🇲🇨	mónaco
+🇲🇩	moldavia
+🇲🇪	montenegro
+🇲🇬	madagascar
+🇲🇭	islas marshall
+🇲🇰	macedonia del norte
+🇲🇱	mali
+🇲🇳	mongolia
+🇲🇵	islas marianas del norte
+🇲🇶	martinica
+🇲🇷	mauritania
+🇲🇸	montserrat
+🇲🇹	malta
+🇲🇻	maldivas
+🇲🇼	malaui
+🇲🇽	méxico
+🇲🇾	malasia
+🇲🇿	mozambique
+🇳🇦	namibia
+🇳🇨	nueva caledonia
+🇳🇪	níger
+🇳🇫	isla norfolk
+🇳🇬	nigeria
+🇳🇮	nicaragua
+🇳🇱	países bajos
+🇳🇴	noruega
+🇳🇵	nepal
+🇳🇷	nauru
+🇳🇺	niue
+🇳🇿	nueva zelanda
+🇴🇲	omán
+🇵🇦	panamá
+🇵🇪	perú
+🇵🇫	polinesia francesa
+🇵🇬	papúa nueva guinea
+🇵🇭	filipinas
+🇵🇰	pakistán
+🇵🇱	polonia
+🇵🇲	san pedro y miquelón
+🇵🇳	islas pitcairn
+🇵🇷	puerto rico
+🇵🇸	territorios palestinos
+🇵🇹	portugal
+🇵🇼	palaos
+🇵🇾	paraguay
+🇶🇦	catar
+🇷🇪	reunión
+🇷🇴	rumanía
+🇷🇸	serbia
+🇷🇺	rusia
+🇷🇼	ruanda
+🇸🇦	arabia saudí
+🇸🇧	islas salomón
+🇸🇨	seychelles
+🇸🇩	sudán
+🇸🇪	suecia
+🇸🇬	singapur
+🇸🇭	santa elena
+🇸🇮	eslovenia
+🇸🇯	svalbard y jan mayen
+🇸🇰	eslovaquia
+🇸🇱	sierra leona
+🇸🇲	san marino
+🇸🇳	senegal
+🇸🇴	somalia
+🇸🇷	surinam
+🇸🇸	sudán del sur
+🇸🇹	santo tomé y príncipe
+🇸🇻	el salvador
+🇸🇽	sint maarten
+🇸🇾	siria
+🇸🇿	esuatini
+🇹🇦	tristán de acuña
+🇹🇨	islas turcas y caicos
+🇹🇫	territorios australes franceses
+🇹🇬	togo
+🇹🇭	tailandia
+🇹🇯	tayikistán
+🇹🇰	tokelau
+🇹🇱	timor leste
+🇹🇲	turkmenistán
+🇹🇳	túnez
+🇹🇴	tonga
+🇹🇷	turquía
+🇹🇹	trinidad y tobago
+🇹🇻	tuvalu
+🇹🇼	taiwán
+🇹🇿	tanzania
+🇺🇦	ucrania
+🇺🇬	uganda
+🇺🇳	naciones unidas
+🇺🇾	uruguay
+🇺🇿	uzbekistán
+🇻🇦	ciudad del vaticano
+🇻🇪	venezuela
+🇻🇬	islas vírgenes británicas
+🇻🇳	vietnam
+🇻🇺	vanuatu
+🇼🇫	wallis y futuna
+🇼🇸	samoa
+🇽🇰	kosovo
+🇾🇪	yemen
+🇾🇹	mayotte
+🇿🇦	sudáfrica
+🇿🇲	zambia
+🇿🇼	zimbabue
+[fr]
+😂	rigoler|drôle|haha|mdr
+😊	heureux|heureuse|content|sourire
+😍	amoureux|amoureuse
+🥰	adorable|câlin
+😘	bisou|bisous
+😜	blague
+🤪	fou
+🤔	réfléchir|hmm
+🤫	secret|silence
+😴	dormir|sommeil|bonne nuit+|zzz
+😫	fatigué|fatiguée
+🤒	fièvre|malade
+🥵	canicule
+🥶	froid
+🥳	fête|célébrer
+😎	cool|génial
+😢	triste|tristesse
+😭	pleurer|pleure
+😳	honte
+🥺	s'il te plaît+|tu me manques+
+😱	effrayé|oh mon dieu+
+😡	fâché|colère|furieux
+💩	caca
+👻	fantôme
+❤️	cœur|coeur|amour|je t'aime+
+💔	cœur brisé
+👋~	bonjour|salut|coucou|au revoir+
+👌~	parfait
+✌️~	paix
+👍~	super|pouce en l'air+
+👎~	horrible|déteste
+👏~	bravo|applaudissements
+🙏~	merci|merci beaucoup+
+💪~	force|muscle
+👶~	bébé|bebe
+👪	famille
+🐶	chien|chiot
+🐱	chat|chaton|miaou
+🐰	lapin
+🐻	ours
+🐼	panda
+🦁	lion
+🐷	cochon
+🦄	licorne
+🦋	papillon
+🐝	abeille
+🌹	rose
+🌸	fleur|fleurs
+🌳	arbre|forêt
+🍀	chance|bonne chance+
+🌍	monde
+🌙	lune
+☀️	soleil
+⭐	étoile
+🔥	feu
+🌈	arc en ciel
+🌧️	pluie|pleut
+❄️	neige|hiver
+🌊	mer|océan
+🏖️	plage|vacances
+⛰️	montagne
+🍎	pomme
+🍊	orange
+🍌	banane
+🍓	fraise
+🍞	pain|baguette
+🧀	fromage
+🥚	œuf|oeuf
+🍕	pizza
+🍔	hamburger
+🍟	frites
+🍦	crème glacée
+🎂	anniversaire|joyeux anniversaire+|bon anniversaire+
+🍰	gâteau|gateau
+🍫	chocolat
+☕	café|cafe
+🍺	bière
+🍻	santé
+🍷	vin
+🍾	champagne
+🍽️	faim|restaurant
+🎉	félicitations
+🎁	cadeau|cadeaux
+🎈	ballon
+🎄	noël|noel|joyeux noël+
+🎃	halloween
+🏆	champion|trophée
+⚽	football|foot
+🎮	jeux vidéo
+🎬	film|cinéma
+🎤	chanter
+🎵	musique|chanson
+🎸	guitare
+🚗	voiture
+🚲	vélo
+🚆	train
+✈️	avion|voyage
+🚀	fusée
+🏠	maison
+🏫	école|université
+🏥	hôpital
+📱	téléphone|portable
+💻	ordinateur
+📷	photo|photos
+💡	idée
+📚	livres|étudier
+⏰	réveil
+💰	argent
+💎	diamant
+💍	bague|mariage
+👑	couronne
+👗	robe
+👟	chaussures|baskets
+🕶️	lunettes de soleil
+💊	médicament
+🔑	clé
+⚠️	attention|danger
+✅	validé|terminé
+💯	cent pour cent+
+🇺🇸	usa|états unis
+🇬🇧	uk|royaume uni
+🇦🇩	andorre
+🇦🇪	émirats arabes unis
+🇦🇫	afghanistan
+🇦🇬	antigua et barbuda
+🇦🇮	anguilla
+🇦🇱	albanie
+🇦🇲	arménie
+🇦🇴	angola
+🇦🇶	antarctique
+🇦🇷	argentine
+🇦🇸	samoa américaines
+🇦🇹	autriche
+🇦🇺	australie
+🇦🇼	aruba
+🇦🇽	îles åland
+🇦🇿	azerbaïdjan
+🇧🇦	bosnie herzégovine
+🇧🇧	barbade
+🇧🇩	bangladesh
+🇧🇪	belgique
+🇧🇫	burkina faso
+🇧🇬	bulgarie
+🇧🇭	bahreïn
+🇧🇮	burundi
+🇧🇯	bénin
+🇧🇱	saint barthélemy
+🇧🇲	bermudes
+🇧🇳	brunei
+🇧🇴	bolivie
+🇧🇶	pays bas caribéens
+🇧🇷	brésil
+🇧🇸	bahamas
+🇧🇹	bhoutan
+🇧🇻	île bouvet
+🇧🇼	botswana
+🇧🇾	biélorussie
+🇧🇿	belize
+🇨🇦	canada
+🇨🇨	îles cocos
+🇨🇩	congo kinshasa
+🇨🇫	république centrafricaine
+🇨🇬	congo brazzaville
+🇨🇭	suisse
+🇨🇰	îles cook
+🇨🇱	chili
+🇨🇲	cameroun
+🇨🇳	chine
+🇨🇴	colombie
+🇨🇵	île clipperton
+🇨🇶	sercq
+🇨🇷	costa rica
+🇨🇺	cuba
+🇨🇻	cap vert
+🇨🇼	curaçao
+🇨🇽	île christmas
+🇨🇾	chypre
+🇨🇿	tchéquie
+🇩🇪	allemagne
+🇩🇬	diego garcia
+🇩🇯	djibouti
+🇩🇰	danemark
+🇩🇴	république dominicaine
+🇩🇿	algérie
+🇪🇦	ceuta et melilla
+🇪🇨	équateur
+🇪🇪	estonie
+🇪🇬	égypte
+🇪🇭	sahara occidental
+🇪🇷	érythrée
+🇪🇸	espagne
+🇪🇹	éthiopie
+🇪🇺	union européenne
+🇫🇮	finlande
+🇫🇯	fidji
+🇫🇰	îles malouines
+🇫🇲	micronésie
+🇫🇴	îles féroé
+🇫🇷	france
+🇬🇦	gabon
+🇬🇪	géorgie
+🇬🇫	guyane française
+🇬🇬	guernesey
+🇬🇭	ghana
+🇬🇮	gibraltar
+🇬🇱	groenland
+🇬🇲	gambie
+🇬🇳	guinée
+🇬🇵	guadeloupe
+🇬🇶	guinée équatoriale
+🇬🇷	grèce
+🇬🇹	guatemala
+🇬🇺	guam
+🇬🇼	guinée bissau
+🇬🇾	guyana
+🇭🇲	îles heard et macdonald
+🇭🇳	honduras
+🇭🇷	croatie
+🇭🇹	haïti
+🇭🇺	hongrie
+🇮🇨	îles canaries
+🇮🇩	indonésie
+🇮🇪	irlande
+🇮🇱	israël
+🇮🇲	île de man
+🇮🇳	inde
+🇮🇶	irak
+🇮🇷	iran
+🇮🇸	islande
+🇮🇹	italie
+🇯🇲	jamaïque
+🇯🇴	jordanie
+🇯🇵	japon
+🇰🇪	kenya
+🇰🇬	kirghizstan
+🇰🇭	cambodge
+🇰🇮	kiribati
+🇰🇲	comores
+🇰🇳	saint christophe et niévès
+🇰🇵	corée du nord
+🇰🇷	corée du sud
+🇰🇼	koweït
+🇰🇾	îles caïmans
+🇰🇿	kazakhstan
+🇱🇦	laos
+🇱🇧	liban
+🇱🇮	liechtenstein
+🇱🇰	sri lanka
+🇱🇷	liberia
+🇱🇸	lesotho
+🇱🇹	lituanie
+🇱🇺	luxembourg
+🇱🇻	lettonie
+🇱🇾	libye
+🇲🇦	maroc
+🇲🇨	monaco
+🇲🇩	moldavie
+🇲🇪	monténégro
+🇲🇬	madagascar
+🇲🇭	îles marshall
+🇲🇰	macédoine du nord
+🇲🇱	mali
+🇲🇳	mongolie
+🇲🇵	îles mariannes du nord
+🇲🇶	martinique
+🇲🇷	mauritanie
+🇲🇸	montserrat
+🇲🇹	malte
+🇲🇻	maldives
+🇲🇼	malawi
+🇲🇽	mexique
+🇲🇾	malaisie
+🇲🇿	mozambique
+🇳🇦	namibie
+🇳🇨	nouvelle calédonie
+🇳🇪	niger
+🇳🇫	île norfolk
+🇳🇬	nigeria
+🇳🇮	nicaragua
+🇳🇱	pays bas
+🇳🇴	norvège
+🇳🇵	népal
+🇳🇷	nauru
+🇳🇺	niue
+🇳🇿	nouvelle zélande
+🇴🇲	oman
+🇵🇦	panama
+🇵🇪	pérou
+🇵🇫	polynésie française
+🇵🇬	papouasie nouvelle guinée
+🇵🇭	philippines
+🇵🇰	pakistan
+🇵🇱	pologne
+🇵🇲	saint pierre et miquelon
+🇵🇳	îles pitcairn
+🇵🇷	porto rico
+🇵🇸	territoires palestiniens
+🇵🇹	portugal
+🇵🇼	palaos
+🇵🇾	paraguay
+🇶🇦	qatar
+🇷🇴	roumanie
+🇷🇸	serbie
+🇷🇺	russie
+🇷🇼	rwanda
+🇸🇦	arabie saoudite
+🇸🇧	îles salomon
+🇸🇨	seychelles
+🇸🇩	soudan
+🇸🇪	suède
+🇸🇬	singapour
+🇸🇭	sainte hélène
+🇸🇮	slovénie
+🇸🇯	svalbard et jan mayen
+🇸🇰	slovaquie
+🇸🇱	sierra leone
+🇸🇲	saint marin
+🇸🇳	sénégal
+🇸🇴	somalie
+🇸🇷	suriname
+🇸🇸	soudan du sud
+🇸🇹	sao tomé et principe
+🇸🇾	syrie
+🇸🇿	eswatini
+🇹🇦	tristan da cunha
+🇹🇨	îles turques et caïques
+🇹🇩	tchad
+🇹🇫	terres australes françaises
+🇹🇬	togo
+🇹🇭	thaïlande
+🇹🇯	tadjikistan
+🇹🇰	tokelau
+🇹🇱	timor oriental
+🇹🇲	turkménistan
+🇹🇳	tunisie
+🇹🇴	tonga
+🇹🇷	turquie
+🇹🇹	trinité et tobago
+🇹🇻	tuvalu
+🇹🇼	taïwan
+🇹🇿	tanzanie
+🇺🇦	ukraine
+🇺🇬	ouganda
+🇺🇳	nations unies
+🇺🇾	uruguay
+🇺🇿	ouzbékistan
+🇻🇪	venezuela
+🇻🇬	îles vierges britanniques
+🇻🇳	viêt nam
+🇻🇺	vanuatu
+🇼🇫	wallis et futuna
+🇼🇸	samoa
+🇽🇰	kosovo
+🇾🇪	yémen
+🇾🇹	mayotte
+🇿🇦	afrique du sud
+🇿🇲	zambie
+🇿🇼	zimbabwe
+[it]
+😂	risata|haha|divertente
+😊	felice|sorriso|contento|contenta
+😍	innamorato|innamorata
+🥰	adorabile|ti voglio bene+
+😘	bacio|baci
+😜	scherzo
+🤪	pazzo|matto
+🤔	pensando|hmm
+🤫	segreto|silenzio
+😴	dormire|sonno|buonanotte|zzz
+😫	stanco|stanca
+🤒	febbre|malato
+🥵	caldo
+🥶	freddo
+🥳	festa|festeggiare
+😎	figo|fantastico
+😢	triste|tristezza
+😭	piangere|piango
+😳	vergogna|imbarazzato
+🥺	mi manchi+|ti prego+
+😱	paura|mio dio+
+😡	arrabbiato|arrabbiata|rabbia
+💩	cacca|merda
+👻	fantasma
+❤️	cuore|amore|ti amo+
+💔	cuore spezzato
+👋~	ciao|arrivederci
+👌~	perfetto
+✌️~	pace
+👍~	mi piace+|d'accordo
+👎~	non mi piace+|terribile
+👏~	applausi|bravo|brava
+🙏~	grazie|grazie mille+|per favore+
+💪~	forza|palestra
+👶~	bambino|bebè
+👪	famiglia
+🐶	cane|cucciolo
+🐱	gatto|gattino
+🐰	coniglio
+🐻	orso
+🐼	panda
+🦁	leone
+🐷	maiale
+🦄	unicorno
+🦋	farfalla
+🐝	ape
+🌹	rosa
+🌸	fiore|fiori
+🌳	albero|foresta
+🍀	fortuna|buona fortuna+
+🌍	mondo
+🌙	luna
+☀️	sole|buongiorno
+⭐	stella
+🔥	fuoco
+🌈	arcobaleno
+🌧️	pioggia|piove
+⛈️	temporale
+❄️	neve|inverno
+🌊	mare|oceano
+🏖️	spiaggia|vacanza|vacanze
+⛰️	montagna
+🍎	mela
+🍊	arancia
+🍌	banana
+🍓	fragola
+🍞	pane
+🧀	formaggio
+🍕	pizza
+🍔	hamburger
+🍟	patatine
+🍝	pasta|spaghetti
+🍦	gelato
+🎂	compleanno|buon compleanno+|tanti auguri+
+🍰	torta|dolce
+🍫	cioccolato
+☕	caffè|caffe|espresso
+🍺	birra
+🍻	cin cin+|salute
+🍷	vino
+🍾	spumante
+🍽️	fame|ristorante
+🎉	auguri|congratulazioni
+🎁	regalo|regali
+🎈	palloncino
+🎄	natale|buon natale+
+🎃	halloween
+🏆	campione|trofeo
+⚽	calcio
+🎮	videogiochi
+🎬	film|cinema
+🎤	cantare
+🎧	cuffie
+🎵	musica|canzone
+🎸	chitarra
+🚗	macchina
+🚲	bicicletta
+🚆	treno
+✈️	aereo|viaggio
+🚀	razzo
+🏠	casa
+🏫	scuola|università
+🏥	ospedale
+📱	telefono|cellulare
+💻	computer
+📷	fotocamera|foto
+💡	idea
+📚	libri|studiare
+⏰	sveglia
+💰	soldi|denaro
+💎	diamante
+💍	anello|matrimonio
+👑	corona
+👗	vestito
+👟	scarpe
+🕶️	occhiali da sole
+💊	medicina
+🔑	chiave
+⚠️	attenzione|pericolo
+✅	completato
+💯	cento per cento+
+🇺🇸	usa|stati uniti
+🇬🇧	uk|regno unito
+🇦🇨	isola ascensione
+🇦🇩	andorra
+🇦🇪	emirati arabi uniti
+🇦🇫	afghanistan
+🇦🇬	antigua e barbuda
+🇦🇮	anguilla
+🇦🇱	albania
+🇦🇲	armenia
+🇦🇴	angola
+🇦🇶	antartide
+🇦🇷	argentina
+🇦🇸	samoa americane
+🇦🇹	austria
+🇦🇺	australia
+🇦🇼	aruba
+🇦🇽	isole åland
+🇦🇿	azerbaigian
+🇧🇦	bosnia ed erzegovina
+🇧🇧	barbados
+🇧🇩	bangladesh
+🇧🇪	belgio
+🇧🇫	burkina faso
+🇧🇬	bulgaria
+🇧🇭	bahrein
+🇧🇮	burundi
+🇧🇯	benin
+🇧🇱	saint barthélemy
+🇧🇲	bermuda
+🇧🇳	brunei
+🇧🇴	bolivia
+🇧🇶	caraibi olandesi
+🇧🇷	brasile
+🇧🇸	bahamas
+🇧🇹	bhutan
+🇧🇻	isola bouvet
+🇧🇼	botswana
+🇧🇾	bielorussia
+🇧🇿	belize
+🇨🇦	canada
+🇨🇫	repubblica centrafricana
+🇨🇬	congo brazzaville
+🇨🇭	svizzera
+🇨🇰	isole cook
+🇨🇱	cile
+🇨🇲	camerun
+🇨🇳	cina
+🇨🇴	colombia
+🇨🇵	isola di clipperton
+🇨🇷	costa rica
+🇨🇺	cuba
+🇨🇻	capo verde
+🇨🇼	curaçao
+🇨🇽	isola christmas
+🇨🇾	cipro
+🇨🇿	cechia
+🇩🇪	germania
+🇩🇬	diego garcia
+🇩🇯	gibuti
+🇩🇰	danimarca
+🇩🇴	repubblica dominicana
+🇩🇿	algeria
+🇪🇦	ceuta e melilla
+🇪🇨	ecuador
+🇪🇪	estonia
+🇪🇬	egitto
+🇪🇭	sahara occidentale
+🇪🇷	eritrea
+🇪🇸	spagna
+🇪🇹	etiopia
+🇪🇺	unione europea
+🇫🇮	finlandia
+🇫🇯	figi
+🇫🇰	isole falkland
+🇫🇲	micronesia
+🇫🇴	isole fær øer
+🇫🇷	francia
+🇬🇦	gabon
+🇬🇩	grenada
+🇬🇫	guyana francese
+🇬🇬	guernsey
+🇬🇭	ghana
+🇬🇮	gibilterra
+🇬🇱	groenlandia
+🇬🇲	gambia
+🇬🇵	guadalupa
+🇬🇶	guinea equatoriale
+🇬🇷	grecia
+🇬🇹	guatemala
+🇬🇺	guam
+🇬🇼	guinea bissau
+🇬🇾	guyana
+🇭🇰	ras di hong kong
+🇭🇲	isole heard e mcdonald
+🇭🇳	honduras
+🇭🇷	croazia
+🇭🇹	haiti
+🇭🇺	ungheria
+🇮🇨	isole canarie
+🇮🇩	indonesia
+🇮🇪	irlanda
+🇮🇱	israele
+🇮🇲	isola di man
+🇮🇳	india
+🇮🇶	iraq
+🇮🇷	iran
+🇮🇸	islanda
+🇮🇹	italia
+🇯🇲	giamaica
+🇯🇴	giordania
+🇯🇵	giappone
+🇰🇪	kenya
+🇰🇬	kirghizistan
+🇰🇭	cambogia
+🇰🇮	kiribati
+🇰🇲	comore
+🇰🇳	saint kitts e nevis
+🇰🇵	corea del nord
+🇰🇷	corea del sud
+🇰🇼	kuwait
+🇰🇾	isole cayman
+🇰🇿	kazakistan
+🇱🇦	laos
+🇱🇧	libano
+🇱🇨	saint lucia
+🇱🇮	liechtenstein
+🇱🇰	sri lanka
+🇱🇷	liberia
+🇱🇸	lesotho
+🇱🇹	lituania
+🇱🇺	lussemburgo
+🇱🇻	lettonia
+🇱🇾	libia
+🇲🇦	marocco
+🇲🇨	monaco
+🇲🇩	moldavia
+🇲🇪	montenegro
+🇲🇫	saint martin
+🇲🇬	madagascar
+🇲🇭	isole marshall
+🇲🇰	macedonia del nord
+🇲🇱	mali
+🇲🇳	mongolia
+🇲🇴	ras di macao
+🇲🇵	isole marianne settentrionali
+🇲🇶	martinica
+🇲🇷	mauritania
+🇲🇸	montserrat
+🇲🇺	mauritius
+🇲🇻	maldive
+🇲🇼	malawi
+🇲🇽	messico
+🇲🇾	malaysia
+🇲🇿	mozambico
+🇳🇦	namibia
+🇳🇨	nuova caledonia
+🇳🇪	niger
+🇳🇫	isola norfolk
+🇳🇬	nigeria
+🇳🇮	nicaragua
+🇳🇱	paesi bassi
+🇳🇴	norvegia
+🇳🇵	nepal
+🇳🇷	nauru
+🇳🇺	niue
+🇳🇿	nuova zelanda
+🇴🇲	oman
+🇵🇦	panama
+🇵🇪	perù
+🇵🇫	polinesia francese
+🇵🇬	papua nuova guinea
+🇵🇭	filippine
+🇵🇰	pakistan
+🇵🇱	polonia
+🇵🇲	saint pierre e miquelon
+🇵🇳	isole pitcairn
+🇵🇷	portorico
+🇵🇸	territori palestinesi
+🇵🇹	portogallo
+🇵🇼	palau
+🇵🇾	paraguay
+🇶🇦	qatar
+🇷🇴	romania
+🇷🇸	serbia
+🇷🇺	russia
+🇷🇼	ruanda
+🇸🇦	arabia saudita
+🇸🇧	isole salomone
+🇸🇨	seychelles
+🇸🇩	sudan
+🇸🇪	svezia
+🇸🇬	singapore
+🇸🇮	slovenia
+🇸🇯	svalbard e jan mayen
+🇸🇰	slovacchia
+🇸🇱	sierra leone
+🇸🇲	san marino
+🇸🇳	senegal
+🇸🇴	somalia
+🇸🇷	suriname
+🇸🇸	sud sudan
+🇸🇹	são tomé e príncipe
+🇸🇻	el salvador
+🇸🇽	sint maarten
+🇸🇾	siria
+🇸🇿	eswatini
+🇹🇦	tristan da cunha
+🇹🇨	isole turks e caicos
+🇹🇩	ciad
+🇹🇫	terre australi francesi
+🇹🇬	togo
+🇹🇭	thailandia
+🇹🇯	tagikistan
+🇹🇰	tokelau
+🇹🇱	timor est
+🇹🇲	turkmenistan
+🇹🇳	tunisia
+🇹🇴	tonga
+🇹🇷	turchia
+🇹🇹	trinidad e tobago
+🇹🇻	tuvalu
+🇹🇼	taiwan
+🇹🇿	tanzania
+🇺🇦	ucraina
+🇺🇬	uganda
+🇺🇳	nazioni unite
+🇺🇾	uruguay
+🇺🇿	uzbekistan
+🇻🇦	città del vaticano
+🇻🇨	saint vincent e grenadine
+🇻🇪	venezuela
+🇻🇬	isole vergini britanniche
+🇻🇮	isole vergini americane
+🇻🇳	vietnam
+🇻🇺	vanuatu
+🇼🇫	wallis e futuna
+🇼🇸	samoa
+🇽🇰	kosovo
+🇾🇪	yemen
+🇾🇹	mayotte
+🇿🇦	sudafrica
+🇿🇲	zambia
+🇿🇼	zimbabwe
+[pt]
+😂	risada|haha|kkk|rsrs
+😊	feliz|sorriso|alegre
+😍	apaixonado|apaixonada|maravilhoso
+🥰	fofo|fofa|querida
+😘	beijo|beijos
+😜	brincadeira
+🤪	louco|louca
+🤔	pensando|hmmm
+🤫	segredo
+😴	dormir|sono|boa noite+|zzz
+😫	cansado|cansada
+🤒	febre|doente
+🥵	calor
+🥶	frio|congelando
+🥳	festa|festejar|comemorar
+😎	maneiro|incrível
+😢	triste|tristeza
+😭	chorar|chorando
+😳	vergonha
+🥺	saudade|saudades
+😱	susto|meu deus+
+😡	bravo|raiva|furioso
+💩	cocô|merda
+👻	fantasma
+❤️	coração|coracao|amor|te amo+
+💔	coração partido
+👋~	olá|oi|tchau|até logo+
+👌~	perfeito|beleza
+✌️~	paz
+👍~	joinha|concordo|legal
+👎~	não gostei+|horrível
+👏~	aplausos|parabéns pra você+
+🙏~	obrigado|obrigada|muito obrigado+|por favor+
+💪~	força|academia
+👶~	bebê
+👪	família
+🐶	cachorro|cão|cachorrinho
+🐱	gato|gatinho
+🐰	coelho
+🐻	urso
+🐼	panda
+🦁	leão
+🐷	porco
+🦄	unicórnio
+🦋	borboleta
+🐝	abelha
+🌹	rosa
+🌸	flor|flores
+🌳	árvore|floresta
+🍀	sorte|boa sorte+
+🌍	mundo
+🌙	lua
+☀️	sol|bom dia+
+⭐	estrela
+🔥	fogo
+🌈	arco íris
+🌧️	chuva|chovendo
+⛈️	tempestade
+❄️	neve|inverno
+🌊	mar|oceano
+🏖️	praia|férias
+⛰️	montanha
+🍎	maçã
+🍊	laranja
+🍌	banana
+🍓	morango
+🍞	pão
+🧀	queijo
+🍕	pizza
+🍔	hambúrguer
+🍟	batata frita
+🍦	sorvete
+🎂	aniversário|aniversario|feliz aniversário+
+🍰	bolo
+🍫	chocolate
+☕	café|cafe
+🍺	cerveja
+🍻	saúde|brinde
+🍷	vinho
+🍾	champanhe
+🍽️	fome|restaurante
+🎉	parabéns|parabens|comemoração
+🎁	presente|presentes
+🎈	balão
+🎄	natal|feliz natal+
+🎃	halloween
+🏆	campeão|troféu
+⚽	futebol
+🎮	videogame
+🎬	filme|cinema
+🎤	cantar
+🎧	fone de ouvido
+🎵	música|musica
+🎸	violão|guitarra
+🚗	carro
+🚲	bicicleta
+🚆	trem
+✈️	avião|aviao|viagem
+🚀	foguete
+🏠	casa
+🏫	escola|faculdade|universidade
+🏥	hospital
+📱	celular|telefone
+💻	computador|notebook
+📷	foto|fotos
+💡	ideia
+📚	livros|estudar
+⏰	despertador
+💰	dinheiro|grana
+💎	diamante
+💍	anel|casamento
+👑	coroa
+👗	vestido
+👟	sapato|tênis
+🕶️	óculos de sol
+💊	remédio
+🔑	chave
+⚠️	aviso|perigo
+✅	pronto|correto
+💯	cem por cento+
+🇺🇸	eua|estados unidos
+🇬🇧	uk|reino unido
+🇦🇨	ilha de ascensão
+🇦🇩	andorra
+🇦🇪	emirados árabes unidos
+🇦🇫	afeganistão
+🇦🇬	antígua e barbuda
+🇦🇮	anguila
+🇦🇱	albânia
+🇦🇲	armênia
+🇦🇴	angola
+🇦🇶	antártida
+🇦🇷	argentina
+🇦🇸	samoa americana
+🇦🇹	áustria
+🇦🇺	austrália
+🇦🇼	aruba
+🇦🇽	ilhas aland
+🇦🇿	azerbaijão
+🇧🇦	bósnia e herzegovina
+🇧🇧	barbados
+🇧🇩	bangladesh
+🇧🇪	bélgica
+🇧🇫	burquina faso
+🇧🇬	bulgária
+🇧🇭	barein
+🇧🇮	burundi
+🇧🇯	benin
+🇧🇱	são bartolomeu
+🇧🇲	bermudas
+🇧🇳	brunei
+🇧🇴	bolívia
+🇧🇶	países baixos caribenhos
+🇧🇷	brasil
+🇧🇸	bahamas
+🇧🇹	butão
+🇧🇻	ilha bouvet
+🇧🇼	botsuana
+🇧🇾	bielorrússia
+🇧🇿	belize
+🇨🇦	canadá
+🇨🇫	república centro africana
+🇨🇬	república do congo
+🇨🇭	suíça
+🇨🇮	costa do marfim
+🇨🇰	ilhas cook
+🇨🇱	chile
+🇨🇲	camarões
+🇨🇳	china
+🇨🇴	colômbia
+🇨🇵	ilha de clipperton
+🇨🇷	costa rica
+🇨🇺	cuba
+🇨🇻	cabo verde
+🇨🇼	curaçao
+🇨🇽	ilha christmas
+🇨🇾	chipre
+🇨🇿	tchéquia
+🇩🇪	alemanha
+🇩🇬	diego garcia
+🇩🇯	djibuti
+🇩🇰	dinamarca
+🇩🇴	república dominicana
+🇩🇿	argélia
+🇪🇦	ceuta e melilla
+🇪🇨	equador
+🇪🇪	estônia
+🇪🇬	egito
+🇪🇭	saara ocidental
+🇪🇷	eritreia
+🇪🇸	espanha
+🇪🇹	etiópia
+🇪🇺	união europeia
+🇫🇮	finlândia
+🇫🇯	fiji
+🇫🇰	ilhas malvinas
+🇫🇲	micronésia
+🇫🇴	ilhas faroé
+🇫🇷	frança
+🇬🇦	gabão
+🇬🇪	geórgia
+🇬🇫	guiana francesa
+🇬🇬	guernsey
+🇬🇭	gana
+🇬🇮	gibraltar
+🇬🇱	groenlândia
+🇬🇲	gâmbia
+🇬🇵	guadalupe
+🇬🇶	guiné equatorial
+🇬🇷	grécia
+🇬🇹	guatemala
+🇬🇺	guam
+🇬🇼	guiné bissau
+🇬🇾	guiana
+🇭🇲	ilhas heard e mcdonald
+🇭🇳	honduras
+🇭🇷	croácia
+🇭🇹	haiti
+🇭🇺	hungria
+🇮🇨	ilhas canárias
+🇮🇩	indonésia
+🇮🇪	irlanda
+🇮🇱	israel
+🇮🇲	ilha de man
+🇮🇳	índia
+🇮🇶	iraque
+🇮🇷	irã
+🇮🇸	islândia
+🇮🇹	itália
+🇯🇲	jamaica
+🇯🇴	jordânia
+🇯🇵	japão
+🇰🇪	quênia
+🇰🇬	quirguistão
+🇰🇭	camboja
+🇰🇮	quiribati
+🇰🇲	comores
+🇰🇳	são cristóvão e névis
+🇰🇵	coreia do norte
+🇰🇷	coreia do sul
+🇰🇼	kuwait
+🇰🇾	ilhas cayman
+🇰🇿	cazaquistão
+🇱🇦	laos
+🇱🇧	líbano
+🇱🇮	liechtenstein
+🇱🇰	sri lanka
+🇱🇷	libéria
+🇱🇸	lesoto
+🇱🇹	lituânia
+🇱🇺	luxemburgo
+🇱🇻	letônia
+🇱🇾	líbia
+🇲🇦	marrocos
+🇲🇨	mônaco
+🇲🇩	moldávia
+🇲🇪	montenegro
+🇲🇫	são martinho
+🇲🇬	madagascar
+🇲🇭	ilhas marshall
+🇲🇰	macedônia do norte
+🇲🇱	mali
+🇲🇳	mongólia
+🇲🇵	ilhas marianas do norte
+🇲🇶	martinica
+🇲🇷	mauritânia
+🇲🇸	montserrat
+🇲🇺	maurício
+🇲🇻	maldivas
+🇲🇼	malaui
+🇲🇽	méxico
+🇲🇾	malásia
+🇲🇿	moçambique
+🇳🇦	namíbia
+🇳🇨	nova caledônia
+🇳🇪	níger
+🇳🇫	ilha norfolk
+🇳🇬	nigéria
+🇳🇮	nicarágua
+🇳🇱	países baixos
+🇳🇴	noruega
+🇳🇵	nepal
+🇳🇷	nauru
+🇳🇺	niue
+🇳🇿	nova zelândia
+🇴🇲	omã
+🇵🇦	panamá
+🇵🇫	polinésia francesa
+🇵🇬	papua nova guiné
+🇵🇭	filipinas
+🇵🇰	paquistão
+🇵🇱	polônia
+🇵🇲	são pedro e miquelão
+🇵🇳	ilhas pitcairn
+🇵🇷	porto rico
+🇵🇸	territórios palestinos
+🇵🇹	portugal
+🇵🇼	palau
+🇵🇾	paraguai
+🇶🇦	catar
+🇷🇴	romênia
+🇷🇸	sérvia
+🇷🇺	rússia
+🇷🇼	ruanda
+🇸🇦	arábia saudita
+🇸🇧	ilhas salomão
+🇸🇨	seicheles
+🇸🇩	sudão
+🇸🇪	suécia
+🇸🇬	singapura
+🇸🇭	santa helena
+🇸🇮	eslovênia
+🇸🇯	svalbard e jan mayen
+🇸🇰	eslováquia
+🇸🇱	serra leoa
+🇸🇲	san marino
+🇸🇳	senegal
+🇸🇴	somália
+🇸🇷	suriname
+🇸🇸	sudão do sul
+🇸🇹	são tomé e príncipe
+🇸🇻	el salvador
+🇸🇽	sint maarten
+🇸🇾	síria
+🇸🇿	essuatíni
+🇹🇦	tristão da cunha
+🇹🇨	ilhas turcas e caicos
+🇹🇩	chade
+🇹🇫	territórios franceses do sul
+🇹🇬	togo
+🇹🇭	tailândia
+🇹🇯	tadjiquistão
+🇹🇰	tokelau
+🇹🇱	timor leste
+🇹🇲	turcomenistão
+🇹🇳	tunísia
+🇹🇴	tonga
+🇹🇷	turquia
+🇹🇹	trinidad e tobago
+🇹🇻	tuvalu
+🇹🇼	taiwan
+🇹🇿	tanzânia
+🇺🇦	ucrânia
+🇺🇬	uganda
+🇺🇳	nações unidas
+🇺🇾	uruguai
+🇺🇿	uzbequistão
+🇻🇦	cidade do vaticano
+🇻🇨	são vicente e granadinas
+🇻🇪	venezuela
+🇻🇬	ilhas virgens britânicas
+🇻🇮	ilhas virgens americanas
+🇻🇳	vietnã
+🇻🇺	vanuatu
+🇼🇫	wallis e futuna
+🇼🇸	samoa
+🇽🇰	kosovo
+🇾🇪	iêmen
+🇾🇹	mayotte
+🇿🇦	áfrica do sul
+🇿🇲	zâmbia
+🇿🇼	zimbábue
 [vi]
 😂	cười|haha|há há+|kaka|kkk|chết cười+|buồn cười+|mắc cười+|hài|hài hước+|chet cuoi+|buon cuoi+|mac cuoi+|hai huoc+|lol|lmao|funny|laugh|laughing|hilarious|joke|funnies|laughs|jokes
 🤣	cười bò+|cười lăn+|cười xỉu+|cười sặc+|cười ra nước mắt+|cuoi bo+|cuoi lan+|cuoi sac+|cuoi ra nuoc mat+|rofl|lmfao|roflmao

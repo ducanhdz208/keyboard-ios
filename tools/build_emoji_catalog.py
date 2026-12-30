@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the emoji catalog of the app: every emoji in the order of Unicode, with English and Vietnamese keywords.
+"""Builds the emoji catalog of the app: every emoji in the order of Unicode, with keywords for all 7 languages.
 
 Reads nothing but data/unicode/, so the same data always gives the same file. Another place to write it to may be
 given, to compare the two.
@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / 'data/unicode'
 CATALOG = ROOT / 'android/app/src/main/assets/emoji/catalog.json'
-LANGUAGES = ['en', 'vi']
+LANGUAGES = ['en', 'vi', 'es', 'fr', 'de', 'pt', 'it']
 # The categories of the panel, where 0 is for the recent ones. Unicode has two groups for what is one there.
 CATEGORIES = {
     'Smileys & Emotion': 1,
@@ -85,6 +85,7 @@ def everyday():
 def build():
     english, _ = annotations('en')
     vietnamese, vietnamese_names = annotations('vi')
+    others = {lang: annotations(lang) for lang in LANGUAGES if lang not in ('en', 'vi')}
     own = everyday()
     version, group, subgroup, entries = None, None, None, []
     for line in (DATA / 'emoji-test.txt').read_text(encoding='utf-8').splitlines():
@@ -103,6 +104,10 @@ def build():
             if key in vietnamese_names:
                 said = own.pop(key, []) + [vietnamese_names[key]] + vietnamese[key]
                 keywords['vi'] = phrases(telex(word) for word in said)
+            for lang, (kw_lang, names_lang) in others.items():
+                said = ([names_lang[key]] if key in names_lang else []) + kw_lang.get(key, [])
+                if text := phrases(said):
+                    keywords[lang] = text
             entries.append({
                 'emoji': emoji,
                 'name': name,

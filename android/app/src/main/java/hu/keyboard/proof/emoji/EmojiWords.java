@@ -34,15 +34,33 @@ public final class EmojiWords {
   /** A phrase has at most this many words; see tools/build_emoji_words.py. */
   static final int MOST = 4;
 
-  /** "không vui" is not 😊. */
-  private static final Set<String> NOT =
+  /** "không vui" is not 😊, per typing language so words like Italian "mai" or Portuguese "no" do not collide. */
+  private static final Set<String> EN_NOT =
       Set.of(
-          "không", "ko", "hông", "hong", "chẳng", "chả", "chưa", "đừng", "khong", "chua", "dung", "not", "no", "never",
-          "without", "don't", "dont", "doesn't", "didn't", "isn't", "wasn't", "aren't", "won't", "can't", "cannot");
+          "not", "no", "never", "without", "don't", "dont", "doesn't", "didn't", "isn't", "wasn't", "aren't", "won't",
+          "can't", "cannot");
+  private static final Set<String> VI_NOT =
+      merge(EN_NOT, "không", "ko", "hông", "hong", "chẳng", "chả", "chưa", "đừng", "khong", "chua", "dung");
+  private static final Map<String, Set<String>> NOT =
+      Map.of(
+          "en", EN_NOT,
+          "vi", VI_NOT,
+          "es", Set.of("no", "nunca", "sin", "jamás", "jamas", "tampoco"),
+          "fr", Set.of("ne", "pas", "jamais", "sans", "aucun", "aucune"),
+          "de", Set.of("nicht", "kein", "keine", "keinen", "keinem", "keiner", "nie", "ohne"),
+          "pt", Set.of("não", "nao", "nunca", "sem", "jamais"),
+          "it", Set.of("non", "mai", "senza", "nessun", "nessuno", "nessuna"));
+
+  private static Set<String> merge(Set<String> base, String... extra) {
+    Set<String> merged = new java.util.HashSet<>(base);
+    java.util.Collections.addAll(merged, extra);
+    return Set.copyOf(merged);
+  }
 
   private final Map<String, Entry> entries = new HashMap<>();
   /** Whether a tone goes to its usual place, "hoà" as "hòa". Other languages keep theirs: "réunion". */
   private final boolean vietnamese;
+  private final Set<String> negations;
 
   /** The words right before the open one, the nearest first, and how far from it each begins. */
   private final String[] earlier = new String[MOST];
@@ -54,6 +72,7 @@ public final class EmojiWords {
 
   private EmojiWords(String language) {
     vietnamese = language.equals("vi");
+    negations = NOT.getOrDefault(language, EN_NOT);
   }
 
   /** Reads the words of all languages from assets/emoji/words.tsv, by the codes of the languages. */
@@ -108,7 +127,7 @@ public final class EmojiWords {
         used = i + 1;
       }
       if (best == null) continue;
-      if (used < count && NOT.contains(earlier[used]) || best.doubtful() && plain) return null;
+      if (used < count && negations.contains(earlier[used]) || best.doubtful() && plain) return null;
       return new Found(
           best.toned() ? toned(best.emoji(), tone) : best.emoji(), used == 0 ? 0 : starts[used - 1], best.stays());
     }

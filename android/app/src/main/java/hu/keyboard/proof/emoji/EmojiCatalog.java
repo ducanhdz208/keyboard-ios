@@ -15,7 +15,7 @@ import hu.keyboard.proof.KeyboardSettings;
 import hu.keyboard.proof.vietnamese.VietnameseModel;
 
 /**
- * Complete versioned Unicode data with keywords in English and Vietnamese, including variants. Search goes by
+ * Complete versioned Unicode data with keywords across all seven typing languages, including variants. Search goes by
  * whole words first: of the typing language with their marks, then without them, then of English.
  */
 public final class EmojiCatalog {
@@ -63,8 +63,15 @@ public final class EmojiCatalog {
 
     /** Keywords ready to search. The flag of Japan is as much "japan" as "flag". */
     private static String listed(String keywords) {
-      return ("|" + keywords.toLowerCase(Locale.ROOT).replace(" | ", "|") + "|")
-          .replace("|flag: ", "|").replace("|cờ: ", "|");
+      return ("|" + keywords.toLowerCase(Locale.ROOT).replace('\u2019', '\'').replace(" | ", "|") + "|")
+          .replace("|flag: ", "|")
+          .replace("|cờ: ", "|")
+          .replace("|bandera: ", "|")
+          .replace("|drapeau\u202f: ", "|")
+          .replace("|drapeau: ", "|")
+          .replace("|flagge: ", "|")
+          .replace("|bandeira: ", "|")
+          .replace("|bandiera: ", "|");
     }
 
     /** Whether everyone in the emoji has this skin tone, of those who have any. */
@@ -95,16 +102,16 @@ public final class EmojiCatalog {
       if (search.text.isEmpty() || emoji.equals(search.text) || name.equalsIgnoreCase(search.text)
           || search.text.equals(nickname)) return 0;
       if (search.plain.isEmpty()) return NO; // Nothing but marks, and no word is made of those.
-      int rank = fit(search.english ? english : own, search.text);
+      int rank = fit(search.english ? english : own, search.text, search.language);
       if (rank < NO) return rank;
       if (search.marked) {
         // Who types in English writes "cafe" as well as "café". The beginning of a word is not enough: "chó" is no
         // chocolate, but a word of another language.
-        int plain = search.english && search.typed ? fit(englishPlain, search.plain) : NO;
+        int plain = search.english && search.typed ? fit(englishPlain, search.plain, "en") : NO;
         return plain <= WHOLE ? plain : NO;
       }
-      if (!search.english) rank = Math.min(rank, FITS + fit(ownPlain, search.plain));
-      rank = Math.min(rank, 2 * FITS + fit(englishPlain, search.plain));
+      if (!search.english) rank = Math.min(rank, FITS + fit(ownPlain, search.plain, search.language));
+      rank = Math.min(rank, 2 * FITS + fit(englishPlain, search.plain, "en"));
       // Behind all words that begin so: "do" is for dogs before it is for the Dominican Republic.
       if (search.plain.equals(country)) rank = Math.min(rank, 3 * FITS - 1);
       return Math.min(rank, NO);
@@ -119,21 +126,44 @@ public final class EmojiCatalog {
      * 0 to 3 for a whole keyword, as the more fitting ones come first, 4 for whole words of one, 5 and 6 where
      * its first or another word starts so.
      */
-    private static int fit(String keywords, String text) {
+    private static int fit(String keywords, String text, String language) {
       if (text.isEmpty()) return NO;
       int best = NO, place = -1, from = 0;
       for (int at = keywords.indexOf(text); at >= 0; at = keywords.indexOf(text, at + 1)) {
         for (; from < at; from++) if (keywords.charAt(from) == '|') place++;
         char before = at == 0 ? 0 : keywords.charAt(at - 1), after = keywords.charAt(at + text.length());
         boolean first = before == '|', whole = after == '|' || after == ' ';
-        // "không vui" is not what someone looks for who types "vui".
-        boolean not = keywords.startsWith("không ", at - 6) || keywords.startsWith("khong ", at - 6);
-        if (not || (!first && before != ' ')) continue;
+        // "không vui" / "pas content" / "não está feliz" are not what someone looks for when typing the positive word.
+        if (!first && (before != ' ' || negated(keywords, at, language))) continue;
         best = Math.min(best, first && after == '|' ? Math.min(place, 3) : whole ? 4 : first ? 5 : 6);
       }
       return best;
     }
+
+    private static boolean negated(String keywords, int at, String language) {
+      Set<String> negations = CATALOG_NEGATIONS.getOrDefault(language, Set.of());
+      if (negations.isEmpty()) return false;
+      int start = keywords.lastIndexOf('|', at - 1) + 1;
+      for (int i = start; i < at; ) {
+        while (i < at && keywords.charAt(i) == ' ') i++;
+        int end = i;
+        while (end < at && keywords.charAt(end) != ' ') end++;
+        if (end > i && negations.contains(keywords.substring(i, end))) return true;
+        i = end;
+      }
+      return false;
+    }
   }
+
+  private static final Map<String, Set<String>> CATALOG_NEGATIONS =
+      Map.of(
+          "en", Set.of("not"),
+          "vi", Set.of("không", "khong"),
+          "es", Set.of("no", "nunca", "sin", "jamás", "jamas", "tampoco"),
+          "fr", Set.of("ne", "pas", "jamais", "sans", "aucun", "aucune"),
+          "de", Set.of("nicht", "kein", "keine", "keinen", "keinem", "keiner", "nie", "ohne"),
+          "pt", Set.of("não", "nao", "nunca", "sem", "jamais"),
+          "it", Set.of("non", "mai", "senza", "nessun", "nessuno", "nessuna", "no"));
 
   /** Countries that go by other letters than those of their flags. */
   private static final Map<String, String> NICKNAMES = Map.of("us", "usa", "gb", "uk", "ae", "uae");
@@ -150,6 +180,7 @@ public final class EmojiCatalog {
     Search(String query, String language, boolean own) {
       this.language = language.split("[-_]")[0].toLowerCase(Locale.ROOT);
       english = this.language.equals("en");
+      boolean vietnamese = this.language.equals("vi");
       typed = own;
       StringBuilder words = new StringBuilder();
       // The bar parts the keywords from each other.
@@ -157,8 +188,8 @@ public final class EmojiCatalog {
         words
             .append(words.length() == 0 ? "" : " ")
             // Only Vietnamese moves a tone to its usual place: "réunion" is no "reúnion".
-            .append(english ? Normalizer.normalize(word, Normalizer.Form.NFC) : VietnameseModel.normalize(word));
-      text = words.toString();
+            .append(vietnamese ? VietnameseModel.normalize(word) : Normalizer.normalize(word, Normalizer.Form.NFC));
+      text = words.toString().replace('\u2019', '\'');
       plain = normalize(text);
       marked = !plain.equals(text);
     }
@@ -320,12 +351,16 @@ public final class EmojiCatalog {
     settings.prefs.edit().putString(RECENT, String.join("|", recent)).apply();
   }
 
-  /** Small letters without marks, and đ as d. */
+  /** Small letters without marks, folding đ, ß, œ, æ, and ø to plain Latin letters. */
   public static String normalize(String text) {
     String small = text.toLowerCase(Locale.ROOT);
     int plain = 0;
     while (plain < small.length() && small.charAt(plain) < 128) plain++;
-    return plain == small.length() ? small : VietnameseModel.fold(small);
+    if (plain == small.length()) return small;
+    String folded = VietnameseModel.fold(small);
+    if (folded.indexOf('ß') < 0 && folded.indexOf('œ') < 0 && folded.indexOf('æ') < 0 && folded.indexOf('ø') < 0)
+      return folded;
+    return folded.replace("ß", "ss").replace("œ", "oe").replace("æ", "ae").replace("ø", "o");
   }
 
   /** Those of the emoji that this phone can draw: an older one lacks the newest. */

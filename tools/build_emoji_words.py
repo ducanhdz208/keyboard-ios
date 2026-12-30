@@ -43,8 +43,16 @@ DOUBTFUL = {"moa", "ma", "tai", "voi", "cua", "ong", "cam", "chanh", "nho", "cay
 COMMON = 2e-5
 #: So often, per billion words, an English word is too common to be a Vietnamese one without marks: "but" is no "bút".
 ENGLISH = 10_000
+#: Languages whose words and CLDR countries are included beyond the existing en/vi pipeline.
+NEW_LANGUAGES = ("es", "fr", "de", "pt", "it")
 #: Countries that are something else as well, mostly first names.
 AMBIGUOUS = {"chad", "georgia", "guinea", "jersey", "jordan", "sark", "dominica", "st. lucia", "st. martin"}
+AMBIGUOUS_BY_LANG = {
+    "es": {"chile", "granada", "guadalupe", "mauricio", "san martín", "santa lucía"},
+    "fr": {"dominique", "grenade", "la réunion", "maurice", "saint martin", "sainte lucie", "salvador"},
+    "pt": {"granada", "guiné", "malta", "peru", "reunião", "santa lúcia"},
+    "it": {"malta", "riunione", "santa lucia"},
+}
 #: Plurals that mean something else.
 NO_PLURALS = {"goods"}
 TONES = "🏻🏼🏽🏾🏿"
@@ -79,20 +87,32 @@ def plural(word):
 
 
 def read():
-    """The words of both languages as they are listed, each with its emoji, and the phrases that stay before it."""
-    words, stay = {"vi": {}, "en": {}}, set()
-    for line in (ROOT / "data/unicode/suggestions.tsv").read_text().splitlines():
+    """The words of all languages as they are listed, each with its emoji, and the phrases that stay before it."""
+    words = {language: {} for language in ("vi", "en", *NEW_LANGUAGES)}
+    stay = collections.defaultdict(set)
+    section = None
+    for line in (ROOT / "data/unicode/suggestions.tsv").read_text(encoding="utf-8").splitlines():
         if not line or line[0] == "#":
             continue
-        emoji, vietnamese, english = (line + "\t").split("\t")[:3]
-        for language, cell in (("vi", vietnamese), ("en", english)):
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1]
+            if section not in NEW_LANGUAGES:
+                sys.exit(f"Unknown section in suggestions.tsv: {section}")
+            continue
+        if section is None:
+            emoji, vietnamese, english = (line + "\t").split("\t")[:3]
+            pairs = (("vi", vietnamese), ("en", english))
+        else:
+            emoji, cell = line.split("\t")[:2]
+            pairs = ((section, cell),)
+        for language, cell in pairs:
             for word in filter(None, (word.strip().lower() for word in cell.split("|"))):
                 stays, word = word.endswith("+"), word.rstrip("+")
                 word = classic(word) if language == "vi" else word
                 if stays:
                     if " " not in word:
                         sys.exit(f"A single word goes: {word}")
-                    stay.add(word)
+                    stay[language].add(word)
                 if len(word.split(" ")) > MOST_WORDS:
                     sys.exit(f"Too long: {word}")
                 if word in words[language]:
@@ -116,20 +136,29 @@ def main():
     for entry in entries:
         if entry["subgroup"] != "country-flag":
             continue
-        names = {"en": entry["name"], "vi": entry["kw"].get("vi", "")}
+        names = {"en": entry["name"]}
+        for language in ("vi", *NEW_LANGUAGES):
+            names[language] = entry["kw"].get(language, "")
         for language, text in names.items():
             for name in text.lower().split(" | "):
-                name = re.sub(r"^(flag|cờ): ", "", name) if ": " in name else None
+                name = (
+                    re.sub(r"^(flag|cờ|bandera|drapeau\u202f?|flagge|bandeira|bandiera): ", "", name)
+                    if ": " in name
+                    else None
+                )
                 if not name:
                     continue
-                name = classic(name.replace("-", " "))
+                name = name.replace("-", " ")
+                if language == "vi":
+                    name = classic(name)
                 # "Áo" is a shirt and "Đức" a first name: single syllables need the word for a country before them.
                 single = language == "vi" and " " not in name and fold(name) != name
-                usable = re.fullmatch(r"[^\W\d_]+( [^\W\d_]+){0,3}", name) and name not in AMBIGUOUS and not single
+                ambiguous = name in AMBIGUOUS or name in AMBIGUOUS_BY_LANG.get(language, ())
+                usable = re.fullmatch(r"[^\W\d_]+( [^\W\d_]+){0,3}", name) and not ambiguous and not single
                 if usable:
                     words[language].setdefault(name, entry["emoji"])
                 else:
-                    notes["Left out, countries"].append(name)
+                    notes["Left out, countries"].append(f"{language}:{name}")
 
     known = {}
     for line in (ASSETS / "letters/en_words.tsv").read_text().splitlines():
@@ -160,12 +189,13 @@ def main():
             clear = probability.get(word, 0) >= LIKELY * readings[bare] and known.get(bare, 0) < ENGLISH
         if clear and len(plain[bare]) == 1:
             words["vi"][bare] = emoji
-            if word in stay:
-                stay.add(bare)
+            if word in stay["vi"]:
+                stay["vi"].add(bare)
         notes[f"{'Added' if bare in words['vi'] else 'Left out'}, without marks"].append(word)
     for word, emoji in words["en"].items():
         if " " in word or readings[word] < COMMON:
-            words["vi"].setdefault(word, emoji)
+            if words["vi"].setdefault(word, emoji) == emoji and word in stay["en"]:
+                stay["vi"].add(word)
         elif word not in words["vi"]:
             notes["Left out, English on the Vietnamese keyboard"].append(word)
 
@@ -184,7 +214,7 @@ def main():
             has = [tone in catalog and float(catalog[tone]["version"]) <= NEWEST for tone in toned]
             if not (all(has) or not any(has)):
                 sys.exit(str(emoji))
-            group = [word + ("+" if word in stay else "?" if language == "vi" and word in DOUBTFUL else "")
+            group = [word + ("+" if word in stay[language] else "?" if language == "vi" and word in DOUBTFUL else "")
                      for word in group]
             out.append(f"{emoji}{'~' if all(has) else ''}\t{'|'.join(group)}")
     asset = ASSETS / "emoji/words.tsv"

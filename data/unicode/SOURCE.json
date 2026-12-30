@@ -3,7 +3,7 @@
   "version": "18.0",
   "sha256": "8f3735cda1f92a779d78af67cf86066bb1f07143dc22f2ac29394d9bc57ab21a",
   "entries": 3972,
-  "annotations": "unicode-org/cldr common/annotations and common/annotationsDerived, en.xml and vi.xml",
+  "annotations": "unicode-org/cldr common/annotations and common/annotationsDerived, en.xml, vi.xml, es.xml, fr.xml, de.xml, pt.xml, and it.xml",
   "generated": "2026-11-11",
   "cldr_commit": "ba1b0a5a42af337b2ae879abe8971333b06c1f91",
   "cldr_sources": {
@@ -22,6 +22,46 @@
     "vi-derived.xml": {
       "url": "https://raw.githubusercontent.com/unicode-org/cldr/ba1b0a5a42af337b2ae879abe8971333b06c1f91/common/annotationsDerived/vi.xml",
       "sha256": "bc0dd605678bee7f8b0af81f30f41c27a51de02b894b39d9f7379233c3ede274"
+    },
+    "es.xml": {
+      "url": "https://raw.githubusercontent.com/unicode-org/cldr/ba1b0a5a42af337b2ae879abe8971333b06c1f91/common/annotations/es.xml",
+      "sha256": "af090fb0b18517b5692a710e74ff52dcbffe1c18ff5de54e35d8e5f3ba97edd7"
+    },
+    "es-derived.xml": {
+      "url": "https://raw.githubusercontent.com/unicode-org/cldr/ba1b0a5a42af337b2ae879abe8971333b06c1f91/common/annotationsDerived/es.xml",
+      "sha256": "f436e202a35e123c53afce849662bb6ac8b14bc4225a378394cc00502c5c4aa8"
+    },
+    "fr.xml": {
+      "url": "https://raw.githubusercontent.com/unicode-org/cldr/ba1b0a5a42af337b2ae879abe8971333b06c1f91/common/annotations/fr.xml",
+      "sha256": "0260cb3610c3c3a0aea24093f679f18e8e8f4bb42c8093aac7608ebbde70a6d5"
+    },
+    "fr-derived.xml": {
+      "url": "https://raw.githubusercontent.com/unicode-org/cldr/ba1b0a5a42af337b2ae879abe8971333b06c1f91/common/annotationsDerived/fr.xml",
+      "sha256": "68162c5d006c308b1ed99c6dfc8cdebe611e55ccd0addddfe375dce2510d0fcc"
+    },
+    "de.xml": {
+      "url": "https://raw.githubusercontent.com/unicode-org/cldr/ba1b0a5a42af337b2ae879abe8971333b06c1f91/common/annotations/de.xml",
+      "sha256": "af724a245fc334274db3f6c0b15189d54d1fb339bc60599407baab6079925b88"
+    },
+    "de-derived.xml": {
+      "url": "https://raw.githubusercontent.com/unicode-org/cldr/ba1b0a5a42af337b2ae879abe8971333b06c1f91/common/annotationsDerived/de.xml",
+      "sha256": "d2b2d279c353cd2b0e29c908339b5536e665436c3fe362e38554ee3a2d15f7d8"
+    },
+    "pt.xml": {
+      "url": "https://raw.githubusercontent.com/unicode-org/cldr/ba1b0a5a42af337b2ae879abe8971333b06c1f91/common/annotations/pt.xml",
+      "sha256": "aa680b9ef75ac15843cb39cada6b7fd7f0bb1a8084bd237252bbc79fe1a8a336"
+    },
+    "pt-derived.xml": {
+      "url": "https://raw.githubusercontent.com/unicode-org/cldr/ba1b0a5a42af337b2ae879abe8971333b06c1f91/common/annotationsDerived/pt.xml",
+      "sha256": "253bfeefb239a8b92d6987abc2c9ea29b254123679e30b98a4045dedd7e47ab0"
+    },
+    "it.xml": {
+      "url": "https://raw.githubusercontent.com/unicode-org/cldr/ba1b0a5a42af337b2ae879abe8971333b06c1f91/common/annotations/it.xml",
+      "sha256": "80488694c4a6428d725de005a875fb8dd199f1c5d290522648a988a724aaf1ff"
+    },
+    "it-derived.xml": {
+      "url": "https://raw.githubusercontent.com/unicode-org/cldr/ba1b0a5a42af337b2ae879abe8971333b06c1f91/common/annotationsDerived/it.xml",
+      "sha256": "4da3e936bf05488b07139ba6f67703c53de2a53e5393c50a4f7b035a4689c5fd"
     }
   },
   "license": "Unicode-3.0",
