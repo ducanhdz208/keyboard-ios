@@ -24,3 +24,4 @@ run pack vi 400000 600000
 run rules2
 run mistakes "$letters/en_mistakes.tsv"
 run new_words "$letters/new_words.txt"
+run latin_pipeline --build es fr de pt it

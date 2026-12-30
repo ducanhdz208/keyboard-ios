@@ -78,6 +78,196 @@
       "path": "codespell/dictionary.txt",
       "bytes": 1500013,
       "sha256": "2b849e8d918d10d30dd53f6265cb09bb97181ba2a899bdacc3ef809e4650cabd"
+    },
+    "openboard_es": {
+      "title": "OpenBoard 1.4.5 Spanish wordlist",
+      "author": "OpenBoard and AOSP contributors",
+      "url": "https://raw.githubusercontent.com/openboard-team/openboard/6c7582aae8577f2953a597a547924bbea3d832f4/dictionaries/es_wordlist.combined.gz",
+      "license": "GPL-3.0-only",
+      "path": "openboard_es/es_wordlist.combined.gz",
+      "bytes": 1165885,
+      "sha256": "889ad52bce2933e2a30a0560b8d5a76f5334500e776a7db7c7cb3e9e79fc2652"
+    },
+    "wordfreq_es": {
+      "title": "wordfreq, large Spanish list",
+      "author": "Robyn Speer",
+      "url": "https://raw.githubusercontent.com/rspeer/wordfreq/ec48c0a1237f271b343fa4e38fb896c8da587804/wordfreq/data/large_es.msgpack.gz",
+      "license": "CC-BY-SA-4.0 (data)",
+      "path": "wordfreq_es/large_es.msgpack.gz",
+      "bytes": 1652691,
+      "sha256": "14f326b4f68d517f9b8b99c1e26ef56a508d2dc8d0ee7a9e6e8732ddab1aa65e"
+    },
+    "c4_es": {
+      "title": "mC4, Spanish, part 0 of 2048",
+      "author": "Allen Institute for AI, from Common Crawl",
+      "url": "https://huggingface.co/datasets/allenai/c4/resolve/main/multilingual/c4-es.tfrecord-00000-of-02048.json.gz",
+      "license": "ODC-BY-1.0, with the Common Crawl terms of use",
+      "path": "c4_es/c4-es.tfrecord-00000-of-02048.json.gz",
+      "text": "c4_es.jsonl",
+      "bytes": 302921855,
+      "sha256": "398b32b956a75e7251b2c19f5316de05002efc4f40d1bbcc0d389ce60e642a99"
+    },
+    "tatoeba_es": {
+      "title": "Tatoeba sentences, Spanish (weekly export, December 2026)",
+      "author": "Tatoeba contributors",
+      "url": "https://downloads.tatoeba.org/exports/per_language/spa/spa_sentences.tsv.bz2",
+      "license": "CC-BY-2.0-FR",
+      "path": "tatoeba_es/spa_sentences.tsv.bz2",
+      "text": "tatoeba_es.txt",
+      "bytes": 6403186,
+      "sha256": "ece2a7440a72143f0e123552fe7d6f7a75900ab7f282b9461b0fcec6a7a8b08b"
+    },
+    "openboard_fr": {
+      "title": "OpenBoard 1.4.5 French wordlist",
+      "author": "OpenBoard and AOSP contributors",
+      "url": "https://raw.githubusercontent.com/openboard-team/openboard/6c7582aae8577f2953a597a547924bbea3d832f4/dictionaries/fr_wordlist.combined.gz",
+      "license": "GPL-3.0-only",
+      "path": "openboard_fr/fr_wordlist.combined.gz",
+      "bytes": 1108423,
+      "sha256": "cc917a0a81acab0ea12089c2fb06b5c6be98c75f23a7605bfdbbeb698abfd65e"
+    },
+    "wordfreq_fr": {
+      "title": "wordfreq, large French list",
+      "author": "Robyn Speer",
+      "url": "https://raw.githubusercontent.com/rspeer/wordfreq/ec48c0a1237f271b343fa4e38fb896c8da587804/wordfreq/data/large_fr.msgpack.gz",
+      "license": "CC-BY-SA-4.0 (data)",
+      "path": "wordfreq_fr/large_fr.msgpack.gz",
+      "bytes": 1491216,
+      "sha256": "6f16cd80b9b66c5698ed002becea83ae30d0584c3205f1cf01714ad562c00c8b"
+    },
+    "c4_fr": {
+      "title": "mC4, French, part 0 of 2048",
+      "author": "Allen Institute for AI, from Common Crawl",
+      "url": "https://huggingface.co/datasets/allenai/c4/resolve/main/multilingual/c4-fr.tfrecord-00000-of-02048.json.gz",
+      "license": "ODC-BY-1.0, with the Common Crawl terms of use",
+      "path": "c4_fr/c4-fr.tfrecord-00000-of-02048.json.gz",
+      "text": "c4_fr.jsonl",
+      "bytes": 212627527,
+      "sha256": "a290916d27580f2d65365cfe34608bf40e9dda3e705df5e440e284e8313ae2f0"
+    },
+    "tatoeba_fr": {
+      "title": "Tatoeba sentences, French (weekly export, December 2026)",
+      "author": "Tatoeba contributors",
+      "url": "https://downloads.tatoeba.org/exports/per_language/fra/fra_sentences.tsv.bz2",
+      "license": "CC-BY-2.0-FR",
+      "path": "tatoeba_fr/fra_sentences.tsv.bz2",
+      "text": "tatoeba_fr.txt",
+      "bytes": 9864530,
+      "sha256": "a64892a64e4703da081418f143bd8a856c7870907c082e8977fe1255fa9e9d5c"
+    },
+    "openboard_de": {
+      "title": "OpenBoard 1.4.5 German wordlist",
+      "author": "OpenBoard and AOSP contributors",
+      "url": "https://raw.githubusercontent.com/openboard-team/openboard/6c7582aae8577f2953a597a547924bbea3d832f4/dictionaries/de_wordlist.combined.gz",
+      "license": "GPL-3.0-only",
+      "path": "openboard_de/de_wordlist.combined.gz",
+      "bytes": 1293629,
+      "sha256": "58841f047644ef8472378271de08d30ad80fa08f1902991159db7dc2018a0398"
+    },
+    "wordfreq_de": {
+      "title": "wordfreq, large German list",
+      "author": "Robyn Speer",
+      "url": "https://raw.githubusercontent.com/rspeer/wordfreq/ec48c0a1237f271b343fa4e38fb896c8da587804/wordfreq/data/large_de.msgpack.gz",
+      "license": "CC-BY-SA-4.0 (data)",
+      "path": "wordfreq_de/large_de.msgpack.gz",
+      "bytes": 3622737,
+      "sha256": "8ef04d3f4a28fb48d800d25fa80a96d90a5f80c8496c9a453f99f887c6ad3c12"
+    },
+    "c4_de": {
+      "title": "mC4, German, part 0 of 2048",
+      "author": "Allen Institute for AI, from Common Crawl",
+      "url": "https://huggingface.co/datasets/allenai/c4/resolve/main/multilingual/c4-de.tfrecord-00000-of-02048.json.gz",
+      "license": "ODC-BY-1.0, with the Common Crawl terms of use",
+      "path": "c4_de/c4-de.tfrecord-00000-of-02048.json.gz",
+      "text": "c4_de.jsonl",
+      "bytes": 262807998,
+      "sha256": "01beffd91afce935ebe42696e0cf378477e92ec142a8294aaf54a3f4d4bdb50c"
+    },
+    "tatoeba_de": {
+      "title": "Tatoeba sentences, German (weekly export, December 2026)",
+      "author": "Tatoeba contributors",
+      "url": "https://downloads.tatoeba.org/exports/per_language/deu/deu_sentences.tsv.bz2",
+      "license": "CC-BY-2.0-FR",
+      "path": "tatoeba_de/deu_sentences.tsv.bz2",
+      "text": "tatoeba_de.txt",
+      "bytes": 12200038,
+      "sha256": "dc56c411041fed2d56e3e98e203818da32906f76e1bb102c7236acc1bcd2c294"
+    },
+    "openboard_pt": {
+      "title": "OpenBoard 1.4.5 Portuguese (Brazil) wordlist",
+      "author": "OpenBoard and AOSP contributors",
+      "url": "https://raw.githubusercontent.com/openboard-team/openboard/6c7582aae8577f2953a597a547924bbea3d832f4/dictionaries/pt_BR_wordlist.combined.gz",
+      "license": "GPL-3.0-only",
+      "path": "openboard_pt/pt_BR_wordlist.combined.gz",
+      "bytes": 879877,
+      "sha256": "f9b7c2f610eacebc782c7d24e64d8ad2620b449defbac326507dfb5702c6c48b"
+    },
+    "wordfreq_pt": {
+      "title": "wordfreq, large Portuguese list",
+      "author": "Robyn Speer",
+      "url": "https://raw.githubusercontent.com/rspeer/wordfreq/ec48c0a1237f271b343fa4e38fb896c8da587804/wordfreq/data/large_pt.msgpack.gz",
+      "license": "CC-BY-SA-4.0 (data)",
+      "path": "wordfreq_pt/large_pt.msgpack.gz",
+      "bytes": 1286674,
+      "sha256": "7d764586bca6262f554d5fa77ad8e6841ef42534776e70558065140853660ce2"
+    },
+    "c4_pt": {
+      "title": "mC4, Portuguese, part 0 of 1024",
+      "author": "Allen Institute for AI, from Common Crawl",
+      "url": "https://huggingface.co/datasets/allenai/c4/resolve/main/multilingual/c4-pt.tfrecord-00000-of-01024.json.gz",
+      "license": "ODC-BY-1.0, with the Common Crawl terms of use",
+      "path": "c4_pt/c4-pt.tfrecord-00000-of-01024.json.gz",
+      "text": "c4_pt.jsonl",
+      "bytes": 198200637,
+      "sha256": "3259fbd91dd29ca29249b173aa60bcc697930e6ab52080e225b4629b5453e925"
+    },
+    "tatoeba_pt": {
+      "title": "Tatoeba sentences, Portuguese (weekly export, December 2026)",
+      "author": "Tatoeba contributors",
+      "url": "https://downloads.tatoeba.org/exports/per_language/por/por_sentences.tsv.bz2",
+      "license": "CC-BY-2.0-FR",
+      "path": "tatoeba_pt/por_sentences.tsv.bz2",
+      "text": "tatoeba_pt.txt",
+      "bytes": 6419757,
+      "sha256": "6851a82bbec3c3508690e7ffc4bb5f7cdc715099c421b6a2658f1f5124d0db83"
+    },
+    "openboard_it": {
+      "title": "OpenBoard 1.4.5 Italian wordlist",
+      "author": "OpenBoard and AOSP contributors",
+      "url": "https://raw.githubusercontent.com/openboard-team/openboard/6c7582aae8577f2953a597a547924bbea3d832f4/dictionaries/it_wordlist.combined.gz",
+      "license": "GPL-3.0-only",
+      "path": "openboard_it/it_wordlist.combined.gz",
+      "bytes": 935024,
+      "sha256": "4ac1fa3b112130416843f5abc2a61fdbd2395a41fb6a719790cd7c45934218ec"
+    },
+    "wordfreq_it": {
+      "title": "wordfreq, large Italian list",
+      "author": "Robyn Speer",
+      "url": "https://raw.githubusercontent.com/rspeer/wordfreq/ec48c0a1237f271b343fa4e38fb896c8da587804/wordfreq/data/large_it.msgpack.gz",
+      "license": "CC-BY-SA-4.0 (data)",
+      "path": "wordfreq_it/large_it.msgpack.gz",
+      "bytes": 1576222,
+      "sha256": "0b5500e425a50e0f1fefb256d9125e74f586ac6b2f2a6e41bc96634bd5613cc7"
+    },
+    "c4_it": {
+      "title": "mC4, Italian, part 0 of 1024",
+      "author": "Allen Institute for AI, from Common Crawl",
+      "url": "https://huggingface.co/datasets/allenai/c4/resolve/main/multilingual/c4-it.tfrecord-00000-of-01024.json.gz",
+      "license": "ODC-BY-1.0, with the Common Crawl terms of use",
+      "path": "c4_it/c4-it.tfrecord-00000-of-01024.json.gz",
+      "text": "c4_it.jsonl",
+      "bytes": 222133157,
+      "sha256": "1b79f38c202b22e53ed1b4ce00ec3b3688dbe4135567db7f15719d3e4de6cdc0"
+    },
+    "tatoeba_it": {
+      "title": "Tatoeba sentences, Italian (weekly export, December 2026)",
+      "author": "Tatoeba contributors",
+      "url": "https://downloads.tatoeba.org/exports/per_language/ita/ita_sentences.tsv.bz2",
+      "license": "CC-BY-2.0-FR",
+      "path": "tatoeba_it/ita_sentences.tsv.bz2",
+      "text": "tatoeba_it.txt",
+      "bytes": 9677455,
+      "sha256": "998c04d236a12fd0450519c33ca708c3d314399ba74e157f87772a693cee8652"
     }
   },
   "files": {
@@ -106,6 +296,66 @@
     "letters/new_words.txt": {
       "license": "CC-BY-SA-4.0",
       "sha256": "70b5627eebbc3478c7cc80f41381eff9cb178acab9835907f6bd401eb7561918"
+    },
+    "letters/es_words.tsv": {
+      "license": "GPL-3.0-only",
+      "sha256": "633af1091324289ce7b4c4c4217993a6912b7652016b27214799a7ffef8256ce"
+    },
+    "phrases/es.bin": {
+      "license": "GPL-3.0-only",
+      "sha256": "3b1f2c61d5e31c2ebeab794c8feafe986d2d3d79188e82cd16d0422f87cfd086"
+    },
+    "letters/es.txt": {
+      "license": "GPL-3.0-only",
+      "sha256": "9e993274314e3b4c7db3bac053481e26fa1caff5bc644221c5fbd8698b40ef20"
+    },
+    "letters/fr_words.tsv": {
+      "license": "GPL-3.0-only",
+      "sha256": "9e79163e681558571290e87631f9eb08761743cc0d412e9edf9792de7f9195d9"
+    },
+    "phrases/fr.bin": {
+      "license": "GPL-3.0-only",
+      "sha256": "b8b7c7476831962faf1974a2b71fdbf54904d6343e601c2112550f5e23aefed2"
+    },
+    "letters/fr.txt": {
+      "license": "GPL-3.0-only",
+      "sha256": "7011f0c84caefe7b5e8cc85448b5030babe69705897e9f234fd8ff6a80294570"
+    },
+    "letters/de_words.tsv": {
+      "license": "GPL-3.0-only",
+      "sha256": "fa8d2bcf06e53f16ff71b6c323c649169631538bb6392ddb1a9be762895868fa"
+    },
+    "phrases/de.bin": {
+      "license": "GPL-3.0-only",
+      "sha256": "86222cbe04e79ddb4533fdb2f10129fad1a71e1091013843f1a6366966cd5ae3"
+    },
+    "letters/de.txt": {
+      "license": "GPL-3.0-only",
+      "sha256": "8701e663b30685b8d1b1501481ec24a6ef005aabf25f524f34546b3f7bbb1642"
+    },
+    "letters/pt_words.tsv": {
+      "license": "GPL-3.0-only",
+      "sha256": "6541f65bbcff0184d90c3af96f55c3715623088d73e6bb1f340105b6763b223d"
+    },
+    "phrases/pt.bin": {
+      "license": "GPL-3.0-only",
+      "sha256": "8b4fddcfb46a560b08ce4862f7d4e067945479c83fa8404d4ed03983029ffec1"
+    },
+    "letters/pt.txt": {
+      "license": "GPL-3.0-only",
+      "sha256": "37f5b127177bd45e6de98a61c4e340e726583d7b27a6738eb3fbea4d2737c9bb"
+    },
+    "letters/it_words.tsv": {
+      "license": "GPL-3.0-only",
+      "sha256": "385250286e99c97737294856cabb39c43f6e6fe6f69b5d326c3a5c95be7bed80"
+    },
+    "phrases/it.bin": {
+      "license": "GPL-3.0-only",
+      "sha256": "e932432216419682b68d6da971d64c18ff61810b82f3632dbf338f7306d9b838"
+    },
+    "letters/it.txt": {
+      "license": "GPL-3.0-only",
+      "sha256": "a92c27c9bf26de7b66522150b710ee163b226658a197fd3f073a4a7f206c9684"
     }
   }
 }

@@ -43,13 +43,21 @@ ENDINGS = {
 CUT_NOT = ['don', 'didn', 'doesn', 'isn', 'wasn', 'wouldn', 'couldn', 'aren', 'shouldn', 'weren',
            'hasn', 'hadn', 'haven', 'ain', 'mustn', 'needn']
 NO_APOSTROPHE = 0.8
-SPECIAL = str.maketrans({'ß': 's', 'ł': 'l', 'ø': 'o', 'đ': 'd', 'œ': 'oe', 'æ': 'ae', 'ı': 'i'})
+SPECIAL = str.maketrans({'ß': 'ss', 'ł': 'l', 'ø': 'o', 'đ': 'd', 'œ': 'oe', 'æ': 'ae', 'ı': 'i'})
 
 
-def keys(word):
-    """The letter keys that type a word: accents fold away."""
-    return ''.join(m for m in unicodedata.normalize('NFD', word.lower().translate(SPECIAL))
-                   if not unicodedata.combining(m))
+def keys(word, keep_enye=False):
+    """The letter keys that type a word: accents fold away (Spanish ñ kept when keep_enye=True)."""
+    lowered = unicodedata.normalize('NFC', word.lower()).translate(SPECIAL)
+    if not keep_enye:
+        return ''.join(m for m in unicodedata.normalize('NFD', lowered) if not unicodedata.combining(m))
+    parts = []
+    for ch in lowered:
+        if ch == 'ñ':
+            parts.append('ñ')
+        else:
+            parts.extend(m for m in unicodedata.normalize('NFD', ch) if not unicodedata.combining(m))
+    return ''.join(parts)
 
 
 def wordlist():
@@ -161,6 +169,14 @@ def build(words):
         lines.append(context + '\t' + ''.join(c + chr(33 + round(-4 * math.log2(min(p, 1))))
                                               for c, p in cells))
     return '\n'.join(lines) + '\n'
+
+
+def write_latin(lang, words, out_dir=OUT):
+    """Build and write assets/letters/<lang>.txt from weighted (keys, weight) pairs."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / f'{lang}.txt'
+    path.write_text(build(words), encoding='utf-8')
+    return path
 
 
 def main():
