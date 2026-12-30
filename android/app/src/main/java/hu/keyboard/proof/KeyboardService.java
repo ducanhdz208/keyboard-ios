@@ -1542,10 +1542,12 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     if (key.isEmpty()) dictateByPhone(List.of());
     else {
       speech = online;
-      boolean correct = settings.enabled(OnlineDictation.CORRECT, true);
+      List<String> languages = spokenLanguages();
+      boolean correct = settings.enabled(OnlineDictation.CORRECT, true)
+          && OnlineDictation.supportsCorrections(languages.get(0));
       boolean goOn = correct && dictateOn();
       dictatedLast = "";
-      online.start(key, spokenLanguages(), correct, goOn);
+      online.start(key, languages, correct, goOn);
     }
   }
 

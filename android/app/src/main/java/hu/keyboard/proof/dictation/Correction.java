@@ -93,6 +93,12 @@ final class Correction {
 
   private Correction() {}
 
+  static boolean supported(String tag) {
+    if (tag == null) return false;
+    String code = Locale.forLanguageTag(tag).getLanguage();
+    return code.equals("en") || code.equals("vi");
+  }
+
   // ---- Without a model ----
 
   /**

@@ -499,6 +499,20 @@ public final class OnlineDictationTest {
   }
 
   @Test
+  public void spanishDictationKeepsItsWordsEvenWithCorrectionsEnabled() throws Exception {
+    main(() -> dictation.start(KEY, List.of("es-ES", "en-US"), true, false));
+    Line google = line();
+    setup(google);
+    google.say("{\"setupComplete\":{}}");
+    google.guess("No {coma} gracias. I am Gemini. I mean, Jimmy.");
+    google.settle("No, gracias. I am Gemini. I mean, Jimmy.", "1.000s");
+    main(dictation::stop);
+    await("end", () -> end != null);
+    assertEquals(List.of("No, gracias I am Gemini I mean Jimmy"), written);
+    assertTrue("Nobody is asked", editors.isEmpty());
+  }
+
+  @Test
   public void silenceBeforeTheFirstWordIsNotSent() throws Exception {
     start(true);
     microphone.record(6, 0);

@@ -17,17 +17,22 @@ final class LiveTranscript {
   private final Predicate<String> names;
   /** The text as the model writes it, with punctuation of its own. */
   private String whole = "";
-  private SpokenText spoken = SpokenText.EMPTY;
+  private SpokenText spoken;
   /** The last guess, with the marks of the ones before it. */
   private String heard = "";
   private final List<String> pieces = new ArrayList<>();
 
   LiveTranscript(Predicate<String> names) {
+    this(names, "");
+  }
+
+  LiveTranscript(Predicate<String> names, String language) {
     this.names = names;
+    spoken = SpokenText.forLanguage(language);
   }
 
   void hear(String guess) {
-    heard = SpokenText.merge(heard, guess);
+    heard = spoken.mergeGuesses(heard, guess);
   }
 
   void settle(String text) {

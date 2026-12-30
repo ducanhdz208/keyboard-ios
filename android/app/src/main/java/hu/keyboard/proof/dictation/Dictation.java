@@ -456,7 +456,7 @@ public final class Dictation implements Speech {
 
   /** Writes a piece for good. */
   private void keep(String text) {
-    String value = SpokenText.EMPTY.with(text.isBlank() ? partial : text, true, names).text();
+    String value = SpokenText.forLanguage(tag).with(text.isBlank() ? partial : text, true, names).text();
     partial = "";
     if (value.isBlank()) return;
     wrote = true;
@@ -594,7 +594,7 @@ public final class Dictation implements Speech {
       String text = current() ? first(results) : "";
       if (text.isBlank()) return; // An empty update must not wipe what was heard.
       partial = text;
-      listener.partial(SpokenText.EMPTY.with(text, false, names).text());
+      listener.partial(SpokenText.forLanguage(tag).with(text, false, names).text());
     }
 
     @Override

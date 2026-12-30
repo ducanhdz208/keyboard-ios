@@ -51,59 +51,120 @@ final class SpokenText {
    */
   private record Spoken(String mark, boolean sure, int from, int to) {}
 
-  private static final Map<String, Command> COMMANDS = new HashMap<>();
-  private static final int LONGEST = 4;
+  private static final class Punctuation {
+    final Map<String, Command> commands = new HashMap<>();
+    final Map<String, String> named = new HashMap<>();
+    final Set<String> takeAway, before, lines, beginnings;
+    int longest;
 
-  /** One name for each mark. */
-  private static final Map<String, String> NAMED = new HashMap<>();
+    Punctuation(String takeAway, String before, String lines, String beginnings) {
+      this.takeAway = Set.of(takeAway.split(" "));
+      this.before = Set.of(before.split(" "));
+      this.lines = Set.of(lines.split(" "));
+      this.beginnings = Set.of(beginnings.split(" "));
+    }
 
-  private static void add(String mark, boolean sure, String... names) {
-    for (String name : names) COMMANDS.put(name, new Command(mark, sure));
-    if (sure) NAMED.put(mark, names[0]);
+    Punctuation add(String mark, boolean sure, String... names) {
+      for (String name : names) {
+        commands.put(name, new Command(mark, sure));
+        longest = Math.max(longest, name.split(" ").length);
+      }
+      if (sure) named.put(mark, names[0]);
+      return this;
+    }
   }
 
-  static {
-    add(",", true, "phẩy", "dấu phẩy", "comma");
-    add(".", true, "dấu chấm", "full stop");
-    add(".", false, "chấm", "period");
-    add("?", true, "chấm hỏi", "dấu chấm hỏi", "dấu hỏi", "dấu hỏi chấm", "hỏi chấm", "question mark");
-    add("!", true, "chấm than", "dấu chấm than", "dấu than", "exclamation mark", "exclamation point");
-    add(":", true, "hai chấm", "dấu hai chấm", "colon");
-    add(";", true, "chấm phẩy", "dấu chấm phẩy", "semicolon", "semi colon");
-    add("…", true, "ba chấm", "dấu ba chấm", "chấm chấm chấm", "dot dot dot", "ellipsis");
-    add("\n", true, "xuống dòng", "xuống hàng", "new line", "newline");
-    add("\n", false, "dòng mới", "next line");
-    add("\n\n", true, "new paragraph");
-    add("\n\n", false, "đoạn mới");
-    add("(", true, "mở ngoặc", "mở ngoặc đơn", "open parenthesis", "open paren", "open bracket");
-    add(")", true, "đóng ngoặc", "đóng ngoặc đơn", "close parenthesis", "close paren", "close bracket");
-    add("“", true, "mở ngoặc kép", "open quote", "open quotes");
-    add("”", true, "đóng ngoặc kép", "close quote", "close quotes");
-  }
+  private static final Punctuation EN_VI = new Punctuation(
+      "bỏ xóa xoá bớt delete remove the",
+      "nước đồ đang giáo khảo a the long short first second third last trial",
+      "xuống new next dòng đoạn", "")
+      .add(",", true, "phẩy", "dấu phẩy", "comma")
+      .add(".", true, "dấu chấm", "full stop")
+      .add(".", false, "chấm", "period")
+      .add("?", true, "chấm hỏi", "dấu chấm hỏi", "dấu hỏi", "dấu hỏi chấm", "hỏi chấm", "question mark")
+      .add("!", true, "chấm than", "dấu chấm than", "dấu than", "exclamation mark", "exclamation point")
+      .add(":", true, "hai chấm", "dấu hai chấm", "colon")
+      .add(";", true, "chấm phẩy", "dấu chấm phẩy", "semicolon", "semi colon")
+      .add("…", true, "ba chấm", "dấu ba chấm", "chấm chấm chấm", "dot dot dot", "ellipsis")
+      .add("\n", true, "xuống dòng", "xuống hàng", "new line", "newline")
+      .add("\n", false, "dòng mới", "next line")
+      .add("\n\n", true, "new paragraph")
+      .add("\n\n", false, "đoạn mới")
+      .add("(", true, "mở ngoặc", "mở ngoặc đơn", "open parenthesis", "open paren", "open bracket")
+      .add(")", true, "đóng ngoặc", "đóng ngoặc đơn", "close parenthesis", "close paren", "close bracket")
+      .add("“", true, "mở ngoặc kép", "open quote", "open quotes")
+      .add("”", true, "đóng ngoặc kép", "close quote", "close quotes");
 
-  /** After these, the name of a mark tells which one to take away. */
-  private static final Set<String> TAKE_AWAY = Set.of("bỏ", "xóa", "xoá", "bớt", "delete", "remove", "the");
+  private static final Map<String, Punctuation> LOCALIZED = Map.of(
+      "es", new Punctuation("borra quita elimina", "un el este ese otro al cada en la una", "nueva nuevo salto",
+          "yo tú él ella nosotros usted el la los las un una que y pero entonces después no sí mañana")
+          .add(",", true, "coma").add(".", true, "punto y seguido", "punto final").add(".", false, "punto")
+          .add("?", true, "signo de interrogación", "interrogación")
+          .add("!", true, "signo de exclamación", "signo de admiración")
+          .add(":", true, "dos puntos").add(";", true, "punto y coma").add("…", true, "puntos suspensivos")
+          .add("\n", true, "nueva línea", "salto de línea").add("\n\n", true, "nuevo párrafo", "punto y aparte")
+          .add("(", true, "abre paréntesis", "abrir paréntesis").add(")", true, "cierra paréntesis", "cerrar paréntesis")
+          .add("“", true, "abre comillas", "abrir comillas").add("”", true, "cierra comillas", "cerrar comillas"),
+      "fr", new Punctuation("supprime retire efface", "un le ce du au en des dernier", "nouvelle nouveau retour",
+          "je tu il elle nous vous ils elles le la les un une et mais donc alors ensuite pas non oui demain")
+          .add(",", true, "virgule").add(".", true, "point final").add(".", false, "point")
+          .add("?", true, "point d'interrogation").add("!", true, "point d'exclamation")
+          .add(":", true, "deux points", "double point").add(";", true, "point virgule", "point-virgule")
+          .add("…", true, "points de suspension").add("\n", true, "nouvelle ligne", "retour à la ligne", "à la ligne")
+          .add("\n\n", true, "nouveau paragraphe")
+          .add("(", true, "ouvrez la parenthèse", "ouvrir parenthèse").add(")", true, "fermez la parenthèse", "fermer parenthèse")
+          .add("“", true, "ouvrez les guillemets", "ouvrir les guillemets").add("”", true, "fermez les guillemets", "fermer les guillemets"),
+      "de", new Punctuation("lösche entferne streiche", "ein einen der den dem diesem anderen",
+          "neue neuer nächster", "ich du er sie es wir ihr der die das ein eine und aber dann danach nein ja")
+          .add(",", true, "komma").add(".", true, "satzpunkt").add(".", false, "punkt")
+          .add("?", true, "fragezeichen").add("!", true, "ausrufezeichen")
+          .add(":", true, "doppelpunkt").add(";", true, "semikolon", "strichpunkt")
+          .add("…", true, "auslassungspunkte", "drei punkte")
+          .add("\n", true, "neue zeile", "zeilenumbruch").add("\n\n", true, "neuer absatz")
+          .add("(", true, "klammer auf").add(")", true, "klammer zu")
+          .add("“", true, "anführungszeichen auf", "anführungszeichen unten")
+          .add("”", true, "anführungszeichen zu", "anführungszeichen oben"),
+      "pt", new Punctuation("apague retire remova", "um o este esse outro ao cada no", "nova novo quebra",
+          "eu tu ele ela nós vocês eles elas o a os as um uma e mas então depois não sim amanhã")
+          .add(",", true, "vírgula").add(".", true, "ponto final").add(".", false, "ponto")
+          .add("?", true, "ponto de interrogação").add("!", true, "ponto de exclamação")
+          .add(":", true, "dois pontos").add(";", true, "ponto e vírgula").add("…", true, "reticências")
+          .add("\n", true, "nova linha", "quebra de linha").add("\n\n", true, "novo parágrafo")
+          .add("(", true, "abre parênteses", "abrir parênteses").add(")", true, "fecha parênteses", "fechar parênteses")
+          .add("“", true, "abre aspas", "abrir aspas").add("”", true, "fecha aspas", "fechar aspas"),
+      "it", new Punctuation("togli cancella elimina", "un il al dal questo quel ogni altro sul", "nuova nuovo a",
+          "io tu lui lei noi voi loro il la lo gli le un una e ma allora poi non no sì domani")
+          .add(",", true, "virgola").add(".", true, "punto fermo").add(".", false, "punto")
+          .add("?", true, "punto interrogativo", "punto di domanda").add("!", true, "punto esclamativo")
+          .add(":", true, "due punti").add(";", true, "punto e virgola").add("…", true, "puntini di sospensione")
+          .add("\n", true, "a capo", "nuova riga").add("\n\n", true, "nuovo paragrafo")
+          .add("(", true, "apri parentesi", "aperta parentesi").add(")", true, "chiudi parentesi", "chiusa parentesi")
+          .add("“", true, "apri virgolette", "aperte virgolette").add("”", true, "chiudi virgolette", "chiuse virgolette"));
+
   private static final Set<String> NUMBERS =
       Set.of("không", "một", "hai", "ba", "bốn", "năm", "lăm", "sáu", "bảy", "tám", "chín", "mười", "mốt", "tư");
-  /** After these, "chấm" and "period" are ordinary words: nước chấm, đang chấm, the trial period. */
-  private static final Set<String> BEFORE =
-      Set.of(
-          "nước", "đồ", "đang", "giáo", "khảo", "a", "the", "long", "short", "first", "second", "third", "last",
-          "trial");
   private static final String ENDS = ".!?…\n";
 
-  static final SpokenText EMPTY = new SpokenText(List.of());
+  static final SpokenText EMPTY = new SpokenText(EN_VI, List.of());
 
+  private final Punctuation punctuation;
   private final List<Token> tokens;
 
-  private SpokenText(List<Token> tokens) {
+  private SpokenText(Punctuation punctuation, List<Token> tokens) {
+    this.punctuation = punctuation;
     this.tokens = tokens;
+  }
+
+  static SpokenText forLanguage(String tag) {
+    String code = tag == null ? "" : Locale.forLanguageTag(tag).getLanguage();
+    Punctuation localized = LOCALIZED.get(code);
+    return localized == null ? EMPTY : new SpokenText(localized, List.of());
   }
 
   // ---- What the recognizer says ----
 
   /** The words of a text as it was heard, with the commands among them. */
-  private static void hear(String guess, List<Heard> words, List<Spoken> spoken) {
+  private void hear(String guess, List<Heard> words, List<Spoken> spoken) {
     String text = guess.replace("_", CUT).replaceAll("\\{([^{}]*)\\}", CUT + "{" + CUT + "$1" + CUT + "}" + CUT);
     int open = text.lastIndexOf('{');
     if (open >= 0 && text.indexOf('}', open) < 0) text = text.substring(0, open); // Still being said.
@@ -125,30 +186,33 @@ final class SpokenText {
       int end = i;
       while (marked && end < keys.size() && !keys.get(end).equals("}")) end++;
       // "dấu {phẩy}": the brace came a word late.
-      boolean late = marked && !words.isEmpty() && last(words).key().equals("dấu") && last(words).command() < 0;
+      boolean late = punctuation == EN_VI && marked && !words.isEmpty()
+          && last(words).key().equals("dấu") && last(words).command() < 0;
       int before = words.size(), length = 0;
       Command command = null;
       if (marked) {
         length = end - i;
-        command = COMMANDS.get(phrase(keys, i, length));
+        command = punctuation.commands.get(phrase(keys, i, length));
         // "{chấm} than": the brace closed a word early.
         String more = end + 1 < keys.size() ? phrase(keys, i, length) + " " + key(keys.get(end + 1)) : "";
-        if (command != null && COMMANDS.containsKey(more)) {
-          command = COMMANDS.get(more);
+        if (command != null && punctuation.commands.containsKey(more)) {
+          command = punctuation.commands.get(more);
           keys.remove(end + 1);
           places.remove(end + 1);
         }
       } else
-        for (int n = Math.min(LONGEST, keys.size() - i); n > 0 && command == null; n--) {
-          command = COMMANDS.get(phrase(keys, i, n));
+        for (int n = Math.min(punctuation.longest, keys.size() - i); n > 0 && command == null; n--) {
+          command = punctuation.commands.get(phrase(keys, i, n));
           length = n;
         }
       String next = i + length < keys.size() ? keys.get(i + length) : "";
       boolean number =
           !marked && !next.isEmpty() && (NUMBERS.contains(key(next)) || Character.isDigit(next.charAt(0)))
               && (length == 2 || (before > 0 && NUMBERS.contains(last(words).key())));
-      boolean away = command != null && before > 0 && TAKE_AWAY.contains(last(words).key());
-      if (command == null || number || away) {
+      boolean away = command != null && before > 0 && punctuation.takeAway.contains(last(words).key());
+      boolean ordinary = punctuation != EN_VI && command != null && !command.sure() && !marked
+          && before > 0 && punctuation.before.contains(last(words).key());
+      if (command == null || number || away || ordinary) {
         // Words, or a command that is no mark ("{xóa câu vừa rồi}").
         for (int k = 0; k < (marked || away ? length : 1); k++) {
           if (!key(keys.get(i + k)).isEmpty()) words.add(new Heard(keys.get(i + k), -1, places.get(i + k)));
@@ -168,15 +232,12 @@ final class SpokenText {
   private static final String CUT = "\u0001";
 
   /** Whether a word that may be a mark is one: at the end of what is said, or where a new sentence starts. */
-  private static boolean meant(List<Heard> words, int place, String word, String next) {
-    if (place < 2 || BEFORE.contains(words.get(place - 1).key())) return false;
+  private boolean meant(List<Heard> words, int place, String word, String next) {
+    if (place < 2 || punctuation.before.contains(words.get(place - 1).key())) return false;
     if (next.isEmpty()) return true;
     return !word.equals(key(word)) && !Character.isLetterOrDigit(word.charAt(word.length() - 1))
-        || next.equals("{") || Character.isUpperCase(next.charAt(0)) || LINES.contains(key(next));
+        || next.equals("{") || Character.isUpperCase(next.charAt(0)) || punctuation.lines.contains(key(next));
   }
-
-  /** The first words of a command for a new line, which often follows a full stop. */
-  private static final Set<String> LINES = Set.of("xuống", "new", "next", "dòng", "đoạn");
 
   private static <T> T last(List<T> list) {
     return list.get(list.size() - 1);
@@ -187,7 +248,7 @@ final class SpokenText {
     for (int i = 0; i < length; i++) {
       String part = parts.get(from + i), key = key(part);
       // A mark in the middle ("Chấm. Xuống dòng") parts two commands.
-      if (key.isEmpty() || (i < length - 1 && !key.equals(part.toLowerCase(Locale.ROOT)))) return "";
+      if (key.isEmpty() || (i < length - 1 && !key.equals(part.toLowerCase(Locale.ROOT).replace('’', '\'')))) return "";
       if (i > 0) result.append(' ');
       result.append(key);
     }
@@ -196,7 +257,7 @@ final class SpokenText {
 
   /** A word without its marks and capitals, for comparing. */
   private static String key(String word) {
-    String plain = Normalizer.normalize(word, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
+    String plain = Normalizer.normalize(word, Normalizer.Form.NFC).toLowerCase(Locale.ROOT).replace('’', '\'');
     int from = 0, to = plain.length();
     while (from < to && !Character.isLetterOrDigit(plain.charAt(from))) from++;
     while (to > from && !Character.isLetterOrDigit(plain.charAt(to - 1))) to--;
@@ -296,7 +357,7 @@ final class SpokenText {
     List<Written> written = read(whole);
     int[] at = align(words, written);
     int n = written.size();
-    misheard(words, spoken, written, at);
+    if (punctuation == EN_VI) misheard(words, spoken, written, at);
     boolean[] named = new boolean[n];
     List<List<String>> marks = new ArrayList<>();
     for (int i = 0; i <= n; i++) marks.add(new ArrayList<>());
@@ -372,7 +433,7 @@ final class SpokenText {
       for (String mark : marks.get(i + 1)) if (!repeats(result, mark)) result.add(new Token(mark, true));
       if (marks.get(i + 1).isEmpty() && word.after.contains("?") && !named[i]) result.add(new Token("?", true));
     }
-    return new SpokenText(List.copyOf(result));
+    return new SpokenText(punctuation, List.copyOf(result));
   }
 
   /**
@@ -396,10 +457,10 @@ final class SpokenText {
   }
 
   /** The mark that these written words name, or null. */
-  private static String mark(List<Written> written, int from, int to) {
+  private String mark(List<Written> written, int from, int to) {
     StringBuilder name = new StringBuilder();
     for (int i = from; i < to; i++) name.append(i > from ? " " : "").append(written.get(i).key);
-    Command command = COMMANDS.get(name.toString());
+    Command command = punctuation.commands.get(name.toString());
     return command == null ? null : command.mark();
   }
 
@@ -442,7 +503,7 @@ final class SpokenText {
   }
 
   /** A word with the capital it needs now that some sentences have grown together. */
-  private static String cased(List<Token> before, List<Written> written, int i, Predicate<String> names) {
+  private String cased(List<Token> before, List<Written> written, int i, Predicate<String> names) {
     Written word = written.get(i);
     int first = word.text.codePointAt(0), rest = Character.charCount(first);
     if (before.isEmpty()) return word.text;
@@ -451,8 +512,10 @@ final class SpokenText {
     if (!Character.isUpperCase(first)) return word.text;
     // A capital inside a sentence is a name, but for the words that one begins with after a pause.
     boolean plain = i + 1 == written.size() || !Character.isUpperCase(written.get(i + 1).text.charAt(0));
-    if (!word.starts && !(plain && BEGINNINGS.contains(word.key))) return word.text;
-    if (word.starts && name(written, i, names)) return word.text;
+    if (punctuation == EN_VI) {
+      if (!word.starts && !(plain && BEGINNINGS.contains(word.key))) return word.text;
+      if (word.starts && name(written, i, names)) return word.text;
+    } else if (!word.starts || !punctuation.beginnings.contains(word.key)) return word.text;
     return Character.toString(Character.toLowerCase(first)) + word.text.substring(rest);
   }
 
@@ -507,6 +570,10 @@ final class SpokenText {
    * is the last one: "Mẹ ơi {phẩy}" becomes "Mẹ ơi, con về trễ nha {chấm}".
    */
   static String merge(String before, String guess) {
+    return EMPTY.mergeGuesses(before, guess);
+  }
+
+  String mergeGuesses(String before, String guess) {
     List<Heard> heard = new ArrayList<>();
     List<Spoken> spoken = new ArrayList<>();
     hear(before, heard, spoken);
@@ -521,7 +588,7 @@ final class SpokenText {
       int word = one.from - 1;
       // It is still there as words, or nothing tells where it belongs.
       if (!one.sure || word < 0 || at[word] < 0 || (one.to > one.from && at[one.from] >= 0)) continue;
-      marks[at[word]] = (marks[at[word]] == null ? "" : marks[at[word]]) + " {" + NAMED.get(one.mark) + "}";
+      marks[at[word]] = (marks[at[word]] == null ? "" : marks[at[word]]) + " {" + punctuation.named.get(one.mark) + "}";
     }
     StringBuilder merged = new StringBuilder();
     for (int i = 0, word = 0; i < parts.size(); i++) {
@@ -575,7 +642,7 @@ final class SpokenText {
       result.add(new Token(cased(result, written, next++, names), false));
       if (word.after.contains("?")) result.add(new Token("?", true));
     }
-    return new SpokenText(List.copyOf(result));
+    return new SpokenText(punctuation, List.copyOf(result));
   }
 
   String text() {

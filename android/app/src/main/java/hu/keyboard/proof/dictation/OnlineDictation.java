@@ -187,8 +187,9 @@ public final class OnlineDictation implements Speech {
     cancel();
     this.key = key;
     this.languages = languages;
-    this.correct = correct;
-    transcript = goOn && previous != null ? previous : new LiveTranscript(names);
+    String primary = languages.isEmpty() ? "" : languages.get(0);
+    this.correct = correct && supportsCorrections(primary);
+    transcript = this.correct && goOn && previous != null ? previous : new LiveTranscript(names, primary);
     previous = null;
     seen = transcript.whole();
     active = true;
@@ -240,6 +241,10 @@ public final class OnlineDictation implements Speech {
   /** Whether the last dictation can go on, if its text still stands before the cursor. */
   public boolean canGoOn() {
     return previous != null;
+  }
+
+  public static boolean supportsCorrections(String language) {
+    return Correction.supported(language);
   }
 
   /** Forgets the text of the last dictation, which no other text field may go on from. */
@@ -324,7 +329,8 @@ public final class OnlineDictation implements Speech {
     stopLooking(); // Its answer would be about a text that is no longer open.
     String text = transcript.text();
     // A guess that was never settled is no text to go on from.
-    previous = transcript.open() || text.isBlank() ? null : transcript;
+    previous = languages.isEmpty() || !supportsCorrections(languages.get(0)) || transcript.open() || text.isBlank()
+        ? null : transcript;
     transcript = new LiveTranscript(names);
     seen = "";
     if (text.isBlank()) return;
