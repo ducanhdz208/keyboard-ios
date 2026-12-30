@@ -129,8 +129,8 @@ public final class NextKeys {
       double total = 0;
       for (int i = 0; i < predicted.size(); i++) total += 1.0 / (i + 1);
       for (int i = 0; i < predicted.size(); i++) {
-        String keys = LetterModel.keys(predicted.get(i).replace("'", ""));
-        if (!keys.isEmpty()) ways.add(new TelexKeys.Way(keys, 1 / (total * (i + 1))));
+        String keys = LetterModel.keys(predicted.get(i).replace("'", "").replace("\u2019", ""));
+        if (KeyTree.isKeySequence(keys)) ways.add(new TelexKeys.Way(keys, 1 / (total * (i + 1))));
       }
       return new Expected(ways, 0);
     }

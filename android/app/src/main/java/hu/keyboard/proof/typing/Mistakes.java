@@ -16,7 +16,9 @@ import java.util.Map;
  * which letters get written instead of which and what that costs. Made by
  * tools/auto_correct from a list of real misspellings.
  */
-final class Mistakes {
+public final class Mistakes {
+  /** Empty misspelling rules for languages without a curated mistake table. */
+  public static final Mistakes EMPTY = new Mistakes();
   /** The longest letters written by a rule, with the edges of the word. */
   private static final int LONGEST = 5;
 
@@ -79,11 +81,19 @@ final class Mistakes {
   /** The rules that may be behind the typed keys, by the first tap they explain, the cheapest first. */
   Hit[][] in(Taps taps) {
     int n = taps.size();
+    if (written.isEmpty()) {
+      Hit[][] empty = new Hit[n + 1][];
+      for (int i = 0; i <= n; i++) empty[i] = new Hit[0];
+      return empty;
+    }
     List<List<Hit>> hits = new ArrayList<>();
     float[] typed = new float[n + 1];
     for (int i = 0; i <= n; i++) {
       hits.add(new ArrayList<>());
-      if (i < n) typed[i + 1] = typed[i] + taps.costs[i][taps.keys.charAt(i) - 'a'];
+      if (i < n) {
+        int slot = KeyTree.slot(taps.keys.charAt(i));
+        typed[i + 1] = typed[i] + (slot >= 0 ? taps.costs[i][slot] : 0);
+      }
     }
     String text = "^" + taps.keys + "$";
     for (int from = 0; from <= text.length(); from++)

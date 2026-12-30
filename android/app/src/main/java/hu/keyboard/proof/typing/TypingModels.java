@@ -4,17 +4,20 @@ package hu.keyboard.proof.typing;
 import android.content.Context;
 import android.content.res.AssetManager;
 import hu.keyboard.engine.SwipeEncoder;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
-import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Function;
 import java.util.function.Predicate;
+import hu.keyboard.proof.Languages;
 import hu.keyboard.proof.emoji.EmojiWords;
 import hu.keyboard.proof.swipe.EnglishSwipes;
 import hu.keyboard.proof.swipe.SwipeWords;
@@ -40,11 +43,88 @@ public final class TypingModels implements AutoCloseable {
   /** Everything for reading swipes in one language; whoever uses it locks the encoder. */
   public record Swipes(SwipeEncoder encoder, SwipeWords words) {}
 
+  /**
+   * Bounded access-order LRU cache keeping at most {@code maxTotal} Latin bundles in memory.
+   * When a language (such as {@code "en"} for Vietnamese {@link LoanWords}) is pinned, it is
+   * protected from eviction and the remaining non-pinned slots shrink accordingly.
+   */
+  static final class LatinCache<V> {
+    private final int maxTotal;
+    private final Function<String, V> loader;
+    private final LinkedHashMap<String, V> lru = new LinkedHashMap<>(4, 0.75f, true);
+    private String pinnedKey;
+    private V pinnedValue;
+
+    LatinCache(int maxTotal, Function<String, V> loader) {
+      this.maxTotal = maxTotal;
+      this.loader = loader;
+    }
+
+    synchronized V get(String language) {
+      if (language.equals(pinnedKey) && pinnedValue != null) return pinnedValue;
+      V cached = lru.get(language);
+      if (cached != null) return cached;
+      V loaded = loader.apply(language);
+      if (loaded == null) return null;
+      lru.put(language, loaded);
+      trim();
+      return loaded;
+    }
+
+    synchronized V pin(String language) {
+      if (language.equals(pinnedKey) && pinnedValue != null) return pinnedValue;
+      V value = lru.remove(language);
+      if (value == null) value = loader.apply(language);
+      if (value == null) return null;
+      pinnedKey = language;
+      pinnedValue = value;
+      trim();
+      return value;
+    }
+
+    private void trim() {
+      int limit = Math.max(0, maxTotal - (pinnedValue != null ? 1 : 0));
+      while (lru.size() > limit) {
+        String eldest = lru.keySet().iterator().next();
+        lru.remove(eldest);
+      }
+    }
+
+    synchronized int size() {
+      return lru.size() + (pinnedValue != null ? 1 : 0);
+    }
+
+    synchronized int nonPinnedSize() {
+      return lru.size();
+    }
+
+    synchronized boolean contains(String language) {
+      return (language.equals(pinnedKey) && pinnedValue != null) || lru.containsKey(language);
+    }
+
+    synchronized void clear() {
+      lru.clear();
+      pinnedKey = null;
+      pinnedValue = null;
+    }
+  }
+
+  private static final int MAX_LATIN_MODELS = 2;
+
   public final Executor main;
   private final ExecutorService loader = Executors.newSingleThreadExecutor(task -> new Thread(task, "typing models"));
-  /** Main thread only. */
-  private final Map<String, NextKeys> ready = new HashMap<>();
+  /** Main thread only: bounded so evicted languages drop their KeyTree references too. */
   private final Set<String> asked = new HashSet<>();
+  private final Map<String, NextKeys> readyLatin =
+      new LinkedHashMap<>(4, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, NextKeys> eldest) {
+          if (size() <= MAX_LATIN_MODELS) return false;
+          asked.remove(eldest.getKey());
+          return true;
+        }
+      };
+  private NextKeys readyVietnamese;
   private Map<String, EmojiWords> emoji = Map.of();
   private boolean emojiAsked;
   /** Null once this is closed. */
@@ -57,7 +137,7 @@ public final class TypingModels implements AutoCloseable {
 
   /** What tends to come next in a typing language, or null while it loads. Main thread only. */
   public NextKeys next(String language) {
-    NextKeys next = ready.get(language);
+    NextKeys next = "vi".equals(language) ? readyVietnamese : readyLatin.get(language);
     if (next != null || data == null || !asked.add(language)) return next;
     loader.execute(
         () -> {
@@ -66,7 +146,9 @@ public final class TypingModels implements AutoCloseable {
           if (loaded != null)
             main.execute(
                 () -> {
-                  if (data != null) ready.put(language, loaded);
+                  if (data == null) return;
+                  if ("vi".equals(language)) readyVietnamese = loaded;
+                  else readyLatin.put(language, loaded);
                 });
         });
     return null;
@@ -103,10 +185,15 @@ public final class TypingModels implements AutoCloseable {
     return open == null ? null : open.vietnamese();
   }
 
+  /** Loads on first use, so for background threads only. Null when the data cannot be read. */
+  public EnglishFixer fixer(String language) {
+    Data open = data;
+    return open == null || language == null ? null : open.fixer(language);
+  }
+
   /** Like {@link #vietnamese}, for English typos. */
   public EnglishFixer englishFixer() {
-    Data open = data;
-    return open == null ? null : open.englishFixer();
+    return fixer("en");
   }
 
   /** Like {@link #vietnamese}, for what swipes in a language need. */
@@ -126,29 +213,51 @@ public final class TypingModels implements AutoCloseable {
   @Override
   public void close() {
     data = null;
-    ready.clear();
+    readyLatin.clear();
+    readyVietnamese = null;
+    asked.clear();
     emoji = Map.of();
     loader.shutdown();
   }
 
-  /** What was loaded so far: about 45 MB for both languages. */
+  /** Everything loaded for one Latin language. */
+  private static final class LatinBundle {
+    final EnglishWords words;
+    final Phrases phrases;
+    final EnglishFixer fixer;
+    final LetterModel letters;
+    final LetterModel novelLetters;
+    EnglishSwipes swipes;
+
+    LatinBundle(
+        EnglishWords words,
+        Phrases phrases,
+        EnglishFixer fixer,
+        LetterModel letters,
+        LetterModel novelLetters) {
+      this.words = words;
+      this.phrases = phrases;
+      this.fixer = fixer;
+      this.letters = letters;
+      this.novelLetters = novelLetters;
+    }
+  }
+
+  /** What was loaded so far: keeps at most 2 Latin bundles in LRU order (pinning {@code en} when {@code vi} loads). */
   private static final class Data {
     /** Gone once no keyboard uses it. Guarded by the class. */
     private static WeakReference<Data> shared = new WeakReference<>(null);
 
     private final AssetManager assets;
     /** Guarded by this. */
-    private EnglishWords english;
-    private Phrases englishPhrases;
-    private EnglishFixer englishFixer;
-    private LetterModel englishLetters, novelLetters;
+    private final LatinCache<LatinBundle> latin = new LatinCache<>(MAX_LATIN_MODELS, this::loadLatin);
+    private LetterModel novelLetters;
     private Vietnamese vietnamese;
     private boolean failed;
     private Phrases syllablePhrases;
     private LoanWords loanWords;
     private LetterModel syllableLetters;
     private SwipeEncoder encoder;
-    private EnglishSwipes englishSwipes;
     private VietnameseSwipes vietnameseSwipes;
     /** Guarded by a lock of its own, as this small table need not wait for all the words. */
     private Map<String, EmojiWords> emoji;
@@ -167,14 +276,15 @@ public final class TypingModels implements AutoCloseable {
     }
 
     synchronized NextKeys next(String language) {
-      if (language.equals("vi")) {
+      if ("vi".equals(language)) {
         Vietnamese loaded = vietnamese();
         return loaded == null ? null : loaded.next();
       }
+      if (Languages.get(language) == null) return null;
+      LatinBundle bundle = latin.get(language);
+      if (bundle != null) return new NextKeys(bundle.letters, bundle.words.words.tree);
       try {
-        if (!language.equals("en")) return new NextKeys(letters(language), null);
-        loadEnglish();
-        return new NextKeys(englishLetters, english.words.tree);
+        return new NextKeys(letters(language), null);
       } catch (IOException | OutOfMemoryError failure) {
         report(failure);
         return null;
@@ -188,17 +298,21 @@ public final class TypingModels implements AutoCloseable {
           var phrases = assets.open("phrases/vi.bin")) {
         VietnameseModel model = VietnameseModel.load(syllables);
         TelexKeys telex = new TelexKeys(model);
-        loadEnglish();
-        LoanWords foreign = new LoanWords(english, englishPhrases, KeyTree.load(loans));
+        LatinBundle en = latin.pin("en");
+        if (en == null) {
+          failed = true;
+          return null;
+        }
+        LoanWords foreign = new LoanWords(en.words, en.phrases, KeyTree.load(loans));
         LetterModel letters = letters("vi");
         syllablePhrases = Phrases.load(phrases);
         NextSyllables following = new NextSyllables(model, syllablePhrases);
         NextKeys next = new NextKeys(letters, foreign, model, following, telex);
-        TelexFixer fixer = new TelexFixer(model, telex, foreign, next, letters, englishLetters, syllablePhrases);
+        TelexFixer fixer = new TelexFixer(model, telex, foreign, next, letters, en.letters, syllablePhrases);
         loanWords = foreign;
         syllableLetters = letters;
-        vietnamese = new Vietnamese(model, following, next, fixer, englishFixer);
-        names = names(english, model);
+        vietnamese = new Vietnamese(model, following, next, fixer, en.fixer);
+        names = names(en.words, model);
       } catch (IOException | OutOfMemoryError failure) {
         // Telex keeps working without suggestions.
         failed = true;
@@ -207,13 +321,10 @@ public final class TypingModels implements AutoCloseable {
       return vietnamese;
     }
 
-    synchronized EnglishFixer englishFixer() {
-      try {
-        loadEnglish();
-      } catch (IOException | OutOfMemoryError failure) {
-        report(failure);
-      }
-      return englishFixer;
+    synchronized EnglishFixer fixer(String language) {
+      if ("vi".equals(language) || Languages.get(language) == null) return null;
+      LatinBundle bundle = latin.get(language);
+      return bundle == null ? null : bundle.fixer;
     }
 
     synchronized Swipes swipes(String language) {
@@ -222,16 +333,23 @@ public final class TypingModels implements AutoCloseable {
           try (var in = assets.open("swipe/model.bin")) {
             encoder = new SwipeEncoder(in.readAllBytes());
           }
-        loadEnglish();
-        if (englishSwipes == null) englishSwipes = new EnglishSwipes(english, englishPhrases, novelLetters);
-        if (!language.equals("vi")) return new Swipes(encoder, englishSwipes);
-        Vietnamese loaded = vietnamese();
-        if (loaded == null) return null;
-        if (vietnameseSwipes == null)
-          vietnameseSwipes =
-              new VietnameseSwipes(
-                  englishSwipes, loanWords, loaded.syllables(), syllablePhrases, loaded.next(), syllableLetters);
-        return new Swipes(encoder, vietnameseSwipes);
+        if ("vi".equals(language)) {
+          Vietnamese loaded = vietnamese();
+          LatinBundle en = latin.pin("en");
+          if (loaded == null || en == null) return null;
+          if (en.swipes == null) en.swipes = new EnglishSwipes(en.words, en.phrases, en.novelLetters);
+          if (vietnameseSwipes == null)
+            vietnameseSwipes =
+                new VietnameseSwipes(
+                    en.swipes, loanWords, loaded.syllables(), syllablePhrases, loaded.next(), syllableLetters);
+          return new Swipes(encoder, vietnameseSwipes);
+        }
+        if (Languages.get(language) == null) return null;
+        LatinBundle bundle = latin.get(language);
+        if (bundle == null) return null;
+        if (bundle.swipes == null)
+          bundle.swipes = new EnglishSwipes(bundle.words, bundle.phrases, bundle.novelLetters);
+        return new Swipes(encoder, bundle.swipes);
       } catch (IOException | RuntimeException | LinkageError | OutOfMemoryError failure) {
         // Tapping works without it.
         report(failure);
@@ -239,20 +357,35 @@ public final class TypingModels implements AutoCloseable {
       }
     }
 
-    private void loadEnglish() throws IOException {
-      if (english != null) return;
-      englishLetters = letters("en");
-      try (var pairs = assets.open("phrases/en.bin");
-          var words = assets.open("letters/en_words.tsv");
-          var spelling = assets.open("letters/en_mistakes.tsv")) {
-        Phrases phrases = Phrases.load(pairs);
-        EnglishWords loaded = new EnglishWords(words, phrases);
-        novelLetters = letters("new_words");
-        englishFixer = new EnglishFixer(loaded, phrases, novelLetters, Mistakes.load(spelling));
-        englishPhrases = phrases;
-        english = loaded;
-        names = loaded::name;
+    private LatinBundle loadLatin(String language) {
+      if (Languages.get(language) == null || "vi".equals(language)) return null;
+      LanguageProfile profile = LanguageProfile.of(language);
+      try {
+        LetterModel langLetters = letters(language);
+        LetterModel novel = profile.hasMistakes() ? novel() : langLetters;
+        try (var pairs = assets.open("phrases/" + language + ".bin");
+            var words = assets.open("letters/" + language + "_words.tsv")) {
+          Phrases phrases = Phrases.load(pairs);
+          EnglishWords loaded = new EnglishWords(words, phrases, profile);
+          Mistakes mistakes = Mistakes.EMPTY;
+          if (profile.hasMistakes()) {
+            try (var spelling = assets.open("letters/en_mistakes.tsv")) {
+              mistakes = Mistakes.load(spelling);
+            }
+          }
+          EnglishFixer fixer = new EnglishFixer(loaded, phrases, novel, mistakes, profile);
+          if ("en".equals(language) && vietnamese == null) names = loaded::name;
+          return new LatinBundle(loaded, phrases, fixer, langLetters, novel);
+        }
+      } catch (IOException | OutOfMemoryError failure) {
+        report(failure);
+        return null;
       }
+    }
+
+    private LetterModel novel() throws IOException {
+      if (novelLetters == null) novelLetters = letters("new_words");
+      return novelLetters;
     }
 
     Map<String, EmojiWords> emoji() {
@@ -273,9 +406,10 @@ public final class TypingModels implements AutoCloseable {
       }
     }
 
-    /** The next keyboard tries again. */
+    /** The next keyboard tries again on unexpected errors; missing optional assets do not invalidate loaded models. */
     private void report(Throwable failure) {
       android.util.Log.w("TypingModels", "Unavailable: " + failure.getClass().getSimpleName());
+      if (failure instanceof FileNotFoundException) return;
       synchronized (Data.class) {
         if (shared.get() == this) shared.clear();
       }

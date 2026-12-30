@@ -45,11 +45,26 @@ public final class CorrectionManager implements AutoCloseable {
       int[] y,
       KeyTargets targets,
       Consumer<CompositionSession.Result> callback) {
-    queue.submit(word.isEmpty(), () -> answer(word, before, last, learns, x, y, targets), callback);
+    request("en", word, before, last, learns, x, y, targets, callback);
+  }
+
+  /** Like {@link #request(String, String, CompositionSession.Finished, boolean, int[], int[], KeyTargets, Consumer)} for a typing language. */
+  public void request(
+      String language,
+      String word,
+      String before,
+      CompositionSession.Finished last,
+      boolean learns,
+      int[] x,
+      int[] y,
+      KeyTargets targets,
+      Consumer<CompositionSession.Result> callback) {
+    queue.submit(word.isEmpty(), () -> answer(language, word, before, last, learns, x, y, targets), callback);
   }
 
   /** Typing goes on as it is where the word lists cannot be read. */
   private CompositionSession.Result answer(
+      String language,
       String word,
       String before,
       CompositionSession.Finished last,
@@ -58,7 +73,7 @@ public final class CorrectionManager implements AutoCloseable {
       int[] y,
       KeyTargets targets) {
     try {
-      EnglishFixer fixer = models.englishFixer();
+      EnglishFixer fixer = models.fixer(language);
       return fixer == null
           ? AS_TYPED
           : again(fixer, last, word, x, y, targets, english(fixer, word, before, x, y, targets, memory, learns));
@@ -82,7 +97,7 @@ public final class CorrectionManager implements AutoCloseable {
   }
 
   /**
-   * English has a model of its own, which knows more words, misspellings and the words before.
+   * Latin typing model with context, misspellings, and language-specific rules.
    *
    * @param learns whether misspellings may be dropped from the learned words, or these are only read
    */
@@ -100,19 +115,30 @@ public final class CorrectionManager implements AutoCloseable {
       for (String next : fixer.next(before, 3)) candidates.add(new CompositionSession.Candidate(next, 1, true));
       return new CompositionSession.Result(false, List.copyOf(candidates));
     }
-    Taps taps = taps(word, x, y, targets);
+    Taps taps = taps(word, x, y, targets, fixer.profile);
     // Someone who held a key for an accent meant it.
     if (taps == null) return AS_TYPED;
     if (learns) memory.sift(word, own -> fixer.misspelled(own, targets));
-    EnglishFixer.Fix fix = fixer.fix(word, taps, before, memory.plain());
-    for (String own : WordMemory.complete(memory.plain(), word, 1))
+    List<WordMemory.Own> ownWords = ownWords(memory, fixer.profile);
+    EnglishFixer.Fix fix = fixer.fix(word, taps, before, ownWords);
+    for (String own : WordMemory.complete(ownWords, word, 1))
       candidates.add(new CompositionSession.Candidate(own, 0, true));
     for (String other : fix.others) candidates.add(new CompositionSession.Candidate(other, 0, true));
     return new CompositionSession.Result(fix.known, List.copyOf(candidates), fix.word, null);
   }
 
-  /** The taps of an English word, or null when it has other letters than a to z. */
-  private static Taps taps(String word, int[] x, int[] y, KeyTargets targets) {
+  /** The user's own words allowed for {@code profile}: plain ASCII for English, KeyTree-safe words for others. */
+  public static List<WordMemory.Own> ownWords(WordMemory memory, LanguageProfile profile) {
+    if ("en".equals(profile.code())) return memory.plain();
+    List<WordMemory.Own> filtered = new ArrayList<>();
+    for (WordMemory.Own own : memory.own()) {
+      if (KeyTree.isKeySequence(LetterModel.keys(own.text()))) filtered.add(own);
+    }
+    return List.copyOf(filtered);
+  }
+
+  /** The taps of a Latin word, or null when it contains letters outside the language's key alphabet. */
+  private static Taps taps(String word, int[] x, int[] y, KeyTargets targets, LanguageProfile profile) {
     // An apostrophe has no key of its own among the letters.
     StringBuilder letters = new StringBuilder();
     int[] tapX = new int[x.length], tapY = new int[y.length];
@@ -123,7 +149,8 @@ public final class CorrectionManager implements AutoCloseable {
         letters.append(word.charAt(i));
       }
     String keys = letters.toString().toLowerCase(Locale.ROOT);
-    boolean plain = word.length() == x.length && TelexKeys.letters(keys);
+    boolean valid = profile.acceptsEnye() ? KeyTree.isKeySequence(keys) : TelexKeys.letters(keys);
+    boolean plain = word.length() == x.length && valid;
     return plain ? targets.read(keys, tapX, tapY) : null;
   }
 
@@ -136,7 +163,7 @@ public final class CorrectionManager implements AutoCloseable {
       int[] y,
       KeyTargets targets,
       CompositionSession.Result result) {
-    Taps taps = last == null || word.isEmpty() ? null : taps(word, x, y, targets);
+    Taps taps = last == null || word.isEmpty() ? null : taps(word, x, y, targets, fixer.profile);
     if (taps == null || taps.size() == 0) return result;
     return result.with(null, fixer.again.look(last, result.written(word), taps, targets));
   }

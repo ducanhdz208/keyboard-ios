@@ -163,51 +163,36 @@ public abstract class LookBack {
 
   /** What another word must cost less than the written one, beyond {@link #SURE}. */
   private static float extra(CompositionSession.Finished word) {
-    return (word.text().equalsIgnoreCase(word.typed()) ? AS_TYPED : 0) + (word.keys().length() == 1 ? SINGLE : 0);
+    return extra(word.text().equalsIgnoreCase(word.typed()), word.keys().length() == 1);
   }
 
-  /** English: slips, misspellings, and words that sound the same. */
+  private static float extra(boolean sameAsTyped, boolean singleKey) {
+    return (sameAsTyped ? AS_TYPED : 0) + (singleKey ? SINGLE : 0);
+  }
+
+  final void setContext(int[] context) {
+    before = context[1];
+    left.after(context[0], context[1]);
+  }
+
+  /** Latin: slips, misspellings, and words that sound the same. */
   static final class English extends LookBack {
-    /** Words that people often write for each other, and ones that they sometimes do; the written one first. */
-    private static final String OFTEN =
-        "their there|there their|their they're|there they're|your you're|its it's|it's its|then than|than then"
-            + "|to too|loose lose|were where|where were",
-        SOMETIMES =
-            "were we're|where we're|of off|off of|too to|two to|two too|to two|lose loose|by buy|buy by|bye by|by bye|no know"
-                + "|know no|here hear|hear here|right write|write right|our are|are our|quite quiet|quiet quite"
-                + "|week weak|weak week|new knew|knew new|weather whether|whether weather|accept except"
-                + "|except accept|affect effect|effect affect|piece peace|peace piece|brake break|break brake"
-                + "|past passed|passed past|wear where|where wear|meet meat|meat meet|one won|won one|bored board"
-                + "|board bored|sea see|see sea|wait weight|weight wait|hole whole|whole hole|form from|from form"
-                + "|whose who's|who's whose|threw through|through threw|advice advise|advise advice|sight site"
-                + "|site sight|plain plane|plane plain|steal steel|steel steal|role roll|roll role"
-                + "|principal principle|principle principal|waist waste|waste waist|fair fare|fare fair|tail tale"
-                + "|tale tail|hour our|our hour|son sun|sun son";
-    /** What the second kind costs, as the negative log of how rare the mistake is beside the first. */
-    private static final float SELDOM = 2.5f;
-
-    /** What each word may have been meant as, and what that mistake costs. */
-    private static final Map<String, Map<String, Float>> OTHERS = new HashMap<>();
-
-    static {
-      for (String pair : OFTEN.split("\\|")) alike(pair, 0);
-      for (String pair : SOMETIMES.split("\\|")) alike(pair, SELDOM);
-    }
-
-    private static void alike(String pair, float cost) {
-      String[] words = pair.split(" ");
-      OTHERS.computeIfAbsent(words[0], w -> new HashMap<>()).put(words[1], cost);
-    }
-
     private final EnglishWords english;
     private final Mistakes mistakes;
     private final EnglishFixer fixer;
+    private final LanguageProfile profile;
 
-    English(EnglishWords english, Phrases phrases, Mistakes mistakes, EnglishFixer fixer) {
+    English(
+        EnglishWords english,
+        Phrases phrases,
+        Mistakes mistakes,
+        EnglishFixer fixer,
+        LanguageProfile profile) {
       super(english.words, phrases);
       this.english = english;
       this.mistakes = mistakes;
       this.fixer = fixer;
+      this.profile = profile;
     }
 
     @Override
@@ -226,18 +211,26 @@ public abstract class LookBack {
     }
 
     private static String keys(String word) {
-      return word.replace("'", "").replace("\u2019", "").toLowerCase(Locale.ROOT);
+      return LetterModel.keys(word.replace("'", "").replace("\u2019", ""));
     }
 
     @Override
     int number(String next) {
       int entry = english.find(next, false);
+      if (entry < 0) {
+        String[] elided = profile.splitElision(next);
+        if (elided != null) entry = english.find(elided[0], false);
+      }
       return entry < 0 || !english.usual(entry) ? -1 : words.word(entry);
     }
 
     @Override
     float alone(String word) {
       int entry = english.find(word, false);
+      if (entry < 0) {
+        String[] elided = profile.splitElision(word);
+        if (elided != null) entry = english.find(elided[0], false);
+      }
       return entry < 0 ? fixer.unlisted(keys(word)) : words.alone(entry);
     }
 
@@ -249,13 +242,53 @@ public abstract class LookBack {
 
     @Override
     List<Reading> read(CompositionSession.Finished word, Taps taps, float most) {
+      String[] elided = profile.splitElision(word.text());
+      if (elided != null && (english.find(elided[0], true) >= 0 || english.find(word.text(), false) < 0)) {
+        String prefix = elided[0], stem = elided[1];
+        String prefixKeys = LetterModel.keys(prefix.replace("'", "").replace("\u2019", ""));
+        String stemPlain = stem.toLowerCase(Locale.ROOT).replace('\u2019', '\'');
+        String typedStem =
+            word.typed().length() > prefix.length()
+                    && word.typed().toLowerCase(Locale.ROOT).startsWith(prefix.toLowerCase(Locale.ROOT))
+                ? word.typed().substring(prefix.length())
+                : stem;
+        if (taps.size() > prefixKeys.length() && stemPlain.indexOf('\'') < 0 && profile.splitElision(stem) == null) {
+          String stemBefore = EnglishFixer.appendContext(word.before(), prefix);
+          setContext(english.context(stemBefore));
+          Taps stemTaps = taps.part(prefixKeys.length(), taps.size());
+          List<Reading> stemReadings =
+              readPlain(
+                  stem,
+                  typedStem,
+                  stemTaps,
+                  EnglishFixer.starts(stemBefore),
+                  word.text().equalsIgnoreCase(word.typed()),
+                  most);
+          List<Reading> result = new ArrayList<>(stemReadings.size());
+          for (Reading r : stemReadings) result.add(new Reading(prefix + r.text(), r.word(), r.cost()));
+          return result;
+        }
+      }
+      return readPlain(
+          word.text(),
+          word.typed(),
+          taps,
+          EnglishFixer.starts(word.before()),
+          word.text().equalsIgnoreCase(word.typed()),
+          most);
+    }
+
+    private List<Reading> readPlain(
+        String text, String typedText, Taps taps, boolean startsSentence, boolean sameAsTyped, float most) {
       List<Reading> result = new ArrayList<>();
-      String text = word.text(), keys = keys(text), plain = text.toLowerCase(Locale.ROOT).replace('\u2019', '\'');
+      String keys = keys(text), plain = text.toLowerCase(Locale.ROOT).replace('\u2019', '\'');
       // Whoever typed the apostrophe meant it, though "it's" is often one too many.
-      if (word.typed().length() > word.keys().length() && !plain.equals("it's")) return result;
-      int entry = english.find(text, EnglishFixer.starts(word.before()));
-      if (!TelexKeys.letters(keys) || (entry < 0 && keys.length() < text.length())) return result;
-      float tapped = tapped(text, taps), extra = extra(word);
+      boolean hasApostrophe = typedText.indexOf('\'') >= 0 || typedText.indexOf('\u2019') >= 0;
+      if (hasApostrophe && !(profile.possessive() && plain.equals("it's"))) return result;
+      int entry = english.find(text, startsSentence);
+      boolean valid = profile.acceptsEnye() ? KeyTree.isKeySequence(keys) : TelexKeys.letters(keys);
+      if (!valid || (entry < 0 && keys.length() < text.length())) return result;
+      float tapped = tapped(text, taps), extra = extra(sameAsTyped, keys.length() == 1);
       float own = tapped + (entry < 0 ? fixer.unlisted(keys) : left.word(entry));
       result.add(new Reading(text, entry < 0 ? Phrases.UNKNOWN : words.word(entry), own));
       KeyDecoder decoder = decoder(taps);
@@ -271,7 +304,8 @@ public abstract class LookBack {
             }
             return own + most;
           });
-      OTHERS
+      profile
+          .confusables()
           .getOrDefault(plain, Map.of())
           .forEach(
               (other, mixed) -> {

@@ -7,6 +7,7 @@ import java.util.function.Consumer;
 import hu.keyboard.proof.emoji.EmojiWords;
 import hu.keyboard.proof.swipe.SwipeWords;
 import hu.keyboard.proof.typing.EnglishFixer;
+import hu.keyboard.proof.typing.KeyTree;
 import hu.keyboard.proof.typing.LetterModel;
 import hu.keyboard.proof.typing.Tally;
 import hu.keyboard.proof.vietnamese.Telex;
@@ -359,9 +360,13 @@ public final class CompositionSession {
     return telex;
   }
 
-  /** Whether an apostrophe inside a word is one of its letters, as in English. */
+  /** Whether an apostrophe inside a word is one of its letters, as in English, French, and Italian. */
   public void setApostrophes(boolean value) {
     apostrophes = value;
+  }
+
+  public boolean isApostrophes() {
+    return apostrophes;
   }
 
   public boolean isEnabled() {
@@ -1398,7 +1403,7 @@ public final class CompositionSession {
     String typed = word.toString(), letters = telex ? keys.toString() : typed.replaceAll("['\u2019]", "");
     long capitals = typed.codePoints().filter(Character::isUpperCase).count();
     boolean starts = Character.isUpperCase(typed.codePointAt(0)) && EnglishFixer.starts(before);
-    if (capitals > (starts ? 1 : 0) || !TelexKeys.letters(letters.toLowerCase(Locale.ROOT))) return null;
+    if (capitals > (starts ? 1 : 0) || !KeyTree.isKeySequence(letters.toLowerCase(Locale.ROOT))) return null;
     int[] tapX = new int[letters.length()], tapY = new int[letters.length()];
     // An apostrophe has no key among the letters.
     for (int i = 0, n = 0; i < xs.size(); i++) {

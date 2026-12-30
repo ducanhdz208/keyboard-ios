@@ -67,18 +67,6 @@ public final class EnglishFixer {
   /** How much likelier another word must be, without any context, for one that is never learned. */
   private static final float SURELY = 3;
 
-  /** Words that hold sentences together, so that they never make a compound. */
-  private static final Set<String> SMALL =
-      Set.of(
-          ("a an the and or but nor if of to in on at by for from with as is are was were be been am"
-                  + " do does did have has had not no so too very you he she it we they me him her us"
-                  + " them my your his its our their this that these those there here what when where"
-                  + " who why how which will would can could should shall may might must than then"
-                  + " just also about into any some every each other both more most many much such"
-                  + " same only now i i'm i'll i've i'd it's that's don't didn't doesn't can't won't"
-                  + " isn't wasn't aren't you're we're they're he's she's let's because")
-              .split(" "));
-
   /** What to do with a word, best alternatives first. */
   public static final class Fix {
     static final Fix NONE = new Fix(null, List.of(), false, 0);
@@ -106,6 +94,7 @@ public final class EnglishFixer {
   private final Phrases phrases;
   private final LetterModel letters;
   private final Mistakes mistakes;
+  final LanguageProfile profile;
   /** What a word in small letters costs more for the open one. */
   private float small;
   /** What the words before the typed one make likely, and what the first of two words does. */
@@ -113,15 +102,25 @@ public final class EnglishFixer {
   /** Looks at a finished word again once the next one is known. */
   public final LookBack again;
 
-  /** @param letters how words look that no list has */
   EnglishFixer(EnglishWords english, Phrases phrases, LetterModel letters, Mistakes mistakes) {
+    this(english, phrases, letters, mistakes, LanguageProfile.of("en"));
+  }
+
+  /** @param letters how words look that no list has */
+  public EnglishFixer(
+      EnglishWords english,
+      Phrases phrases,
+      LetterModel letters,
+      Mistakes mistakes,
+      LanguageProfile profile) {
     this.english = english;
     this.phrases = phrases;
     this.letters = letters;
     this.mistakes = mistakes;
+    this.profile = profile;
     here = new Likely(phrases, english.words);
     next = new Likely(phrases, english.words);
-    again = new LookBack.English(english, phrases, mistakes, this);
+    again = new LookBack.English(english, phrases, mistakes, this, profile);
   }
 
   /**
@@ -137,15 +136,30 @@ public final class EnglishFixer {
 
   /** @param named whether the word is likely a name, and so none in small letters */
   public synchronized Fix fix(String typed, Taps taps, String before, List<WordMemory.Own> own, boolean named) {
+    if (typed.isEmpty()) return Fix.NONE;
+    String[] elided = profile.splitElision(typed);
+    if (elided != null && (english.find(elided[0], true) >= 0 || english.find(typed, false) < 0)) {
+      String prefix = elided[0], stem = elided[1];
+      String prefixKeys = LetterModel.keys(prefix.replace("'", "").replace("\u2019", ""));
+      if (taps.size() > prefixKeys.length() && profile.splitElision(stem) == null) {
+        Taps stemTaps = taps.part(prefixKeys.length(), taps.size());
+        String stemBefore = appendContext(before, prefix);
+        Fix stemFix = fix(stem, stemTaps, stemBefore, own, Character.isUpperCase(stem.codePointAt(0)));
+        String fullWord = stemFix.word == null ? null : prefix + stemFix.word;
+        List<String> fullOthers = new ArrayList<>(stemFix.others.size());
+        for (String other : stemFix.others) fullOthers.add(prefix + other);
+        return new Fix(fullWord, List.copyOf(fullOthers), stemFix.known, stemFix.doubt);
+      }
+    }
     String keys = taps.keys;
-    if (!TelexKeys.letters(keys)) return Fix.NONE;
+    if (!validKeys(keys)) return Fix.NONE;
     WordTree words = english.words;
     int[] context = english.context(before);
     here.after(context[0], context[1]);
     float tapped = taps.asTyped();
     String plain = typed.toLowerCase(Locale.ROOT).replace('\u2019', '\''), meant = mistakes.meant(keys);
     // "ID" and "iOS" are written so on purpose.
-    boolean capitals = !typed.substring(1).equals(typed.substring(1).toLowerCase(Locale.ROOT));
+    boolean capitals = typed.length() > 1 && !typed.substring(1).equals(typed.substring(1).toLowerCase(Locale.ROOT));
     small = named ? CAPITAL : 0;
 
     // Typed as meant: the same letters in a list, or a new word.
@@ -164,12 +178,16 @@ public final class EnglishFixer {
         listed = Math.min(listed, cost);
         exactly |= capitals && text.equals(typed);
         if (text.equals(plain) || text.equals(typed)) literal = Math.min(literal, cost);
-        if (same == null || cost < same.cost()) same = new Guess(text, keys, cost);
+        if (!english.rude(e) && !text.endsWith("'") && (same == null || cost < same.cost()))
+          same = new Guess(text, keys, cost);
       }
     if (known) asTyped = Math.min(listed, asTyped + LISTED);
-    else same = possessive(keys);
+    else if (profile.possessive()) same = possessive(keys);
     // Whoever went to the other page of the keyboard for an apostrophe meant it: "child's" is no "children".
-    if (plain.endsWith("'s") && literal == Float.POSITIVE_INFINITY && owner(keys.substring(0, keys.length() - 1)))
+    if (profile.possessive()
+        && plain.endsWith("'s")
+        && literal == Float.POSITIVE_INFINITY
+        && owner(keys.substring(0, keys.length() - 1)))
       return new Fix(null, List.of(), true, 0);
     asTyped += tapped;
 
@@ -208,7 +226,7 @@ public final class EnglishFixer {
       asTyped = Math.min(asTyped, tapped + same.cost());
     }
     float margin = !known ? TYPO : best != null && slips(best.keys(), taps) ? TYPO_KNOWN : EDIT_KNOWN;
-    if (known && best != null && forms(keys, best.keys())) margin += FORM;
+    if (known && best != null && profile.englishMorphology() && forms(keys, best.keys())) margin += FORM;
     if (capitals) margin += CAPITALS;
     if (keys.length() == 1 && best != null && best.keys().length() > 1) margin = SINGLE;
     if (best != null && asTyped - best.cost() >= margin) {
@@ -237,10 +255,19 @@ public final class EnglishFixer {
    */
   public boolean misspelled(String word, KeyTargets targets) {
     String keys = word.toLowerCase(Locale.ROOT);
-    if (!TelexKeys.letters(keys) || Telex.unmarked(keys)) return false;
+    if (!validKeys(keys) || (profile.telexGuard() && Telex.unmarked(keys))) return false;
     int[][] middles = targets.middles(keys);
     // A capital may only be the start of a sentence, so it does not make a name.
     return fix(keys, targets.read(keys, middles[0], middles[1]), "", List.of(), false).doubt >= SURELY;
+  }
+
+  private boolean validKeys(String keys) {
+    return profile.acceptsEnye() ? KeyTree.isKeySequence(keys) : TelexKeys.letters(keys);
+  }
+
+  static String appendContext(String before, String token) {
+    if (before.isEmpty() || Character.isWhitespace(before.charAt(before.length() - 1))) return before + token;
+    return before + " " + token;
   }
 
   /** The words most likely to come after a text, best first. */
@@ -300,7 +327,8 @@ public final class EnglishFixer {
 
   private float unlisted(String keys, String meant, boolean name) {
     float cost = novel(keys, name);
-    return meant == null ? Math.min(cost, made(keys)) : cost + NOT_NEW;
+    float derived = profile.englishMorphology() ? made(keys) : Float.POSITIVE_INFINITY;
+    return meant == null ? Math.min(cost, derived) : cost + NOT_NEW;
   }
 
   /** The cost of a word without a like. */
@@ -321,8 +349,10 @@ public final class EnglishFixer {
   /** Whether the taps lie on the keys of a word or next to them, one for each. */
   private static boolean slips(String keys, Taps taps) {
     if (keys.length() != taps.size()) return false;
-    for (int i = 0; i < keys.length(); i++)
-      if (taps.costs[i][keys.charAt(i) - 'a'] >= KeyTargets.ASTRAY) return false;
+    for (int i = 0; i < keys.length(); i++) {
+      int slot = KeyTree.slot(keys.charAt(i));
+      if (slot < 0 || taps.costs[i][slot] >= KeyTargets.ASTRAY) return false;
+    }
     return true;
   }
 
@@ -456,7 +486,7 @@ public final class EnglishFixer {
       public Splitter.Word rest(Taps rest, String previous, float limit) {
         int entry = english.find(previous, false);
         next.after(last, entry < 0 ? Phrases.UNKNOWN : words.word(entry));
-        boolean small = SMALL.contains(previous.toLowerCase(Locale.ROOT));
+        boolean small = profile.smallWords().contains(previous.toLowerCase(Locale.ROOT));
         Splitter.Word[] best = {null};
         float[] bound = {limit};
         new KeyDecoder(rest)
@@ -469,7 +499,8 @@ public final class EnglishFixer {
                     float use = next.word(e), whole = cost + use + (next.lists(e) ? 0 : STRANGERS);
                     if (whole >= bound[0] || !piece(e, length)) continue;
                     String text = english.text(e);
-                    if (!small && use > COMPOUND && !SMALL.contains(text.toLowerCase(Locale.ROOT))) continue;
+                    if (!small && use > COMPOUND && !profile.smallWords().contains(text.toLowerCase(Locale.ROOT)))
+                      continue;
                     bound[0] = whole;
                     best[0] = new Splitter.Word(text, whole);
                   }
@@ -480,12 +511,11 @@ public final class EnglishFixer {
     };
   }
 
-  /** Whether a word may be one of two. The only one of a single letter is "a" or "I". */
+  /** Whether a word may be one of two. */
   private boolean piece(int entry, int length) {
     if (!english.target(entry)) return false;
     if (length > 1) return true;
-    String text = english.text(entry);
-    return text.equals("a") || text.equals("I");
+    return profile.singleLetterPieces().contains(english.text(entry));
   }
 
   /** Keeps one guess for each text, the cheapest, sorted by cost. */

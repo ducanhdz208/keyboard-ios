@@ -9,7 +9,6 @@ import java.util.BitSet;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
-import hu.keyboard.proof.vietnamese.TelexKeys;
 
 /**
  * Every English word: the letter keys that type it, how it is written ("im" types "I'm", "london"
@@ -24,16 +23,22 @@ public final class EnglishWords {
   private static final float NO_APOSTROPHE = 0.22f, NO_CAPITAL = 0.1f;
 
   public final WordTree words;
+  private final LanguageProfile profile;
   /** How the words are written whose keys do not say it, by entry. */
   private final Map<Integer, String> written = new HashMap<>();
   private final BitSet kept = new BitSet(), rare = new BitSet(), rude = new BitSet();
+
+  public EnglishWords(InputStream in, Phrases phrases) throws IOException {
+    this(in, phrases, LanguageProfile.of("en"));
+  }
 
   /**
    * Reads "keys, tab, uses per billion[, tab, how it is written[, tab, mark]]" in alphabetical
    * order. The mark is ! for a word that never takes the place of another one, and ? for one that
    * is only known to exist.
    */
-  public EnglishWords(InputStream in, Phrases phrases) throws IOException {
+  public EnglishWords(InputStream in, Phrases phrases, LanguageProfile profile) throws IOException {
+    this.profile = profile;
     byte[] file = in.readAllBytes();
     String[] keys = new String[1 << 18];
     int[] uses = new int[1 << 18];
@@ -52,7 +57,7 @@ public final class EnglishWords {
         boolean vowel = false;
         for (; file[tab] != '\t'; tab++)
           vowel |= file[tab] == 'a' || file[tab] == 'e' || file[tab] == 'i' || file[tab] == 'o' || file[tab] == 'u' || file[tab] == 'y';
-        keys[n] = new String(file, start, tab - start, StandardCharsets.US_ASCII);
+        keys[n] = new String(file, start, tab - start, StandardCharsets.UTF_8);
         int count = 0, i = tab + 1;
         for (; i < at && file[i] != '\t'; i++) {
           if (file[i] < '0' || file[i] > '9') throw new IOException("Invalid word list");
@@ -77,12 +82,20 @@ public final class EnglishWords {
     int number = FIRST;
     int[] word = new int[n];
     float[] typed = new float[n], alone = new float[n];
+    Map<String, Integer> phraseIds = new HashMap<>();
     for (int e = 0; e < n; e++) {
-      boolean numbered = uses[e] >= phrases.floor && !rare.get(e) && number < phrases.words;
-      word[e] = numbered ? number++ : Phrases.UNKNOWN;
-      alone[e] = (float) -Math.log(uses[e] * 1e-9);
       String text = written.get(e);
-      typed[e] = text == null ? 0 : text.indexOf('\'') >= 0 ? NO_APOSTROPHE : NO_CAPITAL;
+      String form = text == null ? keys[e] : text;
+      if (uses[e] >= phrases.floor && !rare.get(e)) {
+        Integer existing = phraseIds.get(form);
+        if (existing != null) word[e] = existing;
+        else if (number < phrases.words) {
+          phraseIds.put(form, number);
+          word[e] = number++;
+        } else word[e] = Phrases.UNKNOWN;
+      } else word[e] = Phrases.UNKNOWN;
+      alone[e] = (float) -Math.log(uses[e] * 1e-9);
+      typed[e] = text == null || text.equals(keys[e]) ? 0 : text.indexOf('\'') >= 0 ? NO_APOSTROPHE : NO_CAPITAL;
     }
     words = new WordTree(keys, word, typed, alone, kept, phrases.words);
   }
@@ -113,8 +126,8 @@ public final class EnglishWords {
 
   /** The entry of a written word, or -1. A word that starts a sentence is rather no name. */
   int find(String text, boolean starts) {
-    String plain = text.replace('\u2019', '\''), keys = plain.replace("'", "").toLowerCase(Locale.ROOT);
-    if (!TelexKeys.letters(keys)) return -1;
+    String plain = text.replace('\u2019', '\''), keys = LetterModel.keys(plain.replace("'", ""));
+    if (!KeyTree.isKeySequence(keys)) return -1;
     int node = words.tree.find(keys), found = -1;
     if (node < 0) return -1;
     for (int e = words.first(node); e < words.first(node + 1); e++) {
@@ -128,8 +141,8 @@ public final class EnglishWords {
 
   /** Whether a word is a name: about as often written with a capital as without, or more often. */
   boolean name(String text) {
-    String keys = text.replace("\u2019", "").replace("'", "").toLowerCase(Locale.ROOT);
-    int node = TelexKeys.letters(keys) ? words.tree.find(keys) : -1;
+    String keys = LetterModel.keys(text.replace("\u2019", "").replace("'", ""));
+    int node = KeyTree.isKeySequence(keys) ? words.tree.find(keys) : -1;
     if (node <= 0) return false;
     double capital = 0, small = 0;
     for (int e = words.first(node); e < words.first(node + 1); e++)
@@ -151,15 +164,7 @@ public final class EnglishWords {
         boolean first = starts;
         starts = false;
         if (Character.isDigit(word.charAt(0))) push(context, Phrases.NUMBER);
-        else {
-          int entry = find(word, first), quote = Math.max(word.lastIndexOf('\''), word.lastIndexOf('\u2019'));
-          if (entry < 0 && quote > 0) {
-            entry = find(word.substring(0, quote), first);
-            push(context, entry < 0 ? Phrases.UNKNOWN : words.word(entry));
-            boolean possessive = word.length() == quote + 2 && word.charAt(quote + 1) == 's';
-            push(context, possessive ? POSSESSIVE : Phrases.UNKNOWN);
-          } else push(context, entry < 0 ? Phrases.UNKNOWN : words.word(entry));
-        }
+        else pushWord(context, word, first);
       }
       from = i + 1;
       if (c != ' ') {
@@ -168,6 +173,26 @@ public final class EnglishWords {
       }
     }
     return context;
+  }
+
+  private void pushWord(int[] context, String word, boolean first) {
+    String[] elided = profile.splitElision(word);
+    if (elided != null) {
+      int prefix = find(elided[0], first);
+      if (prefix >= 0) {
+        push(context, words.word(prefix));
+        int stem = find(elided[1], false);
+        push(context, stem < 0 ? Phrases.UNKNOWN : words.word(stem));
+        return;
+      }
+    }
+    int entry = find(word, first), quote = Math.max(word.lastIndexOf('\''), word.lastIndexOf('\u2019'));
+    if (profile.possessive() && entry < 0 && quote > 0) {
+      entry = find(word.substring(0, quote), first);
+      push(context, entry < 0 ? Phrases.UNKNOWN : words.word(entry));
+      boolean possessive = word.length() == quote + 2 && word.charAt(quote + 1) == 's';
+      push(context, possessive ? POSSESSIVE : Phrases.UNKNOWN);
+    } else push(context, entry < 0 ? Phrases.UNKNOWN : words.word(entry));
   }
 
   private static void push(int[] context, int word) {

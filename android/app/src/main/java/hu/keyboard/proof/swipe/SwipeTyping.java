@@ -16,8 +16,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import hu.keyboard.proof.keyboard.CompositionSession;
+import hu.keyboard.proof.typing.CorrectionManager;
 import hu.keyboard.proof.typing.EnglishFixer;
 import hu.keyboard.proof.typing.KeyTargets;
+import hu.keyboard.proof.typing.LanguageProfile;
 import hu.keyboard.proof.typing.TypingModels;
 import hu.keyboard.proof.typing.WordMemory;
 import hu.keyboard.proof.vietnamese.VietnameseSuggestions;
@@ -84,9 +86,12 @@ public final class SwipeTyping implements AutoCloseable {
     this.memory = memory;
   }
 
-  /** Loads what swipes in these languages need, the first one first. */
+  /** Loads what swipes in these languages need, at most two (active first) to avoid thrashing the LRU cache. */
   public void prepare(List<String> languages) {
-    for (String language : languages)
+    int limit = 0;
+    for (String language : languages) {
+      if (limit >= 2) break;
+      limit++;
       if (!worker.isShutdown() && asked.add(language))
         worker.execute(
             () -> {
@@ -97,6 +102,7 @@ public final class SwipeTyping implements AutoCloseable {
                     else failed.add(language);
                   });
             });
+    }
   }
 
   /** Whether swipes in a language can be read, or will be once its word lists are there. */
@@ -167,8 +173,8 @@ public final class SwipeTyping implements AutoCloseable {
   private CompositionSession.Back back(String next, Board board) {
     if (board.last() == null) return null;
     if (!board.language().equals("vi")) {
-      EnglishFixer english = models.englishFixer();
-      return english == null ? null : english.again.look(board.last(), next, null, board.keys());
+      EnglishFixer fixer = models.fixer(board.language());
+      return fixer == null ? null : fixer.again.look(board.last(), next, null, board.keys());
     }
     TypingModels.Vietnamese loaded = models.vietnamese();
     return loaded == null
@@ -227,7 +233,10 @@ public final class SwipeTyping implements AutoCloseable {
     if (loaded == null) return List.of();
     float plain = board.keys().qwerty() ? loaded.words().plain() : 0;
     // Words with marks were learned in Vietnamese, and English must never turn into it.
-    List<WordMemory.Own> own = board.language().equals("vi") ? memory.own() : memory.plain();
+    List<WordMemory.Own> own =
+        board.language().equals("vi")
+            ? memory.own()
+            : CorrectionManager.ownWords(memory, LanguageProfile.of(board.language()));
     // The keyboard before this one may still be at its last swipe.
     synchronized (loaded.encoder()) {
       SwipeSearch read = new SwipeSearch(loaded.encoder().run(points, board.keys().board(), plain));

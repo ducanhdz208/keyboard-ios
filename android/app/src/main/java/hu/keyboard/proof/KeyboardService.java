@@ -41,6 +41,7 @@ import hu.keyboard.proof.swipe.SwipePath;
 import hu.keyboard.proof.swipe.SwipeTyping;
 import hu.keyboard.proof.typing.CorrectionManager;
 import hu.keyboard.proof.typing.KeyTargets;
+import hu.keyboard.proof.typing.LanguageProfile;
 import hu.keyboard.proof.typing.NextKeys;
 import hu.keyboard.proof.typing.TypingMemory;
 import hu.keyboard.proof.typing.TypingModels;
@@ -243,13 +244,14 @@ public final class KeyboardService extends InputMethodService implements Keyboar
         String word, String keys, String previous, int[] x, int[] y, Consumer<CompositionSession.Result> reply) {
       if (locked) return; // Telex goes on, but nobody looks anything up among the words of the owner.
       KeyTargets targets = keyboard.targets();
-      if ("vi".equals(settings.language())) {
+      String language = settings.language();
+      if ("vi".equals(language)) {
         if (vietnamese == null) vietnamese = new VietnameseSuggestions(models, memory.words);
         vietnamese.request(
             word, keys, composition.raw(), composition.before(), composition.last(), composition.marks(),
             learns, x, y, targets, reply);
       } else {
-        correction.request(word, composition.before(), composition.last(), learns, x, y, targets, reply);
+        correction.request(language, word, composition.before(), composition.last(), learns, x, y, targets, reply);
       }
     }
   }
@@ -775,7 +777,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     composition.setAutocorrect(correct && (words || !vietnameseKeys));
     composition.setLearner(learns ? memory : null);
     composition.setTelex(vietnameseKeys);
-    composition.setApostrophes("en".equals(language));
+    composition.setApostrophes(LanguageProfile.of(language).apostrophes());
     composition.setAutoTone(automatic && settings.enabled("vi_auto_marks", false));
     composition.setPredictions(automatic && suggest);
     offersEmoji = suggest && words;
@@ -828,20 +830,24 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   /** Makes sure that words are composed the way of the typing language. */
   private void followLanguage() {
     EditorInfo info = getCurrentInputEditorInfo();
-    boolean wantTelex = settings.language().equals("vi");
+    String language = settings.language();
+    boolean wantTelex = language.equals("vi");
+    boolean wantApostrophes = LanguageProfile.of(language).apostrophes();
     if (composition.isTelex() != wantTelex
+        || composition.isApostrophes() != wantApostrophes
         || (wantTelex && !composition.isEnabled() && info != null && telexAllowed(info.inputType, false)))
       syncComposition(info);
   }
 
   // ---- Swipes ----
 
-  /** Loads the words of all typing languages, the current one first. */
+  /** Loads the words of at most two typing languages (the active one first). */
   private void prepareSwipes() {
     if (!settings.enabled("swipe", true)) return;
     List<String> languages = new ArrayList<>(settings.languages());
     languages.remove(settings.language());
     languages.add(0, settings.language());
+    if (languages.size() > 2) languages = List.copyOf(languages.subList(0, 2));
     swiping.prepare(languages);
   }
 

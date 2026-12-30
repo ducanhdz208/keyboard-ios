@@ -9,7 +9,6 @@ import java.util.Map;
 import hu.keyboard.proof.typing.KeyTree;
 import hu.keyboard.proof.typing.LetterModel;
 import hu.keyboard.proof.typing.WordMemory;
-import hu.keyboard.proof.vietnamese.TelexKeys;
 
 /**
  * Turns a swipe into words of one language. It weighs how well the path fits the keys of each word, as
@@ -87,7 +86,7 @@ public abstract class SwipeWords {
 
   /** One of the user's own words, swiped over these keys. */
   static void own(Best best, SwipeSearch swipe, WordMemory.Own word, String keys, float way) {
-    if (keys.length() > 1 && TelexKeys.letters(keys))
+    if (keys.length() > 1 && KeyTree.isKeySequence(keys))
       best.add(word.text(), true, swipe.keys(keys), way + cost(Math.max(word.share(), OWN)), keys.length());
   }
 
