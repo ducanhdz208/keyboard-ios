@@ -16,6 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MAIN = ROOT / "android/app/src/main"
+LATIN_ADDITIONS = ("es", "fr", "de", "pt", "it")
 
 
 def require(condition, message):
@@ -41,6 +42,11 @@ require(same(ROOT / "THIRD_PARTY_NOTICES.md", MAIN / "assets/licenses/NOTICE.txt
 # What others made is still the file that was looked at when its license was written down.
 unicode = json.loads((ROOT / "data/unicode/SOURCE.json").read_text())
 wordlist = json.loads((ROOT / "data/dictionaries/SOURCE.json").read_text())
+cldr_files = {f"{code}{suffix}.xml" for code in ("en", "vi", *LATIN_ADDITIONS) for suffix in ("", "-derived")}
+require(cldr_files <= unicode["cldr_sources"].keys(), "Missing pinned CLDR annotations")
+require({"emoji/catalog.json", "emoji/words.tsv"} <= unicode["assets"].keys(), "Missing pinned emoji assets")
+for name, sha256 in unicode["assets"].items():
+    require(digest(MAIN / "assets" / name) == sha256, f"Emoji asset differs from data/unicode/SOURCE.json: {name}")
 recorded = {ROOT / "data/unicode" / name: entry for name, entry in unicode["cldr_sources"].items()}
 recorded.update({ROOT / "data/dictionaries" / name: entry for name, entry in wordlist["files"].items()})
 recorded[ROOT / "data/unicode/emoji-test.txt"] = unicode
@@ -75,6 +81,11 @@ require("CC BY-SA 4.0" in (ROOT / "THIRD_PARTY_NOTICES.md").read_text()
 
 correction = json.loads((ROOT / "data/auto_correct/SOURCE.json").read_text())
 require((ROOT / correction["generator"]).is_file(), "Auto-correct data lost its generator")
+for code in LATIN_ADDITIONS:
+    inputs = {f"{source}_{code}" for source in ("openboard", "wordfreq", "c4", "tatoeba")}
+    assets = {f"letters/{code}_words.tsv", f"letters/{code}.txt", f"phrases/{code}.bin"}
+    require(inputs <= correction["inputs"].keys(), f"Missing pinned auto-correct inputs for {code}")
+    require(assets <= correction["assets"].keys(), f"Missing pinned auto-correct assets for {code}")
 require(all(entry["license"] and len(entry["sha256"]) == 64 for entry in correction["inputs"].values()),
         "Auto-correct inputs need pinned, licensed sources")
 for folder, files in ((ROOT / "data/auto_correct", correction["files"]),

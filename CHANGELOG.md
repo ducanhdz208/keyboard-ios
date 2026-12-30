@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Five new typing languages.** Spanish, French, German, Portuguese and Italian have offline autocorrect, accent restoration, next-word suggestions, slide to type, and emoji search and suggestions. Spanish starts with a dedicated Ñ key, French with AZERTY and German with QWERTZ.
+- **Settings and dictation in seven languages.** Set the interface language separately from your typing languages. Dictation understands local punctuation commands. Spoken corrections through Gemini are available in English and Vietnamese.
 - **Smoother keyboard opening:** Reuses the keyboard view in place when opening letters, caches the window blur/outline state, avoids duplicate strip refreshes and window theme passes in `onStartInputView`, and hides the Android 15+ caption bar once per window session to stop the opening stutter and jump.
 
 ## 1.8.3 — 2026-12-29

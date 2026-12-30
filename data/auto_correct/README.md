@@ -1,17 +1,17 @@
 # Auto-correct data
 
-The English words, the phrases of both languages and the misspellings in the app are counted from
-open text. Only counts go into the app, never sentences.
+The bundled word and phrase tables and English misspellings are counted from open text. The app ships the resulting tables of words and counts.
 
 | Source | License | Used for |
 | --- | --- | --- |
-| [C4](https://huggingface.co/datasets/allenai/c4) by the Allen Institute for AI, from Common Crawl: one English and three Vietnamese parts of 1,024 | [ODC-BY 1.0](https://opendatacommons.org/licenses/by/1-0/) and the [Common Crawl terms of use](https://commoncrawl.org/terms-of-use) | words and phrases |
-| [Tatoeba](https://tatoeba.org) sentences by its contributors | [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/) | spoken English phrases |
+| [C4 and mC4](https://huggingface.co/datasets/allenai/c4) by the Allen Institute for AI, from Common Crawl: one English part, three Vietnamese parts, and one part each for Spanish, French, German, Portuguese and Italian | [ODC-BY 1.0](https://opendatacommons.org/licenses/by/1-0/) and the [Common Crawl terms of use](https://commoncrawl.org/terms-of-use) | words and phrases |
+| [Tatoeba](https://tatoeba.org) sentences by its contributors | [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/) | words and conversational phrases |
 | [wordfreq](https://github.com/rspeer/wordfreq) by Robyn Speer, with data from SUBTLEX (Marc Brysbaert et al.), [Google Books Ngrams](http://books.google.com/ngrams), OpenSubtitles, the Leeds Internet Corpus, Wikipedia and ParaCrawl | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | how often a word is used |
 | [codespell](https://github.com/codespell-project/codespell) `dictionary.txt`, derived from English Wikipedia | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | misspellings |
 
 The English wordlist in `data/dictionaries/` and the counts in `data/english/` and
-`data/vietnamese/` are used too.
+`data/vietnamese/` are used too. The Spanish, French, German, Portuguese and Italian tables also
+use OpenBoard 1.4.5 GPL-3.0 wordlists and `wordfreq` lists whose URLs are in `SOURCE.json`.
 
 | File in the app's assets | What it holds | License |
 | --- | --- | --- |
@@ -19,6 +19,8 @@ The English wordlist in `data/dictionaries/` and the counts in `data/english/` a
 | `phrases/en.bin`, `phrases/vi.bin` | which words follow one or two others | GPL-3.0-only, CC BY-SA 4.0 |
 | `letters/en_mistakes.tsv` | letters people write for others, and whole misspelled words | CC BY-SA 4.0 |
 | `letters/new_words.txt` | which letters follow others in names and new words | CC BY-SA 4.0 |
+| `letters/{es,fr,de,pt,it}_words.tsv` | vocabulary, spelling variants and word counts | GPL-3.0-only |
+| `letters/{es,fr,de,pt,it}.txt` and `phrases/{es,fr,de,pt,it}.bin` | letter and phrase frequencies | GPL-3.0-only |
 
 ## Build it again
 
@@ -26,9 +28,9 @@ The English wordlist in `data/dictionaries/` and the counts in `data/english/` a
 KEYBOARD_DATA=/folder/outside/the/repository tools/auto_correct/build.sh
 ```
 
-The sources are about 700 MB, too large for this repository. The script fetches them, compares
+The sources exceed 2 GB. The script fetches them, compares
 their SHA-256 with `SOURCE.json`, which also holds those of the built files, and stops at one that differs.
-Tatoeba replaces its export every week. A later one gives slightly different English phrases: look at it, then
+Tatoeba replaces its export every week. A later one gives different phrase counts. Review it, then
 put its SHA-256 into `SOURCE.json`, or pass `--allow-mismatch` for a trial.
 
 `seen_words.tsv` lists words that the English text uses more often than a misspelling or a missed

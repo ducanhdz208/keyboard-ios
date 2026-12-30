@@ -28,8 +28,8 @@ and review the source for the version you're using. This project has had no inde
 Only `OnlineDictation` and `Updates` use the app's Internet permission in the public build.
 The app uses local word tables for corrections and predictions. To let you undo a correction, it
 keeps up to 40 changes from the current field in memory, including a checksum of the preceding word.
-Opening another field resets that history. The app keeps no transcript of what you type or dictate. Only the text of
-the last online dictation stays in memory until you go to another field, so that you can still correct it by voice.
+Opening another field resets that history. In English and Vietnamese the last online dictation can stay in memory
+until you leave the field so you can correct it by voice. Typing and dictation history are never saved to a transcript file.
 
 Swipes are read on the phone, by a model that never changes; their paths are not stored.
 
@@ -46,7 +46,7 @@ If an app presents a password as ordinary text, the usual typing rules apply.
 ## Stored on the device
 
 Settings, recent emoji and an optional imported emoji font live in private app storage.
-English and Vietnamese language tables ship with the app.
+Word, phrase, letter and emoji tables for English, Vietnamese, Spanish, French, German, Portuguese and Italian ship with the app.
 
 **Learning.** It is on by default and can be turned off under Settings → Keyboard, which
 deletes everything it learned. Three small files in private, no-backup app storage hold it:
@@ -96,9 +96,9 @@ without granting either.
 
 **With your own API key.** Once you have entered a Gemini API key in the dictation settings, the
 keyboard sends the sound of the microphone to Google's live transcription model while dictation is
-on, together with the languages you type in. Dictated text that may hold a spoken correction goes to
-a Google text model, also with what was recognized just before. If you go on dictating right after
-an earlier dictation in the same field, that text is included. Nothing that you type is sent. Google's terms for the
+on, together with your enabled typing languages, with the current language first. When **Spoken corrections**
+is enabled and the current language is English or Vietnamese, a possible correction can be sent to a Google text
+model with the surrounding dictated text. This can include the previous dictation in the same field. Nothing that you type is sent. Google's terms for the
 Gemini API apply; with a free key, Google may use the data to improve its products. The key is sent to
 Google alone and kept as described under "Your API key"; you can remove it in the same place. The app forgets the
 sound as soon as the dictation ends, unless the phone's recognizer has to go on with it.

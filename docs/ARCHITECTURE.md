@@ -14,14 +14,14 @@ tools/                 Asset generators, source/translation/APK verifiers, relea
 
 Java sources under `android/app/src/*/java/hu/keyboard/proof/` are grouped by feature. The
 manifest components (`KeyboardService`, `SettingsActivity`, `TypingActivity`,
-`MicPermissionActivity`) and `applicationId` stay in `hu.keyboard.proof` so Android keeps the
-enabled keyboard across updates.
+`MicPermissionActivity`) keep their class names under `hu.keyboard.proof`. The release application ID
+is `io.github.ducanhdz208.keyboardios`. Android uses these identities to keep the keyboard enabled across updates.
 
 | Package | Responsibility |
 | --- | --- |
 | `hu.keyboard.proof` | Android entrypoints (`KeyboardService`, activities), `ActiveEditor`, `KeyboardSettings`, `Languages`, `EnterKey`, `Secret`, `NoticeText` |
 | `hu.keyboard.proof.keyboard` | `KeyboardProofView`, `CompositionSession`, `SuggestionQueue`, `KeyboardLayoutMetrics`, `KeyboardPreview`, `Wallpaper` |
-| `hu.keyboard.proof.typing` | Key targets/areas, word/letter/phrase models, `KeyDecoder`, `Splitter`, `LookBack`, `EnglishFixer`, `TypingMemory`, `CorrectionManager` |
+| `hu.keyboard.proof.typing` | Key targets/areas, word/letter/phrase models, `KeyDecoder`, `Splitter`, `LookBack`, `EnglishFixer`, `LanguageProfile`, `TypingMemory`, `CorrectionManager` |
 | `hu.keyboard.proof.vietnamese` | `Telex`, `TelexKeys`, `TelexFixer`, `VietnameseModel`, `VietnameseSuggestions`, `NextSyllables`, `Marks`, `LoanWords`, `SoundAlikes`, `Teencode` |
 | `hu.keyboard.proof.swipe` | `SwipePath`, `SwipeTrail`, `SwipeTyping`, `SwipeSearch`, `SwipeWords`, `EnglishSwipes`, `VietnameseSwipes` |
 | `hu.keyboard.proof.dictation` | `Speech`, `Dictation`, `OnlineDictation`, `Microphone`, `Tape`, `SpeechEnginePolicy`, `SpokenText`, `DictationText`, `LiveTranscript`, `Correction` |
@@ -46,7 +46,8 @@ symbols, currencies and email domains) and dictation locales.
 `CompositionSession` tracks the open word, rejects stale answers and undoes a correction on Backspace.
 Each language has its own `SuggestionQueue`. A newer word supersedes earlier queued lookups, while a
 prediction requested after a space leaves the last correction eligible to run. `CorrectionManager` uses
-`EnglishFixer`. For Vietnamese, `Telex` composes the letters, `VietnameseSuggestions` uses syllable counts
+`EnglishFixer` for English, Spanish, French, German, Portuguese and Italian. `LanguageProfile` supplies the
+lexical rules and `EnglishWords` reads that language’s word table. For Vietnamese, `Telex` composes the letters, `VietnameseSuggestions` uses syllable counts
 in `VietnameseModel`, and `NextSyllables` predicts what follows the previous two words. The counts in
 `data/vietnamese/` come from `tools/extract_vietnamese_counts.py`.
 
@@ -59,9 +60,9 @@ Dynamic key areas: on touch down, `KeyTargets` scores the letters around the tap
 how likely each is to come next, and the middle of a key always wins. `NextKeys` works out those
 odds from every dictionary word that goes on from the keys typed so far (`KeyTree`), the words before
 and the user's own words; `LetterModel`, the odds of a letter after the last few, covers new
-words. `TypingModels` loads all of it in the background, one copy of about 45 MB for the whole process:
-Android makes a new `KeyboardService` whenever the user comes back to the keyboard and may hold on to old
-ones, so a closed one lets go of the data. The word so far
+words. `TypingModels` loads the offline tables on demand and shares them across keyboard service instances.
+It keeps up to two Latin bundles in access order, reserves English when Vietnamese needs it, and reloads
+evicted bundles when they are used again. A closed service releases its references. The word so far
 comes from `CompositionSession.typedKeys()`, so fields that do not compose words, such as passwords,
 keep the plain areas. Android reports the center of each touch; apps cannot read the raw capacitive
 grid. A tap on the top edge of the keys below the letters goes to the letter above where the word is not over yet
@@ -76,7 +77,9 @@ syllable, and `LoanWords` the English words inside Vietnamese text. A common syl
 way to English keys in an English sentence, and a mark key typed twice counts as meant. A chat word
 (`Teencode`) never becomes a name there: `nyc` stays `nyc`. One English word does not make an English
 sentence for chat words and common syllables: `ok ko` and `sorry tao` stay. Capitals inside a word, as in `iOS`
-and `WLAN`, and an apostrophe typed by hand say that the word is meant as it is.
+and `WLAN`, protect the spelling. French and Italian profiles can split an elided prefix from its stem for
+lookup and context. This lets the fixer keep `l'` and correct `ordinteur` to `ordinateur`. The word and key
+trees handle `a`–`z` plus `ñ`. Keys for `ß` fold to `ss`, with the dictionary retaining the written `ß`.
 
 Looking back: each finished word goes to `LookBack` once more with every letter of the next one, as a
 `CompositionSession.Finished` with its taps. The same sum as above, now with the next word in it, may change it
@@ -99,8 +102,8 @@ draws the trail over the kept picture of the board, one mesh for each frame. Fro
 a word. `SwipeTyping` reads it on its own thread, now and then while the finger moves and once when it
 lifts; what the user does next waits for that answer (`settle`). While the word lists still load, swipes wait in
 line, and each is read once the word before it is written. First `SwipeEncoder`, a small convolution
-net in `swipe_net.h`, says for each of 32 moments which key is meant. It knows paths, not words, so the same
-net serves both languages. Then `SwipeSearch` goes through a tree of all words at once and adds up every way
+net in `swipe_net.h`, says for each of 32 moments which key is meant. The same path encoder serves all seven
+languages. Then `SwipeSearch` goes through the active language’s word tree and adds up every way
 to spread a word's keys over the moments, and `SwipeWords` weighs that against how likely the word is after
 the two before it. `VietnameseSwipes` knows the keys of each syllable, without shape marks and with the tone
 key last or before the last letter, chat words (`Teencode`) and English words. The keys as read are the last resort, for names.
@@ -117,19 +120,20 @@ the user did not choose by hand, `TapHabit` the average offset of the taps on ea
 before it has read them, and nothing that is older than their deletion. See
 [privacy](../PRIVACY.md#stored-on-the-device).
 
-The letter tables in `assets/letters/` are built by `tools/build_letter_model.py` from the checked-in
-wordlists, `data/english/` and `data/vietnamese/`. The English words and misspellings there and the
-phrases in `assets/phrases/` come from `tools/auto_correct/`, whose sources are too large to check in:
-`data/auto_correct/` lists them with their hashes.
+The English and Vietnamese letter tables in `assets/letters/` can be rebuilt with `tools/build_letter_model.py`
+from the checked-in counts and wordlists. `tools/auto_correct/` builds the word and phrase tables, English
+misspellings, and the five new Latin letter tables. `data/auto_correct/SOURCE.json` records the hashes of
+the large inputs and the outputs bundled in the app.
 
 The only native library is `libswipe.so`, built from `android/engine/src/main/cpp/swipe.cpp`.
 `SwipeEncoder` calls it through JNI. `guard.h` catches exceptions at the JNI boundary.
-The [OpenBoard wordlist](../data/dictionaries/SOURCE.json) is a build input. The APK contains
-the resulting English tables. If they cannot load, English input falls back to literal typing.
+The [English OpenBoard wordlist](../data/dictionaries/SOURCE.json) and [five additional OpenBoard
+wordlists](../data/auto_correct/SOURCE.json) are build inputs. The APK contains the resulting tables.
+If a table fails to load, the keyboard can still type literal input in that language.
 
 `tools/build_layout.py` computes key bounds from row widths and spacing. The keyboard uses Inter
 for labels and draws icons with Canvas and vector resources. `tools/build_emoji_catalog.py` combines
-Unicode and CLDR with the Vietnamese terms in `data/unicode/vi-more.tsv`. `EmojiQuery` tracks both
+Unicode and CLDR annotations in all seven languages with the terms in `data/unicode/vi-more.tsv`. `EmojiQuery` tracks both
 Telex input and the keys as typed. `EmojiCatalog.search` ranks whole words first. The service sends
 only the latest search result to `EmojiSearchPanel` above the letters or to the full emoji panel.
 The system or a user-selected font supplies the glyphs.
@@ -160,9 +164,11 @@ keys meant the key above it. `KeyboardService.Frame` keeps all pages above the n
 An app that changes its text, as a chat does once a message is sent, starts its field anew, often
 under a finger that is down by then: where the field wants the same keys, `KeyboardProofView.goOn` lets that finger finish.
 
-English and Vietnamese each remember their own layout. The globe goes through the languages
+Each typing language remembers its own layout. The globe goes through the languages
 chosen in settings, in the order shown there. Android keeps a language of its own for the keyboard and
-repeats it now and then; `KeyboardSettings.followAndroid` takes it over only when it has changed. The interface has English and Vietnamese texts; Android's `LocaleManager` stores that choice, separately from the typing language.
+repeats it now and then; `KeyboardSettings.followAndroid` takes it over only when it has changed. A fresh
+install starts with English and, if supported, the phone’s other language. Android's `LocaleManager`
+stores the interface language separately from the typing languages and layouts.
 
 The app's own screens share `IosUi` (colors, type and icons) and `IosPage` (one scrolling page).
 `LiquidGlass` draws the floating controls and the held thumbs of `LiquidSwitch`, `LiquidSlider` and
@@ -180,19 +186,21 @@ own recording it often loses what follows a pause. Only one recording runs at a 
 one before still comes in: a new one first waits until that has let go of the microphone. Other recognizers may not
 take sound from an app, so they record themselves and are started again after every piece. From Android 15 on, a
 downloaded one that is not the system's choice can start but hear only silence, so `Dictation.needsSetup` sends the
-user to Android's voice-input settings instead. `SpokenText` turns
-spoken marks into punctuation and drops the ones that a recognizer adds at pauses, and `DictationText`
+user to Android's voice-input settings instead. `SpokenText` uses the active typing language’s commands
+for spoken punctuation and drops marks that a recognizer adds at pauses. `DictationText`
 fits each piece to the text before the cursor.
 
 With the user's own API key (`Secret`), `OnlineDictation` comes first. Besides `Updates` it is the only class
 that may use the network (`NetworkBoundaryTest`). Its connections carry the key, so they follow no redirect. It sends the `Tape` of the microphone to Google's live model, in the mode that
-writes every word as spoken: the smart mode also rewords. `LiveTranscript` keeps the text as the model
+writes every word as spoken. `LiveTranscript` keeps the text as the model
 writes it, `SpokenText` what is shown. `Correction` carries out plain corrections itself ("Jimmy, not
-Gemini"). It asks a text model about others only where the words before bear them out, because such a
+Gemini") when the active typing language is English or Vietnamese and spoken corrections are enabled.
+It asks a text model about others only where the words before bear them out, because such a
 model also turns "It's a cat, not a dog" into "It's a dog".
 
 `Updates` reads `update.json` of the newest release, which `tools/update_file.py` writes, and streams the APK into a
 `PackageInstaller` session, which is only committed if size and checksum match. Only the last request counts, and what
 is downloaded already is not downloaded again. What it shows about a new
-version is the part of the release's text under `## English` or `## Tiếng Việt`, which `tools/release.sh`
-takes from `whats_new`. `Secret` holds the API key, encrypted through Android's keystore.
+version is the part of the release text under the interface language’s heading, with English as a fallback.
+`tools/release.sh` takes the seven sections from `whats_new`. `Secret` holds the API key, encrypted through
+Android's keystore.

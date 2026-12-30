@@ -20,7 +20,7 @@ one in the release notes.
 ## Publish a version
 
 1. Set the version in `android/app/build.gradle`, add its section to `CHANGELOG.md`, sum it up in a few
-   lines in `whats_new` in both `strings.xml`, put the new APK name in `README.md` and commit. The app
+   lines in `whats_new` in each of the seven `strings.xml` files, put the new APK name in `README.md` and commit. The app
    shows those lines under **Settings → Updates**, also before it updates.
 2. Run the emulator tests from [BUILD.md](BUILD.md#emulator-tests).
 3. Take the pictures of the README again with `ANDROID_SERIAL=emulator-5554 tools/readme_pictures.sh`, look

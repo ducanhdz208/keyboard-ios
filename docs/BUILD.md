@@ -68,7 +68,7 @@ python3 tools/verify_apk_compatibility.py android/app/build/outputs/apk/debug/ap
 ```
 
 The first checks the licenses, that the data of others is still what its `SOURCE.json` names, the key layout, and that
-no backup takes anything from the phone. The second compares both interface languages. The third verifies the notice inside an APK,
+no backup takes anything from the phone. The second compares all seven interface languages and the Android input subtypes. The third verifies the notice inside an APK,
 its permissions, minimum Android version, supported processors and native library alignment. Give it `--abis x86_64` for
 a build with `-PengineAbis=x86_64`.
 
@@ -80,6 +80,9 @@ python3 tools/build_emoji_catalog.py
 python3 tools/build_emoji_words.py
 python3 tools/build_letter_model.py
 ```
+
+When the emoji generators change the catalog or inline suggestions, record the new asset hashes in
+`data/unicode/SOURCE.json` and run the source verifier again.
 
 The auto-correct data and the swipe model need large downloads; see [data/auto_correct](../data/auto_correct/README.md)
 and [data/swipe](../data/swipe/README.md).

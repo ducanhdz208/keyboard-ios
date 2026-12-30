@@ -34,7 +34,7 @@
     </td>
     <td width="50%" valign="middle">
       <b>Slide to type</b><br />
-      In Vietnamese and English, with a trail that follows your finger. A model trained for this keyboard reads the path on the phone. On FUTO's own test its first word is wrong about as often as FUTO Swipe's, and over a quarter less often than Gboard's or iOS's. <a href="CHANGELOG.md">How it was trained and measured</a>
+      Available in all seven typing languages, with a trail that follows your finger. A model trained for this keyboard reads the path on the phone. In FUTO's English test its first word is wrong about as often as FUTO Swipe's, and over a quarter less often than Gboard's or iOS's. <a href="CHANGELOG.md">How it was trained and measured</a>
     </td>
   </tr>
   <tr>
@@ -58,7 +58,7 @@
     <td width="50%" valign="top">
       <img src="docs/images/emoji.png" alt="The emoji panel with search and categories" /><br />
       <b>One continuous emoji strip</b><br />
-      Recents, skin tones and a search that knows Vietnamese and English, with no pages to flip.
+      Recents, skin tones and search in all seven typing languages, in one scrolling strip.
     </td>
   </tr>
 </table>
@@ -94,8 +94,7 @@ Forgot the tone? Tap its key right after the swipe.
 | `ko`, `ntn`, `hiur` | **ko**, **ntn**, **hỉu** | that's how people text |
 | `sddt` | **sđt** | and so is this |
 
-It looks at the two words before to choose the right one, and at each word once more when the next one is
-there, in English and Vietnamese.
+In all seven typing languages, it uses the two words before to choose a correction. It can revisit a word when you type the next one.
 
 Wrong guess? A changed word has a thin line under it for a moment. Press Backspace and your own word comes
 back, or tap any changed word later and pick yours in the strip. Names and slang then stay; misspellings of
@@ -106,7 +105,7 @@ No time for marks? Turn on **Settings → Keyboard → Add marks** and `hom nay 
 
 **Also in there**
 
-- Dictation that keeps listening through pauses and writes the punctuation you say: "phẩy", "chấm hỏi", "new line". Only a question mark may come by itself. With your own Gemini API key it is live, and "Jimmy, not Gemini" corrects what you said before
+- Dictation that keeps listening through pauses and writes spoken punctuation in all seven languages, such as “phẩy”, “new line”, “nueva línea” or “point d’interrogation”. With your own Gemini API key, English and Vietnamese also support spoken corrections such as “Jimmy, not Gemini”
 - Learns where your taps land and the words only you use, on the phone only
 - Next-word predictions after every space, from the two words before
 - Emoji in the strip while you type: ❤️ for `tim`, 🎂 for `sinh nhật`, 🍕 for `pizza`
@@ -114,10 +113,27 @@ No time for marks? Turn on **Settings → Keyboard → Add marks** and `hom nay 
 - Clipboard history with pinning, also for passwords and one-time codes, in a file that is encrypted as a whole
 - iOS-style numpad, compact landscape layout, optional number row
 - Light and dark, in Liquid Glass (the default) or Standard
-- iOS 26-style settings, in English and Vietnamese
+- Settings in English, Vietnamese, Spanish, French, German, Portuguese and Italian
 - New versions come to you: **Settings → Updates** finds them, and Android asks before it installs one
 
-## Vietnamese
+## Languages
+
+The five additional languages described here are in the development build. The latest public release has English and Vietnamese.
+
+Choose your typing languages, layout and interface language in **Settings → Languages and layout**.
+Tap the globe to cycle through your enabled typing languages. Each language remembers its layout.
+
+| Typing language | Default layout | Example |
+| :-- | :-- | :-- |
+| English | QWERTY | `atlk` → talk |
+| Vietnamese | QWERTY with Telex | `chaof` → chào |
+| Spanish | QWERTY-Ñ | `nino` → niño |
+| French | AZERTY | `cest` → c'est |
+| German | QWERTZ | `strasse` → Straße |
+| Portuguese | QWERTY | `voce` → você |
+| Italian | QWERTY | `perche` → perché |
+
+### Vietnamese Telex
 
 Full Telex, with marks anywhere in the word and classic tone placement (hòa, thúy).
 `xin chaof` gives **xin chào**. Typing without marks works too: `tieng` offers **tiếng**.
@@ -132,8 +148,6 @@ For an English word that Telex would change, type the mark key twice: `didd` giv
 | `ow` or `[` | ơ | | `j` | nặng (ạ) |
 | `uw`, `w` or `]` | ư | | `z` | removes the tone |
 | `dd` | đ | | | |
-
-Tap the globe to switch between Vietnamese and English.
 
 ## Install
 
@@ -165,10 +179,9 @@ a cloud backup or along to a new phone.
 
 ## Known limitations
 
-- Typing is in Vietnamese and English.
 - Dictation needs Google or the recognizer on your phone: there is no speech engine in the app.
 - Emoji look the way your phone draws them. Apple's emoji and fonts are not included.
-- How well swiping reads was measured on real English swipes. Nobody has published Vietnamese ones to measure with.
+- The swipe benchmark above uses recorded English swipes. The app also tests the other languages with generated swipe paths.
 
 Something wrong, or missing? [Open an issue](https://github.com/ducanhdz208/keyboard-ios/issues/new/choose)
 with your phone, its Android version and the app you were typing in. Please use made-up text. For a security hole,
@@ -191,10 +204,9 @@ The debug app installs next to the release one.
 
 **Designed and developed by Jimmy Truong ([@ducanhdz208](https://github.com/ducanhdz208)).**
 
-Keyboard iOS includes its own English and Vietnamese correction engines, swipe model, dynamic key
+Keyboard iOS includes offline correction for all seven languages, its own swipe model, dynamic key
 targets, Liquid Glass interface and Android input service. The native library runs the swipe model.
-All word lookup and correction run on the phone. If the English word data cannot load, you can
-still type, but English corrections and predictions are unavailable.
+All word lookup and correction run on the phone. If a language’s data cannot load, you can still type in that language.
 
 See [project history and third-party notices](THIRD_PARTY_NOTICES.md) for the original project,
 the OpenBoard wordlist, training data, fonts, shaders and other contributors. The same notices are

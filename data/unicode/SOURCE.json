@@ -67,5 +67,9 @@
   "license": "Unicode-3.0",
   "generator": "tools/build_emoji_catalog.py",
   "asset": "android/app/src/main/assets/emoji/catalog.json",
+  "assets": {
+    "emoji/catalog.json": "493f40b709ca21651291df90745c822d0f134e1984f078ba74ce4bdb8576c835",
+    "emoji/words.tsv": "1c839178c3d1e719a4307f0c17e8482c9091f8da84994449a129d90a558fa93e"
+  },
   "extra_terms": "data/unicode/vi-more.tsv"
 }
