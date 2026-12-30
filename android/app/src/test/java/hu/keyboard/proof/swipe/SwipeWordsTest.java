@@ -40,13 +40,17 @@ public final class SwipeWordsTest {
 
   /** A swipe over these keys as the model reads a careful one: each key for a while, then none. */
   static SwipeSearch read(String keys) {
-    float[] read = new float[32 * 27];
+    int cols = 1 + KeyTree.LETTERS;
+    float[] read = new float[32 * cols];
     java.util.Arrays.fill(read, (float) Math.log(0.002));
     int each = 32 / keys.length();
     for (int t = 0; t < 32; t++) {
       int key = Math.min(t / each, keys.length() - 1);
-      int meant = t < each * keys.length() && t % each < Math.max(1, each - 1) ? 1 + keys.charAt(key) - 'a' : 0;
-      read[t * 27 + meant] = (float) Math.log(0.95);
+      int meant =
+          t < each * keys.length() && t % each < Math.max(1, each - 1)
+              ? 1 + KeyTree.slot(keys.charAt(key))
+              : 0;
+      read[t * cols + meant] = (float) Math.log(0.95);
     }
     return new SwipeSearch(read);
   }
@@ -211,9 +215,10 @@ public final class SwipeWordsTest {
   public void aReadingThatIsNoNumberFindsNothing() {
     SwipeSearch.Tree tree = tree();
     for (float odd : new float[] {Float.NaN, Float.POSITIVE_INFINITY}) {
-      float[] read = new float[32 * 27];
+      int cols = 1 + KeyTree.LETTERS;
+      float[] read = new float[32 * cols];
       java.util.Arrays.fill(read, (float) Math.log(0.002));
-      read[5 * 27 + 3] = odd;
+      read[5 * cols + 3] = odd;
       SwipeSearch swipe = new SwipeSearch(read);
       assertEquals(0, found(swipe, tree));
       assertEquals(Double.NEGATIVE_INFINITY, swipe.keys("hello"), 0);

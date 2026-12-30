@@ -127,7 +127,7 @@ public final class KeyTargetsTest {
   public void accentsFoldToTheirKey() {
     assertEquals("cafe", LetterModel.keys("Café"));
     assertEquals("español", LetterModel.keys("Español"));
-    assertEquals("strase", LetterModel.keys("straße"));
+    assertEquals("strasse", LetterModel.keys("straße"));
   }
 
   @Test

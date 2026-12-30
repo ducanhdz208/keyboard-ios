@@ -115,7 +115,7 @@ public final class WordTree {
   /** The keys that lead to a node. */
   public String keys(int node) {
     StringBuilder keys = new StringBuilder();
-    for (int n = node; n > 0; n = parent[n]) keys.append((char) ('a' + tree.letter(n)));
+    for (int n = node; n > 0; n = parent[n]) keys.append(KeyTree.letterChar(tree.letter(n)));
     return keys.reverse().toString();
   }
 }

@@ -173,10 +173,11 @@ final class SwipeSearch {
     return sorted[wanted];
   }
 
-  /** The log-likelihood of the swipe if exactly these keys a to z were meant. */
+  /** The log-likelihood of the swipe if exactly these keys were meant. */
   double keys(String keys) {
     int n = keys.length();
-    if (n == 0 || n > steps || !Double.isFinite(most)) return Double.NEGATIVE_INFINITY;
+    if (n == 0 || n > steps || !Double.isFinite(most) || !KeyTree.isKeySequence(keys))
+      return Double.NEGATIVE_INFINITY;
     double log = most;
     // Before the first key, then for each key on it and after it.
     double[] at = new double[2 * n + 1];
@@ -187,8 +188,8 @@ final class SwipeSearch {
         double from = at[s] + (s > 0 ? at[s - 1] : 0);
         if (s % 2 == 0) from *= chance[t * KEYS];
         else {
-          int key = keys.charAt(s / 2) - 'a';
-          if (s > 1 && keys.charAt(s / 2 - 1) - 'a' != key) from += at[s - 2];
+          int key = KeyTree.slot(keys.charAt(s / 2));
+          if (s > 1 && KeyTree.slot(keys.charAt(s / 2 - 1)) != key) from += at[s - 2];
           from *= chance[t * KEYS + 1 + key];
         }
         at[s] = from;
@@ -208,7 +209,7 @@ final class SwipeSearch {
     for (int t = 0; t < steps; t++) {
       int best = 0;
       for (int k = 1; k < KEYS; k++) if (chance[t * KEYS + k] > chance[t * KEYS + best]) best = k;
-      if (best != 0 && best != last) keys.append((char) ('a' + best - 1));
+      if (best != 0 && best != last) keys.append(KeyTree.letterChar(best - 1));
       last = best;
     }
     return keys.toString();

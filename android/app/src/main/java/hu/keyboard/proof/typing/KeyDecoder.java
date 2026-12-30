@@ -2,7 +2,6 @@
 package hu.keyboard.proof.typing;
 
 import java.util.Arrays;
-import hu.keyboard.proof.vietnamese.TelexKeys;
 
 /**
  * Finds the words whose keys best explain a series of taps. Besides taps that landed on a
@@ -125,7 +124,7 @@ public final class KeyDecoder {
 
   /** The least that all taps cost for a word that goes on with these letters. */
   private float least(int depth, int letters, float limit) {
-    int from = Math.max(0, depth - BAND), to = Math.min(taps, depth + BAND), letter = path[depth - 1] - 'a';
+    int from = Math.max(0, depth - BAND), to = Math.min(taps, depth + BAND), letter = KeyTree.slot(path[depth - 1]);
     float rest = 0, best = Float.POSITIVE_INFINITY;
     for (int j = taps; j >= from && rest <= limit; j--) {
       if (j <= to) {
@@ -144,13 +143,14 @@ public final class KeyDecoder {
   private float extra(String keys, int tap, int other) {
     if (other < 0 || other >= taps) return EXTRA;
     if (keys.charAt(other) == keys.charAt(tap)) return EXTRA_SAME;
-    return costs[tap][keys.charAt(other) - 'a'] < EXTRA ? EXTRA_NEAR : EXTRA;
+    int slot = KeyTree.slot(keys.charAt(other));
+    return slot >= 0 && costs[tap][slot] < EXTRA ? EXTRA_NEAR : EXTRA;
   }
 
   /** The cost of these keys, or infinity when they are far from the taps. */
   float cost(String keys) {
     int length = keys.length();
-    if (length > DEEPEST || Math.abs(length - taps) > BAND || !TelexKeys.letters(keys))
+    if (length > DEEPEST || Math.abs(length - taps) > BAND || !KeyTree.isKeySequence(keys))
       return Float.POSITIVE_INFINITY;
     leaps = 0;
     for (int depth = 0, before = -1; depth < length; depth++) {
@@ -161,7 +161,7 @@ public final class KeyDecoder {
             if ((!hit.start || depth == 0) && (!hit.end || end == length) && keys.startsWith(hit.meant, depth))
               leap(end, hit, rows[depth][j] + hit.cost);
           }
-      int letter = keys.charAt(depth) - 'a';
+      int letter = KeyTree.slot(keys.charAt(depth));
       step(depth + 1, letter, before, depth + 1);
       before = letter;
     }
@@ -201,7 +201,7 @@ public final class KeyDecoder {
    * has keys; returns the lowest.
    */
   private float step(int depth, int letter, int before, int node) {
-    path[depth - 1] = (char) ('a' + letter);
+    path[depth - 1] = KeyTree.letterChar(letter);
     float[] up = rows[depth - 1], row = rows[depth], twoUp = depth > 1 ? rows[depth - 2] : null;
     float missed = letter == before ? MISSED_DOUBLE : MISSED, low = Float.POSITIVE_INFINITY;
     int from = Math.max(0, depth - BAND), to = Math.min(taps, depth + BAND);
@@ -298,7 +298,7 @@ public final class KeyDecoder {
         if (cost > most || cost + rest > limit) break;
         if ((hit.start && depth > 0) || Math.abs(depth + hit.meant.length() - hit.to) > BAND) continue;
         int at = node;
-        for (int i = 0; i < hit.meant.length() && at >= 0; i++) at = tree.child(at, hit.meant.charAt(i) - 'a');
+        for (int i = 0; i < hit.meant.length() && at >= 0; i++) at = tree.child(at, KeyTree.slot(hit.meant.charAt(i)));
         if (at < 0 || (hit.end && !tree.ends(at))) continue;
         int letters = least.letters(at);
         float all = cost + least.cost(at);

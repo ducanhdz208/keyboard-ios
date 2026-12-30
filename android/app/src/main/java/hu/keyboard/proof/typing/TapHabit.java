@@ -34,11 +34,13 @@ public final class TapHabit {
     }
 
     float x(char letter) {
-      return letter >= 'a' && letter <= 'z' ? x[letter - 'a'] : 0;
+      int slot = KeyTree.slot(letter);
+      return slot >= 0 ? x[slot] : 0;
     }
 
     float y(char letter) {
-      return letter >= 'a' && letter <= 'z' ? y[letter - 'a'] : 0;
+      int slot = KeyTree.slot(letter);
+      return slot >= 0 ? y[slot] : 0;
     }
   }
 
@@ -51,9 +53,9 @@ public final class TapHabit {
 
   /** A tap meant for {@code letter} landed this far from the middle of its key, in key steps. */
   void learn(char letter, float dx, float dy) {
-    int key = letter - 'a';
+    int key = KeyTree.slot(letter);
     // Further off it was a slip or a correction, which says nothing about the habit.
-    if (key < 0 || key >= KEYS || Math.abs(dx) > 0.9f || Math.abs(dy) > 0.8f) return;
+    if (key < 0 || Math.abs(dx) > 0.9f || Math.abs(dy) > 0.8f) return;
     double ex = dx - shift.x(letter), ey = dy - shift.y(letter);
     add(key, dx, dy, KEY_MEMORY);
     double kept = add(ALL, dx, dy, ALL_MEMORY);
@@ -109,10 +111,14 @@ public final class TapHabit {
     double[][] read = new double[KEYS + 2][];
     try {
       String[] lines = saved.split("\n");
-      for (int i = 0; i < read.length; i++) {
-        String[] values = lines[i].split(" ");
-        read[i] = new double[i == 0 ? 2 : 3];
-        for (int k = 0; k < read[i].length; k++) read[i][k] = number(values[k]);
+      if (lines.length < 28) return;
+      read[0] = parseLine(lines[0], 2);
+      if (lines.length == 28) {
+        for (int i = 0; i < 26; i++) read[i + 1] = parseLine(lines[i + 1], 3);
+        read[27] = new double[3]; // Legacy 26-key save lacks slot 26 ('ñ').
+        read[ALL + 1] = parseLine(lines[27], 3);
+      } else {
+        for (int i = 0; i <= KEYS; i++) read[i + 1] = parseLine(lines[i + 1], 3);
       }
     } catch (RuntimeException damaged) {
       return;
@@ -125,6 +131,14 @@ public final class TapHabit {
       sumY[i] += read[i + 1][2];
     }
     shift = null;
+  }
+
+  private static double[] parseLine(String line, int length) {
+    String[] values = line.split(" ");
+    if (values.length < length) throw new IllegalArgumentException();
+    double[] parsed = new double[length];
+    for (int k = 0; k < length; k++) parsed[k] = number(values[k]);
+    return parsed;
   }
 
   private static double number(String value) {

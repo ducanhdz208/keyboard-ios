@@ -57,13 +57,15 @@ public final class KeyTargets {
     spaceY = lowest + stepY;
     this.shift = shift;
     Arrays.fill(index, -1);
-    for (int i = 0; i < letters.length; i++)
-      if (letters[i] >= 'a' && letters[i] <= 'z') index[letters[i] - 'a'] = i;
+    for (int i = 0; i < letters.length; i++) {
+      int slot = KeyTree.slot(letters[i]);
+      if (slot >= 0) index[slot] = i;
+    }
   }
 
-  /** The middle of the key of a letter from a to z: how far to the right, and how far down. */
+  /** The middle of the key of a letter in {@link KeyTree#slot}: how far to the right, and how far down. */
   public float[] middle(char letter) {
-    int at = index[letter - 'a'];
+    int at = index[KeyTree.slot(letter)];
     return new float[] {x[at], y[at]};
   }
 
@@ -176,10 +178,11 @@ public final class KeyTargets {
 
   private float[] costs(float tapX, float tapY, char typed) {
     float[] costs = new float[KeyTree.LETTERS];
+    int typedSlot = KeyTree.slot(typed);
     for (int l = 0; l < costs.length; l++) {
       int i = index[l];
       if (Float.isNaN(tapX) || i < 0) {
-        costs[l] = l == typed - 'a' ? 0 : 2 * ASTRAY;
+        costs[l] = l == typedSlot ? 0 : 2 * ASTRAY;
         continue;
       }
       boolean near = Math.abs(tapX - x[i]) < 1.6f * stepX && Math.abs(tapY - y[i]) < 1.5f * stepY;
@@ -216,7 +219,8 @@ public final class KeyTargets {
   /** Whether the letters lie where the swipe model saw them. */
   public boolean qwerty() {
     float[] board = board();
-    return Math.abs(board[2 * ('q' - 'a')] - 0.05f) < 0.01f && Math.abs(board[2 * ('y' - 'a')] - 0.55f) < 0.01f;
+    return Math.abs(board[2 * KeyTree.slot('q')] - 0.05f) < 0.01f
+        && Math.abs(board[2 * KeyTree.slot('y')] - 0.55f) < 0.01f;
   }
 
   /** The edges of the letter keys' own areas together. */
@@ -252,7 +256,7 @@ public final class KeyTargets {
   int[][] middles(String keys) {
     int[][] result = new int[2][keys.length()];
     for (int i = 0; i < keys.length(); i++) {
-      int l = keys.charAt(i) - 'a', at = l < 0 || l >= index.length ? -1 : index[l];
+      int l = KeyTree.slot(keys.charAt(i)), at = l < 0 ? -1 : index[l];
       if (at < 0) continue;
       result[0][i] = Math.round(x[at]);
       result[1][i] = Math.round(y[at]);
@@ -270,7 +274,8 @@ public final class KeyTargets {
 
   /** Where a tap landed around the middle of a letter key, in key steps; null without that key. */
   float[] offset(float tapX, float tapY, char letter) {
-    int i = letter >= 'a' && letter <= 'z' ? index[letter - 'a'] : -1;
+    int slot = KeyTree.slot(letter);
+    int i = slot < 0 ? -1 : index[slot];
     return i < 0 || Float.isNaN(tapX)
         ? null
         : new float[] {(tapX - x[i]) / stepX, (tapY - y[i]) / stepY};

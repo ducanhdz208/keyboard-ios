@@ -14,10 +14,10 @@ import java.util.Arrays;
  * it and a subtree is one range.
  */
 public final class KeyTree {
-  public static final int LETTERS = 26;
+  public static final int LETTERS = 27;
   private static final int END = 0x80;
 
-  /** The letter of each node, 0 to 25; the high bit marks the end of a word. */
+  /** The letter of each node, 0 to 26; the high bit marks the end of a word. */
   private byte[] letter = new byte[1024];
   /** The first node after each node's subtree. */
   private int[] after = new int[1024];
@@ -53,11 +53,31 @@ public final class KeyTree {
     return cost[node];
   }
 
+  /** Slot index for a letter key ('a'..'z' -> 0..25, 'ñ' -> 26), or -1 otherwise. */
+  public static int slot(char letter) {
+    return letter >= 'a' && letter <= 'z' ? letter - 'a' : letter == 'ñ' ? 26 : -1;
+  }
+
+  /** Letter key character for a slot in 0..26. */
+  public static char letterChar(int slot) {
+    if (slot < 0 || slot >= LETTERS) throw new IllegalArgumentException("Invalid slot: " + slot);
+    return slot == 26 ? 'ñ' : (char) ('a' + slot);
+  }
+
+  /** Whether {@code keys} is non-empty and consists exclusively of letter keys in {@link #slot(char)}. */
+  public static boolean isKeySequence(CharSequence keys) {
+    if (keys == null || keys.length() == 0) return false;
+    for (int i = 0; i < keys.length(); i++) if (slot(keys.charAt(i)) < 0) return false;
+    return true;
+  }
+
   /** The node for these keys, 0 for none typed yet, or -1 when no word starts with them. */
   public int find(CharSequence keys) {
     int node = 0;
     for (int i = 0; i < keys.length(); i++) {
-      node = child(node, keys.charAt(i) - 'a');
+      int wanted = slot(keys.charAt(i));
+      if (wanted < 0) return -1;
+      node = child(node, wanted);
       if (node < 0) return -1;
     }
     return node;
@@ -79,7 +99,7 @@ public final class KeyTree {
   /** Reads "word, tab, count" lines in alphabetical order; lines that start with # are notes. */
   public static KeyTree load(InputStream in) throws IOException {
     Builder builder = new Builder();
-    try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.US_ASCII))) {
+    try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
       String line;
       while ((line = reader.readLine()) != null) {
         int tab = line.indexOf('\t');
@@ -125,8 +145,8 @@ public final class KeyTree {
         common++;
       while (depth > common) close();
       for (int i = common; i < keys.length(); i++) {
-        int l = keys.charAt(i) - 'a';
-        if (l < 0 || l >= LETTERS) throw new IllegalArgumentException("Not a letter key");
+        int l = slot(keys.charAt(i));
+        if (l < 0) throw new IllegalArgumentException("Not a letter key");
         open[++depth] = node(l);
         passed[depth] = 0;
       }

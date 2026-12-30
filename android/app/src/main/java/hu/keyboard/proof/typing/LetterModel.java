@@ -59,7 +59,7 @@ public final class LetterModel {
   }
 
   static int slot(char letter) {
-    return letter >= 'a' && letter <= 'z' ? letter - 'a' : letter == 'ñ' ? 26 : -1;
+    return KeyTree.slot(letter);
   }
 
   private byte[] row(String started) {
@@ -98,7 +98,7 @@ public final class LetterModel {
     for (char c : Normalizer.normalize(word, Normalizer.Form.NFC).toCharArray()) {
       if (c == 'ñ') result.append(c);
       else if (c == 'ł') result.append('l');
-      else if (c == 'ß') result.append('s');
+      else if (c == 'ß') result.append("ss");
       else if (c == 'ø') result.append('o');
       else if (c == 'œ') result.append("oe");
       else if (c == 'æ') result.append("ae");

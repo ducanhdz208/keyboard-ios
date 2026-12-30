@@ -36,11 +36,11 @@ public final class Taps {
     return new Taps(keys + others.keys, all, bar);
   }
 
-  /** The cost of the taps when every key was meant as typed. What is no letter from a to z has none. */
+  /** The cost of the taps when every key was meant as typed. Non-letter keys have none. */
   public float asTyped() {
     float cost = 0;
     for (int i = 0; i < costs.length; i++) {
-      int letter = keys.charAt(i) - 'a';
+      int letter = KeyTree.slot(keys.charAt(i));
       if (letter >= 0 && letter < costs[i].length) cost += costs[i][letter];
     }
     return cost;
