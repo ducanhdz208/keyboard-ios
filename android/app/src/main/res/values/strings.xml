@@ -161,7 +161,7 @@
     <string name="online_refused">"Google refused this key"</string>
     <string name="online_remove">"Remove the key"</string>
     <string name="online_smart">"Spoken corrections"</string>
-    <string name="online_note">"Say “comma” or “new line”, or “Jimmy, not Gemini” to fix a word. If the key is free, Google may use what you say."</string>
+    <string name="online_note">"Spoken corrections work in English and Vietnamese. With a free key, Google may use what you dictate."</string>
     <string name="online_wrong">"This is not an API key. It begins with AIza or AQ."</string>
     <string name="online_no_key">"Enter your Google API key here for the better model."</string>
     <string name="online_no_connection">"No connection to Google."</string>

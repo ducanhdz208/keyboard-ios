@@ -153,7 +153,7 @@
     <string name="online_refused">"Google từ chối key này"</string>
     <string name="online_remove">"Xóa key"</string>
     <string name="online_smart">"Sửa bằng lời nói"</string>
-    <string name="online_note">"Đọc “phẩy”, “xuống dòng”, hoặc “Hùng chứ không phải Nam” để sửa. Key miễn phí thì Google có thể dùng lời bạn nói."</string>
+    <string name="online_note">"Bạn có thể sửa bằng giọng nói khi đọc tiếng Anh hoặc tiếng Việt. Với key miễn phí, Google có thể sử dụng lời bạn đọc."</string>
     <string name="online_wrong">"Đây không phải API key. Key bắt đầu bằng AIza hoặc AQ."</string>
     <string name="online_no_key">"Nhập Google API key vào đây để dùng mô hình tốt hơn."</string>
     <string name="online_no_connection">"Không kết nối được Google."</string>

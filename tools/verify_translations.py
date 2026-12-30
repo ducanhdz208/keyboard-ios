@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Checks that the app says the same in English and in Vietnamese: no text is missing, empty or there twice, each has
-the same arguments in both, and Android is told of both languages, for the app and for the keyboard."""
+"""Checks resource keys and format arguments in every app language, plus the Android locale and subtype lists."""
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -9,6 +8,7 @@ from collections import Counter
 from pathlib import Path
 
 RES = Path(__file__).resolve().parents[1] / 'android/app/src/main/res'
+LANGUAGES = ('en', 'vi', 'es', 'fr', 'de', 'pt', 'it')
 
 
 def require(condition, message):
@@ -17,7 +17,9 @@ def require(condition, message):
 
 
 def texts(folder):
-    nodes = ET.parse(RES / folder / 'strings.xml').iter('string')
+    path = RES / folder / 'strings.xml'
+    require(path.is_file(), f'Missing {folder}/strings.xml')
+    nodes = ET.parse(path).iter('string')
     found = [node for node in nodes if node.get('translatable') != 'false']
     twice = [name for name, times in Counter(node.get('name') for node in found).items() if times > 1]
     require(not twice, f'{folder} has these twice: {twice}')
@@ -38,16 +40,17 @@ def listed(file, tag, attribute):
 
 
 base = texts('values')
-for code in ['vi']:
+for code in LANGUAGES[1:]:
     translated = texts(f'values-{code}')
-    missing = base.keys() ^ translated.keys()
-    require(not missing, f'Only one of the two languages has these: {sorted(missing)}')
+    missing = base.keys() - translated.keys()
+    extra = translated.keys() - base.keys()
+    require(not (missing or extra), f'{code}: missing {sorted(missing)}, extra {sorted(extra)}')
     for name, text in base.items():
         require(arguments(text) == arguments(translated[name]), f'{name} has other arguments in {code}')
-locales = set(listed('locales_config.xml', 'locale', 'name'))
-require(locales == {'en', 'vi'}, f'Android is told of these languages for the app: {sorted(locales)}')
+locales = listed('locales_config.xml', 'locale', 'name')
+require(Counter(locales) == Counter(LANGUAGES), f'Android is told of these languages for the app: {locales}')
 subtypes = listed('input_method.xml', 'subtype', 'languageTag')
-require(len(subtypes) == 2 and {tag.split('-')[0] for tag in subtypes} == locales,
+require(tuple(tag.split('-')[0] for tag in subtypes) == LANGUAGES,
         f'Android is told of these languages for the keyboard: {subtypes}')
-print(f'Complete: {len(base)} translated strings in English and Vietnamese; '
+print(f'Complete: {len(base)} translated strings in {len(LANGUAGES)} languages; '
       f'{len(subtypes)} Android input subtypes')

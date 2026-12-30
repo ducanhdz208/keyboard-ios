@@ -36,16 +36,18 @@ public final class LanguageSettingsTest {
 
   @Test
   public void theInterfaceHasItsTextsInEachLanguage() throws Exception {
-    String[] titles = {"Settings", "Cài đặt"};
+    Map<String, String> titles = Map.of("en", "Settings", "vi", "Cài đặt", "es", "Ajustes", "fr", "Réglages",
+        "de", "Einstellungen", "pt", "Ajustes", "it", "Impostazioni");
     List<Languages.Language> translated = Languages.interfaceLanguages();
-    assertEquals(titles.length, translated.size());
+    assertEquals(titles.size(), translated.size());
     Context english = null;
     for (int i = 0; i < translated.size(); i++) {
       Configuration config = new Configuration(target.getResources().getConfiguration());
       config.setLocales(LocaleList.forLanguageTags(translated.get(i).speech()));
       Context localized = target.createConfigurationContext(config);
       if (i == 0) english = localized;
-      assertEquals(translated.get(i).code(), titles[i], localized.getString(R.string.settings));
+      String code = translated.get(i).code();
+      assertEquals(code, titles.get(code), localized.getString(R.string.settings));
       String height = localized.getString(R.string.default_accessibility, "Height", 100, "percent");
       assertTrue(height, height.contains("Height") && height.contains("100") && height.contains("percent"));
       assertFalse(height, height.contains("%"));
@@ -81,7 +83,6 @@ public final class LanguageSettingsTest {
     LocaleList choice = new LocaleConfig(target).getSupportedLocales();
     Set<String> interfaces = new HashSet<>(), typingCodes = new HashSet<>();
     for (int i = 0; i < choice.size(); i++) interfaces.add(choice.get(i).getLanguage());
-    assertEquals(2, interfaces.size());
     for (Languages.Language language : Languages.interfaceLanguages()) typingCodes.add(language.code());
     assertEquals(typingCodes, interfaces);
   }
@@ -92,13 +93,17 @@ public final class LanguageSettingsTest {
     SharedPreferences prefs = target.getSharedPreferences(name, Context.MODE_PRIVATE);
     try {
       KeyboardSettings settings = new KeyboardSettings(new OwnSettings(target, prefs));
-      if (!List.of("en", "vi").contains(settings.language()))
-        prefs.edit().putString("language", "en").commit();
-      assertEquals("English leads, Vietnamese follows", List.of("en", "vi"), settings.languages());
+      String language = settings.language();
+      assertEquals(language.equals("en") ? List.of("en") : List.of("en", language), settings.languages());
+      prefs.edit().putString("language", "vi").putString("languages", "en,vi").commit();
+      assertEquals("Keeps the saved cycle", List.of("en", "vi"), settings.languages());
       // Settings of older versions may name languages that are gone.
       prefs.edit().putString("language", "hu").putString("languages", "hu,vi,de")
           .putString("layout_en", "AZERTY").commit();
-      assertTrue(List.of("en", "vi").contains(settings.language()));
+      assertEquals(language, settings.language());
+      List<String> valid = Languages.ALL.stream().map(Languages.Language::code)
+          .filter(code -> List.of(language, "vi", "de").contains(code)).toList();
+      assertEquals("Drops the unknown code, keeps German", valid, settings.languages());
       settings.setLanguages(Arrays.asList("vi", "en", "vi", "unsupported"));
       assertEquals("The cycle follows the order Settings shows", List.of("en", "vi"), settings.languages());
       settings.setLanguage("en");
@@ -178,16 +183,16 @@ public final class LanguageSettingsTest {
     String name = "language-assets-test-" + System.nanoTime();
     SharedPreferences prefs = target.getSharedPreferences(name, Context.MODE_PRIVATE);
     KeyboardSettings settings = new KeyboardSettings(new OwnSettings(target, prefs));
-    // Vietnamese has no CLDR keywords bundled yet; English ones apply.
-    String[] queries = {"smile", "smile"};
+    Map<String, String> queries = Map.of("en", "smile", "vi", "cười", "es", "corazón", "fr", "cœur",
+        "de", "herz", "pt", "coração", "it", "cuore");
     try {
-      assertEquals(Languages.ALL.size(), queries.length);
-      for (int i = 0; i < queries.length; i++) {
-        Languages.Language language = Languages.ALL.get(i);
+      assertEquals(Languages.ALL.size(), queries.size());
+      for (Languages.Language language : Languages.ALL) {
         prefs.edit().putString("language", language.code()).commit();
         assertEquals(language.name(), language.layouts().get(0), settings.layout());
-        List<EmojiCatalog.Entry> found = EmojiCatalog.get(target).filter(settings, 1, queries[i], language.code());
-        assertFalse(language.name() + " has no emoji for " + queries[i], found.isEmpty());
+        String query = queries.get(language.code());
+        List<EmojiCatalog.Entry> found = EmojiCatalog.get(target).filter(settings, 1, query, language.code());
+        assertFalse(language.name() + " has no emoji for " + query, found.isEmpty());
       }
     } finally {
       target.deleteSharedPreferences(name);

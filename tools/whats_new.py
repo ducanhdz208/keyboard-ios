@@ -5,7 +5,10 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 res = Path(__file__).resolve().parents[1] / 'android/app/src/main/res'
 parts = []
-for heading, folder in (('Tiếng Việt', 'values-vi'), ('English', 'values')):
+for heading, folder in (
+    ('Tiếng Việt', 'values-vi'), ('English', 'values'), ('Español', 'values-es'),
+    ('Français', 'values-fr'), ('Deutsch', 'values-de'), ('Português', 'values-pt'), ('Italiano', 'values-it'),
+):
     strings = {v.attrib['name']: v.text for v in ET.parse(res / folder / 'strings.xml').getroot().findall('string')}
     news = strings['whats_new'].strip('"').replace('\\n', '\n').replace("\\'", "'").replace('\\"', '"')
     parts.append(f'## {heading}\n\n' + news.replace('• ', '- '))

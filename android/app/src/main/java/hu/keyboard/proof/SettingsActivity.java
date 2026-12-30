@@ -10,6 +10,7 @@ import android.content.Intent;
 import android.graphics.*;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.LocaleList;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
@@ -1049,8 +1050,8 @@ public final class SettingsActivity extends Activity {
 
   /** What is new in the version to update to, or in this one. */
   private void news(boolean coming) {
-    Languages.Language locale =
-        Languages.forLocale(getResources().getConfiguration().getLocales().get(0).toLanguageTag());
+    LocaleList locales = getResources().getConfiguration().getLocales();
+    Languages.Language locale = locales.isEmpty() ? null : Languages.forLocale(locales.get(0).toLanguageTag());
     String text;
     if (coming) {
       text = locale == null ? "" : updates.news(locale.name());
