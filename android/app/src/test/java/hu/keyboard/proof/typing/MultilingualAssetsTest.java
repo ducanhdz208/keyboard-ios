@@ -5,6 +5,7 @@ import static org.junit.Assert.*;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Locale;
 import org.junit.Test;
 import hu.keyboard.proof.keyboard.CompositionSession;
 import hu.keyboard.proof.swipe.SwipeTestHelper;
@@ -115,6 +116,37 @@ public final class MultilingualAssetsTest {
     }
   }
 
+  private static void assertNoBoilerplateSentenceStart(LangModel m) {
+    List<String> starts = m.fixer().next("", 5);
+    assertFalse(m.code() + " sentence-start predictions must not be empty", starts.isEmpty());
+    for (String word : starts) {
+      String low = word.toLowerCase(Locale.ROOT);
+      assertFalse(
+          m.code() + " sentence-start must not contain Tatoeba boilerplate " + word + ": " + starts,
+          low.equals("tom") || low.equals("mary") || low.equals("john") || low.equals("boston"));
+    }
+  }
+
+  private static void assertElisionTransitionsHealthy(
+      LangModel m, String[] expectedAfterL, String[] expectedAfterD) {
+    int lPrimeId = m.words().words.word(m.words().find("l'", true));
+    int dPrimeId = m.words().words.word(m.words().find("d'", true));
+    float lPrimeCost = m.phrases().after(Phrases.BREAK, Phrases.BREAK).cost(lPrimeId, Float.POSITIVE_INFINITY);
+    float dPrimeCost = m.phrases().after(Phrases.BREAK, Phrases.BREAK).cost(dPrimeId, Float.POSITIVE_INFINITY);
+    assertTrue(m.code() + " P(l'|BREAK) too high (p_vec scaling?): " + lPrimeCost, lPrimeCost < 4.5f);
+    assertTrue(
+        m.code() + " P(d'|BREAK) missing or too high (p_vec scaling?): " + dPrimeCost,
+        Float.isFinite(dPrimeCost) && dPrimeCost < 7.9f);
+    List<String> afterL = m.fixer().next("l'", 5);
+    assertTrue(
+        m.code() + " next after l' missing expected stem: " + afterL,
+        java.util.Arrays.stream(expectedAfterL).anyMatch(afterL::contains));
+    List<String> afterD = m.fixer().next("d'", 5);
+    assertTrue(
+        m.code() + " next after d' missing expected stem: " + afterD,
+        java.util.Arrays.stream(expectedAfterD).anyMatch(afterD::contains));
+  }
+
   @Test
   public void realAssetsAutocorrectAccentNextWordLookBackAndSwipeForAllFiveLanguages() throws Exception {
     KeyTargets qwerty = TypingData.TARGETS;
@@ -140,6 +172,7 @@ public final class MultilingualAssetsTest {
         es.words().words.word(es.words().words.first(enyeNode)));
     List<String> esNext = es.fixer().next("muchas ", 5);
     assertTrue("es next after muchas: " + esNext, esNext.contains("gracias"));
+    assertNoBoilerplateSentenceStart(es);
     assertProfanityBlocked(es, "puta");
     assertProfanityBlocked(es, "gilipollez");
     assertNotEquals("gilipollez", fix(es, qwerty, "gilipolles", ""));
@@ -165,6 +198,8 @@ public final class MultilingualAssetsTest {
     assertEquals(fr.words().words.word(fr.words().find("ordinateur", false)), frCtx[1]);
     List<String> frNext = fr.fixer().next("merci ", 5);
     assertTrue("fr next after merci: " + frNext, frNext.contains("beaucoup"));
+    assertNoBoilerplateSentenceStart(fr);
+    assertElisionTransitionsHealthy(fr, new String[] {"on", "eau", "air"}, new String[] {"un", "une"});
     assertProfanityBlocked(fr, "putain");
     assertProfanityBlocked(fr, "merde");
     CompositionSession.Back frBack = lookBack(fr, qwerty, "et", "il ", "vrai");
@@ -187,6 +222,7 @@ public final class MultilingualAssetsTest {
         de.words().words.word(de.words().words.first(straseNode)));
     List<String> deNext = de.fixer().next("vielen ", 5);
     assertTrue("de next after vielen: " + deNext, deNext.contains("Dank"));
+    assertNoBoilerplateSentenceStart(de);
     assertProfanityBlocked(de, "porno");
     assertProfanityBlocked(de, "bastard");
     CompositionSession.Back deBack = lookBack(de, qwerty, "isst", "das ", "gut");
@@ -204,6 +240,8 @@ public final class MultilingualAssetsTest {
     assertEquals("obrigado", fix(pt, qwerty, "obrigdo", ""));
     List<String> ptNext = pt.fixer().next("muito ", 5);
     assertTrue("pt next after muito: " + ptNext, ptNext.contains("obrigado") || ptNext.contains("bem"));
+    assertNoBoilerplateSentenceStart(pt);
+    assertNull("pt lowercase 'tom' (tone) should not be forced to Tom", fix(pt, qwerty, "tom", "em "));
     assertProfanityBlocked(pt, "porra");
     assertProfanityBlocked(pt, "boquete");
     CompositionSession.Back ptBack = lookBack(pt, qwerty, "mas", "muito ", "tarde");
@@ -225,6 +263,8 @@ public final class MultilingualAssetsTest {
     assertEquals(it.words().words.word(it.words().find("amore", false)), itCtx[1]);
     List<String> itNext = it.fixer().next("grazie ", 5);
     assertTrue("it next after grazie: " + itNext, itNext.contains("mille"));
+    assertNoBoilerplateSentenceStart(it);
+    assertElisionTransitionsHealthy(it, new String[] {"amore", "uomo", "ho"}, new String[] {"accordo", "acqua"});
     assertProfanityBlocked(it, "cazzata");
     assertProfanityBlocked(it, "zoccola");
     CompositionSession.Back itBack = lookBack(it, qwerty, "ha", "torna ", "casa");

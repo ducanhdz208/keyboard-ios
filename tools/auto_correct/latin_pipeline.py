@@ -52,6 +52,9 @@ CORE_FUSED = {
     'fr': {"c'est", "j'ai", "n'est", "s'est", "d'accord", "qu'il", "qu'on", "qu'elle", "d'un", "d'une", "l'on", "c'était", "j'étais", "n'a", "n'ai", "m'a", "s'il"},
     'it': {"c'è", "l'ho", "l'ha", "d'accordo", "un'altra", "c'era", "l'hai", "l'hanno", "l'uomo", "l'anno", "l'amore"},
 }
+# Tatoeba translates English example sentences featuring these recurring names; mask them out
+# in Tatoeba (mirroring en_ids.py) while keeping C4/wordfreq counts natural.
+TATOEBA_BOILERPLATE = frozenset(('tom', 'mary', 'john', 'boston'))
 
 WORD_RE = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)*|\d[\d.,:]*|[^\s\w]|_", re.UNICODE)
 END_RE = re.compile(r'(?<=[.!?])["\')\]]*\s+')
@@ -215,7 +218,9 @@ def build_vocab(lang, forms, vocab_limit=60000, top_phrase_words=40000):
     listed, offensive = load_openboard(lang)
     wf = msgpack_min.frequencies(DOWNLOADS + f'wordfreq_{lang}/large_{lang}.msgpack.gz')
     c4_tot, c4_in, c4_pref = forms[f'c4_{lang}.jsonl']
-    ta_tot, ta_in, ta_pref = forms[f'tatoeba_{lang}.txt']
+    ta_tot_raw, ta_in_raw, ta_pref = forms[f'tatoeba_{lang}.txt']
+    ta_tot = collections.Counter({w: c for w, c in ta_tot_raw.items() if w not in TATOEBA_BOILERPLATE})
+    ta_in = collections.Counter({w: c for w, c in ta_in_raw.items() if w.lower() not in TATOEBA_BOILERPLATE})
     n4 = max(1, sum(c4_tot.values()))
     nt = max(1, sum(ta_tot.values()))
 
@@ -470,7 +475,7 @@ def build_vocab(lang, forms, vocab_limit=60000, top_phrase_words=40000):
     for surface, pid in form_to_id.items():
         low = surface.lower()
         if surface.endswith("'"):
-            p_vec[pid] = max(1.0, ta_pref.get(low, 0) + 0.5)
+            p_vec[pid] = max(1.0, ta_pref.get(low, 0) * 1e4 + surface_uses.get(surface, 0) + 0.5)
         else:
             p_vec[pid] = max(1.0, ta_tot.get(low, 0) * 1e4 + surface_uses[surface])
     p_vec[:4] = 0.0
@@ -520,6 +525,11 @@ def _ids_worker(args):
                 ch = tok[0]
                 if ch.isalpha():
                     tok_low = tok.lower()
+                    if is_chat and tok_low in TATOEBA_BOILERPLATE:
+                        push(1)
+                        prev2, prev1 = prev1, 1
+                        first = False
+                        continue
                     elided = split_elision(tok, elision_set)
                     if elided is not None:
                         pref, stem = elided
