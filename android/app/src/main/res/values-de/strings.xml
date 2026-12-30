@@ -171,7 +171,7 @@
     <string name="update_failed">"Versuche es später erneut"</string>
     <string name="update_offline">"Keine Verbindung zu GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new" formatted="false">"Wenn du ein Symbol oder eine Ziffer gedrückt hältst, ist jetzt die erste Alternative ausgewählt.\n\n• Halte - gedrückt, um (_, –, —, •) mit vorausgewähltem _ zu öffnen. Tippe es ein, indem du loslässt.\n• Das gilt auch für 0 → °, ” → \", ’ → \', € → ₫/$, . → … oder .com, ? → ¿, ! → ¡, = → ≠ und weitere Symbole. Bei Buchstaben bleibt der Grundbuchstabe ausgewählt."</string>
+    <string name="whats_new" formatted="false">"Das ist die mehrsprachige Beta: Spanisch, Französisch, Deutsch, Portugiesisch und Italienisch neben Englisch und Vietnamesisch.\n\n• Autokorrektur, Akzente, nächste Wörter, Wischen zum Schreiben und Emoji-Suche in allen sieben Sprachen.\n• Sie ist eine eigene App. Das stabile Keyboard iOS bleibt, wie es ist, mit eigenen Einstellungen.\n• Die neuen Sprachen machen noch Fehler. Bitte melde sie auf GitHub."</string>
     <string name="whats_new_in">"Neu in %1$s"</string>
     <string name="secret_save">"Speichern"</string>
     <string name="secret_change">"Ändern"</string>

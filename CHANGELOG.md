@@ -1,10 +1,23 @@
 # Changelog
 
-## Unreleased
+## 1.9.0-beta.1 — 2026-12-30
+
+The multilingual beta is an app of its own, **Keyboard iOS Multilingual**, next to the stable Keyboard iOS.
 
 - **Five new typing languages.** Spanish, French, German, Portuguese and Italian have offline autocorrect, accent restoration, next-word suggestions, slide to type, and emoji search and suggestions. Spanish starts with a dedicated Ñ key, French with AZERTY and German with QWERTZ.
 - **Settings and dictation in seven languages.** Set the interface language separately from your typing languages. Dictation understands local punctuation commands. Spoken corrections through Gemini are available in English and Vietnamese.
 - **Smoother keyboard opening:** Reuses the keyboard view in place when opening letters, caches the window blur/outline state, avoids duplicate strip refreshes and window theme passes in `onStartInputView`, and hides the Android 15+ caption bar once per window session to stop the opening stutter and jump.
+- **Everyday words are corrected like others.** The source of the word lists marks German `kommen`, Portuguese `crianças`, Spanish `perro` or Italian `ragazze` as possibly offensive, so no typo ever became one of them. Swear words stay out as before.
+- **Portuguese is spelled as today.** `voo`, `ideia` and `cinquenta` are no longer changed into the spelling from before the reform.
+- **Rare words stay as typed.** Each new language knows up to 110,000 more words, such as `rangeaient` or `volevate`. The keyboard leaves them alone and offers none of them.
+- **Apostrophes in French and Italian.** `ce ne` is no longer kept as `c'è ne`, and `l'Etat` becomes `l'État` with its capital.
+- **Three or more typing languages.** The one in use stays in memory, so swiping in it does not have to wait after a change.
+- **Dictation** takes `a capo di` and `à la ligne de départ` for words, not for a new line.
+
+## 1.9.0 — 2026-12-30
+
+- **The stable release.** English and Vietnamese work just as in 1.8.3, which has settled. Nothing else has changed, and your settings and learned words stay.
+- **A multilingual beta to try.** Spanish, French, German, Portuguese and Italian come in an app of their own, Keyboard iOS Multilingual. It installs next to this one and shares nothing with it.
 
 ## 1.8.3 — 2026-12-29
 
