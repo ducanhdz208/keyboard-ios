@@ -4,8 +4,10 @@ package hu.keyboard.proof.typing;
 import static org.junit.Assert.*;
 
 import java.io.IOException;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.junit.Test;
 import hu.keyboard.proof.keyboard.CompositionSession;
 import hu.keyboard.proof.swipe.SwipeTestHelper;
@@ -65,7 +67,7 @@ public final class MultilingualAssetsTest {
 
   private static Taps taps(KeyTargets targets, String typed) {
     StringBuilder keys = new StringBuilder();
-    int[] xs = new int[typed.length()], ys = new int[typed.length()];
+    int[] xs = new int[2 * typed.length()], ys = new int[2 * typed.length()]; // ß has two keys.
     for (int i = 0; i < typed.length(); i++) {
       char c = typed.charAt(i);
       if (c == '\'' || c == '\u2019') continue;
@@ -145,6 +147,131 @@ public final class MultilingualAssetsTest {
     assertTrue(
         m.code() + " next after d' missing expected stem: " + afterD,
         java.util.Arrays.stream(expectedAfterD).anyMatch(afterD::contains));
+  }
+
+  /** The source marks all of these as possibly offensive, and such words are never put in place of a typo. */
+  @Test
+  public void everydayWordsWithASecondMeaningAreCorrectedLikeOthers() throws Exception {
+    KeyTargets qwerty = TypingData.TARGETS;
+    String[][] typos = {
+      {"de", "wir ", "kommem", "kommen"}, {"de", "ich bin ", "gekommwn", "gekommen"}, {"de", "ein ", "schritt", "Schritt"},
+      {"es", "el ", "perrp", "perro"}, {"es", "una ", "seroe", "serie"}, {"es", "", "estupido", "estúpido"},
+      {"pt", "as ", "criancas", "crianças"}, {"pt", "o ", "botao", "botão"}, {"pt", "os ", "labios", "lábios"},
+      {"it", "le ", "ragazzw", "ragazze"}, {"it", "", "cinesw", "cinese"},
+      {"fr", "une ", "relatiom", "relation"}, {"fr", "les ", "series", "séries"}, {"fr", "les ", "levres", "lèvres"},
+    };
+    Map<String, LangModel> models = new HashMap<>();
+    for (String[] typo : typos) {
+      LangModel m = models.get(typo[0]);
+      if (m == null) models.put(typo[0], m = load(typo[0]));
+      assertEquals(typo[0] + ": " + typo[2], typo[3], fix(m, qwerty, typo[2], typo[1]));
+    }
+  }
+
+  /** Rare forms are only known to exist: they stay as typed and are never put in place of another word. */
+  @Test
+  public void rareWordsStayAsTyped() throws Exception {
+    String[][] rare = {
+      {"de", "sie ", "trommelten"}, {"de", "", "Isabela"}, {"fr", "ils ", "rangeaient"}, {"fr", "", "apprenions"},
+      {"it", "non voglio ", "credervi"}, {"it", "devi ", "riposarti"}, {"it", "il cane ", "abbaiava"},
+    };
+    Map<String, LangModel> models = new HashMap<>();
+    for (String[] word : rare) {
+      LangModel m = models.get(word[0]);
+      if (m == null) models.put(word[0], m = load(word[0]));
+      assertNull(word[0] + ": " + word[2], fix(m, TypingData.TARGETS, word[2], word[1]));
+    }
+    int entry = models.get("fr").words().find("rangeaient", false);
+    assertFalse(models.get("fr").words().usual(entry));
+    assertFalse(models.get("fr").words().target(entry));
+    // "Toms" is in half of the German example sentences, but nowhere else.
+    assertNull(fix(models.get("de"), TypingData.TARGETS, "Tom", "ich sah "));
+    assertEquals("weiß", fix(models.get("de"), TypingData.TARGETS, "weiss", "ich "));
+  }
+
+  /** Two words that many write as one on the web are still two. */
+  @Test
+  public void wordsRunTogetherArePartedAndRareOnesNeverSwiped() throws Exception {
+    Map<String, LangModel> models = new HashMap<>();
+    for (String[] typo : new String[][] {
+      {"es", "sinembargo", "sin embargo"}, {"es", "apesar", "a pesar"}, {"pt", "porfavor", "por favor"},
+      {"pt", "apartir", "a partir"}, {"pt", "derrepente", "de repente"},
+      {"es", "porfavor", "por favor"}, {"de", "garnicht", "gar nicht"}, {"fr", "parceque", "parce que"}
+    }) {
+      LangModel m = models.get(typo[0]);
+      if (m == null) models.put(typo[0], m = load(typo[0]));
+      assertEquals(typo[0], typo[2], fix(m, TypingData.TARGETS, typo[1], ""));
+    }
+    for (String code : new String[] {"es", "fr", "de", "pt", "it"}) {
+      LangModel m = load(code);
+      String rare = null;
+      for (int e = 0; e < m.words().words.entries() && rare == null; e += 7) {
+        String text = m.words().text(e);
+        if (!m.words().usual(e) && text.length() > 7 && LetterModel.keys(text).equals(text)) rare = text;
+      }
+      String swiped = rare;
+      assertTrue(
+          code + ": " + rare,
+          SwipeTestHelper.decode(m.words(), m.phrases(), m.letters(), rare, "").stream()
+              .noneMatch(word -> word.listed() && word.text().equals(swiped)));
+    }
+  }
+
+  /** The Portuguese source is older than the spelling reform. */
+  @Test
+  public void portugueseIsSpelledAsToday() throws Exception {
+    LangModel pt = load("pt");
+    for (String[] word : new String[][] {
+      {"voo", "o "}, {"cinquenta", ""}, {"ideia", "uma "}, {"europeia", "a "}, {"frequente", "mais "}, {"leem", "eles "}, {"deem", ""},
+      {"heroico", "um "}, {"joia", "uma "}, {"feiura", "a "}
+    }) assertNull(word[0], fix(pt, TypingData.TARGETS, word[0], word[1]));
+    for (String old : new String[] {"vôo", "cinqüenta", "idéia", "européia", "freqüente", "lêem", "heróico", "jóia"})
+      assertEquals(old, -1, pt.words().find(old, false));
+    for (String today : new String[] {"herói", "papéis", "dói", "têm", "pôde", "destróier"})
+      assertTrue(today, pt.words().find(today, false) >= 0);
+  }
+
+  /** "L'État" is the state of a people, "l'état" the state of things. */
+  @Test
+  public void aCapitalAfterAnElisionStays() throws Exception {
+    LangModel fr = load("fr");
+    assertEquals("l'État", fix(fr, TypingData.TARGETS, "l'Etat", "dans "));
+    assertEquals("l'Église", fix(fr, TypingData.TARGETS, "l'Eglise", "dans "));
+    assertEquals("l'école", fix(fr, TypingData.TARGETS, "l'ecole", "dans "));
+  }
+
+  /** "Ce" alone is rather "c'è", until the next word tells. */
+  @Test
+  public void anElisionThatTheKeyboardMadeCanBeTakenBack() throws Exception {
+    LangModel it = load("it");
+    KeyTargets targets = TypingData.TARGETS;
+    int[][] ce = coords(targets, "ce"), ne = coords(targets, "ne");
+    CompositionSession.Back back =
+        it.fixer().again.look(
+            new CompositionSession.Finished("c'è", "ce", "ce", ce[0], ce[1], "", 600, 630, List.of()),
+            "ne", targets.read("ne", ne[0], ne[1]), targets);
+    assertNotNull("ce ne", back);
+    assertEquals("ce", back.text());
+    int[][] un = coords(targets, "un");
+    assertNull(
+        "c'è un",
+        it.fixer().again.look(
+            new CompositionSession.Finished("c'è", "ce", "ce", ce[0], ce[1], "", 600, 630, List.of()),
+            "un", targets.read("un", un[0], un[1]), targets));
+    // With the apostrophe typed, it was meant.
+    assertNull(
+        it.fixer().again.look(
+            new CompositionSession.Finished("c'è", "c'e", "ce", ce[0], ce[1], "", 600, 630, List.of()),
+            "ne", targets.read("ne", ne[0], ne[1]), targets));
+  }
+
+  /** The list has the keys "dell" for the beginning "dell'" alone, which cannot be swiped. */
+  @Test
+  public void wordsOnTheKeysOfAnElisionCanBeSwiped() throws Exception {
+    LangModel it = load("it");
+    assertTrue(
+        SwipeTestHelper.decode(it.words(), it.phrases(), it.letters(), "dell", "un ").stream()
+            .anyMatch(word -> word.text().equalsIgnoreCase("dell")));
   }
 
   @Test

@@ -88,10 +88,14 @@ public final class SwipeTyping implements AutoCloseable {
 
   /** Loads what swipes in these languages need, at most two (active first) to avoid thrashing the LRU cache. */
   public void prepare(List<String> languages) {
-    int limit = 0;
-    for (String language : languages) {
-      if (limit >= 2) break;
-      limit++;
+    for (String language : languages.subList(0, Math.min(2, languages.size()))) {
+      boolean active = language.equals(languages.get(0));
+      if (!active && !models.together(languages.get(0), language)) break;
+      // Other languages may have taken the place of the active one in memory since.
+      if (active && ready.contains(language) && models.absent(language)) {
+        ready.remove(language);
+        asked.remove(language);
+      }
       if (!worker.isShutdown() && asked.add(language))
         worker.execute(
             () -> {

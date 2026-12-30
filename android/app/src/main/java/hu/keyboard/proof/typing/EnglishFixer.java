@@ -145,9 +145,9 @@ public final class EnglishFixer {
         Taps stemTaps = taps.part(prefixKeys.length(), taps.size());
         String stemBefore = appendContext(before, prefix);
         Fix stemFix = fix(stem, stemTaps, stemBefore, own, Character.isUpperCase(stem.codePointAt(0)));
-        String fullWord = stemFix.word == null ? null : prefix + stemFix.word;
+        String fullWord = stemFix.word == null ? null : prefix + cased(stem, stemFix.word);
         List<String> fullOthers = new ArrayList<>(stemFix.others.size());
-        for (String other : stemFix.others) fullOthers.add(prefix + other);
+        for (String other : stemFix.others) fullOthers.add(prefix + cased(stem, other));
         return new Fix(fullWord, List.copyOf(fullOthers), stemFix.known, stemFix.doubt);
       }
     }
@@ -263,6 +263,14 @@ public final class EnglishFixer {
 
   private boolean validKeys(String keys) {
     return profile.acceptsEnye() ? KeyTree.isKeySequence(keys) : TelexKeys.letters(keys);
+  }
+
+  /** A word with the capital that the typed one begins with: "l'Etat" is "l'État", as "l'état" is something else. */
+  static String cased(String typed, String word) {
+    int first = word.codePointAt(0);
+    return Character.isUpperCase(typed.codePointAt(0)) && Character.isLowerCase(first)
+        ? new StringBuilder().appendCodePoint(Character.toUpperCase(first)).append(word, Character.charCount(first), word.length()).toString()
+        : word;
   }
 
   static String appendContext(String before, String token) {

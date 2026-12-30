@@ -33,6 +33,10 @@ their SHA-256 with `SOURCE.json`, which also holds those of the built files, and
 Tatoeba replaces its export every week. A later one gives different phrase counts. Review it, then
 put its SHA-256 into `SOURCE.json`, or pass `--allow-mismatch` for a trial.
 
+In the tables of the five other Latin languages, `!` marks what OpenBoard calls possibly offensive, but for the everyday
+words in `tools/auto_correct/latin_everyday.py`. `?` marks up to 110,000 rarer words that the keyboard leaves as typed and
+never offers. Portuguese words are spelled as they have been since the reform of 2009, which OpenBoard's list is older than.
+
 `seen_words.tsv` lists words that the English text uses more often than a misspelling or a missed
 space would explain. They were picked with the app's own fixer, and the keyboard leaves them alone.
 Two are newer than that text and were added by hand with a guess at their number: `otp` and `canva`.

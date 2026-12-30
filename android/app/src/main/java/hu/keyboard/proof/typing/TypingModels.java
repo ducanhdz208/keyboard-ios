@@ -288,6 +288,19 @@ public final class TypingModels implements AutoCloseable {
     return open == null ? null : open.swipes(language);
   }
 
+  /** Whether a language is not in memory, be it that it never was or that another one needed the room. */
+  public boolean absent(String language) {
+    Data open = data;
+    return open != null && !("vi".equals(language) ? open.isEnglishPinned() : open.residentLatin().contains(language));
+  }
+
+  /** Whether two languages fit into memory together. Vietnamese needs English as well, which leaves room for one more. */
+  public boolean together(String one, String other) {
+    Data open = data;
+    boolean kept = one.equals("vi") || one.equals("en") || other.equals("vi") || other.equals("en");
+    return kept || open == null || !open.isEnglishPinned();
+  }
+
   /** A Vietnamese word is no English name: "Mai", "An", "Long". */
   public static Predicate<String> names(EnglishWords english, VietnameseModel model) {
     return word -> {

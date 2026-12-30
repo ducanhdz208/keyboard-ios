@@ -23,6 +23,7 @@ sys.path.insert(0, str(ROOT_DIR / 'tools'))
 
 import build_letter_model as letter_model  # noqa: E402
 import chunks  # noqa: E402
+import latin_everyday  # noqa: E402
 import lm  # noqa: E402
 import msgpack_min  # noqa: E402
 import pack  # noqa: E402
@@ -53,8 +54,8 @@ CORE_FUSED = {
     'it': {"c'è", "l'ho", "l'ha", "d'accordo", "un'altra", "c'era", "l'hai", "l'hanno", "l'uomo", "l'anno", "l'amore"},
 }
 # Tatoeba translates English example sentences featuring these recurring names; mask them out
-# in Tatoeba (mirroring en_ids.py) while keeping C4/wordfreq counts natural.
-TATOEBA_BOILERPLATE = frozenset(('tom', 'mary', 'john', 'boston'))
+# in Tatoeba (mirroring en_ids.py) while keeping C4/wordfreq counts natural. German writes "Toms" for "Tom's".
+TATOEBA_BOILERPLATE = frozenset(('tom', 'mary', 'john', 'boston', 'toms', 'marys', 'johns', 'bostons'))
 
 WORD_RE = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)*|\d[\d.,:]*|[^\s\w]|_", re.UNICODE)
 END_RE = re.compile(r'(?<=[.!?])["\')\]]*\s+')
@@ -102,6 +103,32 @@ def split_elision(word, elision_set):
     if pref in elision_set:
         return word[:q + 1], word[q + 1:]
     return None
+
+
+# OpenBoard's Portuguese is older than the spelling reform, in force since 2009. Its rules, for words of any case:
+# no trema after g and q (cinquenta), no circumflex on a double vowel (voo, leem), and no accent on the open ei and oi
+# of the last syllable but one (ideia, heroico), unless the word ends in r (destróier).
+PT_REFORM = (
+    (re.compile(r'(?<=[gqGQ])ü'), 'u'),
+    (re.compile(r'ôo(?=s?$)'), 'oo'),
+    (re.compile(r'êem$'), 'eem'),
+    (re.compile(r'éi(?=\w*[aeiouáâãàéêíóôõú])(?!\w*r$)'), 'ei'),
+    (re.compile(r'ói(?=\w*[aeiouáâãàéêíóôõú])(?!\w*r$)'), 'oi'),
+)
+PT_REFORMED = {'feiúra': 'feiura', 'baiúca': 'baiuca', 'pára': 'para', 'pêlo': 'pelo', 'pêlos': 'pelos',
+               'pólo': 'polo', 'pólos': 'polos', 'pêra': 'pera'}
+
+
+def reformed(word, lang):
+    """How a word is spelled today, for a list that is older than that."""
+    if lang != 'pt' or word.isascii():
+        return word
+    new = PT_REFORMED.get(word.lower())
+    if new is not None:
+        return new[0].upper() + new[1:] if word[0].isupper() else new
+    for old, today in PT_REFORM:
+        word = old.sub(today, word)
+    return word
 
 
 def is_valid_surface(word, lang):
@@ -204,21 +231,60 @@ def load_openboard(lang):
             word, freq, rest = m[1], int(m[2]), m[3]
             if freq <= 0 or 'not_a_word=true' in rest:
                 continue
-            word = unicodedata.normalize('NFC', word).replace('’', "'")
+            word = reformed(unicodedata.normalize('NFC', word).replace('’', "'"), lang)
             if not is_valid_surface(word, lang):
                 continue
             low = word.lower()
-            if 'offensive=true' in rest:
+            if 'offensive=true' in rest and low not in latin_everyday.EVERYDAY[lang]:
                 offensive.add(low)
             listed[low][word] = max(listed[low].get(word, 0), freq)
     return listed, offensive
 
 
-def build_vocab(lang, forms, vocab_limit=60000, top_phrase_words=40000):
+def merged(counts, lang):
+    """The same counts with every word under the way it is spelled today."""
+    result = collections.Counter()
+    for word, count in counts.items():
+        result[reformed(word, lang)] += count
+    return result
+
+
+def slip_of(word, share, letters):
+    """Whether a word is no more frequent than the typos of a usual one: a letter more, less, other or swapped."""
+    most = 2000 * share(word)
+    for i in range(len(word) + 1):
+        head, tail = word[:i], word[i:]
+        if tail and share(head + tail[1:]) > most:
+            return True
+        if len(tail) > 1 and share(head + tail[1] + tail[0] + tail[2:]) > most:
+            return True
+        for c in letters:
+            if share(head + c + tail) > most or (tail and share(head + c + tail[1:]) > most):
+                return True
+    return False
+
+
+def run_together(word, share, lang):
+    """Whether a word is two usual ones without their space: "sinembargo", "porfavor", or "derrepente" with a double r.
+    German writes many words as one, so there both have to be among the most usual: "garnicht"."""
+    usual, other = (3e-4, 3e-4) if lang == 'de' else (3e-4, 1e-5)
+    for i in range(1, len(word)):
+        head = share(word[:i])
+        for tail in {word[i:], word[i + 1:] if word[i:i + 1] == word[i + 1:i + 2] else word[i:]}:
+            rest = share(tail) if len(tail) > 1 else 0
+            if min(head, rest) >= other and max(head, rest) >= usual:
+                return True
+    return False
+
+
+def build_vocab(lang, forms, vocab_limit=60000, top_phrase_words=40000, known_limit=110000):
     listed, offensive = load_openboard(lang)
     wf = msgpack_min.frequencies(DOWNLOADS + f'wordfreq_{lang}/large_{lang}.msgpack.gz')
     c4_tot, c4_in, c4_pref = forms[f'c4_{lang}.jsonl']
     ta_tot_raw, ta_in_raw, ta_pref = forms[f'tatoeba_{lang}.txt']
+    if lang == 'pt':
+        wf, c4_tot, c4_in = (merged(counts, lang) for counts in (wf, c4_tot, c4_in))
+        ta_tot_raw, ta_in_raw = merged(ta_tot_raw, lang), merged(ta_in_raw, lang)
     ta_tot = collections.Counter({w: c for w, c in ta_tot_raw.items() if w not in TATOEBA_BOILERPLATE})
     ta_in = collections.Counter({w: c for w, c in ta_in_raw.items() if w.lower() not in TATOEBA_BOILERPLATE})
     n4 = max(1, sum(c4_tot.values()))
@@ -236,12 +302,16 @@ def build_vocab(lang, forms, vocab_limit=60000, top_phrase_words=40000):
         fa = java_keys(w_low, keep_enye=False)
         if w_low != fa and fa not in listed:
             ob_folded_accented.add(fa)
+        # So is "cest" for "c'est".
+        bare = fa.replace("'", '')
+        if bare != fa and bare not in listed:
+            ob_folded_accented.add(bare)
 
     # In German, OpenBoard sometimes carries both a ß form (Straße) and a minor Swiss ss form (Strasse).
     # Suppress minor ss variants only when the ß form dominates >= 10x in real prose.
     de_suppressed_ss = set()
+    by_ascii = collections.defaultdict(list)
     if lang == 'de':
-        by_ascii = collections.defaultdict(list)
         for w_low in listed:
             if 'ß' in w_low:
                 by_ascii[java_keys(w_low, keep_enye=False)].append(w_low)
@@ -283,7 +353,7 @@ def build_vocab(lang, forms, vocab_limit=60000, top_phrase_words=40000):
     for w, f in wf.items():
         if len(w) < 3 or w != w.lower() or "'" in w:
             continue
-        if w in listed or w in ob_folded_accented or w in de_suppressed_ss:
+        if w in listed or w in ob_folded_accented or w in de_suppressed_ss or w in latin_everyday.MISSPELLED[lang]:
             continue
         if not is_valid_surface(w, lang):
             continue
@@ -302,6 +372,12 @@ def build_vocab(lang, forms, vocab_limit=60000, top_phrase_words=40000):
 
     def wf_share(w_low):
         if w_low in wf:
+            # wordfreq counts ß as ss, so "weiss" has the uses of "weiß" as well.
+            sharp = [b for b in by_ascii.get(w_low, ()) if b not in wf]
+            if sharp:
+                c_ss = ta_tot[w_low] * 3 + c4_tot[w_low]
+                c_beta = sum(ta_tot[b] * 3 + c4_tot[b] for b in sharp)
+                return wf[w_low] * (c_ss / max(1, c_ss + c_beta))
             return wf[w_low]
         if lang == 'de' and 'ß' in w_low:
             folded = w_low.replace('ß', 'ss')
@@ -392,11 +468,41 @@ def build_vocab(lang, forms, vocab_limit=60000, top_phrase_words=40000):
         if len(kept) < vocab_limit or surface.lower() in SINGLE_LETTERS[lang]:
             kept[surface] = share
 
+    # Rarer words are only known to exist (?): the keyboard offers none of them, but leaves them as typed.
+    def attested(w):
+        return 0.5 * ta_tot[w] / nt + 0.5 * c4_tot[w] / n4
+
+    spelled = 'abcdefghijklmnopqrstuvwxyz' + {'es': 'áéíñóúü', 'fr': 'àâçèéêëîïôùûœ', 'de': 'äöüß',
+                                              'pt': 'àáâãçéêíóôõú', 'it': 'àèéìòù'}[lang]
+    known = {}
+    for surface, share in ranked:
+        if surface not in kept and surface.lower() not in offensive:
+            known[surface] = share
+    lowered = {surface.lower() for surface in form_weights}
+    for w in sorted(set(ta_tot) | set(wf)):
+        if len(w) < 4 or w in lowered or w in listed or "'" in w or w in de_suppressed_ss or w in offensive:
+            continue
+        if w in latin_everyday.MISSPELLED[lang]:
+            continue
+        if not is_valid_surface(w, lang) or java_keys(w, keep_enye=False) in ob_folded_accented:
+            continue
+        if ta_tot[w] < 2 and not (wf.get(w, 0) >= 1e-7 and c4_tot[w] >= 20):
+            continue
+        # People who write example sentences part their words, unlike the web: "volevate" is no "voleva te" there.
+        written = ta_tot[w] >= 12 or 5 * ta_tot[w] >= c4_tot[w]
+        if slip_of(w, attested, spelled) or (not written and run_together(w, attested, lang)):
+            continue
+        # A name or a German noun is written with its capital here, too.
+        low_mid, c_form = 3 * ta_in[w] + c4_in[w], w[0].upper() + w[1:]
+        up_mid = 3 * ta_in[c_form] + c4_in[c_form]
+        known[c_form if up_mid > 2 * low_mid else w] = word_share(w)
+    known = dict(sorted(known.items(), key=lambda item: (-item[1], item[0]))[:known_limit])
+
     # Convert shares to rounded integer uses per billion words.
     entries = []
     for surface, share in kept.items():
         uses = int(pack.two(np.array([share * 1e9]))[0])
-        entries.append((surface, max(1, uses), surface.lower() in offensive, False))
+        entries.append((surface, max(1, uses), '!' if surface.lower() in offensive else '', False))
 
     # Determine phrase floor before clamping productive elision prefixes so all 12 FR/IT prefixes get IDs.
     uses_desc = sorted((u for _, u, _, _ in entries), reverse=True)
@@ -409,11 +515,14 @@ def build_vocab(lang, forms, vocab_limit=60000, top_phrase_words=40000):
     for pref in elision_list:
         p_share = max(1e-9, 0.65 * (ta_pref.get(pref, 0) / nt) + 0.35 * (c4_pref.get(pref, 0) / n4))
         uses = max(floor, int(pack.two(np.array([p_share * 1e9]))[0]))
-        entries.append((pref, uses, True, True))
+        entries.append((pref, uses, '!', True))
+    for surface, share in known.items():
+        uses = int(pack.two(np.array([share * 1e9]))[0])
+        entries.append((surface, max(1, uses), '?', False))
 
     # Expand entries into TSV rows (with dual-indexing for es ñ/n and de ß ss/s).
-    tsv_map = {}  # (key, surface) -> [uses, rude]
-    for surface, uses, rude, is_elision in entries:
+    tsv_map = {}  # (key, surface) -> [uses, mark]
+    for surface, uses, mark, is_elision in entries:
         if is_elision:
             primary_key = java_keys(surface[:-1], keep_enye=False)
             keys_list = [primary_key]
@@ -432,19 +541,19 @@ def build_vocab(lang, forms, vocab_limit=60000, top_phrase_words=40000):
             pair = (key, surface)
             if pair in tsv_map:
                 tsv_map[pair][0] = max(tsv_map[pair][0], uses)
-                tsv_map[pair][1] = tsv_map[pair][1] or rude
+                tsv_map[pair][1] = tsv_map[pair][1] or mark
             else:
-                tsv_map[pair] = [uses, rude]
+                tsv_map[pair] = [uses, mark]
 
     # Sort strictly by (key, surface) matching Java String.compareTo order.
     rows = []
-    for (key, surface), (uses, rude) in sorted(tsv_map.items(), key=lambda kv: (kv[0][0], kv[0][1])):
-        rows.append((key, uses, surface, rude))
+    for (key, surface), (uses, mark) in sorted(tsv_map.items(), key=lambda kv: (kv[0][0], kv[0][1])):
+        rows.append((key, uses, surface, mark))
 
     # Assign phrase IDs 4..V-1 in exact TSV file order, matching EnglishWords.java.
     form_to_id = {}
-    for _, uses, surface, _ in rows:
-        if uses >= floor and surface not in form_to_id:
+    for _, uses, surface, mark in rows:
+        if uses >= floor and mark != '?' and surface not in form_to_id:
             if len(form_to_id) + 4 < B:
                 form_to_id[surface] = len(form_to_id) + 4
     V = 4 + len(form_to_id)
@@ -466,11 +575,19 @@ def build_vocab(lang, forms, vocab_limit=60000, top_phrase_words=40000):
                 else:
                     cap_to_id[surface] = pid
             lower_to_id.setdefault(low, items[0][1])
+    if lang == 'pt':
+        # Texts from before the reform count as well.
+        for old in set(forms[f'c4_{lang}.jsonl'][0]) | set(forms[f'tatoeba_{lang}.txt'][0]):
+            today = reformed(old, lang)
+            if today != old and today in lower_to_id:
+                lower_to_id[old] = lower_to_id[today]
 
     # Build conversational prior P over 0..V-1 (from Tatoeba + vocab uses) for Moore-Lewis weighting.
     p_vec = np.zeros(V, dtype=float)
     surface_uses = {}
-    for _, uses, surface, _ in rows:
+    for _, uses, surface, mark in rows:
+        if mark == '?':
+            continue
         surface_uses[surface] = max(surface_uses.get(surface, 0), uses)
     for surface, pid in form_to_id.items():
         low = surface.lower()
@@ -496,7 +613,8 @@ def build_vocab(lang, forms, vocab_limit=60000, top_phrase_words=40000):
     }
     print(
         f'[{lang}] vocab: {len(rows)} TSV rows, {V - 4} numbered forms (floor={floor}), '
-        f'{sum(1 for _, _, _, r in rows if r)} marked !, {len(new_words)} wordfreq additions',
+        f'{sum(1 for *_, m in rows if m == "!")} marked !, {sum(1 for *_, m in rows if m == "?")} marked ?, '
+        f'{len(new_words)} wordfreq additions',
         flush=True,
     )
     return vocab
@@ -507,8 +625,8 @@ def _ids_worker(args):
     min_low = 0.30 if lang == 'de' else 0.55
     out = []
     push = out.append
-    f2_pairs = []
-    f3_triples = []
+    f2_pairs, f2_at = [], []
+    f3_triples, f3_at = [], []
     is_chat = part[0].startswith('tatoeba')
     for p in chunks.texts(part):
         for s in _sentences(p):
@@ -539,8 +657,10 @@ def _ids_worker(args):
                         fid = fused_ids.get(tok_low)
                         if fid is not None:
                             f2_pairs.append(prev1 * B + fid)
+                            f2_at.append(len(out))
                             if prev1 != 0:
                                 f3_triples.append(prev2 * B * B + prev1 * B + fid)
+                                f3_at.append(len(out))
                         sid = (cap_to_id.get(stem) if prose else None)
                         if sid is None:
                             sid = lower_to_id.get(stem.lower(), 1)
@@ -568,7 +688,8 @@ def _ids_worker(args):
     f2_arr = np.array(f2_pairs, dtype=np.int64)
     f3_arr = np.array(f3_triples, dtype=np.int64)
     if len(f2_arr) or len(f3_arr):
-        np.savez(f'{WORK}{lang}_fused_{k}_{1 if is_chat else 0}.npz', f2=f2_arr, f3=f3_arr)
+        np.savez(f'{WORK}{lang}_fused_{k}_{1 if is_chat else 0}.npz', f2=f2_arr, f3=f3_arr,
+                 at2=np.array(f2_at, dtype=np.int64), at3=np.array(f3_at, dtype=np.int64))
     return npy_path, (f'{WORK}{lang}_fused_{k}_{1 if is_chat else 0}.npz' if (len(f2_arr) or len(f3_arr)) else None), is_chat, len(arr)
 
 
@@ -605,6 +726,7 @@ def _count_worker(args):
         m = _classes(a, web, p_vec)
         w = np.asarray(weights, dtype=np.float32)[np.searchsorted(cuts, m)]
     a = a.astype(np.int64)
+    placed = w
     keep = np.ones(len(a), dtype=bool)
     keep[1:] = ~((a[1:] == 0) & (a[:-1] == 0))
     a = a[keep]
@@ -618,12 +740,11 @@ def _count_worker(args):
         fz = np.load(f_path)
         f2 = fz['f2']
         f3 = fz['f3']
-        mean_w = float(w.mean()) if len(w) else 1.0
         if len(f2):
-            fk2, fc2 = _merge(f2, np.full(len(f2), mean_w, dtype=np.float64))
+            fk2, fc2 = _merge(f2, placed[fz['at2']].astype(np.float64))
             k2, c2 = _merge(np.concatenate([k2, fk2]), np.concatenate([c2, fc2]))
         if len(f3):
-            fk3, fc3 = _merge(f3, np.full(len(f3), mean_w, dtype=np.float64))
+            fk3, fc3 = _merge(f3, placed[fz['at3']].astype(np.float64))
             k3, c3 = _merge(np.concatenate([k3, fk3]), np.concatenate([c3, fc3]))
     np.save(f'{WORK}tmp_{lang}_{i}_k3.npy', k3)
     np.save(f'{WORK}tmp_{lang}_{i}_c3.npy', c3)
@@ -743,11 +864,11 @@ def emit_assets(lang, vocab, counts, n2, n3):
     tsv_path.parent.mkdir(parents=True, exist_ok=True)
     with open(tsv_path, 'w', encoding='utf-8') as f:
         f.write('# keys\tuses per billion words\thow it is written, unless that is just the keys\t! for a word that is never put in place of another, ? for one that is only known to exist\n')
-        for key, uses, surface, rude in rows:
+        for key, uses, surface, mark in rows:
             if surface == key:
-                line = f'{key}\t{uses}' + ('\t\t!' if rude else '')
+                line = f'{key}\t{uses}' + (f'\t\t{mark}' if mark else '')
             else:
-                line = f'{key}\t{uses}\t{surface}' + ('\t!' if rude else '')
+                line = f'{key}\t{uses}\t{surface}' + (f'\t{mark}' if mark else '')
             f.write(line + '\n')
     print(f'[{lang}] wrote {tsv_path.name} ({tsv_path.stat().st_size:,} bytes, {len(rows):,} entries)', flush=True)
 
@@ -784,7 +905,8 @@ def sha256_file(path):
 
 def build_language(lang, args):
     forms = pass_forms(lang, args.workers)
-    vocab = build_vocab(lang, forms, vocab_limit=args.vocab_limit, top_phrase_words=args.phrase_words)
+    vocab = build_vocab(lang, forms, vocab_limit=args.vocab_limit, top_phrase_words=args.phrase_words,
+                        known_limit=args.known_words)
     counts = count_ngrams(lang, vocab, args.workers)
     bin_path, tsv_path, txt_path = emit_assets(lang, vocab, counts, args.bigrams, args.trigrams)
     for p in (tsv_path, bin_path, txt_path):
@@ -801,6 +923,7 @@ def main():
     parser.add_argument('--workers', type=int, default=min(8, os.cpu_count() or 4))
     parser.add_argument('--vocab-limit', type=int, default=60000)
     parser.add_argument('--phrase-words', type=int, default=40000)
+    parser.add_argument('--known-words', type=int, default=110000)
     parser.add_argument('--bigrams', type=int, default=180000)
     parser.add_argument('--trigrams', type=int, default=220000)
     args = parser.parse_args()

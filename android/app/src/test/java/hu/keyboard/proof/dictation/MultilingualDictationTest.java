@@ -65,6 +65,19 @@ public final class MultilingualDictationTest {
   }
 
   @Test
+  public void aNewLineIsNoneInTheMiddleOfAPhrase() {
+    assertEquals("Lui è a capo di tutto", phone("it-IT", "Lui è a capo di tutto"));
+    assertEquals("È a capo dell'azienda", phone("it-IT", "È a capo dell'azienda"));
+    assertEquals("Il est à la ligne de départ", phone("fr-FR", "Il est à la ligne de départ"));
+    assertEquals("Il arrive à la ligne d'arrivée", phone("fr-FR", "Il arrive à la ligne d'arrivée"));
+    assertEquals("Ciao\nCome stai", phone("it-IT", "Ciao a capo come stai"));
+    // A pause ends the command, whatever comes next.
+    assertEquals("Ciao\nDi niente", phone("it-IT", "Ciao a capo. Di niente"));
+    assertEquals("Merci\nDes nouvelles bientôt", phone("fr-FR", "Merci à la ligne. Des nouvelles bientôt"));
+    assertEquals("Bonjour\nÇa va", phone("fr-FR", "Bonjour à la ligne ça va"));
+  }
+
+  @Test
   public void liveRevisionsKeepTheLocalizedMark() {
     LiveTranscript transcript = new LiveTranscript(word -> false, "fr-FR");
     transcript.hear("Salut {virgule}");

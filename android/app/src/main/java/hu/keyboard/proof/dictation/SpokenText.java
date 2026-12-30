@@ -55,6 +55,8 @@ final class SpokenText {
     final Map<String, Command> commands = new HashMap<>();
     final Map<String, String> named = new HashMap<>();
     final Set<String> takeAway, before, lines, beginnings, literalCommaAfter;
+    /** Words after which the name of a mark is part of the sentence, by that name. */
+    final Map<String, Set<String>> parts = new HashMap<>();
     int longest;
 
     Punctuation(String takeAway, String before, String lines, String beginnings, String literalCommaAfter) {
@@ -72,6 +74,17 @@ final class SpokenText {
       }
       if (sure) named.put(mark, names[0]);
       return this;
+    }
+
+    /** "A capo di" and "à la ligne de départ" go on, so they are no new lines. */
+    Punctuation part(String name, String next) {
+      parts.put(name, Set.of(next.split(" ")));
+      return this;
+    }
+
+    boolean goesOn(String name, String next) {
+      Set<String> after = parts.get(name);
+      return after != null && (after.contains(next) || after.contains(next.substring(0, next.indexOf('\'') + 1)));
     }
   }
 
@@ -116,7 +129,8 @@ final class SpokenText {
           .add("…", true, "points de suspension").add("\n", true, "nouvelle ligne", "retour à la ligne", "à la ligne")
           .add("\n\n", true, "nouveau paragraphe")
           .add("(", true, "ouvrez la parenthèse", "ouvrir parenthèse").add(")", true, "fermez la parenthèse", "fermer parenthèse")
-          .add("“", true, "ouvrez les guillemets", "ouvrir les guillemets").add("”", true, "fermez les guillemets", "fermer les guillemets"),
+          .add("“", true, "ouvrez les guillemets", "ouvrir les guillemets").add("”", true, "fermez les guillemets", "fermer les guillemets")
+          .part("à la ligne", "de du des d'"),
       "de", new Punctuation("lösche entferne streiche", "ein einen der den dem diesem anderen",
           "neue neuer nächster", "ich du er sie es wir ihr der die das ein eine und aber dann danach nein ja",
           "das dem ein einem kein keinem dieses jedem ohne")
@@ -145,7 +159,8 @@ final class SpokenText {
           .add(":", true, "due punti").add(";", true, "punto e virgola").add("…", true, "puntini di sospensione")
           .add("\n", true, "a capo", "nuova riga").add("\n\n", true, "nuovo paragrafo")
           .add("(", true, "apri parentesi", "aperta parentesi").add(")", true, "chiudi parentesi", "chiusa parentesi")
-          .add("“", true, "apri virgolette", "aperte virgolette").add("”", true, "chiudi virgolette", "chiuse virgolette"));
+          .add("“", true, "apri virgolette", "aperte virgolette").add("”", true, "chiudi virgolette", "chiuse virgolette")
+          .part("a capo", "di del dello della dell' dei degli delle d'"));
 
   private static final Set<String> NUMBERS =
       Set.of("không", "một", "hai", "ba", "bốn", "năm", "lăm", "sáu", "bảy", "tám", "chín", "mười", "mốt", "tư");
@@ -217,7 +232,9 @@ final class SpokenText {
               && (length == 2 || (before > 0 && NUMBERS.contains(last(words).key())));
       boolean away = command != null && before > 0 && punctuation.takeAway.contains(last(words).key());
       boolean ordinary = punctuation != EN_VI && command != null && !command.sure() && !marked
-          && before > 0 && punctuation.before.contains(last(words).key());
+          && before > 0 && punctuation.before.contains(last(words).key())
+          || command != null && !marked && Character.isLetterOrDigit(last(keys.subList(i, i + length)).codePointBefore(
+              keys.get(i + length - 1).length())) && punctuation.goesOn(phrase(keys, i, length), key(next));
       if (command == null || number || away || ordinary) {
         // Words, or a command that is no mark ("{xóa câu vừa rồi}").
         for (int k = 0; k < (marked || away ? length : 1); k++) {

@@ -30,7 +30,7 @@ public final class LetterModel {
 
   static {
     for (int cost = 0; cost <= ABSENT; cost++)
-      SHARE[cost] = (cost == ABSENT ? 0 : (1 - UNKNOWN) * Math.pow(2, -cost / 4.0)) + UNKNOWN / 26;
+      SHARE[cost] = (cost == ABSENT ? 0 : (1 - UNKNOWN) * Math.pow(2, -cost / 4.0)) + UNKNOWN / KEYS;
   }
 
   private final Map<String, byte[]> table = new HashMap<>();

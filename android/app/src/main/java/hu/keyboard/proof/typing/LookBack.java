@@ -280,7 +280,11 @@ public abstract class LookBack {
                   word.text().equalsIgnoreCase(word.typed()),
                   most);
           List<Reading> result = new ArrayList<>(stemReadings.size());
-          for (Reading r : stemReadings) result.add(new Reading(prefix + r.text(), r.previous(), r.word(), r.cost()));
+          for (Reading r : stemReadings)
+            result.add(new Reading(prefix + EnglishFixer.cased(stem, r.text()), r.previous(), r.word(), r.cost()));
+          // Where the keyboard put in the apostrophe, the keys may also be one word: "ce ne" rather than "c'è ne".
+          if (!result.isEmpty() && word.typed().indexOf('\'') < 0 && word.typed().indexOf('\u2019') < 0)
+            whole(taps, prefix, taps.part(0, prefixKeys.length()).asTyped(), result);
           return result;
         }
       }
@@ -293,6 +297,19 @@ public abstract class LookBack {
           EnglishFixer.starts(word.before()),
           word.text().equalsIgnoreCase(word.typed()),
           most);
+    }
+
+    /** Adds the words without an apostrophe on the same keys, at a cost that compares with those after a prefix. */
+    private void whole(Taps taps, String prefix, float tapped, List<Reading> result) {
+      int node = words.tree.find(taps.keys), first = english.find(prefix, true);
+      if (node <= 0 || first < 0) return;
+      // The readings above leave out what the prefix itself and its taps cost here.
+      float before = left.word(first) + tapped;
+      for (int e = words.first(node); e < words.first(node + 1); e++) {
+        String text = english.text(e);
+        if (english.target(e) && text.indexOf('\'') < 0)
+          result.add(new Reading(text, words.word(e), taps.asTyped() + left.word(e) - before));
+      }
     }
 
     private List<Reading> readPlain(

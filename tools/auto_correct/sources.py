@@ -25,7 +25,8 @@ def _ssl_context():
 
 def fetch_sources(only=None, allow_mismatch=False):
     """Fetch, verify SHA-256 (unless allow_mismatch), and unpack requested entries from SOURCE.json."""
-    inputs = json.load(open(ROOT + 'data/auto_correct/SOURCE.json', encoding='utf-8'))['inputs']
+    with open(ROOT + 'data/auto_correct/SOURCE.json', encoding='utf-8') as file:
+        inputs = json.load(file)['inputs']
     names = list(inputs.keys()) if only is None else list(only)
     os.makedirs(DOWNLOADS, exist_ok=True)
     os.makedirs(WORK, exist_ok=True)

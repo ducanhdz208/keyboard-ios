@@ -6,6 +6,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntPredicate;
 import hu.keyboard.proof.typing.KeyTree;
 import hu.keyboard.proof.typing.LetterModel;
 import hu.keyboard.proof.typing.WordMemory;
@@ -92,11 +93,17 @@ public abstract class SwipeWords {
 
   /** The keys as read, for a name or a word that no list has; nothing if they make a word of these. */
   static void literal(Best best, SwipeSearch swipe, LetterModel letters, float here, KeyTree... lists) {
+    literal(best, swipe, letters, here, node -> true, lists);
+  }
+
+  /** @param word whether the end of a word in a list is one that can be swiped */
+  static void literal(
+      Best best, SwipeSearch swipe, LetterModel letters, float here, IntPredicate word, KeyTree... lists) {
     String keys = swipe.literal();
     if (keys.length() < 2) return;
     for (KeyTree list : lists) {
       int node = list.find(keys);
-      if (node > 0 && list.ends(node)) return;
+      if (node > 0 && list.ends(node) && word.test(node)) return;
     }
     float cost = Math.min(STRANGE + STRANGE_KEY * keys.length(), cost(NOVEL) + cost(letters.start(keys)));
     best.add(keys, false, swipe.keys(keys), here + cost + LITERAL, keys.length());

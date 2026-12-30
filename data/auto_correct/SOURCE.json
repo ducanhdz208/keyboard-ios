@@ -299,59 +299,59 @@
     },
     "letters/es_words.tsv": {
       "license": "GPL-3.0-only",
-      "sha256": "e3bf01ea598a328f216644d3bc229ae280d62ed4456c6cebd669990d2317c9c8"
+      "sha256": "ae983556cd2fb72e07f6ae75f6c2dcb8b935728d3c9f84ebd58927ed06f46f76"
     },
     "phrases/es.bin": {
       "license": "GPL-3.0-only",
-      "sha256": "d380357ecf900867569fadfd160d9faa0aad18bfd4c29b0c9f4170a47a5718ef"
+      "sha256": "d0d7aede95148c477b2713edd8f0fa339a75181084b1c47a53b8ac7b950b948d"
     },
     "letters/es.txt": {
       "license": "GPL-3.0-only",
-      "sha256": "a203412fbc24bd4084190be1f4eb3c69e2065279c73e41c980f4ef95b90e82e5"
+      "sha256": "a7bb1c043c1cab5bb7089a84fbdd646f17f9e037a46be67e9fe3e5625104086e"
     },
     "letters/fr_words.tsv": {
       "license": "GPL-3.0-only",
-      "sha256": "8a6b6884242d14987efba2f95f83e0eff3eb92861232c1ba16abe84a0ebe371a"
+      "sha256": "8f0043a1c3bfd9acbb71a92ebac3b58d0320714c24fd072ece30c8e2871231d9"
     },
     "phrases/fr.bin": {
       "license": "GPL-3.0-only",
-      "sha256": "d79e00e4e66138326457a5b5bded65b33ba18506ee4fdac0d294bc874cdb8068"
+      "sha256": "d582fdb1db0dd124d9debe9fc472cf1a1b2fe3cf9d1ddd82d3ec5bf9ea36b134"
     },
     "letters/fr.txt": {
       "license": "GPL-3.0-only",
-      "sha256": "29851257a882acb981aada8b157b708d485c41b9bb9ff91a33eb71dcedd89c54"
+      "sha256": "6ecb72e1217425e3b17275ac5112983ff2bb31bd48c577b6891eaefdfe16451c"
     },
     "letters/de_words.tsv": {
       "license": "GPL-3.0-only",
-      "sha256": "572430a3351cd3909766700273ea481297f24a0cec9bafcd94a60bff5d843c6b"
+      "sha256": "aca31209ebfaa86a11f1c1847068876e521df1de86f1c43e3d9c073c745966de"
     },
     "phrases/de.bin": {
       "license": "GPL-3.0-only",
-      "sha256": "f99b467e05ba5198421ea4f5034b0f4518e0c2c02133fa4edc4e13320419dc9d"
+      "sha256": "44a643777a4c1f21679762e554efa6d149cdf14fc990dc0c40a2e99922136c6d"
     },
     "letters/de.txt": {
       "license": "GPL-3.0-only",
-      "sha256": "237cbe2ad5724cb5ba4eaf448e4b01d060cd61a26ca17460beaa0c00f11620cc"
+      "sha256": "ce6327abd999592a446ada4995dc67ef0da25392a979db7ce1149bd62a3abe4d"
     },
     "letters/pt_words.tsv": {
       "license": "GPL-3.0-only",
-      "sha256": "1380f8cdec15ee6fd36762c067432c15c51900a5384106567e84c28738a43102"
+      "sha256": "742629819100637cb4bee5ac963413d8dba6c295d3452a7b09fe9cfecf2dcdd8"
     },
     "phrases/pt.bin": {
       "license": "GPL-3.0-only",
-      "sha256": "c53e04dd0965aec953fc29b584685078527dc72d64a5be48b228a5bbce8b3a98"
+      "sha256": "0a43142cacdf07b8afde9dc21f15d863f7e8ae82b7f659d87e3f41c5406e8319"
     },
     "letters/pt.txt": {
       "license": "GPL-3.0-only",
-      "sha256": "ac39cf9c2adf0d369f8baf641e43e81369769c7e6effc2320f8fd907fd1b1f1d"
+      "sha256": "49ccbb0248f7514e966999529738d302f122e9146b75d994821d94de6f229679"
     },
     "letters/it_words.tsv": {
       "license": "GPL-3.0-only",
-      "sha256": "12d4d4bd85a3000b1b77e8124007b262aaa185864882db7a2ffa2d29deaf8cb0"
+      "sha256": "971ea5b8972c77f51381a8940a6c94acd6c9224e88e166c6862b7fedeb345036"
     },
     "phrases/it.bin": {
       "license": "GPL-3.0-only",
-      "sha256": "e3e827596ae88f0529ac3be956421ede31fd15f691aa6862267e4bdae416719e"
+      "sha256": "8a968b412941b86924807b9dea45390a2432e7a19228729e6eb4066880cc254c"
     },
     "letters/it.txt": {
       "license": "GPL-3.0-only",
