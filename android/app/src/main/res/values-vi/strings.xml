@@ -170,7 +170,7 @@
     <string name="update_confirm">"Xác nhận trong hộp thoại Android"</string>
     <string name="update_failed">"Hãy thử lại sau"</string>
     <string name="update_offline">"Không kết nối được GitHub"</string>
-    <string name="whats_new" formatted="false">"Nhấn giữ phím số và ký tự giờ chọn sẵn ký tự thay thế đầu tiên.\n\n• Giữ - hiện popup (_, –, —, •) với _ được chọn sẵn, thả tay là ra _ luôn không cần vuốt.\n• Tương tự cho 0 → °, ” → \", ’ → \', € → ₫/$, . → … hoặc .com, ? → ¿, ! → ¡, = → ≠ và các phím ký tự khác (phím chữ cái vẫn giữ chữ gốc như cũ)."</string>
+    <string name="whats_new" formatted="false">"Keyboard iOS 1.9 là bản ổn định: bàn phím iPhone trên Android, cho tiếng Việt và tiếng Anh.\n\n• Tự sửa lỗi, vuốt để gõ và Telex đầy đủ, tất cả chạy ngay trên máy.\n• Liquid Glass, tìm emoji, đọc chính tả và lịch sử clipboard.\n• Mới: bản beta đa ngôn ngữ cài riêng, thêm tiếng Tây Ban Nha, Pháp, Đức, Bồ Đào Nha và Ý, có ở cùng trang tải."</string>
     <string name="whats_new_in">"Có gì mới trong %1$s"</string>
     <string name="secret_save">"Lưu"</string>
     <string name="secret_change">"Đổi"</string>

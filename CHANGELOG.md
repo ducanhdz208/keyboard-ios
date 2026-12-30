@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.0 — 2026-12-30
+
+- **The stable release.** English and Vietnamese work just as in 1.8.3, which has settled. Nothing else has changed, and your settings and learned words stay.
+- **A multilingual beta to try.** Spanish, French, German, Portuguese and Italian come in an app of their own, Keyboard iOS Multilingual. It installs next to this one and shares nothing with it.
+
 ## 1.8.3 — 2026-12-29
 
 - **Holding a symbol or digit now selects its first alternate right away,** without repeating the key itself in the popup: holding `-` opens `_ – — •` with `_` pre-selected so releasing types `_` immediately (and the same for `0` → `°`, `/` → `\`, `”` → `"`, `’` → `'`, `€` → `₫`/`$`, `.` → `…`/`.com`, `?` → `¿`, `!` → `¡`, `=` → `≠`, etc.).
