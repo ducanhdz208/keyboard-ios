@@ -195,4 +195,6 @@
     <string name="replacement_exported">"Đã xuất %1$d phím tắt"</string>
     <string name="replacement_import_failed">"Không đọc được phím tắt từ tệp này"</string>
     <string name="replacement_export_failed">"Không lưu được phím tắt vào tệp này"</string>
+    <string name="vi_input">"Kiểu gõ tiếng Việt"</string>
+    <string name="vni_note">"Hàng phím số tự hiện khi dùng VNI."</string>
 </resources>

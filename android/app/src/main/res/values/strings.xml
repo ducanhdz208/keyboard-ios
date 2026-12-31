@@ -199,4 +199,6 @@
     <string name="replacement_exported">"Shortcuts exported: %1$d"</string>
     <string name="replacement_import_failed">"Could not read shortcuts from this file"</string>
     <string name="replacement_export_failed">"Could not save shortcuts to this file"</string>
+    <string name="vi_input">"Vietnamese input"</string>
+    <string name="vni_note">"The number row appears automatically for VNI."</string>
 </resources>

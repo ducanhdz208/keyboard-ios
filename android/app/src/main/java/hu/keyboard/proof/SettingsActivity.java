@@ -46,6 +46,7 @@ import hu.keyboard.proof.ui.LiquidSlider;
 import hu.keyboard.proof.ui.LiquidTabs;
 import hu.keyboard.proof.update.Channel;
 import hu.keyboard.proof.update.Updates;
+import hu.keyboard.proof.vietnamese.Telex;
 
 /**
  * Settings in the manner of iOS 26: inset grouped lists that scroll under a floating glass back
@@ -551,6 +552,12 @@ public final class SettingsActivity extends Activity {
           }
           return new Choice(getString(R.string.interface_language), names, values, current);
         }
+      case KeyboardSettings.VI_INPUT:
+        {
+          String chosen = settings.vietnameseMode() == Telex.Mode.VNI ? "vni" : "telex";
+          return new Choice(
+              getString(R.string.vi_input), new String[] {"Telex", "VNI"}, new String[] {"telex", "vni"}, chosen);
+        }
       default:
         {
           // layout_<language>
@@ -674,15 +681,26 @@ public final class SettingsActivity extends Activity {
       page.row(language.name(), settings.text(key, language.layouts().get(0)), "",
           Accessory.PUSH, () -> open("choice:" + key));
     }
-    if (settings.languages().contains("vi")) telex();
+    if (settings.languages().contains("vi")) vietnameseInput();
   }
 
-  /** Telex at a glance: every letter and tone over the keys that make it. The z takes a tone away. */
-  private void telex() {
-    page.section("Telex");
+  /**
+   * The way Vietnamese is typed, and it at a glance: every letter and tone over the keys that make it. The z in Telex
+   * and the 0 in VNI take a tone away.
+   */
+  private void vietnameseInput() {
+    page.section(null);
+    Choice way = choiceSpec(KeyboardSettings.VI_INPUT);
+    String name = way.names()[List.of(way.values()).indexOf(way.selected())];
+    page.row(way.title(), name, "", Accessory.PUSH, () -> open("choice:" + KeyboardSettings.VI_INPUT));
+    boolean vni = settings.vietnameseMode() == Telex.Mode.VNI;
+    page.section(name);
     LinearLayout block = block();
     page.add(block);
-    String[] lines = {"â aa, ă aw, ê ee, ô oo, ơ ow, ư w, đ dd", "á s, à f, ả r, ã x, ạ j, a z"};
+    String[] lines =
+        vni
+            ? new String[] {"â 6, ă 8, ê 6, ô 6, ơ 7, ư 7, đ 9", "á 1, à 2, ả 3, ã 4, ạ 5, a 0"}
+            : new String[] {"â aa, ă aw, ê ee, ô oo, ơ ow, ư w, đ dd", "á s, à f, ả r, ã x, ạ j, a z"};
     block.setContentDescription(String.join(", ", lines));
     for (String line : lines) {
       LinearLayout row = new LinearLayout(this);
@@ -703,6 +721,7 @@ public final class SettingsActivity extends Activity {
         cell.addView(ui.text(pair[1], 13, ui.secondary, ui.regular), kp);
       }
     }
+    if (vni) page.note(getString(R.string.vni_note));
   }
 
   /**

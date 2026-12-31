@@ -507,4 +507,53 @@ public final class SettingsControlsTest {
           assertTrue(shows(activity.getString(R.string.no_results)));
         });
   }
+
+  // ---- Telex and VNI ----
+
+  /** Follows a row, or goes back, and ends the slide, so that only the page that is meant is there. */
+  private void go(Runnable there) {
+    main(there);
+    main(activity::refresh);
+  }
+
+  @Test
+  public void vniIsChosenAndTelexAgain() {
+    KeyboardSettings settings = new KeyboardSettings(target);
+    String[] keys = {"languages", "language", KeyboardSettings.VI_INPUT};
+    String[] kept = new String[keys.length];
+    for (int i = 0; i < keys.length; i++) kept[i] = settings.prefs.getString(keys[i], null);
+    try {
+      settings.prefs.edit().remove(KeyboardSettings.VI_INPUT).commit();
+      settings.setLanguages(java.util.List.of("en"));
+      go(() -> click(activity.getString(R.string.languages_layout)));
+      assertFalse("Nothing about Vietnamese", shows(activity.getString(R.string.vi_input)));
+      settings.setLanguages(java.util.List.of("en", "vi"));
+      main(activity::refresh);
+      assertTrue("Telex to begin with", shows("aa"));
+      assertFalse(shows(activity.getString(R.string.vni_note)));
+      assertFalse("Looking writes nothing", settings.prefs.contains(KeyboardSettings.VI_INPUT));
+
+      go(() -> click(activity.getString(R.string.vi_input)));
+      go(() -> click("VNI"));
+      assertEquals("vni", settings.prefs.getString(KeyboardSettings.VI_INPUT, null));
+      go(activity::onBackPressed);
+      assertTrue("The guide of VNI", shows("6"));
+      assertFalse(shows("aa"));
+      assertTrue(shows(activity.getString(R.string.vni_note)));
+
+      go(() -> click(activity.getString(R.string.vi_input)));
+      go(() -> click("Telex"));
+      assertEquals("telex", settings.prefs.getString(KeyboardSettings.VI_INPUT, null));
+      go(activity::onBackPressed);
+      assertTrue(shows("aa"));
+      assertFalse(shows("6"));
+      assertFalse(shows(activity.getString(R.string.vni_note)));
+    } finally {
+      android.content.SharedPreferences.Editor edit = settings.prefs.edit();
+      for (int i = 0; i < keys.length; i++)
+        if (kept[i] == null) edit.remove(keys[i]);
+        else edit.putString(keys[i], kept[i]);
+      edit.commit();
+    }
+  }
 }
