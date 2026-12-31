@@ -216,7 +216,9 @@ public final class TelexFixer {
       if (model.probability(syllable) > RARE) known = true;
       float use = usual.use(VietnameseModel.number(syllable), model.alone(syllable));
       doubt = cost(Math.max(1 - mixedUp[0] / Math.exp(-use), SURE));
-      asTyped = Math.min(asTyped, here + ODD_ORDER + use + doubt);
+      // The keys of a word with VNI marks are made up, and their order says nothing: it counts as typed the usual
+      // way, which in Telex the search below finds, with no order or doubt to pay for.
+      asTyped = Math.min(asTyped, marked ? here + use : here + ODD_ORDER + use + doubt);
     }
     int node = telex.tree.find(keys);
     if (node > 0)

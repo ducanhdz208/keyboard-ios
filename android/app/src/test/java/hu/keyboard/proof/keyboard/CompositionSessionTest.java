@@ -13,6 +13,7 @@ import hu.keyboard.proof.typing.TextReplacements;
 import hu.keyboard.proof.typing.TypingData;
 import hu.keyboard.proof.typing.Typist;
 import hu.keyboard.proof.typing.WordMemory;
+import hu.keyboard.proof.vietnamese.Telex;
 import hu.keyboard.proof.vietnamese.VietnameseSuggestions;
 
 /** What becomes of a word on its way through the typing core. */
@@ -124,6 +125,8 @@ public class CompositionSessionTest {
   public static final class Fixing implements CompositionSession.Engine {
     final WordMemory memory = new WordMemory();
     public CompositionSession session;
+    /** Whether the marks are typed as digits, as the app tells the engine then. */
+    public boolean vni;
 
     public void request(
         String word, String previous, int[] x, int[] y, Consumer<CompositionSession.Result> callback) {
@@ -147,7 +150,8 @@ public class CompositionSessionTest {
               word, keys, before, x, y, TypingData.TARGETS,
               VietnameseSuggestions.suggest(
                   TypingData.vietnamese(), word, keys, session == null ? word : session.raw(), before, x, y,
-                  TypingData.TARGETS, memory)));
+                  TypingData.TARGETS, memory, true, vni),
+              vni));
     }
   }
 
@@ -1761,5 +1765,224 @@ public class CompositionSessionTest {
         s.delete();
         assertEquals(listed + " " + kind, expected[kind], field.calls.toString());
       }
+  }
+
+  // ---- VNI ----
+
+  /** A field on the VNI keyboard, which answers as the app does. */
+  private static final class Vni {
+    final Editor field = new Editor();
+    final Fixing engine = new Fixing();
+    final Strip strip = new Strip();
+    final Notes notes = new Notes(engine.memory);
+    final CompositionSession s = engine.session = new CompositionSession(field, engine);
+
+    Vni() {
+      this("");
+    }
+
+    /** With this text already in the field, the cursor behind it. */
+    Vni(String there) {
+      field.text = there;
+      engine.vni = true;
+      s.setListener(strip);
+      s.setLearner(notes);
+      s.setTelex(true);
+      s.setVietnameseMode(Telex.Mode.VNI);
+      s.reset(true);
+    }
+
+    Vni type(String keys) {
+      tap(s, keys);
+      return this;
+    }
+  }
+
+  private static String vni(String keys) {
+    return new Vni().type(keys).field.text;
+  }
+
+  @Test
+  public void telexIsTheModeUntilAnotherIsChosen() {
+    var s = new CompositionSession(new Editor(), new Pending());
+    assertEquals(Telex.Mode.TELEX, s.vietnameseMode());
+    s.setVietnameseMode(Telex.Mode.VNI);
+    assertEquals(Telex.Mode.VNI, s.vietnameseMode());
+    var f = new Vni().type("a1 ");
+    f.s.setVietnameseMode(Telex.Mode.TELEX);
+    f.engine.vni = false;
+    f.type("as a1");
+    assertEquals("á á a1", f.field.text);
+  }
+
+  @Test
+  public void vniDigitsMarkTheWord() {
+    for (String[] pair :
+        new String[][] {
+          {"tie6ng1", "tiếng"}, {"tieng61", "tiếng"}, {"d9uo7c5", "được"}, {"nguo7i2", "người"}, {"ru7o7u5", "rượu"}
+        }) assertEquals(pair[0], pair[1] + " ", vni(pair[0] + " "));
+    assertEquals("Tôi nói tiếng Việt được ", vni("To6i no1i tie6ng1 Vie6t5 d9uo7c5 "));
+  }
+
+  @Test
+  public void plainLettersStayOnTheVniKeyboard() {
+    for (String word : List.of("teen", "cos", "coos", "laf", "test", "class", "of", "is")) {
+      assertEquals(word + " ", vni(word + " "));
+      assertEquals("To6i " + word, "Tôi " + word + " ", vni("To6i " + word + " "));
+    }
+    assertEquals("Brackets are only brackets", "a[] ", vni("a[] "));
+  }
+
+  @Test
+  public void aWordMarkedByDigitsNeverBecomesItsKeys() {
+    assertEquals("tét ", vni("te1t "));
+    assertEquals("đc ", vni("d9c "));
+  }
+
+  /** Their made-up keys are no usual way to type them in Telex, which must not count against them. */
+  @Test
+  public void aWordTypedCleanlyInVniStaysThatWord() {
+    for (String[] pair :
+        new String[][] {
+          {"nu7a4", "nữa"}, {"gio7i1", "giới"}, {"da6y5", "dậy"}, {"lu7a3", "lửa"}, {"bao4", "bão"}, {"noi63", "nổi"}
+        }) assertEquals(pair[1] + " ", vni(pair[0] + " "));
+  }
+
+  @Test
+  public void digitsThatMarkNothingStayDigits() {
+    for (String[] pair :
+        new String[][] {
+          {"2026", "2026"}, {"covid19", "covid19"}, {"a44", "a4"}, {"d99", "d9"}, {"mp3", "mp3"}, {"25", "25"},
+          {"a0", "a0"}, {"a10", "a"}
+        }) {
+      var f = new Vni().type(pair[0]);
+      f.type(" ");
+      assertEquals(pair[0], pair[1] + " ", f.field.text);
+    }
+    var f = new Vni().type("a44");
+    assertFalse("The word is done", f.s.composing());
+    assertEquals("a4", f.field.text);
+    f.type("n ");
+    assertEquals("a4n ", f.field.text);
+    f.s.done();
+    for (String word : f.notes.words) assertFalse(word, word.startsWith("a4"));
+  }
+
+  @Test
+  public void theDigitsAsTypedCanBeChosenInTheStrip() {
+    var f = new Vni().type("a4");
+    assertEquals("ã", f.field.text);
+    assertEquals("a4", f.strip.now.typed());
+    assertTrue(f.s.pick("a4"));
+    assertEquals("a4 ", f.field.text);
+    assertFalse(f.engine.memory.knows("a4"));
+  }
+
+  @Test
+  public void aVniWordGoesOnAfterBackspace() {
+    var f = new Vni().type("tie6ng");
+    f.s.delete();
+    f.type("g1 ");
+    assertEquals("tiếng ", f.field.text);
+    var g = new Vni().type("tie6ng");
+    g.s.delete();
+    g.s.delete();
+    g.type("ng1 ");
+    assertEquals("tiếng ", g.field.text);
+    // One letter too many is no syllable, so the digit is only a digit.
+    var h = new Vni().type("tie6ng");
+    h.s.delete();
+    h.type("ng1");
+    assertEquals("tiênng1", h.field.text);
+  }
+
+  @Test
+  public void aDigitPicksUpTheWordBeforeTheCursor() {
+    var f = new Vni("Xin tien").type("6");
+    assertEquals("Xin tiên", f.field.text);
+    assertTrue(f.s.composing());
+    f.type("1 ");
+    assertEquals("Xin tiến ", f.field.text);
+    assertEquals("chào", new Vni("chao").type("2").field.text);
+    assertEquals("a4", new Vni("ã").type("4").field.text);
+    assertEquals("covid1", new Vni("covid").type("1").field.text);
+    assertEquals("HàNội1", new Vni("HàNội").type("1").field.text);
+    assertEquals("tien 6", new Vni("tien ").type("6").field.text);
+    var selected = new Vni("tien");
+    selected.field.selected = true;
+    assertEquals("tien6", selected.type("6").field.text);
+  }
+
+  @Test
+  public void aDigitAfterASwipeChangesTheToneAndTheWordKeepsIt() {
+    var f = new Vni();
+    f.s.swipe(words("chao"), false, false, null);
+    f.type("2");
+    assertEquals("chào", f.field.text);
+    f.type("a");
+    assertEquals("chào a", f.field.text);
+    var g = new Vni();
+    g.s.swipe(words("chao"), false, false, null);
+    g.type("25");
+    assertEquals("The last tone counts, as in a typed word", "chạo", g.field.text);
+    g.type("0");
+    assertEquals("chao", g.field.text);
+    g.type("6");
+    assertEquals("No tone, so a number", "chao 6", g.field.text);
+    var h = new Vni();
+    h.s.swipe(words("vcl"), false, false, null);
+    h.type("25");
+    assertEquals("vcl 25", h.field.text);
+  }
+
+  @Test
+  public void vniHandsNoWordToBeReadAsTelexAgain() {
+    var f = new Vni().type("to6i ");
+    assertNull(f.s.beforeSwipeWord());
+    assertNull(f.s.last());
+    assertNull("No tone keys to make room for", f.s.typedKeys());
+    f.type("khong");
+    assertNull(f.s.typedKeys());
+    assertNull(f.s.last());
+  }
+
+  @Test
+  public void onlyTappedLettersTeachTheTapHabit() {
+    var f = new Vni().type("tie6ng1 kho6ng ");
+    f.s.done();
+    assertEquals(List.of("tiếng", "không"), f.notes.words);
+    assertEquals(List.of("tieng", "khong"), f.notes.taps);
+    var g = new Vni().type("khpng ");
+    g.s.done();
+    assertEquals("khong ", g.field.text.replace('ô', 'o'));
+    assertEquals(List.of("khong"), g.notes.taps);
+  }
+
+  @Test
+  public void shortcutsWorkInVni() {
+    TextReplacements list = shortcuts().put("a4", "size A4");
+    for (String shortcut : List.of("omw", "a4", "@@", "dd1")) {
+      String phrase = list.expand(shortcut);
+      var f = new Vni();
+      f.s.setReplacements(list);
+      f.s.setReplacementsAllowed(true);
+      f.type("hi " + shortcut);
+      assertEquals(shortcut, f.strip.now.typed());
+      assertEquals(phrase, f.strip.now.correction());
+      f.type(" ");
+      assertEquals("hi " + phrase + " ", f.field.text);
+      assertTrue(f.s.delete());
+      assertEquals("hi " + shortcut, f.field.text);
+      f.type(" ");
+      assertEquals("hi " + shortcut + " ", f.field.text);
+    }
+    // The mark was taken back to write just that.
+    for (String keys : List.of("a44 ", "hi a44 ")) {
+      var f = new Vni();
+      f.s.setReplacements(list);
+      f.s.setReplacementsAllowed(true);
+      f.type(keys);
+      assertEquals(keys.replace("a44", "a4"), f.field.text);
+    }
   }
 }

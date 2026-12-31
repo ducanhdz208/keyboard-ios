@@ -46,6 +46,7 @@ import hu.keyboard.proof.typing.TextReplacements;
 import hu.keyboard.proof.typing.TypingMemory;
 import hu.keyboard.proof.typing.TypingModels;
 import hu.keyboard.proof.update.Channel;
+import hu.keyboard.proof.vietnamese.Telex;
 import hu.keyboard.proof.vietnamese.VietnameseSuggestions;
 
 /**
@@ -260,7 +261,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
         if (vietnamese == null) vietnamese = new VietnameseSuggestions(models, memory.words);
         vietnamese.request(
             word, keys, composition.raw(), composition.before(), composition.last(), composition.marks(),
-            learns, x, y, targets, reply);
+            learns, x, y, targets, composition.vietnameseMode() == Telex.Mode.VNI, reply);
       } else {
         correction.request(word, composition.before(), composition.last(), learns, x, y, targets, reply);
       }
@@ -784,6 +785,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     composition.setAutocorrect(correct && (words || !vietnameseKeys));
     composition.setLearner(learns ? memory : null);
     composition.setTelex(vietnameseKeys);
+    composition.setVietnameseMode(settings.vietnameseMode());
     composition.setApostrophes("en".equals(language));
     composition.setAutoTone(automatic && settings.enabled("vi_auto_marks", false));
     composition.setPredictions(automatic && suggest);
@@ -839,6 +841,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     EditorInfo info = getCurrentInputEditorInfo();
     boolean wantTelex = settings.language().equals("vi");
     if (composition.isTelex() != wantTelex
+        || composition.vietnameseMode() != settings.vietnameseMode()
         || (wantTelex && !composition.isEnabled() && info != null && telexAllowed(info.inputType, false)))
       syncComposition(info);
   }
@@ -1025,7 +1028,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     // cross-window blur clips smoothly to the top corners while staying square at the bottom.
     final int radius =
         KeyboardLayoutMetrics.surfaceRadiusPixels(
-            width(), boardHeight(), settings.enabled("number_row", false), compactLandscape());
+            width(), boardHeight(), settings.showsNumberRow(), compactLandscape());
     window.setBackgroundDrawable(
         new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT) {
           @Override
@@ -1180,7 +1183,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     endDictation();
     lastSpace = 0;
     if (searching) {
-      query.type(value, settings.language().equals("vi"));
+      query.type(value, settings.language().equals("vi"), settings.vietnameseMode());
       updateEmojiResults();
       return;
     }
