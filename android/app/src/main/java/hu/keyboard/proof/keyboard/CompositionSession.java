@@ -10,6 +10,7 @@ import hu.keyboard.proof.typing.EnglishFixer;
 import hu.keyboard.proof.typing.KeyTree;
 import hu.keyboard.proof.typing.LetterModel;
 import hu.keyboard.proof.typing.Tally;
+import hu.keyboard.proof.typing.TextReplacements;
 import hu.keyboard.proof.vietnamese.Telex;
 import hu.keyboard.proof.vietnamese.TelexKeys;
 import hu.keyboard.proof.vietnamese.VietnameseModel;
@@ -238,6 +239,17 @@ public final class CompositionSession {
   private record Late(long token, String typed, String raw, String separator, int cursor, Finished last) {}
 
   /**
+   * A shortcut at the cursor.
+   *
+   * @param text what stands there for it, and {@code keys} what was typed for that
+   * @param literal the one of the two that is the shortcut, which Backspace brings back
+   */
+  private record Shortcut(String text, String keys, String literal, String phrase) {}
+
+  /** A part of what was typed, as it stands and as it was typed. */
+  private record Piece(String text, String keys) {}
+
+  /**
    * What the suggestion strip shows; {@code correction} is applied at the next word boundary.
    *
    * @param emoji what the word stands for, or null
@@ -341,6 +353,23 @@ public final class CompositionSession {
   /** The swiped word that was just taken back, and where the cursor stood then. */
   private String refused = "";
   private int refusedCursor;
+  /** The user's shortcuts, and whether they may be used in this field. */
+  private TextReplacements replacements = TextReplacements.empty();
+  private boolean replacementsAllowed;
+  /** The same shortcuts in small letters, to tell whether something may still grow into one. */
+  private final TreeSet<String> shortcuts = new TreeSet<>();
+  /**
+   * What was typed here since the last space, without the open word. Kept only while shortcuts are looked for, so
+   * that text which stood there before is never taken for one.
+   */
+  private final List<Piece> run = new ArrayList<>();
+  /** Whether nothing or a space stands before the run, and where the cursor stood after it, or -1. */
+  private boolean runStarts;
+  private int runCursor = -1;
+  /** The shortcut that the strip offers although no word is open, or null. */
+  private Shortcut pending;
+  /** Whether the last change wrote out a shortcut, which teaches nothing when it is taken back. */
+  private boolean undoExpansion;
 
   public CompositionSession(Editor editor, Engine engine) {
     this.editor = editor;
@@ -394,6 +423,7 @@ public final class CompositionSession {
   }
 
   private void tell(Suggestions value) {
+    pending = null;
     told = value;
     listener.suggestions(value);
   }
@@ -426,6 +456,7 @@ public final class CompositionSession {
     unswipe();
     refused = "";
     emoji = null;
+    clearRun();
     clearUndo();
     tell(Suggestions.NONE);
   }
@@ -494,6 +525,11 @@ public final class CompositionSession {
 
   /** Return or Send: the open word is corrected as a space would, then the text is done. */
   public void enter() {
+    if (expand("")) {
+      // Nothing is left to finish, and a field that keeps its text may still take the phrase back.
+      follows = null;
+      return;
+    }
     if (composing() && (correction() != null || back(word.toString()) != null)) boundary("");
     done();
   }
@@ -581,9 +617,13 @@ public final class CompositionSession {
         boundary(value);
         return;
       }
+      clearUndo();
+      if (!letters && expand(value)) return;
       if (letters || plainLetters > 0 && isApostrophe(value)) plainLetters++;
+      else if (growing(value)) plainLetters = 0;
       else endPlainWord();
-      editor.commit(value);
+      commitNoted(value);
+      offerShortcut();
       return;
     }
     if (!letters) {
@@ -606,12 +646,13 @@ public final class CompositionSession {
       keepLast();
     }
     if (blocked || word.length() + value.length() > LONGEST) {
-      typeAsIs(value);
+      typeAsIs(value, word.toString());
       return;
     }
     if (!composing()) {
       int cur = editor.cursor();
       composeStart = cur >= 0 ? cur : -1;
+      openRun("", composeStart);
     }
     word.append(value);
     value
@@ -622,17 +663,289 @@ public final class CompositionSession {
               ys.add(apostrophe ? NO_TAP : y);
             });
     if (editor.compose(word.toString())) request();
-    else typeAsIs(value);
+    else typeAsIs(value, word.substring(0, word.length() - value.length()));
   }
 
-  /** Writes a letter without composing. The word that it belongs to is left alone from here on. */
-  private void typeAsIs(String value) {
+  /**
+   * Writes a letter without composing. The word that it belongs to is left alone from here on.
+   *
+   * @param open what stands in the field for the open word, or ""
+   */
+  private void typeAsIs(String value, String open) {
     if (composing()) {
+      if (replacing() && !open.isEmpty()) noteWord(open, open);
       editor.finish();
       clearWord();
     }
     blocked = true;
+    commitNoted(value);
+    offerShortcut();
+  }
+
+  // ---- Text replacement ----
+
+  public void setReplacements(TextReplacements value) {
+    if (value.isEmpty() && replacements.isEmpty()) return;
+    replacements = value;
+    shortcuts.clear();
+    for (TextReplacements.Entry entry : value.entries()) shortcuts.add(shortcutKey(entry.shortcut()));
+    lookAgain();
+  }
+
+  /** Not in passwords and number fields, over the lock screen or in the emoji search. */
+  public void setReplacementsAllowed(boolean value) {
+    if (value == replacementsAllowed) return;
+    replacementsAllowed = value;
+    lookAgain();
+  }
+
+  /** The strip may have to offer something else now. */
+  private void lookAgain() {
+    if (!replacing()) clearRun();
+    if (composing()) publish();
+    else offerShortcut();
+  }
+
+  /** Whether shortcuts are looked for. Where they are not, the field is asked nothing for them. */
+  private boolean replacing() {
+    return replacementsAllowed && !replacements.isEmpty();
+  }
+
+  private static String shortcutKey(String text) {
+    return Normalizer.normalize(text, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
+  }
+
+  private boolean mayGrow(String start) {
+    String key = shortcutKey(start), next = shortcuts.ceiling(key);
+    return next != null && next.startsWith(key);
+  }
+
+  /** Whether nothing that follows this belongs to what came before it: a space, a new line or Return. */
+  private static boolean endsRun(String separator) {
+    return separator.isEmpty()
+        || separator.codePoints().anyMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c));
+  }
+
+  private static boolean startsToken(String before) {
+    return before.isEmpty() || endsRun(before.substring(before.length() - 1));
+  }
+
+  private String runText() {
+    return run.stream().map(Piece::text).collect(java.util.stream.Collectors.joining());
+  }
+
+  private String runKeys() {
+    return run.stream().map(Piece::keys).collect(java.util.stream.Collectors.joining());
+  }
+
+  private void clearRun() {
+    run.clear();
+    runCursor = -1;
+    if (pending != null) tell(Suggestions.NONE);
+  }
+
+  /** Whether the cursor still stands right after the run. */
+  private boolean atRun() {
+    return runCursor >= 0 ? editor.cursor() == runCursor : editor.follows(runText());
+  }
+
+  /** Something that is no open word is about to be written. */
+  private void startRun() {
+    if (!run.isEmpty() && !atRun()) clearRun();
+    if (run.isEmpty()) runStarts = startsToken(editor.before(1));
+  }
+
+  /** It has been written. */
+  private void note(String value) {
+    if (endsRun(value)) {
+      clearRun();
+      return;
+    }
+    run.add(new Piece(value, value));
+    runCursor = editor.cursor();
+  }
+
+  private void commitNoted(String value) {
+    boolean noted = replacing() && !endsRun(value);
+    if (noted) startRun();
+    else clearRun();
     editor.commit(value);
+    if (noted) note(value);
+  }
+
+  /** The open word, which starts after {@link #before}, stays in the field. */
+  private void noteWord(String written, String typed) {
+    if (run.isEmpty()) runStarts = startsToken(before);
+    run.add(new Piece(written, typed));
+    runCursor = editor.cursor();
+  }
+
+  /**
+   * A word opens. The run goes on only if the word is right behind it.
+   *
+   * @param tail the end of what stood there that the word takes up again
+   */
+  private void openRun(String tail, int cursor) {
+    if (run.isEmpty()) return;
+    shorten(tail.length());
+    if (!before.endsWith(runText()) || cursor >= 0 && runCursor >= 0 && cursor != runCursor) clearRun();
+  }
+
+  /** Takes so much off the end of the run. What is left of a part counts as typed as it stands. */
+  private void shorten(int length) {
+    while (length > 0 && !run.isEmpty()) {
+      Piece end = run.remove(run.size() - 1);
+      int taken = Math.min(length, end.text().length());
+      String left = end.text().substring(0, end.text().length() - taken);
+      if (!left.isEmpty()) run.add(new Piece(left, left));
+      if (runCursor >= 0) runCursor -= taken;
+      length -= taken;
+    }
+    if (run.isEmpty()) clearRun();
+  }
+
+  private void shortenRun() {
+    if (run.isEmpty()) return;
+    String text = runText();
+    shorten(text.length() - text.offsetByCodePoints(text.length(), -1));
+  }
+
+  private Shortcut lookup(String text, String typed) {
+    String phrase = replacements.expand(text);
+    if (phrase != null) return new Shortcut(text, typed, text, phrase);
+    phrase = replacements.expand(typed);
+    return phrase == null ? null : new Shortcut(text, typed, typed, phrase);
+  }
+
+  /**
+   * The shortcut at the cursor: all that was typed since the last space, or else the open word alone, unless that is
+   * only a part of something such as "@name" or "example.com". Null if there is none.
+   */
+  private Shortcut shortcut() {
+    if (!replacing() || swiped) return null;
+    String open = word.toString(), typed = raw();
+    if (!run.isEmpty() && runStarts) {
+      Shortcut whole = lookup(runText() + open, runKeys() + typed);
+      if (whole != null) return whole;
+    }
+    if (open.isEmpty() || attached) return null;
+    if (before.endsWith(".") && ENDINGS.contains(open.toLowerCase(Locale.ROOT))) return null;
+    return lookup(open, typed);
+  }
+
+  /** Whether what was typed, with this after it, is a shortcut or the beginning of one. */
+  private boolean growing(String separator) {
+    if (!replacing() || swiped || endsRun(separator)) return false;
+    String open = word.toString(), typed = raw();
+    if (!run.isEmpty() && runStarts
+        && (mayGrow(runText() + open + separator) || mayGrow(runKeys() + typed + separator))) return true;
+    return !open.isEmpty() && !attached && (mayGrow(open + separator) || mayGrow(typed + separator));
+  }
+
+  /** What the strip shows for a shortcut: it as typed, the phrase, and the word that Telex made of it. */
+  private static Suggestions offering(Shortcut found) {
+    List<String> others = found.text().equals(found.keys()) ? List.of() : List.of(found.text());
+    return new Suggestions(found.keys(), found.phrase(), others);
+  }
+
+  /** While no word is open, offers the phrase for what was typed since the last space. */
+  private void offerShortcut() {
+    if (composing()) return;
+    Shortcut found = shortcut();
+    if (found == null) {
+      if (pending != null) tell(Suggestions.NONE);
+      return;
+    }
+    emoji = null;
+    tell(offering(found));
+    pending = found;
+  }
+
+  /**
+   * Writes out the shortcut at the cursor, if this separator ends it. It teaches and counts nothing, and Backspace
+   * right after brings the shortcut back.
+   *
+   * @param separator what was typed after it, or "" for Return
+   * @return whether that was done, together with the separator
+   */
+  private boolean expand(String separator) {
+    if (!replacing() || !ends(separator) || growing(separator)) return false;
+    Shortcut found = shortcut();
+    boolean open = composing();
+    if (found == null || !open && (!atRun() || editor.hasSelection())) return false;
+    String written = found.phrase() + separator;
+    // The open word alone is simply written over; anything before it has to be taken away.
+    boolean over = open && found.text().equals(word.toString());
+    if (!over && open && !editor.before(found.text().length()).equals(found.text())) return false;
+    boolean done = true;
+    writing = true;
+    editor.beginBatch();
+    try {
+      if (over) {
+        editor.commit(written);
+        editor.finish();
+      } else {
+        if (open) editor.finish();
+        done = exchange(found.text(), written);
+      }
+    } finally {
+      editor.endBatch();
+      writing = false;
+    }
+    if (!done) {
+      if (open) clearWord();
+      return false;
+    }
+    replaced(written);
+    undoOriginal = found.literal();
+    undoSuffix = written;
+    undoCursor = editor.cursor();
+    undoExpansion = true;
+    boolean space = separator.equals(" ");
+    follow(space ? lastWord(before) : "");
+    if (space) predict(lastWord(before));
+    return true;
+  }
+
+  /** The user chose in the strip between a shortcut, its phrase and the word. None of that teaches anything. */
+  private void choose(Shortcut found, String value) {
+    boolean open = composing();
+    if (!open && (!atRun() || editor.hasSelection())) {
+      clearRun();
+      return;
+    }
+    String written = value + " ";
+    writing = true;
+    editor.beginBatch();
+    try {
+      if (open && found.text().equals(word.toString())) {
+        editor.commit(written);
+        editor.finish();
+      } else {
+        if (open) editor.finish();
+        if (!exchange(found.text(), written)) editor.commit(" ");
+      }
+    } finally {
+      editor.endBatch();
+      writing = false;
+    }
+    replaced(written);
+    follow(lastWord(value));
+    predict(lastWord(value));
+  }
+
+  /** A shortcut is done with: nothing of it is left to finish, correct or take back. */
+  private void replaced(String written) {
+    clearWord();
+    clearRun();
+    clearUndo();
+    lesson = null;
+    late = null;
+    last = null;
+    blocked = false;
+    plainLetters = 0;
+    before = "";
+    passed(editor.before(128));
   }
 
   // ---- Swipes ----
@@ -643,6 +956,7 @@ public final class CompositionSession {
    */
   public Finished beforeSwipeWord() {
     if (swiped) return finished(word.toString(), NO_TAP, NO_TAP);
+    if (shortcut() != null) return null;
     if (!composing()) return last;
     String written = written();
     Finished done = finished(written, NO_TAP, NO_TAP);
@@ -654,6 +968,11 @@ public final class CompositionSession {
   /** The text that a word swiped now would follow; an open word counts as in {@link #beforeSwipeWord}. */
   public String beforeSwipe() {
     if (swiped) return before();
+    Shortcut found = shortcut();
+    if (found != null) {
+      String there = composing() ? before + word : editor.before(128);
+      if (there.endsWith(found.text())) return without(there, found.text()) + found.phrase() + " ";
+    }
     if (composing()) {
       String written = written();
       Back back = back(written);
@@ -683,8 +1002,9 @@ public final class CompositionSession {
     if (words.isEmpty()) return;
     words = withoutRefused(words);
     leave();
+    boolean expanded = expand(" ");
     endPlainWord();
-    if (composing() && !swiped) boundary(" "); // The typed word before it is finished as by a space.
+    if (!expanded && composing() && !swiped) boundary(" "); // The typed word before it is finished as by a space.
     learn();
     Finished earlier = beforeSwipeWord();
     boolean change =
@@ -722,6 +1042,7 @@ public final class CompositionSession {
       }
     }
     clearPredictions();
+    clearRun();
     clearUndo();
     late = null;
     last = null;
@@ -781,12 +1102,14 @@ public final class CompositionSession {
 
   /** Tells the strip again what it showed before the guesses of a swipe that came to nothing. */
   public void showAgain() {
+    Shortcut kept = pending;
     tell(told);
+    pending = kept;
   }
 
   /** Whether a word swiped now puts a space before itself. After an open word comes one that finishes it. */
   public boolean bringsSpace() {
-    return swiped || !composing() && needsSpace(before);
+    return swiped || shortcut() != null || !composing() && needsSpace(before);
   }
 
   /** How much better than the next word, as a log, one that was just taken back must be to come again. */
@@ -880,7 +1203,8 @@ public final class CompositionSession {
       if (!tail.isEmpty()) {
         boolean whole = start > 0 || tail.length() < 128;
         if (!whole || tail.length() > 24 || !Telex.continues(tail)) {
-          editor.commit(value);
+          commitNoted(value);
+          offerShortcut();
           return;
         }
         word.append(tail);
@@ -896,12 +1220,14 @@ public final class CompositionSession {
     if (next.codePointCount(0, next.length()) >= 48) {
       if (started && !tail.isEmpty()) clearWord();
       else finish();
+      clearRun();
       editor.commit(value);
       return;
     }
     if (started) {
       int cur = editor.cursor();
       composeStart = cur >= 0 ? Math.max(0, cur - tail.length()) : -1;
+      openRun(tail, composeStart);
     }
     word.setLength(0);
     word.append(next);
@@ -910,13 +1236,16 @@ public final class CompositionSession {
       try {
         if (!editor.deleteBefore(tail.length())) {
           clearWord();
+          clearRun();
           editor.commit(value);
           return;
         }
         if (!editor.compose(next)) {
           // Editor rejected composing spans after deleting the tail: commit the transformed word.
           editor.commit(next);
+          if (replacing()) noteWord(next, raw.toString());
           clearWord();
+          offerShortcut();
           return;
         }
       } finally {
@@ -925,19 +1254,23 @@ public final class CompositionSession {
     } else if (!editor.compose(next)) {
       // Editor rejected setComposingText: fall back to replacing via commitText so Telex never
       // drops keystrokes or loses Vietnamese transformations.
+      boolean written = true;
       editor.beginBatch();
       try {
         if (!started && !prevWord.isEmpty()) {
           editor.finish();
-          if (editor.deleteBefore(prevWord.length())) editor.commit(next);
-          else editor.commit(value);
+          written = editor.deleteBefore(prevWord.length());
+          editor.commit(written ? next : value);
         } else {
           editor.commit(next);
         }
       } finally {
         editor.endBatch();
       }
+      if (!written) clearRun();
+      else if (replacing()) noteWord(next, raw.toString());
       clearWord();
+      offerShortcut();
       return;
     }
     request();
@@ -1033,6 +1366,12 @@ public final class CompositionSession {
       tell(Suggestions.NONE);
       return;
     }
+    Shortcut found = shortcut();
+    if (found != null) {
+      emoji = null;
+      tell(offering(found));
+      return;
+    }
     emoji = emojiFor(typed);
     if (swiped) {
       Set<String> others = new LinkedHashSet<>();
@@ -1067,7 +1406,13 @@ public final class CompositionSession {
       giveBack(value);
       return true;
     }
-    if (!composing() || value.isEmpty()) return false;
+    if (value.isEmpty()) return false;
+    Shortcut found = composing() ? shortcut() : pending;
+    if (found != null) {
+      choose(found, value);
+      return true;
+    }
+    if (!composing()) return false;
     if (learner != null && swiped) {
       for (SwipeWords.Word choice : choices)
         if (cased(choice.text()).equals(value)) {
@@ -1094,6 +1439,7 @@ public final class CompositionSession {
       writing = false;
     }
     clearWord();
+    clearRun();
     last = null; // A word chosen by hand stays.
     passed(value + " ");
     blocked = false;
@@ -1113,6 +1459,7 @@ public final class CompositionSession {
     predicting = false;
     last = null;
     if (learner != null) learner.count(Tally.Event.WORD);
+    clearRun();
     editor.commit(value + " ");
     passed(value + " ");
     blocked = false;
@@ -1156,6 +1503,7 @@ public final class CompositionSession {
       writing = false;
     }
     clearWord();
+    clearRun();
     last = null;
     late = null;
     passed(text);
@@ -1347,15 +1695,23 @@ public final class CompositionSession {
    * @param x where the separator was tapped
    */
   private void boundary(String separator, int x, int y) {
+    if (expand(separator)) return;
+    // While a longer shortcut may still come, the word is only a part of it: it stays as it is and teaches nothing.
+    boolean growing = growing(separator);
     boolean ends = ends(separator), space = separator.equals(" ");
-    String original = word.toString(), typedKeys = raw.toString(), correction = ends ? correction() : null;
+    String original = word.toString(), typedKeys = raw.toString(), correction = ends && !growing ? correction() : null;
     String replacement = correction == null ? original : correction;
     Finished earlier = last, finished = space ? finished(replacement, x, y) : null;
-    Back back = ends ? back(replacement) : null;
-    boolean unanswered = composing() && !swiped && ready == null && ends && !attached && !separator.isEmpty();
+    Back back = ends && !growing ? back(replacement) : null;
+    boolean unanswered =
+        composing() && !swiped && ready == null && ends && !growing && !attached && !separator.isEmpty();
     long token = generation;
     learn();
-    teach(original, original.equals(replacement) ? null : replacement);
+    if (growing) lesson = null;
+    else teach(original, original.equals(replacement) ? null : replacement);
+    boolean noted = replacing() && !endsRun(separator), open = composing();
+    if (!noted || swiped) clearRun(); // A swiped word was not typed.
+    else if (!open) startRun();
     String followed = follows;
     // A text that is sent or ends here needs no line.
     boolean line = !original.equals(replacement) && !separator.isEmpty();
@@ -1376,6 +1732,13 @@ public final class CompositionSession {
       editor.endBatch();
       writing = false;
     }
+    if (noted && !swiped) {
+      if (back != null) clearRun(); // The word before changed with this one.
+      else {
+        if (open) noteWord(replacement, telex ? typedKeys : original);
+        note(separator);
+      }
+    }
     clearWord();
     blocked = false;
     clearUndo();
@@ -1387,6 +1750,7 @@ public final class CompositionSession {
     if (!separator.isEmpty() && (Character.isDigit(separator.codePointBefore(separator.length()))
         || separator.endsWith("'") || separator.endsWith("\u2019"))) follows = null;
     if (space && !replacement.isEmpty()) predict(lastWord(before));
+    offerShortcut();
   }
 
   /**
@@ -1554,6 +1918,7 @@ public final class CompositionSession {
       editor.endBatch();
     }
     fixes.remove(fixed);
+    clearRun();
     follows = null;
     last = null;
     lesson = null;
@@ -1665,6 +2030,7 @@ public final class CompositionSession {
       before = savedBefore;
       return;
     }
+    clearRun();
     if (learner != null && correction != null) {
       lesson = new Lesson(correction, true, null, new int[0], new int[0]);
       learner.count(Tally.Event.CORRECTED);
@@ -1704,6 +2070,7 @@ public final class CompositionSession {
       }
       if (before.endsWith(gap)) before = before.substring(0, before.length() - gap.length());
       clearWord();
+      clearRun();
       follows = null;
       refused = taken;
       refusedCursor = editor.cursor();
@@ -1725,6 +2092,7 @@ public final class CompositionSession {
       else {
         editor.finish();
         clearWord();
+        offerShortcut();
       }
       return true;
     }
@@ -1732,19 +2100,23 @@ public final class CompositionSession {
       String original = undoOriginal, suffix = undoSuffix;
       List<String> words = undoWords;
       int expectedCursor = undoCursor, added = undoFixes;
+      boolean expansion = undoExpansion;
       clearUndo();
       if (stands(expectedCursor) && exchange(suffix, original)) {
+        clearRun();
         blocked = true;
         // The last entries came with this change; removing by cursor alone would drop earlier fixes further down the text.
         fixes.subList(Math.max(0, fixes.size() - added), fixes.size()).clear();
         // Who goes on deleting takes back the word too, not only its correction.
-        if (learner != null) {
+        if (learner != null && !expansion) {
           lesson = new Lesson(words);
           learner.count(Tally.Event.UNDONE);
         }
         return true;
       }
     }
+    shortenRun(); // The app deletes.
+    offerShortcut();
     return false;
   }
 
@@ -1783,6 +2155,10 @@ public final class CompositionSession {
   /** The app tells where the cursor or a selection is, and where the open word ends for it, or -1. */
   public void selectionChanged(int start, int end, int candidatesEnd) {
     if (writing) return; // Nobody has moved the cursor.
+    // As for predictions, a report may be late: only both together tell that the cursor has left.
+    if (!composing()
+        && !run.isEmpty()
+        && (start != end || runCursor >= 0 && end != runCursor && editor.cursor() != runCursor)) clearRun();
     if (start != end && !composing()) {
       // What is still asked for would take the place of the selected text.
       generation++;
@@ -1850,6 +2226,7 @@ public final class CompositionSession {
     undoWords = List.of();
     undoFixes = 0;
     undoCursor = -1;
+    undoExpansion = false;
   }
 
   /** The word right before the cursor, separated by spaces only; none after punctuation. */
