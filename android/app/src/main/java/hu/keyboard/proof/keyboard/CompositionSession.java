@@ -282,10 +282,10 @@ public final class CompositionSession {
   private final Engine engine;
   /** The open word as it stands in the text, or empty. */
   private final StringBuilder word = new StringBuilder();
-  // Vietnamese Telex: the keys as typed for this word, offered as the literal choice in the strip.
+  // Vietnamese Telex and VNI: the keys as typed for this word, offered as the literal choice in the strip.
   private final StringBuilder raw = new StringBuilder();
-  private final Telex telexKeys = new Telex();
-  // The same as plain letter keys, one for each entry of xs and ys.
+  private Telex telexKeys = new Telex();
+  // The same as plain letter keys, one for each entry of xs and ys. In VNI the keys of the marks are made up.
   private final StringBuilder keys = new StringBuilder();
   private boolean telex;
   /** Where each letter was tapped, or {@link #NO_TAP}. */
@@ -366,6 +366,8 @@ public final class CompositionSession {
   /** Whether nothing or a space stands before the run, and where the cursor stood after it, or -1. */
   private boolean runStarts;
   private int runCursor = -1;
+  /** Whether a mark was taken back in the run, so that only its keys may still be a shortcut, not its text. */
+  private boolean runTakenBack;
   /** The shortcut that the strip offers although no word is open, or null. */
   private Shortcut pending;
   /** Whether the last change wrote out a shortcut, which teaches nothing when it is taken back. */
@@ -380,13 +382,29 @@ public final class CompositionSession {
     autocorrect = value;
   }
 
-  /** Vietnamese typing: letters compose through extended Telex; suggestions come from the syllable model. */
+  /**
+   * Vietnamese typing: letters compose through extended Telex, or digits through VNI as {@link #setVietnameseMode}
+   * says; suggestions come from the syllable model.
+   */
   public void setTelex(boolean value) {
     telex = value;
   }
 
   public boolean isTelex() {
     return telex;
+  }
+
+  /** How Vietnamese marks are typed. Not to be changed while a word is open. */
+  public void setVietnameseMode(Telex.Mode mode) {
+    if (telexKeys.mode() != mode) telexKeys = new Telex(mode);
+  }
+
+  public Telex.Mode vietnameseMode() {
+    return telexKeys.mode();
+  }
+
+  private boolean vni() {
+    return telex && telexKeys.mode() == Telex.Mode.VNI;
   }
 
   /** Whether an apostrophe inside a word is one of its letters, as in English, French, and Italian. */
@@ -469,10 +487,10 @@ public final class CompositionSession {
   /**
    * The letter keys typed so far in this word, "" where a new word starts, or null when that is not
    * known or the field does not compose words. Reads only this session, never the editor, so a
-   * touch can ask for it.
+   * touch can ask for it. Also null in VNI: what would be expected after these keys are Telex keys.
    */
   public String typedKeys() {
-    if (!enabled) return null;
+    if (!enabled || vni()) return null;
     if (swiped) return "";
     if (composing()) return telex ? keys.toString() : LetterModel.keys(word.toString().replaceAll("['\u2019]", ""));
     return blocked || follows == null ? null : "";
@@ -552,14 +570,31 @@ public final class CompositionSession {
     if (correction == null) {
       if ((ready != null && known) || learner.knows(original))
         meant = telex ? keys.toString() : LetterModel.keys(original);
+    } else if (vni()) {
+      // Where the correction has other letters, only a word without marks says which key was meant by which.
+      if (VietnameseModel.fold(correction).equalsIgnoreCase(VietnameseModel.fold(original))) meant = keys.toString();
+      else if (original.contentEquals(keys)) meant = ready.fixKeys();
     } else if (telex) {
       boolean same = correction.equalsIgnoreCase(raw.toString()) || VietnameseModel.fold(correction).contentEquals(keys);
       meant = same ? keys.toString() : ready.fixKeys();
     } else meant = LetterModel.keys(correction.replace("'", ""));
     if (meant != null && meant.length() != xs.size()) meant = null;
-    lesson =
-        new Lesson(
-            correction == null ? original : correction, known || correction != null, meant, ints(xs), ints(ys));
+    int[] x = ints(xs), y = ints(ys);
+    if (meant != null && vni()) {
+      // Only the letters were tapped: the keys of the marks are made up and stay out.
+      StringBuilder tapped = new StringBuilder();
+      int n = 0;
+      for (int i = 0; i < x.length; i++)
+        if (x[i] != NO_TAP) {
+          tapped.append(meant.charAt(i));
+          x[n] = x[i];
+          y[n++] = y[i];
+        }
+      meant = tapped.toString();
+      x = Arrays.copyOf(x, n);
+      y = Arrays.copyOf(y, n);
+    }
+    lesson = new Lesson(correction == null ? original : correction, known || correction != null, meant, x, y);
   }
 
   private void learn() {
@@ -599,10 +634,11 @@ public final class CompositionSession {
     boolean letters =
         apostrophe
             || value.codePoints().allMatch(Character::isLetter)
-            || (telex && Telex.composes(value));
+            || (telex && !vni() && Telex.composes(value));
     if (swiped && (letters || startsWord(value))) {
-      if (letters && retone(value)) return;
-      String key = untoned == null ? null : toneKey;
+      if ((letters || vni()) && retone(value)) return;
+      // A letter after a tone key may show that the key began a word. A digit is never a letter of one.
+      String key = untoned == null || vni() ? null : toneKey;
       if (key != null) {
         // The tone key was no tone after all, but the first letter of this word.
         word.setLength(0);
@@ -626,7 +662,7 @@ public final class CompositionSession {
       offerShortcut();
       return;
     }
-    if (!letters) {
+    if (!letters && !marksWord(value)) {
       boundary(value, x, y);
       return;
     }
@@ -741,6 +777,7 @@ public final class CompositionSession {
   private void clearRun() {
     run.clear();
     runCursor = -1;
+    runTakenBack = false;
     if (pending != null) tell(Suggestions.NONE);
   }
 
@@ -817,8 +854,8 @@ public final class CompositionSession {
     shorten(text.length() - text.offsetByCodePoints(text.length(), -1));
   }
 
-  private Shortcut lookup(String text, String typed) {
-    String phrase = replacements.expand(text);
+  private Shortcut lookup(String text, String typed, boolean byText) {
+    String phrase = byText ? replacements.expand(text) : null;
     if (phrase != null) return new Shortcut(text, typed, text, phrase);
     phrase = replacements.expand(typed);
     return phrase == null ? null : new Shortcut(text, typed, typed, phrase);
@@ -832,12 +869,12 @@ public final class CompositionSession {
     if (!replacing() || swiped) return null;
     String open = word.toString(), typed = raw();
     if (!run.isEmpty() && runStarts) {
-      Shortcut whole = lookup(runText() + open, runKeys() + typed);
+      Shortcut whole = lookup(runText() + open, runKeys() + typed, !runTakenBack);
       if (whole != null) return whole;
     }
     if (open.isEmpty() || attached) return null;
     if (before.endsWith(".") && ENDINGS.contains(open.toLowerCase(Locale.ROOT))) return null;
-    return lookup(open, typed);
+    return lookup(open, typed, true);
   }
 
   /** Whether what was typed, with this after it, is a shortcut or the beginning of one. */
@@ -1155,8 +1192,9 @@ public final class CompositionSession {
    * "chào". Should the next key show that a new word starts with it, {@link #type} takes that back.
    */
   private boolean retone(String value) {
-    if (!telex || value.length() != 1 || "sfrxjzw".indexOf(Character.toLowerCase(value.charAt(0))) < 0) return false;
-    String from = word.toString(), to = new Telex().type(from, value);
+    String tones = vni() ? "123450" : "sfrxjzw";
+    if (!telex || value.length() != 1 || tones.indexOf(Character.toLowerCase(value.charAt(0))) < 0) return false;
+    String from = word.toString(), to = new Telex(telexKeys.mode()).type(from, value);
     Telex.Word parts = Telex.parse(to.toLowerCase(Locale.ROOT));
     if (to.equals(from + value) || to.equals(from) || !Telex.sounds(parts.base(), parts.tone(), true)) return false;
     if (untoned == null) untoned = from;
@@ -1197,9 +1235,7 @@ public final class CompositionSession {
       // when an editor drops the previous composing span. Skip tail pickup over active selections.
       boolean selected = editor.hasSelection();
       before = editor.before(128);
-      int start = before.length();
-      while (start > 0 && isWordChar(before.codePointBefore(start)))
-        start = before.offsetByCodePoints(start, -1);
+      int start = wordStart(before);
       if (!selected) {
         tail = before.substring(start);
         before = before.substring(0, start);
@@ -1208,8 +1244,7 @@ public final class CompositionSession {
       previous = contextWord(before);
       keepLast();
       if (!tail.isEmpty()) {
-        boolean whole = start > 0 || tail.length() < 128;
-        if (!whole || tail.length() > 24 || !Telex.continues(tail)) {
+        if (!takenUp(tail, start)) {
           commitNoted(value);
           offerShortcut();
           return;
@@ -1223,7 +1258,13 @@ public final class CompositionSession {
     String prevWord = word.toString();
     String next = telexKeys.type(prevWord, value);
     raw.append(value);
-    addKeys(value, x, y);
+    boolean digit = vni() && Telex.isVniKey(value);
+    if (digit && next.endsWith(value)) {
+      takeBack(next, value, tail);
+      return;
+    }
+    if (digit) keepKeys(next);
+    else addKeys(value, x, y);
     if (next.codePointCount(0, next.length()) >= 48) {
       if (started && !tail.isEmpty()) clearWord();
       else finish();
@@ -1281,6 +1322,65 @@ public final class CompositionSession {
       return;
     }
     request();
+  }
+
+  /** Where the word starts that ends this text, or its length where none does. */
+  private static int wordStart(String text) {
+    int start = text.length();
+    while (start > 0 && isWordChar(text.codePointBefore(start))) start = text.offsetByCodePoints(start, -1);
+    return start;
+  }
+
+  /** Whether a word that stands before the cursor may be gone on with: all of it was read, and it is one syllable. */
+  private static boolean takenUp(String tail, int start) {
+    return (start > 0 || tail.length() < 128) && tail.length() <= 24 && Telex.continues(tail);
+  }
+
+  /** Whether a VNI digit marks the open word, or the one before the cursor, which it then takes up again. */
+  private boolean marksWord(String value) {
+    if (!vni() || !Telex.isVniKey(value)) return false;
+    if (composing()) return telexKeys.canApply(word.toString(), value);
+    if (editor.hasSelection()) return false;
+    String there = editor.before(128);
+    int start = wordStart(there);
+    String tail = there.substring(start);
+    return takenUp(tail, start) && telexKeys.canApply(tail, value);
+  }
+
+  /**
+   * A mark that was taken back leaves its digit behind the word, which is done then as with any number: "a44" is
+   * "a4". An open word never holds a digit.
+   *
+   * @param tail what stood there of the word, if the digit took it up
+   */
+  private void takeBack(String next, String value, String tail) {
+    String typed = raw.toString();
+    if (replacing() && !tail.isEmpty()) {
+      int cursor = editor.cursor();
+      openRun(tail, cursor >= 0 ? cursor - tail.length() : -1);
+    }
+    boolean written = tail.isEmpty();
+    writing = true;
+    editor.beginBatch();
+    try {
+      written = written || editor.deleteBefore(tail.length());
+      editor.commit(written ? next : value);
+      editor.finish();
+    } finally {
+      editor.endBatch();
+      writing = false;
+    }
+    if (learner != null && !(replacing() && mayGrow(typed))) learner.count(Tally.Event.WORD);
+    if (!written) clearRun();
+    else if (replacing()) {
+      noteWord(next, typed);
+      runTakenBack = true;
+    }
+    clearWord();
+    last = null;
+    follows = null;
+    passed(written ? next : value);
+    offerShortcut();
   }
 
   /** The keys behind letters that were just typed; an accent from a long press has no tap of its own. */
@@ -1766,6 +1866,8 @@ public final class CompositionSession {
    */
   private Finished finished(String written, int x, int y) {
     if (!composing() || attached || edited || !(autocorrect || autoTone)) return null;
+    // Looking at a typed word again reads its keys as Telex.
+    if (vni() && !swiped) return null;
     if (learner != null && learner.knows(bare(written))) return null;
     if (swiped)
       return untoned != null || capital && !EnglishFixer.starts(before) || capitals
