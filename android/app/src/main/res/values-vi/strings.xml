@@ -133,7 +133,7 @@
     <string name="speech_consent_message">"Với API key của bạn, đọc chính tả gửi giọng nói và phần chữ vừa đọc tới Google. Nếu key miễn phí, Google có thể dùng chúng để cải thiện sản phẩm. Khi không có key hoặc mạng, bàn phím dùng trình nhận dạng của điện thoại, cũng có thể tải giọng nói lên. Chữ bạn gõ không bao giờ được gửi."</string>
     <string name="speech_consent_allow">"Cho phép"</string>
     <string name="speech_consent_decline">"Để sau"</string>
-    <string name="privacy_summary">"Khi gõ\nMọi thứ bạn gõ chỉ nằm trên máy này. Không tài khoản, không quảng cáo, không theo dõi.\n\nLưu trên máy\nNhững gì học được từ cách bạn gõ và lịch sử bảng nhớ tạm. Tắt mục nào là xóa sạch mục đó.\n\nInternet\nChỉ dùng cho hai việc: đọc chính tả, gửi giọng nói tới Google hoặc trình nhận dạng của điện thoại sau khi bạn đồng ý, và tải bản mới từ GitHub.\n\nCảnh báo của Android\nBàn phím nào Android cũng cảnh báo, vì bàn phím thấy được chữ bạn gõ. Đó không phải dấu hiệu của mã độc."</string>
+    <string name="privacy_summary">"Khi gõ\nMọi thứ bạn gõ chỉ nằm trên máy này. Không tài khoản, không quảng cáo, không theo dõi.\n\nLưu trên máy\nNhững gì học được từ cách bạn gõ và lịch sử bảng nhớ tạm. Tắt mục nào là xóa sạch mục đó. Phím tắt của bạn được giữ trên máy đến khi bạn xóa.\n\nInternet\nChỉ dùng cho hai việc: đọc chính tả, gửi giọng nói tới Google hoặc trình nhận dạng của điện thoại sau khi bạn đồng ý, và tải bản mới từ GitHub.\n\nCảnh báo của Android\nBàn phím nào Android cũng cảnh báo, vì bàn phím thấy được chữ bạn gõ. Đó không phải dấu hiệu của mã độc."</string>
     <string name="recognizer_setup">"Chọn trình nhận dạng giọng nói mặc định trong cài đặt nhập bằng giọng nói của Android, rồi chạm micrô lần nữa."</string>
     <string name="number_row">"Hàng phím số"</string>
     <string name="donate_title">"Ủng hộ tác giả"</string>
@@ -170,7 +170,7 @@
     <string name="update_confirm">"Xác nhận trong hộp thoại Android"</string>
     <string name="update_failed">"Hãy thử lại sau"</string>
     <string name="update_offline">"Không kết nối được GitHub"</string>
-    <string name="whats_new" formatted="false">"Đây là bản beta đa ngôn ngữ: thêm tiếng Tây Ban Nha, Pháp, Đức, Bồ Đào Nha và Ý bên cạnh tiếng Việt và tiếng Anh.\n\n• Tự sửa lỗi, thêm dấu, gợi ý từ tiếp theo, vuốt để gõ và tìm emoji cho cả bảy thứ tiếng.\n• Đây là một ứng dụng riêng. Keyboard iOS bản ổn định vẫn giữ nguyên, với cài đặt riêng.\n• Các ngôn ngữ mới vẫn còn lỗi. Hãy báo cho chúng tôi trên GitHub."</string>
+    <string name="whats_new" formatted="false">"• Thay thế văn bản mở rộng phím tắt thành cụm từ, email hoặc ký hiệu trong cả bảy ngôn ngữ gõ. Mở trong Cài đặt → Bàn phím.\n• Nhập và xuất danh sách phím tắt ngay tại đó."</string>
     <string name="whats_new_in">"Có gì mới trong %1$s"</string>
     <string name="secret_save">"Lưu"</string>
     <string name="secret_change">"Đổi"</string>

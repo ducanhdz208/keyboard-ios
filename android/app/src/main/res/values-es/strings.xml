@@ -133,7 +133,7 @@
     <string name="speech_consent_message">"Con tu clave de API, el dictado envía tu voz y el texto dictado a Google. Si la clave es gratuita, Google puede usarlos para mejorar sus productos. Sin clave o Internet, se usa el reconocimiento de voz del teléfono, que también puede enviar tu voz. Lo que escribes con el teclado no se envía."</string>
     <string name="speech_consent_allow">"Permitir"</string>
     <string name="speech_consent_decline">"Ahora no"</string>
-    <string name="privacy_summary">"Escritura\nTodo lo que escribes se queda en este teléfono. Sin cuenta, anuncios ni análisis de uso.\n\nDatos guardados en el teléfono\nEl teclado guarda lo que aprende de tu escritura y el historial del portapapeles. Al desactivar cada opción, se borran sus datos.\n\nInternet\nSe usa para dictar y para buscar actualizaciones en GitHub. Si das tu permiso, el dictado envía tu voz a Google o al servicio de reconocimiento de voz del teléfono.\n\nAviso de Android\nAndroid avisa sobre todos los teclados porque pueden ver lo que escribes. El aviso por sí solo no indica que haya software malicioso."</string>
+    <string name="privacy_summary">"Escritura\nTodo lo que escribes se queda en este teléfono. Sin cuenta, anuncios ni análisis de uso.\n\nDatos guardados en el teléfono\nEl teclado guarda lo que aprende de tu escritura y el historial del portapapeles. Al desactivar cada opción, se borran sus datos. Los atajos de texto se guardan en este teléfono hasta que los elimines.\n\nInternet\nSe usa para dictar y para buscar actualizaciones en GitHub. Si das tu permiso, el dictado envía tu voz a Google o al servicio de reconocimiento de voz del teléfono.\n\nAviso de Android\nAndroid avisa sobre todos los teclados porque pueden ver lo que escribes. El aviso por sí solo no indica que haya software malicioso."</string>
     <string name="recognizer_setup">"Elige el servicio de reconocimiento predeterminado en los ajustes de entrada por voz de Android. Luego toca de nuevo el micrófono."</string>
     <string name="number_row">"Fila de números"</string>
     <string name="donate_title">"Apoyar al desarrollador"</string>
@@ -171,8 +171,29 @@
     <string name="update_failed">"Inténtalo más tarde"</string>
     <string name="update_offline">"No hay conexión con GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new" formatted="false">"Esta es la beta multilingüe: español, francés, alemán, portugués e italiano, además de inglés y vietnamita.\n\n• Autocorrección, tildes, próximas palabras, escritura deslizando y búsqueda de emojis en los siete idiomas.\n• Es una aplicación aparte. La versión estable de Keyboard iOS sigue igual, con sus propios ajustes.\n• Los idiomas nuevos todavía cometen errores. Cuéntanoslos en GitHub."</string>
+    <string name="whats_new" formatted="false">"• La sustitución de texto funciona en los siete idiomas del teclado. Crea atajos para frases, correos o símbolos en Ajustes → Teclado.\n• Desde esa pantalla puedes importar y exportar tus atajos."</string>
     <string name="whats_new_in">"Novedades de %1$s"</string>
     <string name="secret_save">"Guardar"</string>
     <string name="secret_change">"Cambiar"</string>
+    <string name="text_replacement">"Sustitución de texto"</string>
+    <string name="replacement_add">"Añadir atajo"</string>
+    <string name="replacement_edit">"Editar atajo"</string>
+    <string name="replacement_phrase">"Frase"</string>
+    <string name="replacement_phrase_hint">"¡Ya voy!"</string>
+    <string name="replacement_shortcut">"Atajo"</string>
+    <string name="replacement_shortcut_hint">"omw, @@"</string>
+    <string name="replacement_save">"Guardar"</string>
+    <string name="replacement_delete">"Eliminar atajo"</string>
+    <string name="replacement_empty">"Escribe un atajo y pulsa Espacio para insertar una frase, un correo o un símbolo."</string>
+    <string name="replacement_invalid">"Introduce una frase y un atajo"</string>
+    <string name="replacement_space">"El atajo no puede contener espacios"</string>
+    <string name="replacement_save_failed">"No se pudo guardar el cambio"</string>
+    <string name="replacement_search">"Buscar atajos"</string>
+    <string name="replacement_more">"%1$d más. Usa la búsqueda para encontrarlos."</string>
+    <string name="replacement_import">"Importar"</string>
+    <string name="replacement_export">"Exportar"</string>
+    <string name="replacement_imported">"Atajos importados: %1$d"</string>
+    <string name="replacement_exported">"Atajos exportados: %1$d"</string>
+    <string name="replacement_import_failed">"No se pudieron leer los atajos de este archivo"</string>
+    <string name="replacement_export_failed">"No se pudieron guardar los atajos en este archivo"</string>
 </resources>

@@ -133,7 +133,7 @@
     <string name="speech_consent_message">"Com sua chave de API, o ditado envia sua voz e o texto ditado ao Google. Se a chave for gratuita, o Google pode usá-los para melhorar seus produtos. Sem chave ou internet, é usado o reconhecimento de voz do celular, que também pode enviar sua voz. O que você digita fica no celular."</string>
     <string name="speech_consent_allow">"Permitir"</string>
     <string name="speech_consent_decline">"Agora não"</string>
-    <string name="privacy_summary">"Digitação\nTudo o que você digita fica neste celular. Sem conta, anúncios ou análise de uso.\n\nDados guardados no celular\nO teclado guarda o que aprende com a sua digitação e o histórico da área de transferência. Ao desativar qualquer uma dessas funções, seus dados são apagados.\n\nInternet\nÉ usada para ditado e atualizações pelo GitHub. Com seu consentimento, o ditado envia sua voz ao Google ou ao reconhecimento de voz do celular.\n\nAviso do Android\nO Android exibe um aviso para todos os teclados, pois eles podem ver o que você digita. O aviso por si só não indica a presença de software malicioso."</string>
+    <string name="privacy_summary">"Digitação\nTudo o que você digita fica neste celular. Sem conta, anúncios ou análise de uso.\n\nDados guardados no celular\nO teclado guarda o que aprende com a sua digitação e o histórico da área de transferência. Ao desativar qualquer uma dessas funções, seus dados são apagados. Seus atalhos de texto ficam neste celular até que você os exclua.\n\nInternet\nÉ usada para ditado e atualizações pelo GitHub. Com seu consentimento, o ditado envia sua voz ao Google ou ao reconhecimento de voz do celular.\n\nAviso do Android\nO Android exibe um aviso para todos os teclados, pois eles podem ver o que você digita. O aviso por si só não indica a presença de software malicioso."</string>
     <string name="recognizer_setup">"Escolha o reconhecimento padrão nos ajustes de entrada por voz do Android. Depois, toque no microfone novamente."</string>
     <string name="number_row">"Fileira de números"</string>
     <string name="donate_title">"Apoiar o desenvolvedor"</string>
@@ -171,8 +171,29 @@
     <string name="update_failed">"Tente mais tarde"</string>
     <string name="update_offline">"Sem conexão com o GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new" formatted="false">"Esta é a versão beta multilíngue: espanhol, francês, alemão, português e italiano, além de inglês e vietnamita.\n\n• Correção automática, acentos, próximas palavras, digitação deslizando e busca de emojis nos sete idiomas.\n• É um aplicativo à parte. O Keyboard iOS estável continua como está, com ajustes próprios.\n• Os novos idiomas ainda cometem erros. Conte para nós no GitHub."</string>
+    <string name="whats_new" formatted="false">"• A substituição de texto funciona nos sete idiomas do teclado. Crie atalhos para frases, e-mails e símbolos em Ajustes → Teclado.\n• Importe e exporte atalhos na mesma tela."</string>
     <string name="whats_new_in">"Novidades da versão %1$s"</string>
     <string name="secret_save">"Salvar"</string>
     <string name="secret_change">"Alterar"</string>
+    <string name="text_replacement">"Substituição de texto"</string>
+    <string name="replacement_add">"Adicionar atalho"</string>
+    <string name="replacement_edit">"Editar atalho"</string>
+    <string name="replacement_phrase">"Frase"</string>
+    <string name="replacement_phrase_hint">"Estou a caminho!"</string>
+    <string name="replacement_shortcut">"Atalho"</string>
+    <string name="replacement_shortcut_hint">"omw, @@"</string>
+    <string name="replacement_save">"Salvar"</string>
+    <string name="replacement_delete">"Excluir atalho"</string>
+    <string name="replacement_empty">"Digite um atalho e toque em Espaço para inserir uma frase, um e-mail ou um símbolo."</string>
+    <string name="replacement_invalid">"Digite uma frase e um atalho"</string>
+    <string name="replacement_space">"O atalho não pode conter espaços"</string>
+    <string name="replacement_save_failed">"Não foi possível salvar a alteração"</string>
+    <string name="replacement_search">"Buscar atalhos"</string>
+    <string name="replacement_more">"Mais %1$d. Use a busca para encontrá-los."</string>
+    <string name="replacement_import">"Importar"</string>
+    <string name="replacement_export">"Exportar"</string>
+    <string name="replacement_imported">"Atalhos importados: %1$d"</string>
+    <string name="replacement_exported">"Atalhos exportados: %1$d"</string>
+    <string name="replacement_import_failed">"Não foi possível ler os atalhos deste arquivo"</string>
+    <string name="replacement_export_failed">"Não foi possível salvar os atalhos neste arquivo"</string>
 </resources>

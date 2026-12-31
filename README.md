@@ -109,6 +109,7 @@ No time for marks? Turn on **Settings → Keyboard → Add marks** and `hom nay 
 - Learns where your taps land and the words only you use, on the phone only
 - Next-word predictions after every space, from the two words before
 - Emoji in the strip while you type: ❤️ for `tim`, 🎂 for `sinh nhật`, 🍕 for `pizza`
+- Text replacement expands shortcuts into phrases, e-mail addresses or symbols in all seven typing languages. Add them under **Settings → Keyboard → Text replacement**. Backspace restores the shortcut after a space or punctuation. The list supports import and export.
 - A typing score that shows whether you press Backspace less with a new version
 - Clipboard history with pinning, also for passwords and one-time codes, in a file that is encrypted as a whole
 - iOS-style numpad, compact landscape layout, optional number row
@@ -152,7 +153,7 @@ For an English word that Telex would change, type the mark key twice: `didd` giv
 
 ## Install
 
-1. Download `Keyboard-iOS-1.9.0.apk`, or `Keyboard-iOS-1.9.0-beta.1.apk` for the multilingual beta, from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and open it. Android asks once whether your browser may install apps.
+1. Download `Keyboard-iOS-1.10.0.apk`, or `Keyboard-iOS-1.10.0-beta.1.apk` for the multilingual beta, from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and open it. Android asks once whether your browser may install apps.
 2. Open **Keyboard iOS**, tap the card at the top, and follow its two steps: enable the keyboard, then select it.
 
 It starts in Liquid Glass. If you prefer solid keys, choose Standard in **Settings → Keyboard → Theme &

@@ -8,6 +8,7 @@ enter it. The public release uses the network for optional dictation and to chec
 | Typing, swiping, accent choices, correction, next-word predictions, emoji suggestions and emoji search | On the device; text is committed to the app in which you are typing |
 | Settings, recent emoji, optional imported font | Private application storage |
 | Learning from your typing | Words that no dictionary has, tap positions and a typing score in numbers, in private app storage on the device; on by default, turning it off deletes them |
+| Text replacement | Your shortcuts and phrases in private app storage on the device; a file of your choice when you import or export them |
 | Clipboard history | Keeps copied text in private app storage on the device, encrypted, until you delete it; on by default, turning it off deletes it |
 | Optional dictation with your own API key | Google's Gemini API: your voice while the microphone is on, and the dictated text to correct it, after separate approval |
 | Optional dictation without a key | Installed speech-recognition provider, usually Google; audio may be uploaded after separate approval |
@@ -33,7 +34,7 @@ until you leave the field so you can correct it by voice. Typing and dictation h
 
 Swipes are read on the phone, by a model that never changes; their paths are not stored.
 
-Password fields have no suggestions, correction, emoji, microphone or clipboard list.
+Password fields have no suggestions, correction, text replacement, emoji, microphone or clipboard list.
 While the phone is locked, every field counts as one of them, as when an app shows
 a field over the lock screen to answer a call. Telex goes on there, but adds no marks by itself. Where an app asks
 keyboards not to learn, as private browsing does, words and emoji are suggested and corrected as usual, but nothing
@@ -65,6 +66,14 @@ no suggestions, in apps that ask keyboards not to learn, as private browsing doe
 emoji chosen in such a field does not become a recent one either. A
 name you type in an ordinary field can be learned. Nothing of it leaves the device.
 
+**Text replacement.** The shortcuts and phrases that you add or import are kept in a file in private, no-backup app
+storage until you delete them, clear the app's storage or uninstall. The file is not encrypted, so keep no passwords
+in it. Should the app find the file damaged, it keeps it there under another name and starts a new list. A phrase
+is written out at a space, punctuation or Return, also in e-mail and web address fields, never in password or number
+fields or while the phone is locked. The app that you type in gets it as any other text. Nothing is learned from
+it. The list leaves the phone only in a file that you export: that file lies where you saved it, which may be a cloud
+drive that you picked, and whoever can open it can read it.
+
 **Clipboard history.** It is on by default and can be turned off in settings. While
 this keyboard is the selected input method, it reads plain text from the system
 clipboard when the clipboard changes (also while the keyboard is hidden) and keeps
@@ -86,8 +95,8 @@ If the keystore cannot open the file for a moment, the file stays as it is until
 
 **Backups.** The app tells Android to leave all of its data out of backups in the cloud and out of the copy that is
 made when you set up a new phone from this one. There you start with the default settings, and without the clipboard
-list, what was learned and your API key. Clearing application storage or uninstalling removes the application's
-private files and preferences.
+list, your shortcuts, what was learned and your API key. A list of shortcuts that you exported can be imported there.
+Clearing application storage or uninstalling removes the application's private files and preferences.
 
 ## Dictation
 

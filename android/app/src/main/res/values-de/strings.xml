@@ -133,7 +133,7 @@
     <string name="speech_consent_message">"Mit deinem API-Schlüssel sendet die Diktierfunktion deine Stimme und den diktierten Text an Google. Wenn der Schlüssel kostenlos ist, darf Google beides zur Produktverbesserung nutzen. Ohne Schlüssel oder Internet verwendet die App die Spracherkennung deines Smartphones, die deine Stimme ebenfalls hochladen kann. Was du tippst, bleibt auf dem Smartphone."</string>
     <string name="speech_consent_allow">"Erlauben"</string>
     <string name="speech_consent_decline">"Jetzt nicht"</string>
-    <string name="privacy_summary">"Eingabe\nAlles, was du tippst, bleibt auf diesem Smartphone. Kein Konto, keine Werbung und keine Nutzungsanalyse.\n\nAuf dem Smartphone gespeichert\nDie Tastatur speichert, was sie beim Tippen lernt, und den Verlauf der Zwischenablage. Wenn du eine der Funktionen ausschaltest, werden ihre Daten gelöscht.\n\nInternet\nDie App nutzt das Internet zum Diktieren und für Updates von GitHub. Mit deiner Zustimmung geht deine Stimme beim Diktieren an Google oder die Spracherkennung deines Smartphones.\n\nAndroid-Warnung\nAndroid warnt bei jeder Tastatur, weil Tastaturen deine Eingaben lesen können. Die Warnung allein weist noch nicht auf Schadsoftware hin."</string>
+    <string name="privacy_summary">"Eingabe\nAlles, was du tippst, bleibt auf diesem Smartphone. Kein Konto, keine Werbung und keine Nutzungsanalyse.\n\nAuf dem Smartphone gespeichert\nDie Tastatur speichert, was sie beim Tippen lernt, und den Verlauf der Zwischenablage. Wenn du eine der Funktionen ausschaltest, werden ihre Daten gelöscht. Deine Textkürzel bleiben auf diesem Smartphone, bis du sie löschst.\n\nInternet\nDie App nutzt das Internet zum Diktieren und für Updates von GitHub. Mit deiner Zustimmung geht deine Stimme beim Diktieren an Google oder die Spracherkennung deines Smartphones.\n\nAndroid-Warnung\nAndroid warnt bei jeder Tastatur, weil Tastaturen deine Eingaben lesen können. Die Warnung allein weist noch nicht auf Schadsoftware hin."</string>
     <string name="recognizer_setup">"Wähle in den Android-Einstellungen für die Spracheingabe die Standard-Spracherkennung. Tippe danach erneut auf das Mikrofon."</string>
     <string name="number_row">"Zahlenreihe"</string>
     <string name="donate_title">"Entwickler unterstützen"</string>
@@ -171,8 +171,29 @@
     <string name="update_failed">"Versuche es später erneut"</string>
     <string name="update_offline">"Keine Verbindung zu GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new" formatted="false">"Das ist die mehrsprachige Beta: Spanisch, Französisch, Deutsch, Portugiesisch und Italienisch neben Englisch und Vietnamesisch.\n\n• Autokorrektur, Akzente, nächste Wörter, Wischen zum Schreiben und Emoji-Suche in allen sieben Sprachen.\n• Sie ist eine eigene App. Das stabile Keyboard iOS bleibt, wie es ist, mit eigenen Einstellungen.\n• Die neuen Sprachen machen noch Fehler. Bitte melde sie auf GitHub."</string>
+    <string name="whats_new" formatted="false">"• Die Textersetzung funktioniert in allen sieben Tastatursprachen. Lege Kürzel für Texte, E-Mail-Adressen und Symbole unter Einstellungen → Tastatur an.\n• Dort kannst du deine Kürzel importieren und exportieren."</string>
     <string name="whats_new_in">"Neu in %1$s"</string>
     <string name="secret_save">"Speichern"</string>
     <string name="secret_change">"Ändern"</string>
+    <string name="text_replacement">"Textersetzung"</string>
+    <string name="replacement_add">"Kürzel hinzufügen"</string>
+    <string name="replacement_edit">"Kürzel bearbeiten"</string>
+    <string name="replacement_phrase">"Text"</string>
+    <string name="replacement_phrase_hint">"Bin unterwegs!"</string>
+    <string name="replacement_shortcut">"Kürzel"</string>
+    <string name="replacement_shortcut_hint">"omw, @@"</string>
+    <string name="replacement_save">"Speichern"</string>
+    <string name="replacement_delete">"Kürzel löschen"</string>
+    <string name="replacement_empty">"Tippe ein Kürzel und ein Leerzeichen, um einen Text, eine E-Mail-Adresse oder ein Symbol einzufügen."</string>
+    <string name="replacement_invalid">"Gib einen Text und ein Kürzel ein"</string>
+    <string name="replacement_space">"Das Kürzel darf keine Leerzeichen enthalten"</string>
+    <string name="replacement_save_failed">"Die Änderung konnte nicht gespeichert werden"</string>
+    <string name="replacement_search">"Kürzel suchen"</string>
+    <string name="replacement_more">"%1$d weitere. Suche danach, um sie zu finden."</string>
+    <string name="replacement_import">"Importieren"</string>
+    <string name="replacement_export">"Exportieren"</string>
+    <string name="replacement_imported">"Importierte Kürzel: %1$d"</string>
+    <string name="replacement_exported">"Exportierte Kürzel: %1$d"</string>
+    <string name="replacement_import_failed">"Die Kürzel konnten nicht aus dieser Datei gelesen werden"</string>
+    <string name="replacement_export_failed">"Die Kürzel konnten nicht in dieser Datei gespeichert werden"</string>
 </resources>

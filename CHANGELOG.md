@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.0-beta.1 — 2027-01-01
+
+- **Text replacement.** Add your own shortcuts under **Settings → Keyboard → Text replacement**, or import and export the list. A space, punctuation or Return expands a shortcut. Backspace restores it after a space or punctuation. The shortcuts are stored on the device.
+
 ## 1.9.0-beta.1 — 2026-12-30
 
 The multilingual beta is an app of its own, **Keyboard iOS Multilingual**, next to the stable Keyboard iOS.

@@ -133,7 +133,7 @@
     <string name="speech_consent_message">"Con la tua chiave API, la dettatura invia la tua voce e il testo dettato a Google. Se la chiave è gratuita, Google può usarli per migliorare i suoi prodotti. Senza chiave o connessione, viene usato il riconoscimento vocale del telefono, che potrebbe a sua volta inviare la tua voce. Quello che digiti resta sul telefono."</string>
     <string name="speech_consent_allow">"Consenti"</string>
     <string name="speech_consent_decline">"Non ora"</string>
-    <string name="privacy_summary">"Digitazione\nTutto ciò che digiti resta su questo telefono. Nessun account, pubblicità o analisi dell’utilizzo.\n\nDati salvati sul telefono\nLa tastiera salva ciò che impara da quello che scrivi e la cronologia degli appunti. Se disattivi una funzione, i relativi dati vengono cancellati.\n\nInternet\nServe per la dettatura e per scaricare le nuove versioni da GitHub. Con il tuo consenso, la dettatura invia la tua voce a Google o al riconoscimento vocale del telefono.\n\nAvviso di Android\nAndroid mostra un avviso per ogni tastiera, perché può leggere ciò che digiti. Questo avviso, da solo, non indica la presenza di software dannoso."</string>
+    <string name="privacy_summary">"Digitazione\nTutto ciò che digiti resta su questo telefono. Nessun account, pubblicità o analisi dell’utilizzo.\n\nDati salvati sul telefono\nLa tastiera salva ciò che impara da quello che scrivi e la cronologia degli appunti. Se disattivi una funzione, i relativi dati vengono cancellati. Le abbreviazioni di testo restano su questo telefono fino a quando le elimini.\n\nInternet\nServe per la dettatura e per scaricare le nuove versioni da GitHub. Con il tuo consenso, la dettatura invia la tua voce a Google o al riconoscimento vocale del telefono.\n\nAvviso di Android\nAndroid mostra un avviso per ogni tastiera, perché può leggere ciò che digiti. Questo avviso, da solo, non indica la presenza di software dannoso."</string>
     <string name="recognizer_setup">"Scegli il riconoscimento predefinito nelle impostazioni dell’input vocale di Android. Tocca di nuovo il microfono."</string>
     <string name="number_row">"Riga dei numeri"</string>
     <string name="donate_title">"Sostieni lo sviluppatore"</string>
@@ -171,8 +171,29 @@
     <string name="update_failed">"Riprova più tardi"</string>
     <string name="update_offline">"Nessuna connessione a GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new" formatted="false">"Questa è la beta multilingue: spagnolo, francese, tedesco, portoghese e italiano, oltre a inglese e vietnamita.\n\n• Correzione automatica, accenti, parole successive, scrittura con scorrimento e ricerca di emoji in tutte e sette le lingue.\n• È un\'app a parte. La versione stabile di Keyboard iOS resta com\'è, con le sue impostazioni.\n• Le nuove lingue fanno ancora errori. Segnalaceli su GitHub."</string>
+    <string name="whats_new" formatted="false">"• La sostituzione del testo funziona in tutte e sette le lingue della tastiera. Crea abbreviazioni per frasi, indirizzi e-mail e simboli in Impostazioni → Tastiera.\n• Puoi importare ed esportare le abbreviazioni dalla stessa schermata."</string>
     <string name="whats_new_in">"Novità della versione %1$s"</string>
     <string name="secret_save">"Salva"</string>
     <string name="secret_change">"Modifica"</string>
+    <string name="text_replacement">"Sostituzione testo"</string>
+    <string name="replacement_add">"Aggiungi abbreviazione"</string>
+    <string name="replacement_edit">"Modifica abbreviazione"</string>
+    <string name="replacement_phrase">"Frase"</string>
+    <string name="replacement_phrase_hint">"Sto arrivando!"</string>
+    <string name="replacement_shortcut">"Abbreviazione"</string>
+    <string name="replacement_shortcut_hint">"omw, @@"</string>
+    <string name="replacement_save">"Salva"</string>
+    <string name="replacement_delete">"Elimina abbreviazione"</string>
+    <string name="replacement_empty">"Digita un’abbreviazione e premi Spazio per inserire una frase, un indirizzo e-mail o un simbolo."</string>
+    <string name="replacement_invalid">"Inserisci una frase e un’abbreviazione"</string>
+    <string name="replacement_space">"L’abbreviazione non può contenere spazi"</string>
+    <string name="replacement_save_failed">"Impossibile salvare la modifica"</string>
+    <string name="replacement_search">"Cerca abbreviazioni"</string>
+    <string name="replacement_more">"Altre %1$d. Usa la ricerca per trovarle."</string>
+    <string name="replacement_import">"Importa"</string>
+    <string name="replacement_export">"Esporta"</string>
+    <string name="replacement_imported">"Abbreviazioni importate: %1$d"</string>
+    <string name="replacement_exported">"Abbreviazioni esportate: %1$d"</string>
+    <string name="replacement_import_failed">"Impossibile leggere le abbreviazioni da questo file"</string>
+    <string name="replacement_export_failed">"Impossibile salvare le abbreviazioni in questo file"</string>
 </resources>

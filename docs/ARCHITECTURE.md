@@ -51,6 +51,11 @@ lexical rules and `EnglishWords` reads that language’s word table. For Vietnam
 in `VietnameseModel`, and `NextSyllables` predicts what follows the previous two words. The counts in
 `data/vietnamese/` come from `tools/extract_vietnamese_counts.py`.
 
+Text replacement: `TextReplacements` stores shortcut and phrase pairs in a private file. Changes use a single worker
+thread and notify the IME through `CHANGED_KEY`. `CompositionSession` looks up the token as written and as typed, so
+symbols, digits and shortcuts changed by Telex can all expand. A space, punctuation or Return expands the shortcut.
+Backspace restores it after a space or punctuation. Shortcut expansions are excluded from typing counts and learning.
+
 Passwords bypass corrections. While the phone is locked, `KeyboardService.locked` applies the same
 restrictions to all fields, including those shown over the lock screen: Telex goes on, and nobody is asked about the
 word. A field requesting no personalized learning can still receive corrections. `KeyboardService.forgetful` prevents

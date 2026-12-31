@@ -133,7 +133,7 @@
     <string name="speech_consent_message">"Avec votre clé API, la dictée envoie votre voix et le texte dicté à Google. Si la clé est gratuite, Google peut les utiliser pour améliorer ses produits. Sans clé ou sans Internet, la dictée utilise la reconnaissance vocale du téléphone, qui peut aussi envoyer votre voix. Votre saisie au clavier reste sur le téléphone."</string>
     <string name="speech_consent_allow">"Autoriser"</string>
     <string name="speech_consent_decline">"Pas maintenant"</string>
-    <string name="privacy_summary">"Saisie\nTout ce que vous tapez reste sur ce téléphone. Aucun compte, aucune publicité, aucune analyse d’utilisation.\n\nDonnées conservées sur le téléphone\nCe que le clavier apprend de votre saisie et l’historique du presse-papiers restent ici. Désactiver l’une de ces fonctions efface ses données.\n\nInternet\nIl sert à la dictée et aux mises à jour sur GitHub. Avec votre accord, la dictée envoie votre voix à Google ou à la reconnaissance vocale du téléphone.\n\nAvertissement d’Android\nAndroid avertit que les claviers peuvent voir ce que vous tapez. Cet avertissement s’affiche pour tous les claviers, même en l’absence de logiciel malveillant."</string>
+    <string name="privacy_summary">"Saisie\nTout ce que vous tapez reste sur ce téléphone. Aucun compte, aucune publicité, aucune analyse d’utilisation.\n\nDonnées conservées sur le téléphone\nCe que le clavier apprend de votre saisie et l’historique du presse-papiers restent ici. Désactiver l’une de ces fonctions efface ses données. Vos raccourcis de texte restent sur ce téléphone jusqu’à leur suppression.\n\nInternet\nIl sert à la dictée et aux mises à jour sur GitHub. Avec votre accord, la dictée envoie votre voix à Google ou à la reconnaissance vocale du téléphone.\n\nAvertissement d’Android\nAndroid avertit que les claviers peuvent voir ce que vous tapez. Cet avertissement s’affiche pour tous les claviers, même en l’absence de logiciel malveillant."</string>
     <string name="recognizer_setup">"Choisissez la reconnaissance vocale par défaut dans les paramètres de saisie vocale d’Android. Touchez ensuite le microphone à nouveau."</string>
     <string name="number_row">"Rangée de chiffres"</string>
     <string name="donate_title">"Soutenir le développeur"</string>
@@ -171,8 +171,29 @@
     <string name="update_failed">"Réessayez plus tard"</string>
     <string name="update_offline">"Impossible de joindre GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new" formatted="false">"Voici la bêta multilingue : espagnol, français, allemand, portugais et italien, en plus de l\'anglais et du vietnamien.\n\n• Correction automatique, accents, mots suivants, saisie par glissement et recherche d\'emojis dans les sept langues.\n• C\'est une application à part. La version stable de Keyboard iOS ne change pas et garde ses propres réglages.\n• Les nouvelles langues font encore des erreurs. Signalez-les sur GitHub."</string>
+    <string name="whats_new" formatted="false">"• Le remplacement de texte fonctionne dans les sept langues du clavier. Créez des raccourcis pour vos expressions, adresses e-mail et symboles dans Réglages → Clavier.\n• Importez et exportez vos raccourcis depuis le même écran."</string>
     <string name="whats_new_in">"Nouveautés de la version %1$s"</string>
     <string name="secret_save">"Enregistrer"</string>
     <string name="secret_change">"Modifier"</string>
+    <string name="text_replacement">"Remplacement de texte"</string>
+    <string name="replacement_add">"Ajouter un raccourci"</string>
+    <string name="replacement_edit">"Modifier le raccourci"</string>
+    <string name="replacement_phrase">"Expression"</string>
+    <string name="replacement_phrase_hint">"J’arrive !"</string>
+    <string name="replacement_shortcut">"Raccourci"</string>
+    <string name="replacement_shortcut_hint">"omw, @@"</string>
+    <string name="replacement_save">"Enregistrer"</string>
+    <string name="replacement_delete">"Supprimer le raccourci"</string>
+    <string name="replacement_empty">"Saisissez un raccourci et appuyez sur Espace pour insérer une expression, une adresse e-mail ou un symbole."</string>
+    <string name="replacement_invalid">"Saisissez une expression et un raccourci"</string>
+    <string name="replacement_space">"Le raccourci ne peut pas contenir d’espaces"</string>
+    <string name="replacement_save_failed">"Impossible d’enregistrer la modification"</string>
+    <string name="replacement_search">"Rechercher des raccourcis"</string>
+    <string name="replacement_more">"%1$d autres. Utilisez la recherche pour les retrouver."</string>
+    <string name="replacement_import">"Importer"</string>
+    <string name="replacement_export">"Exporter"</string>
+    <string name="replacement_imported">"Raccourcis importés : %1$d"</string>
+    <string name="replacement_exported">"Raccourcis exportés : %1$d"</string>
+    <string name="replacement_import_failed">"Impossible de lire les raccourcis dans ce fichier"</string>
+    <string name="replacement_export_failed">"Impossible d’enregistrer les raccourcis dans ce fichier"</string>
 </resources>
