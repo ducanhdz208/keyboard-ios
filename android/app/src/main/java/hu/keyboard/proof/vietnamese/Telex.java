@@ -6,7 +6,7 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Extended Telex for Vietnamese, applied to the word being composed.
+ * Extended Telex or VNI for Vietnamese, applied to the word being composed.
  *
  * <p>Standard Telex: aa→â, aw→ă, ee→ê, oo→ô, ow→ơ, uw→ư, dd→đ; s f r x j add the sắc, huyền,
  * hỏi, ngã and nặng tones and z removes the tone. Extended: a lone w gives ư, [ gives ơ and ] gives
@@ -14,10 +14,19 @@ import java.util.Set;
  * undoes it and types the key ("ass" → "as"). The tone sits where the classic spelling puts it
  * (hòa, thúy, khỏe), and moves as the word grows ("hòa" + n → "hoàn").
  *
+ * <p>VNI types the marks with digits: 1 to 5 are the tones in the order above and 0 removes the tone,
+ * 6 is the circumflex, 7 the horn, 8 the breve and 9 the đ. Its letters are only letters.
+ *
  * <p>Tone and shape keys act only on a plausible Vietnamese syllable, so most foreign words
  * ("first", "class") stay as typed. Holds no text beyond one flag about the previous key.
  */
 public final class Telex {
+  /** How marks are typed: with letters, or with digits after or within the word. */
+  public enum Mode {
+    TELEX,
+    VNI
+  }
+
   /** Combining tone marks; index 0 is the level tone. */
   private static final char[] TONES = {0, '́', '̀', '̉', '̃', '̣'};
 
@@ -51,6 +60,32 @@ public final class Telex {
   // The previous key turned a lone w into ư, so another w gives back a plain w.
   private boolean loneW;
 
+  private final Mode mode;
+
+  public Telex() {
+    this(Mode.TELEX);
+  }
+
+  public Telex(Mode mode) {
+    this.mode = mode;
+  }
+
+  public Mode mode() {
+    return mode;
+  }
+
+  public static boolean isVniKey(String key) {
+    return key.length() == 1 && key.charAt(0) >= '0' && key.charAt(0) <= '9';
+  }
+
+  /**
+   * Whether a VNI digit marks this word, or takes a mark off it, rather than being just a digit. Asking changes
+   * nothing, so that the caller can decide what a digit is before it types it.
+   */
+  public boolean canApply(String word, String key) {
+    return mode == Mode.VNI && !word.isEmpty() && isVniKey(key) && vniMarked(parseAll(word), key) != null;
+  }
+
   public void reset() {
     loneW = false;
   }
@@ -75,13 +110,13 @@ public final class Telex {
     boolean wasLoneW = loneW;
     loneW = false;
     if (key.length() != 1) return word + key;
+    if (mode == Mode.VNI) return typeVni(word, key);
     char k = key.charAt(0), lower = Character.toLowerCase(k);
     Parsed w = parseAll(word);
     String base = w.base();
     int tone = w.tone();
     Syllable s = Syllable.of(base);
-    // In a word of more than one syllable, such as "HàNội" and "café", every mark stays where it is.
-    boolean single = w.tones() <= 1 && !s.more();
+    boolean single = single(w, s);
 
     int toneKey = TONE_KEYS.indexOf(lower);
     if (toneKey >= 0 && s.hasNucleus() && s.plausible()) {
@@ -91,16 +126,8 @@ public final class Telex {
     if (lower == 'z' && single && tone > 0) return base;
 
     if ((lower == 'a' || lower == 'e' || lower == 'o') && s.hasNucleus() && s.plausible()) {
-      for (int i = s.end - 1; i >= s.start; i--) {
-        char c = base.charAt(i);
-        if (bare(c) != lower) continue;
-        if (mark(c) == CIRCUMFLEX) return render(replace(base, i, plain(c)) + key, tone);
-        String shaped = replace(base, i, withMark(c, CIRCUMFLEX));
-        // No word has ưô, so an o after ươ means uô: "cưới" + o → "cuối".
-        if (lower == 'o' && i > 0 && bare(base.charAt(i - 1)) == 'u')
-          shaped = replace(shaped, i - 1, plain(base.charAt(i - 1)));
-        return render(shaped, tone);
-      }
+      String shaped = circumflex(base, s, String.valueOf(lower), key);
+      if (shaped != null) return render(shaped, tone);
     }
 
     if (lower == 'w') {
@@ -108,7 +135,7 @@ public final class Telex {
       if (wasLoneW && last >= 0 && bare(base.charAt(last)) == 'u' && mark(base.charAt(last)) == HORN)
         return render(base.substring(0, last) + key, tone);
       if (s.hasNucleus() && s.plausible()) {
-        String horned = horn(base, s, key);
+        String horned = horn(base, s, key, true);
         if (horned != null) return render(horned, tone);
       }
       // Extended Telex: lone w gives ư standalone, after a consonant initial, or after gi- (giwx → giữ).
@@ -119,12 +146,9 @@ public final class Telex {
       }
     }
 
-    if (lower == 'd' && !base.isEmpty() && s.plausible()) {
-      char first = base.charAt(0);
-      if (first == 'd' || first == 'D')
-        return render((first == 'd' ? "đ" : "Đ") + base.substring(1), tone);
-      if (first == 'đ' || first == 'Đ')
-        return render((first == 'đ' ? "d" : "D") + base.substring(1) + key, tone);
+    if (lower == 'd' && s.plausible()) {
+      String struck = stroke(base, key);
+      if (struck != null) return render(struck, tone);
     }
 
     if (k == '[' || k == '{' || k == ']' || k == '}') {
@@ -139,6 +163,69 @@ public final class Telex {
       return grown(w, single, base + letter, String.valueOf(letter));
     }
     return grown(w, single, promoteUo(base + key), key);
+  }
+
+  /** In a word of more than one syllable, such as "HàNội" and "café", every mark stays where it is. */
+  private static boolean single(Parsed word, Syllable s) {
+    return word.tones() <= 1 && !s.more();
+  }
+
+  /** VNI: digits are the marks, and every letter is only a letter. */
+  private static String typeVni(String word, String key) {
+    Parsed w = parseAll(word);
+    if (!isVniKey(key))
+      return grown(w, single(w, Syllable.of(w.base())), promoteUo(w.base() + key), key);
+    String marked = vniMarked(w, key);
+    return marked != null ? marked : w.text() + key;
+  }
+
+  /** The word as a digit marks it, or with the mark it takes back; null where the digit is only a digit. */
+  private static String vniMarked(Parsed w, String key) {
+    String base = w.base();
+    int tone = w.tone(), digit = key.charAt(0) - '0';
+    Syllable s = Syllable.of(base);
+    if (digit == 0) return single(w, s) && tone > 0 ? base : null;
+    if (!s.plausible()) return null;
+    if (digit == 9) {
+      String struck = stroke(base, key);
+      return struck == null ? null : render(struck, tone);
+    }
+    if (!s.hasNucleus()) return null;
+    if (digit <= 5) return tone == digit ? base + key : render(base, digit);
+    String shaped;
+    if (digit == 6) shaped = circumflex(base, s, "aeo", key);
+    else if (digit == 7) shaped = horn(base, s, key, false);
+    else {
+      int a = bareRange(base, s.start, s.end).indexOf('a');
+      shaped = a < 0 ? null : shape(base, s.start + a, BREVE, key);
+    }
+    return shaped == null ? null : render(shaped, tone);
+  }
+
+  /**
+   * Puts the circumflex on the last of these vowels in the nucleus, or takes it off and types the key when it
+   * is there already; null without such a vowel.
+   */
+  private static String circumflex(String base, Syllable s, String vowels, String key) {
+    for (int i = s.end - 1; i >= s.start; i--) {
+      char c = base.charAt(i);
+      if (vowels.indexOf(bare(c)) < 0) continue;
+      if (mark(c) == CIRCUMFLEX) return replace(base, i, plain(c)) + key;
+      String shaped = replace(base, i, withMark(c, CIRCUMFLEX));
+      // No word has ưô, so an o after ươ means uô: "cưới" + o → "cuối".
+      if (bare(c) == 'o' && i > 0 && bare(base.charAt(i - 1)) == 'u')
+        shaped = replace(shaped, i - 1, plain(base.charAt(i - 1)));
+      return shaped;
+    }
+    return null;
+  }
+
+  /** Turns a first d into đ, or back into d with the key typed; null for any other word. */
+  private static String stroke(String base, String key) {
+    char first = base.isEmpty() ? 0 : base.charAt(0);
+    if (first == 'd' || first == 'D') return (first == 'd' ? "đ" : "Đ") + base.substring(1);
+    if (first == 'đ' || first == 'Đ') return (first == 'đ' ? "d" : "D") + base.substring(1) + key;
+    return null;
   }
 
   /** A word with one more letter. Its tone moves only within a syllable: "hòa" + n is "hoàn", but + b "hòab". */
@@ -170,10 +257,12 @@ public final class Telex {
   }
 
   /**
-   * Applies w to the nucleus: uo → uơ (or ươ when followed by a coda/offglide or already ưo),
+   * Applies w or 7 to the nucleus: uo → uơ (or ươ when followed by a coda/offglide or already ưo),
    * ua → ưa at word end, then a → ă, o → ơ, and first u → ư (luuw → lưu).
+   *
+   * @param breve whether the key makes ă too, as w does; in VNI that is 8
    */
-  private static String horn(String base, Syllable s, String key) {
+  private static String horn(String base, Syllable s, String key, boolean breve) {
     String nucleus = bareRange(base, s.start, s.end);
     int uo = nucleus.indexOf("uo");
     if (uo >= 0) {
@@ -189,7 +278,7 @@ public final class Telex {
     }
     if (nucleus.equals("ua") && s.end == base.length()) return shape(base, s.start, HORN, key);
     int a = nucleus.indexOf('a');
-    if (a >= 0) return shape(base, s.start + a, BREVE, key);
+    if (breve && a >= 0) return shape(base, s.start + a, BREVE, key);
     int o = nucleus.lastIndexOf('o');
     if (o >= 0) return shape(base, s.start + o, HORN, key);
     int u = nucleus.indexOf('u');
