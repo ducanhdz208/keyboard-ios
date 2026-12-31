@@ -3,8 +3,12 @@ package hu.keyboard.proof.vietnamese;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import hu.keyboard.proof.keyboard.CompositionSession;
 import hu.keyboard.proof.typing.KeyDecoder;
 import hu.keyboard.proof.typing.LetterModel;
 import hu.keyboard.proof.typing.Likely;
@@ -83,6 +87,12 @@ public final class TelexFixer {
   private static final double BARELY = 20;
   /** Shorter foreign words are too easily a Vietnamese word with a typo. */
   private static final int LONG_ENOUGH = 4;
+  /** What a slip that left a VNI digit without a letter to mark may at most cost in taps: a key too many is one. */
+  private static final float LOOSE_FITS = 10;
+  /** By how much the best word for it has to lead, as a natural log: else nobody can tell what was meant. */
+  private static final float CLEAR = .25f;
+  /** With fewer letters nearly any syllable is a slip away, and "mp3" would be "mỏ". */
+  private static final int LOOSE_LETTERS = 3;
   private static final int SHOWN = 6;
   private static final float WIDEST = 14;
 
@@ -162,6 +172,9 @@ public final class TelexFixer {
     Phrases.After english = foreign.after(before);
     float here = cost((1 - LoanWords.BORROWED) * (1 - phrase));
     boolean marks = hasMarks(before);
+
+    // A code that VNI put marks on, "room1" as "roóm", is no syllable and stays.
+    if (vni && !text.equals(keys) && model.find(text) < 0 && named(keys, memory)) return Fix.NONE;
 
     // Typed as meant: a syllable, a word without its marks, the user's own word, or a new one.
     boolean changed = !text.equals(keys);
@@ -257,6 +270,9 @@ public final class TelexFixer {
     if (chat != null) add(guesses, new Guess(chat, keys, cost(Teencode.share(chat)) + tapped, tapped));
     KeyDecoder decoder = new KeyDecoder(taps);
     float[] limit = {asTyped + 4};
+    // A marked word that is no syllable has a slip in its letters, so a likelier word with other marks is no reason
+    // to leave it.
+    boolean garbled = syllable < 0;
     // The least cost of a word that was refused for its other marks.
     float[] refused = {Float.POSITIVE_INFINITY};
     decoder.search(
@@ -269,8 +285,10 @@ public final class TelexFixer {
             float total = here + cost + usual.word(e);
             if (total >= limit[0] || !model.real(s)) continue;
             String path = decoder.path(length);
-            if (plain && !path.equals(VietnameseModel.fold(model.text(s)))) continue;
+            // In VNI no letter is a mark, so the keys of a word are its letters.
+            if (vni && !path.equals(VietnameseModel.fold(model.text(s)))) continue;
             if (marked && !marks(model.text(s)).equals(marks(text))) {
+              if (garbled) continue;
               String other = model.text(s);
               if (guesses.stream().noneMatch(guess -> guess.text().equals(other)))
                 refused[0] = Math.min(refused[0], total);
@@ -322,12 +340,15 @@ public final class TelexFixer {
     }
     if (!known) {
       float best = fix == null ? asTyped : guesses.get(0).cost() + SPLIT;
-      Splitter.Word two = Splitter.split(taps, Math.min(asTyped, best) - SPLIT, syllables(context[1], plain));
+      float bound = Math.min(asTyped, best) - SPLIT;
       // In VNI two words have the letters that were typed, none of them read as a mark, and marks only as typed.
+      Splitter.Word two =
+          marked
+              ? split(taps, bound, context[1], marks(text))
+              : Splitter.split(taps, bound, syllables(context[1], vni, null, null));
       if (two != null && vni) {
         String joined = two.text().replace(" ", "");
-        if (VietnameseModel.fold(joined).length() != VietnameseModel.fold(text).length()
-            || marked && !marks(joined).equals(marks(text))) two = null;
+        if (VietnameseModel.fold(joined).length() != VietnameseModel.fold(text).length()) two = null;
       }
       if (two != null) {
         if (fix != null) others.add(0, fix);
@@ -335,6 +356,130 @@ public final class TelexFixer {
       }
     }
     return new Fix(fix, meant != null && meant.length() == keys.length() ? meant : null, others, known);
+  }
+
+  /**
+   * A VNI word with a digit that marks nothing as it stands, so a letter is likely wrong: "quta1". The letters are
+   * read as tapped, and the digits say which marks the word has, no more and no fewer. Without one syllable that
+   * clearly explains both, the word stays as it is, as it does for codes and names.
+   *
+   * @param typed the word, digits included
+   * @param taps the taps of its letters
+   */
+  synchronized Fix loose(String typed, Taps taps, String before, WordMemory memory) {
+    String keys = taps.keys;
+    boolean capitals = typed.codePoints().skip(1).anyMatch(Character::isUpperCase);
+    if (keys.length() < LOOSE_LETTERS || !TelexKeys.letters(keys) || capitals) return Fix.NONE;
+    String wanted = wanted(typed);
+    // A code is a listed word with a number, "css3". A shape and a tone together are VNI, as in "php73" for "phở".
+    if (named(keys, memory) && !(shaped(typed) && toned(typed)) || memory.knows(typed)) return Fix.NONE;
+    int[] context = model.context(before);
+    usual.after(context[0], context[1]);
+    float here = cost((1 - LoanWords.BORROWED) * (1 - next.phrase(before)));
+    float tapped = taps.asTyped();
+    float asTyped =
+        Math.min(STRANGE + STRANGE_KEY * keys.length(), cost(NOVEL_SYLLABLE) + cost(letters.start(keys)))
+            + GARBLED
+            + tapped;
+    List<Guess> guesses = new ArrayList<>();
+    WordTree words = telex.words;
+    KeyDecoder decoder = new KeyDecoder(taps);
+    float limit = asTyped + 4;
+    // Letters without a vowel are more often a code than a garbled word.
+    boolean code = keys.chars().noneMatch(c -> "aeiouy".indexOf(c) >= 0);
+    // The search weighs each way of typing a word, and typing it without its marks is a rare one.
+    float bare = cost(TelexKeys.BARE);
+    decoder.search(
+        telex.tree,
+        usual,
+        limit - here + bare,
+        (found, length, cost) -> {
+          String path = decoder.path(length);
+          for (int e = words.first(found); e < words.first(found + 1); e++) {
+            int s = telex.syllable(e);
+            String word = model.text(s);
+            // A code takes one slip and no more: with two, "gpt4" would be "gõ".
+            if (!model.real(s) || !path.equals(VietnameseModel.fold(word)) || !has(word, wanted)
+                || code && !CompositionSession.oneEdit(keys, path)) continue;
+            float total = here + cost + usual.use(VietnameseModel.number(s), model.alone(s));
+            if (total < limit) add(guesses, new Guess(word, path, total, cost));
+          }
+          return limit - here + bare;
+        });
+    Guess best = guesses.isEmpty() ? null : guesses.get(0);
+    boolean clear =
+        best != null
+            // A digit that marks nothing already says that something went wrong: one slip away, being the
+            // likelier is enough.
+            && asTyped - best.cost() > (CompositionSession.oneEdit(keys, best.keys()) ? 0 : TYPO)
+            && best.taps() - tapped < LOOSE_FITS
+            && (guesses.size() < 2 || guesses.get(1).cost() - best.cost() >= CLEAR);
+    List<String> others = new ArrayList<>();
+    for (Guess guess : guesses.subList(clear ? 1 : 0, Math.min(guesses.size(), SHOWN))) others.add(guess.text());
+    // Two words run into one, when the space was missed: they share out the marks between them. All their letters
+    // and marks are there, so they may cost a little more than the nonsense that was typed.
+    float bound = clear ? best.cost() : asTyped + TYPO;
+    Splitter.Word two = named(keys, memory) ? null : split(taps, bound, context[1], wanted);
+    if (two != null) {
+      if (clear) others.add(0, best.text());
+      return new Fix(two.text(), null, others, false);
+    }
+    return new Fix(clear ? best.text() : null, null, others, false);
+  }
+
+  /** The best two VNI words for the taps that have the wanted marks between them, each mark in one of the two. */
+  private Splitter.Word split(Taps taps, float limit, int last, String wanted) {
+    if (wanted.length() > 5) return null; // More than two syllables have.
+    Set<String> shares = new HashSet<>();
+    Splitter.Word best = null;
+    for (int chosen = 0; chosen < 1 << wanted.length(); chosen++) {
+      StringBuilder first = new StringBuilder(), second = new StringBuilder();
+      for (int i = 0; i < wanted.length(); i++) ((chosen & 1 << i) != 0 ? first : second).append(wanted.charAt(i));
+      if (!shares.add(first.toString())) continue;
+      Splitter.Word two =
+          Splitter.split(
+              taps, best == null ? limit : best.cost(), syllables(last, true, first.toString(), second.toString()));
+      if (two != null) best = two;
+    }
+    return best;
+  }
+
+  /** Whether letters are a word of their own, which no mark makes Vietnamese: foreign, chat or the user's. */
+  private boolean named(String keys, WordMemory memory) {
+    return foreign.alone(keys) > 0 || Teencode.has(keys) || memory.knows(keys);
+  }
+
+  private static boolean shaped(String typed) {
+    return typed.chars().anyMatch(c -> c >= '6' && c <= '9');
+  }
+
+  private static boolean toned(String typed) {
+    return typed.chars().anyMatch(c -> c >= '1' && c <= '5');
+  }
+
+  /** The marks that a word with loose digits should have: its own and those the digits stand for. */
+  private static String wanted(String typed) {
+    StringBuilder word = new StringBuilder(typed.toLowerCase(Locale.ROOT));
+    StringBuilder wanted = new StringBuilder(marks(word.toString()));
+    for (int i = 0; i < word.length(); i++) {
+      int digit = word.charAt(i) - '1';
+      // The marks of the digits 1 to 9: the five tones, circumflex, horn, breve and đ.
+      if (digit >= 0 && digit < 9) wanted.append("\u0301\u0300\u0309\u0303\u0323\u0302\u031b\u0306đ".charAt(digit));
+    }
+    char[] sorted = wanted.toString().toCharArray();
+    Arrays.sort(sorted);
+    return new String(sorted);
+  }
+
+  /** Whether a syllable has just these marks, where one horn may stand for the two of ươ. */
+  private static boolean has(String word, String wanted) {
+    String marks = marks(word);
+    if (marks.equals(wanted)) return true;
+    int horn = wanted.indexOf('\u031b');
+    return horn >= 0
+        && wanted.lastIndexOf('\u031b') == horn
+        && VietnameseModel.fold(word).contains("uo")
+        && marks.equals(wanted.substring(0, horn) + '\u031b' + wanted.substring(horn));
   }
 
   /**
@@ -371,8 +516,9 @@ public final class TelexFixer {
    * Vietnamese syllables for two words typed as one.
    *
    * @param plain whether their keys have to be their letters, without any for the marks
+   * @param first the marks that the first one must have, and {@code second} those of the other; or null for any
    */
-  private Splitter.Words syllables(int last, boolean plain) {
+  private Splitter.Words syllables(int last, boolean plain, String first, String second) {
     WordTree words = telex.words;
     return new Splitter.Words() {
       @Override
@@ -384,7 +530,8 @@ public final class TelexFixer {
             (node, length, costs, from, to) -> {
               for (int e = words.first(node); e < words.first(node + 1); e++) {
                 int s = telex.syllable(e);
-                if (!model.real(s) || plain && !decoder.path(length).equals(VietnameseModel.fold(model.text(s))))
+                if (!model.real(s) || plain && !decoder.path(length).equals(VietnameseModel.fold(model.text(s)))
+                    || first != null && !has(model.text(s), first))
                   continue;
                 float use = usual.word(e);
                 for (int i = Math.max(2, from); i <= to; i++)
@@ -411,6 +558,7 @@ public final class TelexFixer {
                 int s = telex.syllable(e);
                 if (cost >= bound[0] || !model.real(s)) continue;
                 if (plain && !decoder.path(length).equals(VietnameseModel.fold(model.text(s)))) continue;
+                if (second != null && !has(model.text(s), second)) continue;
                 bound[0] = cost;
                 best[0] = new Splitter.Word(model.text(s), cost);
               }
