@@ -14,18 +14,23 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.UnaryOperator;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import hu.keyboard.proof.emoji.EmojiCatalog;
+import hu.keyboard.proof.typing.TextReplacements;
 import hu.keyboard.proof.ui.IosPage;
 import hu.keyboard.proof.ui.IosSheet;
 import hu.keyboard.proof.ui.IosUi;
@@ -210,7 +215,11 @@ public final class SettingsControlsTest {
   }
 
   private void click(String label) {
-    View view = text(activity.getWindow().getDecorView(), label);
+    click(activity.getWindow().getDecorView(), label);
+  }
+
+  private static void click(View root, String label) {
+    View view = text(root, label);
     assertNotNull(label, view);
     while (!view.isClickable()) view = (View) view.getParent();
     view.performClick();
@@ -326,5 +335,225 @@ public final class SettingsControlsTest {
           assertNotNull(text(row, "6 %"));
           assertNull(text(row, "5 %"));
         });
+  }
+
+  // ---- Text replacement ----
+
+  /** Changes the stored list and waits until that is done. */
+  private void store(UnaryOperator<TextReplacements> change) throws Exception {
+    CountDownLatch done = new CountDownLatch(1);
+    TextReplacements[] written = {null};
+    TextReplacements.update(
+        target,
+        change,
+        list -> {
+          written[0] = list;
+          done.countDown();
+        });
+    assertTrue(done.await(10, TimeUnit.SECONDS));
+    assertNotNull("The list is written", written[0]);
+  }
+
+  private TextReplacements stored() throws Exception {
+    return TextReplacements.load(target).get(10, TimeUnit.SECONDS);
+  }
+
+  private interface Steps {
+    void run() throws Exception;
+  }
+
+  /** Runs on the page of the shortcuts, which hold this to begin with, and puts the phone's own back afterwards. */
+  private void onShortcuts(UnaryOperator<TextReplacements> holding, Steps steps) throws Exception {
+    TextReplacements kept = stored();
+    try {
+      store(list -> holding.apply(TextReplacements.empty()));
+      main(() -> click(activity.getString(R.string.keyboard)));
+      main(() -> click(activity.getString(R.string.text_replacement)));
+      main(activity::refresh); // Ends the slide.
+      steps.run();
+    } finally {
+      main(
+          () -> {
+            if (activity.editing != null && activity.editing.sheet().isShowing())
+              activity.editing.sheet().dismissNow();
+          });
+      store(list -> kept);
+    }
+  }
+
+  private boolean shows(String wanted) {
+    boolean[] there = {false};
+    main(() -> there[0] = text(activity.getWindow().getDecorView(), wanted) != null);
+    return there[0];
+  }
+
+  private void enter(String phrase, String shortcut) {
+    main(
+        () -> {
+          activity.editing.phrase().setText(phrase);
+          activity.editing.shortcut().setText(shortcut);
+        });
+  }
+
+  private void press(int label) {
+    main(() -> click(activity.editing.sheet().getWindow().getDecorView(), activity.getString(label)));
+  }
+
+  private void openRow(String shortcut) {
+    await("the row " + shortcut, () -> shows(shortcut));
+    main(() -> click(shortcut));
+  }
+
+  @Test
+  public void aShortcutIsAddedWithItsPhrase() throws Exception {
+    onShortcuts(
+        list -> list,
+        () -> {
+          await("it says what this is for", () -> shows(activity.getString(R.string.replacement_empty)));
+          assertFalse("Nothing to export", shows(activity.getString(R.string.replacement_export)));
+          main(() -> click(activity.getString(R.string.replacement_add)));
+          enter("On my way!", "omw");
+          press(R.string.replacement_save);
+          await("it is listed", () -> shows("omw") && shows("On my way!"));
+          assertTrue(shows(activity.getString(R.string.replacement_export)));
+          assertEquals("On my way!", stored().expand("omw"));
+          await("the sheet is gone", () -> !activity.editing.sheet().isShowing());
+        });
+  }
+
+  @Test
+  public void aChangedShortcutTakesTheOldOnesPlace() throws Exception {
+    onShortcuts(
+        list -> list.put("omw", "On my way!"),
+        () -> {
+          openRow("omw");
+          main(
+              () -> {
+                assertEquals("On my way!", activity.editing.phrase().getText().toString());
+                assertEquals("omw", activity.editing.shortcut().getText().toString());
+              });
+          enter("Be right back", "brb");
+          press(R.string.replacement_save);
+          await("it is listed", () -> shows("brb") && !shows("omw"));
+          assertEquals(1, stored().size());
+          assertEquals("Be right back", stored().expand("brb"));
+        });
+  }
+
+  @Test
+  public void aShortcutIsDeleted() throws Exception {
+    onShortcuts(
+        list -> list.put("omw", "On my way!"),
+        () -> {
+          openRow("omw");
+          press(R.string.replacement_delete);
+          await("it is gone", () -> !shows("omw"));
+          assertTrue(stored().isEmpty());
+        });
+  }
+
+  @Test
+  public void whatCannotBeAShortcutStaysInTheSheet() throws Exception {
+    onShortcuts(
+        list -> list,
+        () -> {
+          main(() -> click(activity.getString(R.string.replacement_add)));
+          main(
+              () -> {
+                View sheet = activity.editing.sheet().getWindow().getDecorView();
+                TextView label = text(sheet, activity.getString(R.string.replacement_save));
+                View save = label;
+                while (!save.isClickable()) save = (View) save.getParent();
+                save.performClick();
+                assertEquals(activity.getString(R.string.replacement_invalid), label.getText().toString());
+                activity.editing.phrase().setText("On my way!");
+                activity.editing.shortcut().setText("on my");
+                save.performClick();
+                assertEquals(activity.getString(R.string.replacement_space), label.getText().toString());
+                assertTrue(activity.editing.sheet().isShowing());
+                assertEquals("on my", activity.editing.shortcut().getText().toString());
+                assertEquals("On my way!", activity.editing.phrase().getText().toString());
+              });
+          assertTrue(stored().isEmpty());
+        });
+  }
+
+  @Test
+  public void theSearchLooksThroughAllShortcuts() throws Exception {
+    onShortcuts(
+        list -> {
+          for (int i = 100; i < 205; i++) list = list.put("x" + i, "Phrase " + i);
+          return list.put("zz", "Far away");
+        },
+        () -> {
+          // A hundred rows, and how many there are besides them.
+          await("the list", () -> shows(activity.getString(R.string.replacement_more, 6)));
+          assertFalse(shows("zz"));
+          EditText[] search = {null};
+          main(
+              () -> {
+                search[0] = entry(activity.getWindow().getDecorView());
+                search[0].setText("far AWAY");
+              });
+          assertTrue("By the phrase", shows("zz"));
+          assertFalse(shows("x100"));
+          main(() -> search[0].setText("x204"));
+          assertTrue("By the shortcut", shows("Phrase 204"));
+          assertFalse(shows("zz"));
+          main(() -> assertSame("The field stays", search[0], entry(activity.getWindow().getDecorView())));
+          main(activity::refresh);
+          main(() -> assertEquals("x204", entry(activity.getWindow().getDecorView()).getText().toString()));
+          main(() -> entry(activity.getWindow().getDecorView()).setText("nowhere"));
+          assertTrue(shows(activity.getString(R.string.no_results)));
+        });
+  }
+
+  // ---- Telex and VNI ----
+
+  /** Follows a row, or goes back, and ends the slide, so that only the page that is meant is there. */
+  private void go(Runnable there) {
+    main(there);
+    main(activity::refresh);
+  }
+
+  @Test
+  public void vniIsChosenAndTelexAgain() {
+    KeyboardSettings settings = new KeyboardSettings(target);
+    String[] keys = {"languages", "language", KeyboardSettings.VI_INPUT};
+    String[] kept = new String[keys.length];
+    for (int i = 0; i < keys.length; i++) kept[i] = settings.prefs.getString(keys[i], null);
+    try {
+      settings.prefs.edit().remove(KeyboardSettings.VI_INPUT).commit();
+      settings.setLanguages(java.util.List.of("en"));
+      go(() -> click(activity.getString(R.string.languages_layout)));
+      assertFalse("Nothing about Vietnamese", shows(activity.getString(R.string.vi_input)));
+      settings.setLanguages(java.util.List.of("en", "vi"));
+      main(activity::refresh);
+      assertTrue("Telex to begin with", shows("aa"));
+      assertFalse(shows(activity.getString(R.string.vni_note)));
+      assertFalse("Looking writes nothing", settings.prefs.contains(KeyboardSettings.VI_INPUT));
+
+      go(() -> click(activity.getString(R.string.vi_input)));
+      go(() -> click("VNI"));
+      assertEquals("vni", settings.prefs.getString(KeyboardSettings.VI_INPUT, null));
+      go(activity::onBackPressed);
+      assertTrue("The guide of VNI", shows("6"));
+      assertFalse(shows("aa"));
+      assertTrue(shows(activity.getString(R.string.vni_note)));
+
+      go(() -> click(activity.getString(R.string.vi_input)));
+      go(() -> click("Telex"));
+      assertEquals("telex", settings.prefs.getString(KeyboardSettings.VI_INPUT, null));
+      go(activity::onBackPressed);
+      assertTrue(shows("aa"));
+      assertFalse(shows("6"));
+      assertFalse(shows(activity.getString(R.string.vni_note)));
+    } finally {
+      android.content.SharedPreferences.Editor edit = settings.prefs.edit();
+      for (int i = 0; i < keys.length; i++)
+        if (kept[i] == null) edit.remove(keys[i]);
+        else edit.putString(keys[i], kept[i]);
+      edit.commit();
+    }
   }
 }
