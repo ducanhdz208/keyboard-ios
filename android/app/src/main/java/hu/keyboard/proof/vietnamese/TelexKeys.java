@@ -17,7 +17,9 @@ public final class TelexKeys {
   /** One way to type a syllable, and how often it is typed that way. */
   public record Way(String keys, double share) {}
 
-  private static final double TONE_LAST = 0.80, TONE_EARLY = 0.10, SHAPES_LAST = 0.05, BARE = 0.05;
+  private static final double TONE_LAST = 0.80, TONE_EARLY = 0.10, SHAPES_LAST = 0.05;
+  /** The share of those who type a word without any of its marks. */
+  static final double BARE = 0.05;
   /**
    * With more ư than this a word is no syllable, but one that somebody stresses by holding the key. Each ư can be
    * typed in several ways, and for twenty of them all ways together are more than the memory holds.

@@ -558,6 +558,7 @@ public final class CompositionSession {
     if (learner == null || original.isEmpty()) return;
     learner.count(Tally.Event.WORD);
     if (correction != null) learner.count(Tally.Event.CORRECTED);
+    if (loose(original)) return;
     if (swiped) {
       SwipeWords.Word written = choices.get(0);
       boolean same = original.equals(cased(written.text()));
@@ -662,7 +663,7 @@ public final class CompositionSession {
       offerShortcut();
       return;
     }
-    if (!letters && !marksWord(value)) {
+    if (!letters && !marksWord(value) && !staysLoose(value)) {
       boundary(value, x, y);
       return;
     }
@@ -1258,13 +1259,14 @@ public final class CompositionSession {
     String prevWord = word.toString();
     String next = telexKeys.type(prevWord, value);
     raw.append(value);
-    boolean digit = vni() && Telex.isVniKey(value);
-    if (digit && next.endsWith(value)) {
+    boolean digit = vni() && Telex.isVniKey(value), marks = digit && telexKeys.canApply(prevWord, value);
+    if (marks && next.endsWith(value)) {
       takeBack(next, value, tail);
       return;
     }
-    if (digit) keepKeys(next);
-    else addKeys(value, x, y);
+    // A digit is no letter: it has no key, whether it marked the word or stays in it.
+    if (marks) keepKeys(next);
+    else if (!digit) addKeys(value, x, y);
     if (next.codePointCount(0, next.length()) >= 48) {
       if (started && !tail.isEmpty()) clearWord();
       else finish();
@@ -1348,8 +1350,22 @@ public final class CompositionSession {
   }
 
   /**
+   * Whether a VNI digit that marks nothing stays in the open word: one of its letters is likely wrong, "quta1", and
+   * what the digits want tells which word was meant. Only where typos are fixed.
+   */
+  private boolean staysLoose(String value) {
+    return vni() && autocorrect && composing() && !swiped && !attached && Telex.isVniKey(value) && !value.equals("0")
+        && word.codePoints().filter(Character::isLetter).limit(2).count() == 2;
+  }
+
+  /** Whether a word holds a VNI digit that marks nothing. It is not learned from. */
+  private static boolean loose(String word) {
+    return word.chars().anyMatch(Character::isDigit);
+  }
+
+  /**
    * A mark that was taken back leaves its digit behind the word, which is done then as with any number: "a44" is
-   * "a4". An open word never holds a digit.
+   * "a4".
    *
    * @param tail what stood there of the word, if the digit took it up
    */
@@ -1387,6 +1403,7 @@ public final class CompositionSession {
   private void addKeys(String value, int x, int y) {
     boolean tapped = value.length() == 1 && TelexKeys.letters(value.toLowerCase(Locale.ROOT));
     String added = Telex.keys(value);
+    if (vni()) added = added.replaceAll("[0-9]", "");
     keys.append(added);
     for (int i = 0; i < added.length(); i++) {
       xs.add(tapped ? x : NO_TAP);
@@ -1526,7 +1543,7 @@ public final class CompositionSession {
           learner.preferred(choice.text(), choice.listed());
           break;
         }
-    } else if (learner != null) {
+    } else if (learner != null && !loose(word.toString())) {
       boolean typed = value.equalsIgnoreCase(word.toString()) || value.equalsIgnoreCase(raw.toString());
       // Choosing the typed word over a correction, or the plain keys over Telex, teaches it.
       if (typed && (correction() != null || !value.equalsIgnoreCase(word.toString()))) learner.chosen(value);
@@ -2034,7 +2051,7 @@ public final class CompositionSession {
     clearUndo();
     if (learner == null) return;
     learner.count(Tally.Event.UNDONE);
-    if (!fixed.marks() && value.indexOf(' ') < 0) learner.chosen(bare(value));
+    if (!fixed.marks() && value.indexOf(' ') < 0 && !loose(value)) learner.chosen(bare(value));
   }
 
   /** Notes what became of a finished word and of the one before it, for Backspace and for the next word. */
@@ -2050,7 +2067,7 @@ public final class CompositionSession {
       // Which marks are right depends on the sentence, so taking them back teaches nothing.
       if (back != null && !back.marks()) undoWords.add(earlier.text());
       if (back != null && back.joined() || corrected && !(telex && VietnameseModel.fold(written).equalsIgnoreCase(typed)))
-        undoWords.add(typed);
+        if (!loose(typed)) undoWords.add(typed);
       undoCursor = editor.cursor();
       int end = undoCursor < 0 ? -1 : undoCursor - separator.length();
       String now = before;
@@ -2218,7 +2235,7 @@ public final class CompositionSession {
         fixes.subList(Math.max(0, fixes.size() - added), fixes.size()).clear();
         // Who goes on deleting takes back the word too, not only its correction.
         if (learner != null && !expansion) {
-          lesson = new Lesson(words);
+          lesson = words.isEmpty() ? null : new Lesson(words);
           learner.count(Tally.Event.UNDONE);
         }
         return true;
@@ -2379,7 +2396,7 @@ public final class CompositionSession {
   }
 
   /** Whether one slip lies between two words: a key too many, too few or wrong, or two the wrong way round. */
-  static boolean oneEdit(String one, String other) {
+  public static boolean oneEdit(String one, String other) {
     int[] a = one.toLowerCase(Locale.ROOT).codePoints().toArray(), b = other.toLowerCase(Locale.ROOT).codePoints().toArray();
     // What is left once the same beginning and the same end are taken off.
     int from = 0, off = 0, shorter = Math.min(a.length, b.length);

@@ -144,6 +144,29 @@ public final class VietnameseSuggestions implements AutoCloseable {
       boolean vni) {
     // Nobody typed the keys of a word with VNI marks: they are no abbreviation, learned word or English one.
     boolean marked = vni && !word.equalsIgnoreCase(keys);
+    if (marked) {
+      // Only the letters were tapped. The keys that were made up for the marks are left out.
+      String letters = VietnameseModel.fold(word).replaceAll("[0-9]", "");
+      int[] tapX = new int[letters.length()], tapY = new int[letters.length()];
+      int n = 0;
+      for (int i = 0; i < keys.length() && n < letters.length(); i++)
+        if (keys.charAt(i) == letters.charAt(n)) {
+          tapX[n] = x[i];
+          tapY[n++] = y[i];
+        }
+      if (n == letters.length()) {
+        keys = letters;
+        x = tapX;
+        y = tapY;
+      }
+      // A digit that marks nothing: only a word with just these marks may take its place.
+      if (word.chars().anyMatch(Character::isDigit)) {
+        TelexFixer.Fix loose = loaded.fixer().loose(word, targets.read(keys, x, y), before, memory);
+        List<CompositionSession.Candidate> others = new ArrayList<>();
+        near(others, loose);
+        return new CompositionSession.Result(false, List.copyOf(others), loose.word, null);
+      }
+    }
     // The list offers what Telex made of the keys.
     if (!marked && abbreviation(word, keys, raw, before, loaded.syllables()))
       return new CompositionSession.Result(
@@ -239,7 +262,7 @@ public final class VietnameseSuggestions implements AutoCloseable {
       KeyTargets targets,
       CompositionSession.Result result,
       boolean vni) {
-    if (!TelexKeys.letters(keys)) return result;
+    if (!TelexKeys.letters(keys) || vni && word.chars().anyMatch(Character::isDigit)) return result;
     boolean english = english(loaded, before);
     String fixed = result.written(word).toLowerCase(Locale.ROOT), marked = null;
     if (marks && !english && Marks.bare(word) && fixed.indexOf(' ') < 0) {

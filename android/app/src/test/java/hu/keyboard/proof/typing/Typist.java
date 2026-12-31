@@ -8,6 +8,7 @@ import java.util.Random;
 import java.util.function.Consumer;
 import hu.keyboard.proof.keyboard.CompositionSession;
 import hu.keyboard.proof.keyboard.CompositionSessionTest;
+import hu.keyboard.proof.vietnamese.Telex;
 import hu.keyboard.proof.vietnamese.VietnameseModel;
 import hu.keyboard.proof.vietnamese.VietnameseSuggestions;
 
@@ -29,6 +30,10 @@ public final class Typist {
   final WordMemory memory = new WordMemory();
   public final CompositionSession session;
   private final boolean vietnamese;
+  /** Whether the Vietnamese marks are typed as digits. */
+  private boolean vni;
+  /** The digits of the row above the letters, ten keys as wide as those of the first row of letters. */
+  private static final String DIGITS = "1234567890";
   private final NextKeys next;
   /** How widely the taps scatter, in key steps. */
   private final double wide, high;
@@ -46,6 +51,13 @@ public final class Typist {
     session.setTelex(vietnamese);
     session.setApostrophes(!vietnamese);
     session.reset(true);
+  }
+
+  /** The same typist on the VNI keyboard. */
+  Typist vni() {
+    vni = true;
+    session.setVietnameseMode(Telex.Mode.VNI);
+    return this;
   }
 
   private final class Questions implements CompositionSession.Engine {
@@ -73,7 +85,9 @@ public final class Typist {
           CorrectionManager.english(TypingData.ENGLISH_FIXER, word, before, x, y, TARGETS, memory));
     return VietnameseSuggestions.again(
         TypingData.vietnamese(), last, session.marks(), word, keys, before, x, y, TARGETS,
-        VietnameseSuggestions.suggest(TypingData.vietnamese(), word, keys, raw, before, x, y, TARGETS, memory));
+        VietnameseSuggestions.suggest(
+            TypingData.vietnamese(), word, keys, raw, before, x, y, TARGETS, memory, true, vni),
+        vni);
   }
 
   /** Lets the engine answer what it was asked last. */
@@ -130,11 +144,20 @@ public final class Typist {
   }
 
   private static char neighbour(char letter, Random random) {
+    int digit = DIGITS.indexOf(letter);
+    if (digit >= 0) return DIGITS.charAt(Math.max(0, Math.min(9, digit + (random.nextBoolean() ? 1 : -1))));
     float[] key = TypingData.middle(letter);
     return TypingData.LETTERS.charAt(nearest(key[0] + (random.nextBoolean() ? 1 : -1) * TypingData.STEP, key[1]));
   }
 
   private void tap(char key, Random random) {
+    int digit = DIGITS.indexOf(key);
+    if (digit >= 0) {
+      // Its row has a key above each of q to p, and a thumb scatters sideways there as among the letters.
+      float x = (float) (TypingData.X[digit] + random.nextGaussian() * wide * TypingData.STEP);
+      session.type(String.valueOf(DIGITS.charAt(nearest(x, TypingData.Y[0]))), Math.round(x), 0);
+      return;
+    }
     float[] middle = TypingData.middle(key);
     boolean bar = key == ' ';
     // A thumb uses the whole right half of the space bar.

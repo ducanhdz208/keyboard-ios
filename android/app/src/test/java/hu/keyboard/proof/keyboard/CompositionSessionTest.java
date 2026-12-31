@@ -2007,4 +2007,190 @@ public class CompositionSessionTest {
       assertEquals(keys.replace("a44", "a4"), f.field.text);
     }
   }
+
+  // ---- Slips in VNI ----
+
+  private static final String[][] SLIPS = {{"quta1", "quá"}, {"php73", "phở"}, {"tie6gn1", "tiếng"}};
+
+  @Test
+  public void aSlipBeforeADigitIsCorrected() {
+    for (String[] slip : SLIPS) {
+      assertEquals(slip[0], slip[1] + " ", vni(slip[0] + " "));
+      // After a word that the slip's word is likely to follow.
+      String before = slip[1].equals("phở") ? "a8n " : "to6i ";
+      assertEquals(slip[0], vni(before) + slip[1] + " ", vni(before + slip[0] + " "));
+      assertEquals(slip[0], slip[1] + ",", vni(slip[0] + ","));
+    }
+    var f = new Vni().type("quta1");
+    f.s.enter();
+    assertEquals("quá", f.field.text);
+    assertEquals("Quá ", vni("Quta1 "));
+  }
+
+  @Test
+  public void aDigitThatMarksNothingStaysInTheOpenWord() {
+    var f = new Vni().type("tie6gn1");
+    assertTrue(f.s.composing());
+    assertEquals("tiêgn1", f.field.text);
+    assertEquals("The keys on the left", "tie6gn1", f.strip.now.typed());
+    assertEquals("The correction in the middle", "tiếng", f.strip.now.correction());
+    f.s.delete();
+    assertEquals("tiêgn", f.field.text);
+    f.s.delete();
+    f.s.delete();
+    f.type("ng1 ");
+    assertEquals("tiếng ", f.field.text);
+    var g = new Vni().type("quta");
+    g.type("1");
+    assertEquals("quta1", g.field.text);
+    assertTrue(g.s.composing());
+    g.s.delete();
+    assertEquals("quta", g.field.text);
+    g.s.delete();
+    g.s.delete();
+    g.type("a1 ");
+    assertEquals("quá ", g.field.text);
+  }
+
+  /** A space that was missed: the two words share the marks out between them. */
+  @Test
+  public void twoWordsWithDigitsRunTogetherAreSplit() {
+    assertEquals("mỏi không ", vni("moi3kho6ng "));
+    assertEquals("bữa đi ", vni("bu7a4d9i "));
+  }
+
+  @Test
+  public void chosenInTheStripASlippedWordTeachesNothing() {
+    var f = new Vni().type("quta1");
+    assertTrue(f.s.pick("quta1"));
+    assertEquals("quta1 ", f.field.text);
+    f.s.done();
+    var g = new Vni().type("quta1");
+    assertTrue(g.s.pick("quá"));
+    assertEquals("quá ", g.field.text);
+    g.s.done();
+    for (Vni one : List.of(f, g)) {
+      assertEquals(List.of(), one.notes.words);
+      assertEquals(List.of(), one.notes.taps);
+    }
+  }
+
+  @Test
+  public void aCorrectedSlipTeachesNothingAndBackspaceBringsItBack() {
+    for (String[] slip : SLIPS) {
+      var f = new Vni().type(slip[0] + " ");
+      assertNull(f.s.last());
+      assertTrue(f.s.delete());
+      String composed = slip[0].equals("tie6gn1") ? "tiêgn1" : slip[0];
+      assertEquals(composed, f.field.text);
+      f.type(" ");
+      assertEquals("It stays", composed + " ", f.field.text);
+      f.s.done();
+      assertEquals(List.of(), f.notes.words);
+      assertEquals(List.of(), f.notes.taps);
+      assertFalse(f.engine.memory.knows(composed));
+      var g = new Vni().type(slip[0] + " ");
+      g.s.done();
+      assertEquals(List.of(), g.notes.words);
+      assertEquals(List.of(), g.notes.taps);
+    }
+  }
+
+  /** Codes, names and foreign words with numbers. */
+  private static final List<String> CODES =
+      List.of(
+          "covid19", "mp3", "mp4", "php8", "win10", "win11", "iphone15", "ps5", "ip15", "k9", "h2o", "b2b", "4k",
+          "a100", "vitamin b12", "test1", "class2", "room101", "Covid19", "iPhone15", "MP3", "QUTA1", "quTa1",
+          "utf8", "sha256", "gpt4", "ipv6", "xyz123", "abc123", "html5", "css3", "gta5", "h264");
+
+  /** Types a text with the taps a little off the middle of their keys, as far as they still hit them. */
+  private static void scattered(CompositionSession s, String keys, Random random) {
+    for (char key : keys.toCharArray()) {
+      int i = TypingData.LETTERS.indexOf(Character.toLowerCase(key));
+      if (i < 0) s.type(String.valueOf(key), 600, 630);
+      else
+        s.type(
+            String.valueOf(key),
+            Math.round(TypingData.X[i] + (float) Math.max(-50, Math.min(50, random.nextGaussian() * 29))),
+            Math.round(TypingData.Y[i] + (float) Math.max(-70, Math.min(70, random.nextGaussian() * 36))));
+    }
+  }
+
+  @Test
+  public void codesStayAsTypedAtASpace() {
+    Random random = new Random(1);
+    for (String before : List.of("", "tôi ", "Tôi muốn mua "))
+      for (String code : CODES)
+        for (int round = 0; round < 20; round++) {
+          var f = new Vni(before);
+          if (round == 0) f.type(code);
+          else scattered(f.s, code, random);
+          // VNI itself makes "a0" of "a100" and marks "ip15"; a space must change nothing more.
+          String there = f.field.text;
+          f.type(" ");
+          assertEquals(before + code, there + " ", f.field.text);
+        }
+  }
+
+  @Test
+  public void chatWordsLearnedWordsAndNamesStayAsTyped() {
+    var f = new Vni();
+    f.engine.memory.keep("quta");
+    f.type("quta1 ");
+    assertEquals("quta1 ", f.field.text);
+    for (String word : List.of("vcl1", "ship2", "@quta1", "a.b.quta1", "3quta1", "quta11"))
+      assertEquals(word + " ", vni(word + " "));
+  }
+
+  @Test
+  public void withoutAutoCorrectionNothingChangesLetterByLetter() {
+    for (String text : List.of("abc123", "quta1", "php73")) {
+      var f = new Vni();
+      f.s.setAutocorrect(false);
+      for (int i = 0; i < text.length(); i++) {
+        f.type(text.substring(i, i + 1));
+        assertEquals(text.substring(0, i + 1), f.field.text);
+      }
+      f.type(" ");
+      assertEquals(text + " ", f.field.text);
+    }
+  }
+
+  @Test
+  public void anAnswerThatComesLateStillCorrectsASlip() {
+    Editor e = new Editor();
+    Pending engine = new Pending();
+    var s = new CompositionSession(e, engine);
+    s.setTelex(true);
+    s.setVietnameseMode(Telex.Mode.VNI);
+    s.reset(true);
+    tap(s, "quta1 ");
+    assertEquals("quta1 ", e.text);
+    // The last question is about the next word, the one before it about "quta1", and the one before that about "quta".
+    engine.callbacks
+        .get(engine.callbacks.size() - 3)
+        .accept(new CompositionSession.Result(false, List.of(), "quá", null));
+    assertEquals("quta1 ", e.text);
+    engine.callbacks
+        .get(engine.callbacks.size() - 2)
+        .accept(new CompositionSession.Result(false, List.of(), "quá", null));
+    assertEquals("quá ", e.text);
+  }
+
+  @Test
+  public void aShortcutWithADigitThatMarksNothingStillExpands() {
+    TextReplacements list = shortcuts().put("quta1", "a phrase");
+    for (String shortcut : List.of("sdt1", "quta1")) {
+      var f = new Vni();
+      f.s.setReplacements(list);
+      f.s.setReplacementsAllowed(true);
+      f.type(shortcut);
+      assertTrue(f.s.composing());
+      assertEquals(list.expand(shortcut), f.strip.now.correction());
+      f.type(" ");
+      assertEquals(list.expand(shortcut) + " ", f.field.text);
+      assertTrue(f.s.delete());
+      assertEquals(shortcut, f.field.text);
+    }
+  }
 }
