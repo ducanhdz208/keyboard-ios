@@ -26,6 +26,7 @@ public final class IosSheet extends Dialog {
   private final LinearLayout actions;
   private final ColorDrawable dim = new ColorDrawable(Color.BLACK);
   private boolean closing;
+  private boolean keepContentClear;
 
   public IosSheet(IosUi ui, String title, String closeLabel) {
     super(ui.activity, android.R.style.Theme_Translucent_NoTitleBar);
@@ -37,6 +38,8 @@ public final class IosSheet extends Dialog {
     window.setWindowAnimations(0);
     window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
     window.setNavigationBarContrastEnforced(false);
+    // A field is not panned into view; the insets make room for the soft keyboard.
+    window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
     dim.setAlpha(0);
 
     Puller root = new Puller();
@@ -93,12 +96,22 @@ public final class IosSheet extends Dialog {
         (v, insets) -> {
           Insets bars =
               insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+          // The soft keyboard covers the navigation bar, and its inset includes that bar.
+          int keyboard = insets.getInsets(WindowInsets.Type.ime()).bottom;
           int side = Math.max(ui.dp(8), (root.getResources().getDisplayMetrics().widthPixels - ui.dp(440)) / 2);
-          cp.setMargins(side, bars.top + ui.dp(8), side, ui.dp(8));
-          int foot = Math.max(ui.dp(20), bars.bottom + ui.dp(8));
+          cp.setMargins(side, bars.top + ui.dp(8), side, keyboard + ui.dp(8));
+          int foot = Math.max(ui.dp(20), (keyboard > 0 ? 0 : bars.bottom) + ui.dp(8));
           actions.setPadding(ui.dp(20), 0, ui.dp(20), foot);
-          content.setPadding(
-              ui.dp(20), ui.dp(70), ui.dp(20), foot + ui.dp(8 + 62 * actions.getChildCount()));
+          // Little is left of a phone that is held sideways: there the actions make way for the fields.
+          boolean cramped =
+              keyboard > 0 && root.getHeight() > 0 && root.getHeight() - keyboard - bars.top < ui.dp(360);
+          actions.setVisibility(cramped ? View.GONE : View.VISIBLE);
+          int under = foot + ui.dp(8 + 62 * (cramped ? 0 : actions.getChildCount()));
+          FrameLayout.LayoutParams area = (FrameLayout.LayoutParams) scroll.getLayoutParams();
+          boolean reserveActions = keepContentClear || keyboard > 0;
+          area.topMargin = keepContentClear ? ui.dp(60) : 0;
+          area.bottomMargin = reserveActions ? (keepContentClear && cramped ? ui.dp(8) : under) : 0;
+          content.setPadding(ui.dp(20), ui.dp(keepContentClear ? 10 : 70), ui.dp(20), reserveActions ? 0 : under);
           card.requestLayout();
           return insets;
         });
@@ -116,10 +129,18 @@ public final class IosSheet extends Dialog {
   }
 
   /**
-   * Adds a glass button floating at the bottom of the sheet. Once its action is done, it tells the message that
-   * takes the label's place for a moment, so the result shows where the finger is.
+   * For a sheet with text fields: what it holds scrolls between the close button and the actions instead of under
+   * them, where they would hide a field or its name on a low screen or above the soft keyboard. Call before showing.
    */
-  public void action(int label, boolean prominent, Consumer<IntConsumer> action) {
+  public void keepContentClear() {
+    keepContentClear = true;
+  }
+
+  /**
+   * Adds a glass button floating at the bottom of the sheet. Once its action is done, it tells the message that
+   * takes the label's place for a moment, so the result shows where the finger is. Returns the button.
+   */
+  public View action(int label, boolean prominent, Consumer<IntConsumer> action) {
     int tint = prominent ? (ui.accent & 0xffffff) | 0xeb000000 : ui.dark ? 0x80404044 : 0xccffffff;
     LiquidGlass.Button button = new LiquidGlass.Button(ui, backdrop, tint);
     TextView text =
@@ -141,6 +162,9 @@ public final class IosSheet extends Dialog {
                 button.setEnabled(true);
                 text.setText(message);
                 text.announceForAccessibility(text.getText());
+                // The soft keyboard can leave no room for the button.
+                if (actions.getVisibility() != View.VISIBLE)
+                  Toast.makeText(ui.activity, message, Toast.LENGTH_LONG).show();
                 text.removeCallbacks(restore);
                 text.postDelayed(restore, 2200);
               });
@@ -148,6 +172,12 @@ public final class IosSheet extends Dialog {
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, ui.dp(50));
     lp.topMargin = ui.dp(12);
     actions.addView(button, lp);
+    return button;
+  }
+
+  /** Whether it is on its way out, or gone. */
+  public boolean isClosing() {
+    return closing || !isShowing();
   }
 
   private float travel() {

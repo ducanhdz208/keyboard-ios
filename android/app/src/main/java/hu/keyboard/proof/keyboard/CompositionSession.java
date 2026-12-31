@@ -9,6 +9,7 @@ import hu.keyboard.proof.swipe.SwipeWords;
 import hu.keyboard.proof.typing.EnglishFixer;
 import hu.keyboard.proof.typing.LetterModel;
 import hu.keyboard.proof.typing.Tally;
+import hu.keyboard.proof.typing.TextReplacements;
 import hu.keyboard.proof.vietnamese.Telex;
 import hu.keyboard.proof.vietnamese.TelexKeys;
 import hu.keyboard.proof.vietnamese.VietnameseModel;
@@ -237,6 +238,17 @@ public final class CompositionSession {
   private record Late(long token, String typed, String raw, String separator, int cursor, Finished last) {}
 
   /**
+   * A shortcut at the cursor.
+   *
+   * @param text what stands there for it, and {@code keys} what was typed for that
+   * @param literal the one of the two that is the shortcut, which Backspace brings back
+   */
+  private record Shortcut(String text, String keys, String literal, String phrase) {}
+
+  /** A part of what was typed, as it stands and as it was typed. */
+  private record Piece(String text, String keys) {}
+
+  /**
    * What the suggestion strip shows; {@code correction} is applied at the next word boundary.
    *
    * @param emoji what the word stands for, or null
@@ -269,10 +281,10 @@ public final class CompositionSession {
   private final Engine engine;
   /** The open word as it stands in the text, or empty. */
   private final StringBuilder word = new StringBuilder();
-  // Vietnamese Telex: the keys as typed for this word, offered as the literal choice in the strip.
+  // Vietnamese Telex and VNI: the keys as typed for this word, offered as the literal choice in the strip.
   private final StringBuilder raw = new StringBuilder();
-  private final Telex telexKeys = new Telex();
-  // The same as plain letter keys, one for each entry of xs and ys.
+  private Telex telexKeys = new Telex();
+  // The same as plain letter keys, one for each entry of xs and ys. In VNI the keys of the marks are made up.
   private final StringBuilder keys = new StringBuilder();
   private boolean telex;
   /** Where each letter was tapped, or {@link #NO_TAP}. */
@@ -340,6 +352,25 @@ public final class CompositionSession {
   /** The swiped word that was just taken back, and where the cursor stood then. */
   private String refused = "";
   private int refusedCursor;
+  /** The user's shortcuts, and whether they may be used in this field. */
+  private TextReplacements replacements = TextReplacements.empty();
+  private boolean replacementsAllowed;
+  /** The same shortcuts in small letters, to tell whether something may still grow into one. */
+  private final TreeSet<String> shortcuts = new TreeSet<>();
+  /**
+   * What was typed here since the last space, without the open word. Kept only while shortcuts are looked for, so
+   * that text which stood there before is never taken for one.
+   */
+  private final List<Piece> run = new ArrayList<>();
+  /** Whether nothing or a space stands before the run, and where the cursor stood after it, or -1. */
+  private boolean runStarts;
+  private int runCursor = -1;
+  /** Whether a mark was taken back in the run, so that only its keys may still be a shortcut, not its text. */
+  private boolean runTakenBack;
+  /** The shortcut that the strip offers although no word is open, or null. */
+  private Shortcut pending;
+  /** Whether the last change wrote out a shortcut, which teaches nothing when it is taken back. */
+  private boolean undoExpansion;
 
   public CompositionSession(Editor editor, Engine engine) {
     this.editor = editor;
@@ -350,13 +381,29 @@ public final class CompositionSession {
     autocorrect = value;
   }
 
-  /** Vietnamese typing: letters compose through extended Telex; suggestions come from the syllable model. */
+  /**
+   * Vietnamese typing: letters compose through extended Telex, or digits through VNI as {@link #setVietnameseMode}
+   * says; suggestions come from the syllable model.
+   */
   public void setTelex(boolean value) {
     telex = value;
   }
 
   public boolean isTelex() {
     return telex;
+  }
+
+  /** How Vietnamese marks are typed. Not to be changed while a word is open. */
+  public void setVietnameseMode(Telex.Mode mode) {
+    if (telexKeys.mode() != mode) telexKeys = new Telex(mode);
+  }
+
+  public Telex.Mode vietnameseMode() {
+    return telexKeys.mode();
+  }
+
+  private boolean vni() {
+    return telex && telexKeys.mode() == Telex.Mode.VNI;
   }
 
   /** Whether an apostrophe inside a word is one of its letters, as in English. */
@@ -389,6 +436,7 @@ public final class CompositionSession {
   }
 
   private void tell(Suggestions value) {
+    pending = null;
     told = value;
     listener.suggestions(value);
   }
@@ -421,6 +469,7 @@ public final class CompositionSession {
     unswipe();
     refused = "";
     emoji = null;
+    clearRun();
     clearUndo();
     tell(Suggestions.NONE);
   }
@@ -433,10 +482,10 @@ public final class CompositionSession {
   /**
    * The letter keys typed so far in this word, "" where a new word starts, or null when that is not
    * known or the field does not compose words. Reads only this session, never the editor, so a
-   * touch can ask for it.
+   * touch can ask for it. Also null in VNI: what would be expected after these keys are Telex keys.
    */
   public String typedKeys() {
-    if (!enabled) return null;
+    if (!enabled || vni()) return null;
     if (swiped) return "";
     if (composing()) return telex ? keys.toString() : LetterModel.keys(word.toString().replaceAll("['\u2019]", ""));
     return blocked || follows == null ? null : "";
@@ -489,6 +538,11 @@ public final class CompositionSession {
 
   /** Return or Send: the open word is corrected as a space would, then the text is done. */
   public void enter() {
+    if (expand("")) {
+      // Nothing is left to finish, and a field that keeps its text may still take the phrase back.
+      follows = null;
+      return;
+    }
     if (composing() && (correction() != null || back(word.toString()) != null)) boundary("");
     done();
   }
@@ -499,6 +553,7 @@ public final class CompositionSession {
     if (learner == null || original.isEmpty()) return;
     learner.count(Tally.Event.WORD);
     if (correction != null) learner.count(Tally.Event.CORRECTED);
+    if (loose(original)) return;
     if (swiped) {
       SwipeWords.Word written = choices.get(0);
       boolean same = original.equals(cased(written.text()));
@@ -511,14 +566,31 @@ public final class CompositionSession {
     if (correction == null) {
       if ((ready != null && known) || learner.knows(original))
         meant = telex ? keys.toString() : LetterModel.keys(original);
+    } else if (vni()) {
+      // Where the correction has other letters, only a word without marks says which key was meant by which.
+      if (VietnameseModel.fold(correction).equalsIgnoreCase(VietnameseModel.fold(original))) meant = keys.toString();
+      else if (original.contentEquals(keys)) meant = ready.fixKeys();
     } else if (telex) {
       boolean same = correction.equalsIgnoreCase(raw.toString()) || VietnameseModel.fold(correction).contentEquals(keys);
       meant = same ? keys.toString() : ready.fixKeys();
     } else meant = LetterModel.keys(correction.replace("'", ""));
     if (meant != null && meant.length() != xs.size()) meant = null;
-    lesson =
-        new Lesson(
-            correction == null ? original : correction, known || correction != null, meant, ints(xs), ints(ys));
+    int[] x = ints(xs), y = ints(ys);
+    if (meant != null && vni()) {
+      // Only the letters were tapped: the keys of the marks are made up and stay out.
+      StringBuilder tapped = new StringBuilder();
+      int n = 0;
+      for (int i = 0; i < x.length; i++)
+        if (x[i] != NO_TAP) {
+          tapped.append(meant.charAt(i));
+          x[n] = x[i];
+          y[n++] = y[i];
+        }
+      meant = tapped.toString();
+      x = Arrays.copyOf(x, n);
+      y = Arrays.copyOf(y, n);
+    }
+    lesson = new Lesson(correction == null ? original : correction, known || correction != null, meant, x, y);
   }
 
   private void learn() {
@@ -558,10 +630,11 @@ public final class CompositionSession {
     boolean letters =
         apostrophe
             || value.codePoints().allMatch(Character::isLetter)
-            || (telex && Telex.composes(value));
+            || (telex && !vni() && Telex.composes(value));
     if (swiped && (letters || startsWord(value))) {
-      if (letters && retone(value)) return;
-      String key = untoned == null ? null : toneKey;
+      if ((letters || vni()) && retone(value)) return;
+      // A letter after a tone key may show that the key began a word. A digit is never a letter of one.
+      String key = untoned == null || vni() ? null : toneKey;
       if (key != null) {
         // The tone key was no tone after all, but the first letter of this word.
         word.setLength(0);
@@ -576,12 +649,16 @@ public final class CompositionSession {
         boundary(value);
         return;
       }
+      clearUndo();
+      if (!letters && expand(value)) return;
       if (letters || plainLetters > 0 && isApostrophe(value)) plainLetters++;
+      else if (growing(value)) plainLetters = 0;
       else endPlainWord();
-      editor.commit(value);
+      commitNoted(value);
+      offerShortcut();
       return;
     }
-    if (!letters) {
+    if (!letters && !marksWord(value) && !staysLoose(value)) {
       boundary(value, x, y);
       return;
     }
@@ -601,12 +678,13 @@ public final class CompositionSession {
       keepLast();
     }
     if (blocked || word.length() + value.length() > LONGEST) {
-      typeAsIs(value);
+      typeAsIs(value, word.toString());
       return;
     }
     if (!composing()) {
       int cur = editor.cursor();
       composeStart = cur >= 0 ? cur : -1;
+      openRun("", composeStart);
     }
     word.append(value);
     value
@@ -617,17 +695,290 @@ public final class CompositionSession {
               ys.add(apostrophe ? NO_TAP : y);
             });
     if (editor.compose(word.toString())) request();
-    else typeAsIs(value);
+    else typeAsIs(value, word.substring(0, word.length() - value.length()));
   }
 
-  /** Writes a letter without composing. The word that it belongs to is left alone from here on. */
-  private void typeAsIs(String value) {
+  /**
+   * Writes a letter without composing. The word that it belongs to is left alone from here on.
+   *
+   * @param open what stands in the field for the open word, or ""
+   */
+  private void typeAsIs(String value, String open) {
     if (composing()) {
+      if (replacing() && !open.isEmpty()) noteWord(open, open);
       editor.finish();
       clearWord();
     }
     blocked = true;
+    commitNoted(value);
+    offerShortcut();
+  }
+
+  // ---- Text replacement ----
+
+  public void setReplacements(TextReplacements value) {
+    if (value.isEmpty() && replacements.isEmpty()) return;
+    replacements = value;
+    shortcuts.clear();
+    for (TextReplacements.Entry entry : value.entries()) shortcuts.add(shortcutKey(entry.shortcut()));
+    lookAgain();
+  }
+
+  /** Not in passwords and number fields, over the lock screen or in the emoji search. */
+  public void setReplacementsAllowed(boolean value) {
+    if (value == replacementsAllowed) return;
+    replacementsAllowed = value;
+    lookAgain();
+  }
+
+  /** The strip may have to offer something else now. */
+  private void lookAgain() {
+    if (!replacing()) clearRun();
+    if (composing()) publish();
+    else offerShortcut();
+  }
+
+  /** Whether shortcuts are looked for. Where they are not, the field is asked nothing for them. */
+  private boolean replacing() {
+    return replacementsAllowed && !replacements.isEmpty();
+  }
+
+  private static String shortcutKey(String text) {
+    return Normalizer.normalize(text, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
+  }
+
+  private boolean mayGrow(String start) {
+    String key = shortcutKey(start), next = shortcuts.ceiling(key);
+    return next != null && next.startsWith(key);
+  }
+
+  /** Whether nothing that follows this belongs to what came before it: a space, a new line or Return. */
+  private static boolean endsRun(String separator) {
+    return separator.isEmpty()
+        || separator.codePoints().anyMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c));
+  }
+
+  private static boolean startsToken(String before) {
+    return before.isEmpty() || endsRun(before.substring(before.length() - 1));
+  }
+
+  private String runText() {
+    return run.stream().map(Piece::text).collect(java.util.stream.Collectors.joining());
+  }
+
+  private String runKeys() {
+    return run.stream().map(Piece::keys).collect(java.util.stream.Collectors.joining());
+  }
+
+  private void clearRun() {
+    run.clear();
+    runCursor = -1;
+    runTakenBack = false;
+    if (pending != null) tell(Suggestions.NONE);
+  }
+
+  /** Whether the cursor still stands right after the run. */
+  private boolean atRun() {
+    return runCursor >= 0 ? editor.cursor() == runCursor : editor.follows(runText());
+  }
+
+  /** Something that is no open word is about to be written. */
+  private void startRun() {
+    if (!run.isEmpty() && !atRun()) clearRun();
+    if (run.isEmpty()) runStarts = startsToken(editor.before(1));
+  }
+
+  /** It has been written. */
+  private void note(String value) {
+    if (endsRun(value)) {
+      clearRun();
+      return;
+    }
+    run.add(new Piece(value, value));
+    runCursor = editor.cursor();
+  }
+
+  private void commitNoted(String value) {
+    boolean noted = replacing() && !endsRun(value);
+    if (noted) startRun();
+    else clearRun();
     editor.commit(value);
+    if (noted) note(value);
+  }
+
+  /** The open word, which starts after {@link #before}, stays in the field. */
+  private void noteWord(String written, String typed) {
+    if (run.isEmpty()) runStarts = startsToken(before);
+    run.add(new Piece(written, typed));
+    runCursor = editor.cursor();
+  }
+
+  /**
+   * A word opens. The run goes on only if the word is right behind it.
+   *
+   * @param tail the end of what stood there that the word takes up again
+   */
+  private void openRun(String tail, int cursor) {
+    if (run.isEmpty()) return;
+    shorten(tail.length());
+    if (!before.endsWith(runText()) || cursor >= 0 && runCursor >= 0 && cursor != runCursor) clearRun();
+  }
+
+  /** Takes so much off the end of the run. What is left of a part counts as typed as it stands. */
+  private void shorten(int length) {
+    while (length > 0 && !run.isEmpty()) {
+      Piece end = run.remove(run.size() - 1);
+      int taken = Math.min(length, end.text().length());
+      String left = end.text().substring(0, end.text().length() - taken);
+      if (!left.isEmpty()) run.add(new Piece(left, left));
+      if (runCursor >= 0) runCursor -= taken;
+      length -= taken;
+    }
+    if (run.isEmpty()) clearRun();
+  }
+
+  private void shortenRun() {
+    if (run.isEmpty()) return;
+    String text = runText();
+    shorten(text.length() - text.offsetByCodePoints(text.length(), -1));
+  }
+
+  private Shortcut lookup(String text, String typed, boolean byText) {
+    String phrase = byText ? replacements.expand(text) : null;
+    if (phrase != null) return new Shortcut(text, typed, text, phrase);
+    phrase = replacements.expand(typed);
+    return phrase == null ? null : new Shortcut(text, typed, typed, phrase);
+  }
+
+  /**
+   * The shortcut at the cursor: all that was typed since the last space, or else the open word alone, unless that is
+   * only a part of something such as "@name" or "example.com". Null if there is none.
+   */
+  private Shortcut shortcut() {
+    if (!replacing() || swiped) return null;
+    String open = word.toString(), typed = raw();
+    if (!run.isEmpty() && runStarts) {
+      Shortcut whole = lookup(runText() + open, runKeys() + typed, !runTakenBack);
+      if (whole != null) return whole;
+    }
+    if (open.isEmpty() || attached) return null;
+    if (before.endsWith(".") && ENDINGS.contains(open.toLowerCase(Locale.ROOT))) return null;
+    return lookup(open, typed, true);
+  }
+
+  /** Whether what was typed, with this after it, is a shortcut or the beginning of one. */
+  private boolean growing(String separator) {
+    if (!replacing() || swiped || endsRun(separator)) return false;
+    String open = word.toString(), typed = raw();
+    if (!run.isEmpty() && runStarts
+        && (mayGrow(runText() + open + separator) || mayGrow(runKeys() + typed + separator))) return true;
+    return !open.isEmpty() && !attached && (mayGrow(open + separator) || mayGrow(typed + separator));
+  }
+
+  /** What the strip shows for a shortcut: it as typed, the phrase, and the word that Telex made of it. */
+  private static Suggestions offering(Shortcut found) {
+    List<String> others = found.text().equals(found.keys()) ? List.of() : List.of(found.text());
+    return new Suggestions(found.keys(), found.phrase(), others);
+  }
+
+  /** While no word is open, offers the phrase for what was typed since the last space. */
+  private void offerShortcut() {
+    if (composing()) return;
+    Shortcut found = shortcut();
+    if (found == null) {
+      if (pending != null) tell(Suggestions.NONE);
+      return;
+    }
+    emoji = null;
+    tell(offering(found));
+    pending = found;
+  }
+
+  /**
+   * Writes out the shortcut at the cursor, if this separator ends it. It teaches and counts nothing, and Backspace
+   * right after brings the shortcut back.
+   *
+   * @param separator what was typed after it, or "" for Return
+   * @return whether that was done, together with the separator
+   */
+  private boolean expand(String separator) {
+    if (!replacing() || !ends(separator) || growing(separator)) return false;
+    Shortcut found = shortcut();
+    boolean open = composing();
+    if (found == null || !open && (!atRun() || editor.hasSelection())) return false;
+    String written = found.phrase() + separator;
+    // The open word alone is simply written over; anything before it has to be taken away.
+    boolean over = open && found.text().equals(word.toString());
+    if (!over && open && !editor.before(found.text().length()).equals(found.text())) return false;
+    boolean done = true;
+    writing = true;
+    editor.beginBatch();
+    try {
+      if (over) {
+        editor.commit(written);
+        editor.finish();
+      } else {
+        if (open) editor.finish();
+        done = exchange(found.text(), written);
+      }
+    } finally {
+      editor.endBatch();
+      writing = false;
+    }
+    if (!done) {
+      if (open) clearWord();
+      return false;
+    }
+    replaced(written);
+    undoOriginal = found.literal();
+    undoSuffix = written;
+    undoCursor = editor.cursor();
+    undoExpansion = true;
+    boolean space = separator.equals(" ");
+    follow(space ? lastWord(before) : "");
+    if (space) predict(lastWord(before));
+    return true;
+  }
+
+  /** The user chose in the strip between a shortcut, its phrase and the word. None of that teaches anything. */
+  private void choose(Shortcut found, String value) {
+    boolean open = composing();
+    if (!open && (!atRun() || editor.hasSelection())) {
+      clearRun();
+      return;
+    }
+    String written = value + " ";
+    writing = true;
+    editor.beginBatch();
+    try {
+      if (open && found.text().equals(word.toString())) {
+        editor.commit(written);
+        editor.finish();
+      } else {
+        if (open) editor.finish();
+        if (!exchange(found.text(), written)) editor.commit(" ");
+      }
+    } finally {
+      editor.endBatch();
+      writing = false;
+    }
+    replaced(written);
+    follow(lastWord(value));
+    predict(lastWord(value));
+  }
+
+  /** A shortcut is done with: nothing of it is left to finish, correct or take back. */
+  private void replaced(String written) {
+    clearWord();
+    clearRun();
+    clearUndo();
+    lesson = null;
+    late = null;
+    last = null;
+    blocked = false;
+    plainLetters = 0;
+    before = "";
+    passed(editor.before(128));
   }
 
   // ---- Swipes ----
@@ -638,6 +989,7 @@ public final class CompositionSession {
    */
   public Finished beforeSwipeWord() {
     if (swiped) return finished(word.toString(), NO_TAP, NO_TAP);
+    if (shortcut() != null) return null;
     if (!composing()) return last;
     String written = written();
     Finished done = finished(written, NO_TAP, NO_TAP);
@@ -649,6 +1001,11 @@ public final class CompositionSession {
   /** The text that a word swiped now would follow; an open word counts as in {@link #beforeSwipeWord}. */
   public String beforeSwipe() {
     if (swiped) return before();
+    Shortcut found = shortcut();
+    if (found != null) {
+      String there = composing() ? before + word : editor.before(128);
+      if (there.endsWith(found.text())) return without(there, found.text()) + found.phrase() + " ";
+    }
     if (composing()) {
       String written = written();
       Back back = back(written);
@@ -678,8 +1035,9 @@ public final class CompositionSession {
     if (words.isEmpty()) return;
     words = withoutRefused(words);
     leave();
+    boolean expanded = expand(" ");
     endPlainWord();
-    if (composing() && !swiped) boundary(" "); // The typed word before it is finished as by a space.
+    if (!expanded && composing() && !swiped) boundary(" "); // The typed word before it is finished as by a space.
     learn();
     Finished earlier = beforeSwipeWord();
     boolean change =
@@ -717,6 +1075,7 @@ public final class CompositionSession {
       }
     }
     clearPredictions();
+    clearRun();
     clearUndo();
     late = null;
     last = null;
@@ -776,12 +1135,14 @@ public final class CompositionSession {
 
   /** Tells the strip again what it showed before the guesses of a swipe that came to nothing. */
   public void showAgain() {
+    Shortcut kept = pending;
     tell(told);
+    pending = kept;
   }
 
   /** Whether a word swiped now puts a space before itself. After an open word comes one that finishes it. */
   public boolean bringsSpace() {
-    return swiped || !composing() && needsSpace(before);
+    return swiped || shortcut() != null || !composing() && needsSpace(before);
   }
 
   /** How much better than the next word, as a log, one that was just taken back must be to come again. */
@@ -820,8 +1181,9 @@ public final class CompositionSession {
    * "chào". Should the next key show that a new word starts with it, {@link #type} takes that back.
    */
   private boolean retone(String value) {
-    if (!telex || value.length() != 1 || "sfrxjzw".indexOf(Character.toLowerCase(value.charAt(0))) < 0) return false;
-    String from = word.toString(), to = new Telex().type(from, value);
+    String tones = vni() ? "123450" : "sfrxjzw";
+    if (!telex || value.length() != 1 || tones.indexOf(Character.toLowerCase(value.charAt(0))) < 0) return false;
+    String from = word.toString(), to = new Telex(telexKeys.mode()).type(from, value);
     Telex.Word parts = Telex.parse(to.toLowerCase(Locale.ROOT));
     if (to.equals(from + value) || to.equals(from) || !Telex.sounds(parts.base(), parts.tone(), true)) return false;
     if (untoned == null) untoned = from;
@@ -862,9 +1224,7 @@ public final class CompositionSession {
       // when an editor drops the previous composing span. Skip tail pickup over active selections.
       boolean selected = editor.hasSelection();
       before = editor.before(128);
-      int start = before.length();
-      while (start > 0 && isWordChar(before.codePointBefore(start)))
-        start = before.offsetByCodePoints(start, -1);
+      int start = wordStart(before);
       if (!selected) {
         tail = before.substring(start);
         before = before.substring(0, start);
@@ -873,9 +1233,9 @@ public final class CompositionSession {
       previous = contextWord(before);
       keepLast();
       if (!tail.isEmpty()) {
-        boolean whole = start > 0 || tail.length() < 128;
-        if (!whole || tail.length() > 24 || !Telex.continues(tail)) {
-          editor.commit(value);
+        if (!takenUp(tail, start)) {
+          commitNoted(value);
+          offerShortcut();
           return;
         }
         word.append(tail);
@@ -887,16 +1247,25 @@ public final class CompositionSession {
     String prevWord = word.toString();
     String next = telexKeys.type(prevWord, value);
     raw.append(value);
-    addKeys(value, x, y);
+    boolean digit = vni() && Telex.isVniKey(value), marks = digit && telexKeys.canApply(prevWord, value);
+    if (marks && next.endsWith(value)) {
+      takeBack(next, value, tail);
+      return;
+    }
+    // A digit is no letter: it has no key, whether it marked the word or stays in it.
+    if (marks) keepKeys(next);
+    else if (!digit) addKeys(value, x, y);
     if (next.codePointCount(0, next.length()) >= 48) {
       if (started && !tail.isEmpty()) clearWord();
       else finish();
+      clearRun();
       editor.commit(value);
       return;
     }
     if (started) {
       int cur = editor.cursor();
       composeStart = cur >= 0 ? Math.max(0, cur - tail.length()) : -1;
+      openRun(tail, composeStart);
     }
     word.setLength(0);
     word.append(next);
@@ -905,13 +1274,16 @@ public final class CompositionSession {
       try {
         if (!editor.deleteBefore(tail.length())) {
           clearWord();
+          clearRun();
           editor.commit(value);
           return;
         }
         if (!editor.compose(next)) {
           // Editor rejected composing spans after deleting the tail: commit the transformed word.
           editor.commit(next);
+          if (replacing()) noteWord(next, raw.toString());
           clearWord();
+          offerShortcut();
           return;
         }
       } finally {
@@ -920,28 +1292,106 @@ public final class CompositionSession {
     } else if (!editor.compose(next)) {
       // Editor rejected setComposingText: fall back to replacing via commitText so Telex never
       // drops keystrokes or loses Vietnamese transformations.
+      boolean written = true;
       editor.beginBatch();
       try {
         if (!started && !prevWord.isEmpty()) {
           editor.finish();
-          if (editor.deleteBefore(prevWord.length())) editor.commit(next);
-          else editor.commit(value);
+          written = editor.deleteBefore(prevWord.length());
+          editor.commit(written ? next : value);
         } else {
           editor.commit(next);
         }
       } finally {
         editor.endBatch();
       }
+      if (!written) clearRun();
+      else if (replacing()) noteWord(next, raw.toString());
       clearWord();
+      offerShortcut();
       return;
     }
     request();
+  }
+
+  /** Where the word starts that ends this text, or its length where none does. */
+  private static int wordStart(String text) {
+    int start = text.length();
+    while (start > 0 && isWordChar(text.codePointBefore(start))) start = text.offsetByCodePoints(start, -1);
+    return start;
+  }
+
+  /** Whether a word that stands before the cursor may be gone on with: all of it was read, and it is one syllable. */
+  private static boolean takenUp(String tail, int start) {
+    return (start > 0 || tail.length() < 128) && tail.length() <= 24 && Telex.continues(tail);
+  }
+
+  /** Whether a VNI digit marks the open word, or the one before the cursor, which it then takes up again. */
+  private boolean marksWord(String value) {
+    if (!vni() || !Telex.isVniKey(value)) return false;
+    if (composing()) return telexKeys.canApply(word.toString(), value);
+    if (editor.hasSelection()) return false;
+    String there = editor.before(128);
+    int start = wordStart(there);
+    String tail = there.substring(start);
+    return takenUp(tail, start) && telexKeys.canApply(tail, value);
+  }
+
+  /**
+   * Whether a VNI digit that marks nothing stays in the open word: one of its letters is likely wrong, "quta1", and
+   * what the digits want tells which word was meant. Only where typos are fixed.
+   */
+  private boolean staysLoose(String value) {
+    return vni() && autocorrect && composing() && !swiped && !attached && Telex.isVniKey(value) && !value.equals("0")
+        && word.codePoints().filter(Character::isLetter).limit(2).count() == 2;
+  }
+
+  /** Whether a word holds a VNI digit that marks nothing. It is not learned from. */
+  private static boolean loose(String word) {
+    return word.chars().anyMatch(Character::isDigit);
+  }
+
+  /**
+   * A mark that was taken back leaves its digit behind the word, which is done then as with any number: "a44" is
+   * "a4".
+   *
+   * @param tail what stood there of the word, if the digit took it up
+   */
+  private void takeBack(String next, String value, String tail) {
+    String typed = raw.toString();
+    if (replacing() && !tail.isEmpty()) {
+      int cursor = editor.cursor();
+      openRun(tail, cursor >= 0 ? cursor - tail.length() : -1);
+    }
+    boolean written = tail.isEmpty();
+    writing = true;
+    editor.beginBatch();
+    try {
+      written = written || editor.deleteBefore(tail.length());
+      editor.commit(written ? next : value);
+      editor.finish();
+    } finally {
+      editor.endBatch();
+      writing = false;
+    }
+    if (learner != null && !(replacing() && mayGrow(typed))) learner.count(Tally.Event.WORD);
+    if (!written) clearRun();
+    else if (replacing()) {
+      noteWord(next, typed);
+      runTakenBack = true;
+    }
+    clearWord();
+    last = null;
+    follows = null;
+    passed(written ? next : value);
+    offerShortcut();
   }
 
   /** The keys behind letters that were just typed; an accent from a long press has no tap of its own. */
   private void addKeys(String value, int x, int y) {
     boolean tapped = value.length() == 1 && TelexKeys.letters(value.toLowerCase(Locale.ROOT));
     String added = Telex.keys(value);
+    if (vni()) added = added.replaceAll("[0-9]", "");
     keys.append(added);
     for (int i = 0; i < added.length(); i++) {
       xs.add(tapped ? x : NO_TAP);
@@ -1028,6 +1478,12 @@ public final class CompositionSession {
       tell(Suggestions.NONE);
       return;
     }
+    Shortcut found = shortcut();
+    if (found != null) {
+      emoji = null;
+      tell(offering(found));
+      return;
+    }
     emoji = emojiFor(typed);
     if (swiped) {
       Set<String> others = new LinkedHashSet<>();
@@ -1062,14 +1518,20 @@ public final class CompositionSession {
       giveBack(value);
       return true;
     }
-    if (!composing() || value.isEmpty()) return false;
+    if (value.isEmpty()) return false;
+    Shortcut found = composing() ? shortcut() : pending;
+    if (found != null) {
+      choose(found, value);
+      return true;
+    }
+    if (!composing()) return false;
     if (learner != null && swiped) {
       for (SwipeWords.Word choice : choices)
         if (cased(choice.text()).equals(value)) {
           learner.preferred(choice.text(), choice.listed());
           break;
         }
-    } else if (learner != null) {
+    } else if (learner != null && !loose(word.toString())) {
       boolean typed = value.equalsIgnoreCase(word.toString()) || value.equalsIgnoreCase(raw.toString());
       // Choosing the typed word over a correction, or the plain keys over Telex, teaches it.
       if (typed && (correction() != null || !value.equalsIgnoreCase(word.toString()))) learner.chosen(value);
@@ -1089,6 +1551,7 @@ public final class CompositionSession {
       writing = false;
     }
     clearWord();
+    clearRun();
     last = null; // A word chosen by hand stays.
     passed(value + " ");
     blocked = false;
@@ -1108,6 +1571,7 @@ public final class CompositionSession {
     predicting = false;
     last = null;
     if (learner != null) learner.count(Tally.Event.WORD);
+    clearRun();
     editor.commit(value + " ");
     passed(value + " ");
     blocked = false;
@@ -1151,6 +1615,7 @@ public final class CompositionSession {
       writing = false;
     }
     clearWord();
+    clearRun();
     last = null;
     late = null;
     passed(text);
@@ -1342,15 +1807,23 @@ public final class CompositionSession {
    * @param x where the separator was tapped
    */
   private void boundary(String separator, int x, int y) {
+    if (expand(separator)) return;
+    // While a longer shortcut may still come, the word is only a part of it: it stays as it is and teaches nothing.
+    boolean growing = growing(separator);
     boolean ends = ends(separator), space = separator.equals(" ");
-    String original = word.toString(), typedKeys = raw.toString(), correction = ends ? correction() : null;
+    String original = word.toString(), typedKeys = raw.toString(), correction = ends && !growing ? correction() : null;
     String replacement = correction == null ? original : correction;
     Finished earlier = last, finished = space ? finished(replacement, x, y) : null;
-    Back back = ends ? back(replacement) : null;
-    boolean unanswered = composing() && !swiped && ready == null && ends && !attached && !separator.isEmpty();
+    Back back = ends && !growing ? back(replacement) : null;
+    boolean unanswered =
+        composing() && !swiped && ready == null && ends && !growing && !attached && !separator.isEmpty();
     long token = generation;
     learn();
-    teach(original, original.equals(replacement) ? null : replacement);
+    if (growing) lesson = null;
+    else teach(original, original.equals(replacement) ? null : replacement);
+    boolean noted = replacing() && !endsRun(separator), open = composing();
+    if (!noted || swiped) clearRun(); // A swiped word was not typed.
+    else if (!open) startRun();
     String followed = follows;
     // A text that is sent or ends here needs no line.
     boolean line = !original.equals(replacement) && !separator.isEmpty();
@@ -1371,6 +1844,13 @@ public final class CompositionSession {
       editor.endBatch();
       writing = false;
     }
+    if (noted && !swiped) {
+      if (back != null) clearRun(); // The word before changed with this one.
+      else {
+        if (open) noteWord(replacement, telex ? typedKeys : original);
+        note(separator);
+      }
+    }
     clearWord();
     blocked = false;
     clearUndo();
@@ -1382,6 +1862,7 @@ public final class CompositionSession {
     if (!separator.isEmpty() && (Character.isDigit(separator.codePointBefore(separator.length()))
         || separator.endsWith("'") || separator.endsWith("\u2019"))) follows = null;
     if (space && !replacement.isEmpty()) predict(lastWord(before));
+    offerShortcut();
   }
 
   /**
@@ -1390,6 +1871,8 @@ public final class CompositionSession {
    */
   private Finished finished(String written, int x, int y) {
     if (!composing() || attached || edited || !(autocorrect || autoTone)) return null;
+    // Looking at a typed word again reads its keys as Telex.
+    if (vni() && !swiped) return null;
     if (learner != null && learner.knows(bare(written))) return null;
     if (swiped)
       return untoned != null || capital && !EnglishFixer.starts(before) || capitals
@@ -1549,13 +2032,14 @@ public final class CompositionSession {
       editor.endBatch();
     }
     fixes.remove(fixed);
+    clearRun();
     follows = null;
     last = null;
     lesson = null;
     clearUndo();
     if (learner == null) return;
     learner.count(Tally.Event.UNDONE);
-    if (!fixed.marks() && value.indexOf(' ') < 0) learner.chosen(bare(value));
+    if (!fixed.marks() && value.indexOf(' ') < 0 && !loose(value)) learner.chosen(bare(value));
   }
 
   /** Notes what became of a finished word and of the one before it, for Backspace and for the next word. */
@@ -1571,7 +2055,7 @@ public final class CompositionSession {
       // Which marks are right depends on the sentence, so taking them back teaches nothing.
       if (back != null && !back.marks()) undoWords.add(earlier.text());
       if (back != null && back.joined() || corrected && !(telex && VietnameseModel.fold(written).equalsIgnoreCase(typed)))
-        undoWords.add(typed);
+        if (!loose(typed)) undoWords.add(typed);
       undoCursor = editor.cursor();
       int end = undoCursor < 0 ? -1 : undoCursor - separator.length();
       String now = before;
@@ -1660,6 +2144,7 @@ public final class CompositionSession {
       before = savedBefore;
       return;
     }
+    clearRun();
     if (learner != null && correction != null) {
       lesson = new Lesson(correction, true, null, new int[0], new int[0]);
       learner.count(Tally.Event.CORRECTED);
@@ -1699,6 +2184,7 @@ public final class CompositionSession {
       }
       if (before.endsWith(gap)) before = before.substring(0, before.length() - gap.length());
       clearWord();
+      clearRun();
       follows = null;
       refused = taken;
       refusedCursor = editor.cursor();
@@ -1720,6 +2206,7 @@ public final class CompositionSession {
       else {
         editor.finish();
         clearWord();
+        offerShortcut();
       }
       return true;
     }
@@ -1727,19 +2214,23 @@ public final class CompositionSession {
       String original = undoOriginal, suffix = undoSuffix;
       List<String> words = undoWords;
       int expectedCursor = undoCursor, added = undoFixes;
+      boolean expansion = undoExpansion;
       clearUndo();
       if (stands(expectedCursor) && exchange(suffix, original)) {
+        clearRun();
         blocked = true;
         // The last entries came with this change; removing by cursor alone would drop earlier fixes further down the text.
         fixes.subList(Math.max(0, fixes.size() - added), fixes.size()).clear();
         // Who goes on deleting takes back the word too, not only its correction.
-        if (learner != null) {
-          lesson = new Lesson(words);
+        if (learner != null && !expansion) {
+          lesson = words.isEmpty() ? null : new Lesson(words);
           learner.count(Tally.Event.UNDONE);
         }
         return true;
       }
     }
+    shortenRun(); // The app deletes.
+    offerShortcut();
     return false;
   }
 
@@ -1778,6 +2269,10 @@ public final class CompositionSession {
   /** The app tells where the cursor or a selection is, and where the open word ends for it, or -1. */
   public void selectionChanged(int start, int end, int candidatesEnd) {
     if (writing) return; // Nobody has moved the cursor.
+    // As for predictions, a report may be late: only both together tell that the cursor has left.
+    if (!composing()
+        && !run.isEmpty()
+        && (start != end || runCursor >= 0 && end != runCursor && editor.cursor() != runCursor)) clearRun();
     if (start != end && !composing()) {
       // What is still asked for would take the place of the selected text.
       generation++;
@@ -1845,6 +2340,7 @@ public final class CompositionSession {
     undoWords = List.of();
     undoFixes = 0;
     undoCursor = -1;
+    undoExpansion = false;
   }
 
   /** The word right before the cursor, separated by spaces only; none after punctuation. */
@@ -1888,7 +2384,7 @@ public final class CompositionSession {
   }
 
   /** Whether one slip lies between two words: a key too many, too few or wrong, or two the wrong way round. */
-  static boolean oneEdit(String one, String other) {
+  public static boolean oneEdit(String one, String other) {
     int[] a = one.toLowerCase(Locale.ROOT).codePoints().toArray(), b = other.toLowerCase(Locale.ROOT).codePoints().toArray();
     // What is left once the same beginning and the same end are taken off.
     int from = 0, off = 0, shorter = Math.min(a.length, b.length);

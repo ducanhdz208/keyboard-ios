@@ -923,6 +923,54 @@ public class ImeCompatibilityTest extends ImeFixture {
     expect(field, "chào không được vcl ");
   }
 
+  private EditText focusInVni() {
+    EditText field = focusInVietnamese();
+    assertTrue(prefs.edit().putString(KeyboardSettings.VI_INPUT, "vni").commit());
+    waitForSteadyKeyboard();
+    return field;
+  }
+
+  @Test
+  public void vniAddsItsNumberRowOnlyWhileTypingVietnamese() throws Exception {
+    EditText field = focusInVni();
+    int withNumbers = keyboardBounds().height();
+    type("tie6ng1");
+    expect(field, "tiếng");
+    type(" ");
+    tapGlobe();
+    await("English", () -> "en".equals(prefs.getString("language", "")));
+    waitForSteadyKeyboard();
+    int withoutNumbers = keyboardBounds().height();
+    assertTrue("English hides the number row", withoutNumbers < withNumbers);
+    tapGlobe();
+    await("Vietnamese", () -> "vi".equals(prefs.getString("language", "")));
+    waitForSteadyKeyboard();
+    assertTrue("Vietnamese restores the number row", keyboardBounds().height() > withoutNumbers);
+    type("chao2");
+    expect(field, "tiếng chào");
+  }
+
+  @Test
+  public void vniDigitsWorkInEmojiSearch() throws Exception {
+    EditText field = focusInVni();
+    openEmojiSearch();
+    type("cuo7i2");
+    imeNode("cười");
+    click(imeNode("😂"));
+    expect(field, "😂");
+  }
+
+  @Test
+  public void vniDigitsCanRetoneASwipedWord() throws Exception {
+    EditText field = focusInVni();
+    swipe("chao");
+    await("the swiped word", () -> onUi(field::length) > 0);
+    type("2");
+    expect(field, "chào");
+    type("5");
+    expect(field, "chạo");
+  }
+
   @Test
   public void aSwipeMayBeginAtTheEdgeOfTheKeysBelow() throws Exception {
     EditText field = focusInVietnamese();
@@ -1061,7 +1109,10 @@ public class ImeCompatibilityTest extends ImeFixture {
   private static final float N = 821, EDGE = 2206;
 
   private void type(String keys) throws Exception {
-    for (char key : keys.toCharArray()) key(key == ' ' ? "space" : String.valueOf(Character.toUpperCase(key)), false);
+    for (char key : keys.toCharArray()) {
+      if (key >= '0' && key <= '9') numberRowKey(key);
+      else key(key == ' ' ? "space" : String.valueOf(Character.toUpperCase(key)), false);
+    }
   }
 
   @Test

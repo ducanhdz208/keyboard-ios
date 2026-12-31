@@ -136,7 +136,7 @@
     <string name="speech_consent_message">"With your API key, dictation sends your voice and the dictated text to Google, which may use them to improve its products if the key is free. Without a key or Internet it uses your phone’s speech recognizer, which may upload your voice too. Nothing you type is sent."</string>
     <string name="speech_consent_allow">"Allow"</string>
     <string name="speech_consent_decline">"Not now"</string>
-    <string name="privacy_summary">"Typing\nEverything you type stays on this phone. No account, no ads, no analytics.\n\nKept on this phone\nWhat it learned from your typing, and your clipboard history. Turning either off deletes it.\n\nInternet\nFor two things only: dictation, which sends your voice to Google or your phone’s speech recognizer once you agree, and new versions from GitHub.\n\nAndroid’s warning\nAndroid warns about every keyboard, because a keyboard can see what you type. It is not a sign of malware."</string>
+    <string name="privacy_summary">"Typing\nEverything you type stays on this phone. No account, no ads, no analytics.\n\nKept on this phone\nWhat it learned from your typing, and your clipboard history. Turning either off deletes it. Your text shortcuts stay until you delete them.\n\nInternet\nFor two things only: dictation, which sends your voice to Google or your phone’s speech recognizer once you agree, and new versions from GitHub.\n\nAndroid’s warning\nAndroid warns about every keyboard, because a keyboard can see what you type. It is not a sign of malware."</string>
     <string name="recognizer_setup">"Choose a default speech recognizer in Android’s settings for voice input. Then tap the microphone again."</string>
     <string name="number_row">"Number row"</string>
     <string name="donate_title">"Support the developer"</string>
@@ -178,4 +178,27 @@
     <string name="whats_new_in">"New in %1$s"</string>
     <string name="secret_save">"Save"</string>
     <string name="secret_change">"Change"</string>
+    <string name="text_replacement">"Text replacement"</string>
+    <string name="replacement_add">"Add shortcut"</string>
+    <string name="replacement_edit">"Edit shortcut"</string>
+    <string name="replacement_phrase">"Phrase"</string>
+    <string name="replacement_phrase_hint">"On my way!"</string>
+    <string name="replacement_shortcut">"Shortcut"</string>
+    <string name="replacement_shortcut_hint">"omw, @@"</string>
+    <string name="replacement_save">"Save"</string>
+    <string name="replacement_delete">"Delete shortcut"</string>
+    <string name="replacement_empty">"Type a shortcut and Space to expand it into a phrase, email or symbol."</string>
+    <string name="replacement_invalid">"Enter a phrase and a shortcut"</string>
+    <string name="replacement_space">"No spaces in the shortcut"</string>
+    <string name="replacement_save_failed">"Could not save the change"</string>
+    <string name="replacement_search">"Search shortcuts"</string>
+    <string name="replacement_more">"%1$d more. Search to find them."</string>
+    <string name="replacement_import">"Import"</string>
+    <string name="replacement_export">"Export"</string>
+    <string name="replacement_imported">"Shortcuts imported: %1$d"</string>
+    <string name="replacement_exported">"Shortcuts exported: %1$d"</string>
+    <string name="replacement_import_failed">"Could not read shortcuts from this file"</string>
+    <string name="replacement_export_failed">"Could not save shortcuts to this file"</string>
+    <string name="vi_input">"Vietnamese input"</string>
+    <string name="vni_note">"The number row appears automatically for VNI."</string>
 </resources>

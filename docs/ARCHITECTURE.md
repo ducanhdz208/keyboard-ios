@@ -21,7 +21,7 @@ enabled keyboard across updates.
 | --- | --- |
 | `hu.keyboard.proof` | Android entrypoints (`KeyboardService`, activities), `ActiveEditor`, `KeyboardSettings`, `Languages`, `EnterKey`, `Secret`, `NoticeText` |
 | `hu.keyboard.proof.keyboard` | `KeyboardProofView`, `CompositionSession`, `SuggestionQueue`, `KeyboardLayoutMetrics`, `KeyboardPreview`, `Wallpaper` |
-| `hu.keyboard.proof.typing` | Key targets/areas, word/letter/phrase models, `KeyDecoder`, `Splitter`, `LookBack`, `EnglishFixer`, `TypingMemory`, `CorrectionManager` |
+| `hu.keyboard.proof.typing` | Key targets/areas, word/letter/phrase models, `KeyDecoder`, `Splitter`, `LookBack`, `EnglishFixer`, `TypingMemory`, `CorrectionManager`, `TextReplacements` |
 | `hu.keyboard.proof.vietnamese` | `Telex`, `TelexKeys`, `TelexFixer`, `VietnameseModel`, `VietnameseSuggestions`, `NextSyllables`, `Marks`, `LoanWords`, `SoundAlikes`, `Teencode` |
 | `hu.keyboard.proof.swipe` | `SwipePath`, `SwipeTrail`, `SwipeTyping`, `SwipeSearch`, `SwipeWords`, `EnglishSwipes`, `VietnameseSwipes` |
 | `hu.keyboard.proof.dictation` | `Speech`, `Dictation`, `OnlineDictation`, `Microphone`, `Tape`, `SpeechEnginePolicy`, `SpokenText`, `DictationText`, `LiveTranscript`, `Correction` |
@@ -36,6 +36,8 @@ Android starts `KeyboardService` in `android/app` when an editor needs the keybo
 the keyboard, emoji and clipboard pages, dispatches gestures and controls dictation. `ActiveEditor`
 looks up the current input connection for each operation. A connection may change even if the keyboard
 stays on screen. The service class name stays stable so Android can keep the selected keyboard on update.
+In landscape, the IME frame insets all panels equally on both sides and extends their tint to the square
+edges of the window. The margins also clear a side navigation bar or display cutout.
 
 `KeyboardProofView` draws resting keys into a cached GPU picture. Only changed keys, the suggestion
 strip and popups need to be drawn over it. Include anything that changes a resting key in `Look` so that
@@ -46,14 +48,29 @@ symbols, currencies and email domains) and dictation locales.
 `CompositionSession` tracks the open word, rejects stale answers and undoes a correction on Backspace.
 Each language has its own `SuggestionQueue`. A newer word supersedes earlier queued lookups, while a
 prediction requested after a space leaves the last correction eligible to run. `CorrectionManager` uses
-`EnglishFixer`. For Vietnamese, `Telex` composes the letters, `VietnameseSuggestions` uses syllable counts
+`EnglishFixer`. For Vietnamese, `Telex` composes the letters, or in VNI the digits, `VietnameseSuggestions` uses syllable counts
 in `VietnameseModel`, and `NextSyllables` predicts what follows the previous two words. The counts in
 `data/vietnamese/` come from `tools/extract_vietnamese_counts.py`.
 
 Passwords bypass corrections. While the phone is locked, `KeyboardService.locked` applies the same
-restrictions to all fields, including those shown over the lock screen: Telex goes on, and nobody is asked about the
-word. A field requesting no personalized learning can still receive corrections. `KeyboardService.forgetful` prevents
+restrictions to all fields, including those shown over the lock screen: Telex and VNI go on, and nobody is asked
+about the word. A field requesting no personalized learning can still receive corrections. `KeyboardService.forgetful` prevents
 learning and hides the clipboard, and `learns` tells the correction threads that they may only read `WordMemory` there.
+
+VNI: `KeyboardSettings.vietnameseMode` picks `Telex.Mode`, and `showsNumberRow` adds the number row while Vietnamese
+is typed with it. The taps, the word tables and the fixer work with letter keys, so a marked word gets the Telex keys
+of its letters; nobody typed those. `TelexFixer` therefore reads plain letters as letters only, so that `teen` is not
+taken for "tên", a marked word keeps the marks that were typed, and the made-up keys are never offered or learned as a
+word. What reads keys as Telex stays away: the dynamic key areas and `LookBack` for a typed word.
+
+Text replacement: `TextReplacements` is a list that never changes; a change makes another one. Its file is read and
+written on one thread, every change goes through `update`, and `CHANGED_KEY` in the settings then tells the keyboard
+to read it again. `CompositionSession` keeps what was typed since the last space, as it stands and as keys, so that
+`@@`, `/sig` and a word that Telex changed can all be shortcuts, while text that stood there before is never taken for
+one. A space, punctuation or Return writes the phrase out. Backspace restores the shortcut after a space or
+punctuation. In a multiline field, Return inserts a newline and Backspace deletes that newline first. Shortcut
+expansions are excluded from learning and typing counts. `KeyboardService` allows them in text, e-mail and web
+address fields.
 
 Dynamic key areas: on touch down, `KeyTargets` scores the letters around the tap by distance and by
 how likely each is to come next, and the middle of a key always wins. `NextKeys` works out those
@@ -130,7 +147,7 @@ the resulting English tables. If they cannot load, English input falls back to l
 `tools/build_layout.py` computes key bounds from row widths and spacing. The keyboard uses Inter
 for labels and draws icons with Canvas and vector resources. `tools/build_emoji_catalog.py` combines
 Unicode and CLDR with the Vietnamese terms in `data/unicode/vi-more.tsv`. `EmojiQuery` tracks both
-Telex input and the keys as typed. `EmojiCatalog.search` ranks whole words first. The service sends
+the Vietnamese word that Telex or VNI makes and the keys as typed. `EmojiCatalog.search` ranks whole words first. The service sends
 only the latest search result to `EmojiSearchPanel` above the letters or to the full emoji panel.
 The system or a user-selected font supplies the glyphs.
 

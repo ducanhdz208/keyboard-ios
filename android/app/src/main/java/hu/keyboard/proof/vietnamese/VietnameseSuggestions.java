@@ -60,13 +60,30 @@ public final class VietnameseSuggestions implements AutoCloseable {
       int[] y,
       KeyTargets targets,
       Consumer<CompositionSession.Result> callback) {
+    request(word, keys, raw, before, last, marks, learns, x, y, targets, false, callback);
+  }
+
+  /** @param vni whether the marks are typed as digits, so that the keys of a marked word are made up */
+  public void request(
+      String word,
+      String keys,
+      String raw,
+      String before,
+      CompositionSession.Finished last,
+      boolean marks,
+      boolean learns,
+      int[] x,
+      int[] y,
+      KeyTargets targets,
+      boolean vni,
+      Consumer<CompositionSession.Result> callback) {
     queue.submit(word.isEmpty(), () -> {
       try {
         TypingModels.Vietnamese loaded = models.vietnamese();
         if (loaded != null) {
           if (word.isEmpty()) return predict(loaded.following(), before);
-          var candidates = suggest(loaded, word, keys, raw, before, x, y, targets, memory, learns);
-          return again(loaded, last, marks, word, keys, before, x, y, targets, candidates);
+          var candidates = suggest(loaded, word, keys, raw, before, x, y, targets, memory, learns, vni);
+          return again(loaded, last, marks, word, keys, before, x, y, targets, candidates, vni);
         }
       } catch (RuntimeException | OutOfMemoryError failed) {
         // The exception message may contain the word itself.
@@ -109,21 +126,63 @@ public final class VietnameseSuggestions implements AutoCloseable {
       KeyTargets targets,
       WordMemory memory,
       boolean learns) {
+    return suggest(loaded, word, keys, raw, before, x, y, targets, memory, learns, false);
+  }
+
+  /** @param vni whether the marks were typed as digits, see {@link TelexFixer} */
+  public static CompositionSession.Result suggest(
+      TypingModels.Vietnamese loaded,
+      String word,
+      String keys,
+      String raw,
+      String before,
+      int[] x,
+      int[] y,
+      KeyTargets targets,
+      WordMemory memory,
+      boolean learns,
+      boolean vni) {
+    // Nobody typed the keys of a word with VNI marks: they are no abbreviation, learned word or English one.
+    boolean marked = vni && !word.equalsIgnoreCase(keys);
+    if (marked) {
+      // Only the letters were tapped. The keys that were made up for the marks are left out.
+      String letters = VietnameseModel.fold(word).replaceAll("[0-9]", "");
+      int[] tapX = new int[letters.length()], tapY = new int[letters.length()];
+      int n = 0;
+      for (int i = 0; i < keys.length() && n < letters.length(); i++)
+        if (keys.charAt(i) == letters.charAt(n)) {
+          tapX[n] = x[i];
+          tapY[n++] = y[i];
+        }
+      if (n == letters.length()) {
+        keys = letters;
+        x = tapX;
+        y = tapY;
+      }
+      // A digit that marks nothing: only a word with just these marks may take its place.
+      if (word.chars().anyMatch(Character::isDigit)) {
+        TelexFixer.Fix loose = loaded.fixer().loose(word, targets.read(keys, x, y), before, memory);
+        List<CompositionSession.Candidate> others = new ArrayList<>();
+        near(others, loose);
+        return new CompositionSession.Result(false, List.copyOf(others), loose.word, null);
+      }
+    }
     // The list offers what Telex made of the keys.
-    if (abbreviation(word, keys, raw, before, loaded.syllables()))
+    if (!marked && abbreviation(word, keys, raw, before, loaded.syllables()))
       return new CompositionSession.Result(
           true,
           List.of(new CompositionSession.Candidate(word, 0, true)),
           word.equalsIgnoreCase(keys) ? null : keys,
           null);
-    if (learns) memory.sift(keys, own -> loaded.english().misspelled(own, targets));
+    if (learns && !marked) memory.sift(keys, own -> loaded.english().misspelled(own, targets));
     Taps taps = targets.read(keys, x, y);
-    TelexFixer.Fix fix = loaded.fixer().fix(word, taps, before, memory);
+    TelexFixer.Fix fix = loaded.fixer().fix(word, taps, before, memory, vni);
     // Typing a mark key twice already said which word is meant.
-    boolean meantSo = fix.known && fix.word == null && TelexKeys.doubled(word.toLowerCase(Locale.ROOT), keys);
+    boolean meantSo =
+        !marked && fix.known && fix.word == null && TelexKeys.doubled(word.toLowerCase(Locale.ROOT), keys);
     // The keys themselves may have been learned when "offc" still turned back from "ofc".
     if (meantSo && learns) memory.unlearn(keys);
-    if (TelexKeys.letters(keys) && !meantSo) {
+    if (!marked && TelexKeys.letters(keys) && !meantSo) {
       // Inside an English sentence, words are fixed as on the English keyboard.
       String meant = (fix.word == null ? word : fix.word).toLowerCase(Locale.ROOT);
       double least = vietnamese(loaded.syllables(), word, keys) ? CLEARLY : ENGLISH;
@@ -173,7 +232,10 @@ public final class VietnameseSuggestions implements AutoCloseable {
     return word.equals(word.toUpperCase(Locale.ROOT));
   }
 
-  /** The answer for a word, with the marks it was typed without and with what it says about the one before. */
+  /**
+   * The answer for a word, with the marks it was typed without and with what it says about the one before. In VNI
+   * ({@code vni}) the word before is not looked at again, as that reads its keys as Telex.
+   */
   public static CompositionSession.Result again(
       TypingModels.Vietnamese loaded,
       CompositionSession.Finished last,
@@ -185,7 +247,22 @@ public final class VietnameseSuggestions implements AutoCloseable {
       int[] y,
       KeyTargets targets,
       CompositionSession.Result result) {
-    if (!TelexKeys.letters(keys)) return result;
+    return again(loaded, last, marks, word, keys, before, x, y, targets, result, false);
+  }
+
+  public static CompositionSession.Result again(
+      TypingModels.Vietnamese loaded,
+      CompositionSession.Finished last,
+      boolean marks,
+      String word,
+      String keys,
+      String before,
+      int[] x,
+      int[] y,
+      KeyTargets targets,
+      CompositionSession.Result result,
+      boolean vni) {
+    if (!TelexKeys.letters(keys) || vni && word.chars().anyMatch(Character::isDigit)) return result;
     boolean english = english(loaded, before);
     String fixed = result.written(word).toLowerCase(Locale.ROOT), marked = null;
     if (marks && !english && Marks.bare(word) && fixed.indexOf(' ') < 0) {
@@ -197,7 +274,7 @@ public final class VietnameseSuggestions implements AutoCloseable {
           return result.with(marked, new CompositionSession.Back(choice.before(), marked, false, true));
       }
     }
-    if (last == null) return result;
+    if (vni || last == null) return result;
     Taps taps = targets.read(keys, x, y);
     return result.with(marked, lookBack(loaded, before).look(last, result.written(word), taps, targets));
   }

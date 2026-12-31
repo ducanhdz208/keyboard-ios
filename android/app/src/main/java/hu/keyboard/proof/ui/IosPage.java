@@ -131,6 +131,11 @@ public final class IosPage extends FrameLayout {
     startAt = y;
   }
 
+  /** Where the page is scrolled to, or will be once it has been laid out. */
+  public int position() {
+    return startAt >= 0 ? startAt : scroll.getScrollY();
+  }
+
   @Override
   protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
     super.onLayout(changed, left, top, right, bottom);
@@ -222,6 +227,11 @@ public final class IosPage extends FrameLayout {
     boolean first = content.getChildCount() == 0;
     lp.setMargins(0, header != null ? 0 : ui.dp(first ? 8 : 24), 0, 0);
     content.addView(group, lp);
+  }
+
+  /** Empties the last section, so that it can be filled anew while the rest of the page stays as it is. */
+  public void emptySection() {
+    group.removeAllViews();
   }
 
   /** Footnote under a section: one short sentence, and only for what the rows cannot say. */
