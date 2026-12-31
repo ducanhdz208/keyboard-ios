@@ -174,4 +174,25 @@
     <string name="whats_new_in">"Có gì mới trong %1$s"</string>
     <string name="secret_save">"Lưu"</string>
     <string name="secret_change">"Đổi"</string>
+    <string name="text_replacement">"Thay thế văn bản"</string>
+    <string name="replacement_add">"Thêm phím tắt"</string>
+    <string name="replacement_edit">"Sửa phím tắt"</string>
+    <string name="replacement_phrase">"Cụm từ"</string>
+    <string name="replacement_phrase_hint">"Đang trên đường tới!"</string>
+    <string name="replacement_shortcut">"Phím tắt"</string>
+    <string name="replacement_shortcut_hint">"omw, @@"</string>
+    <string name="replacement_save">"Lưu"</string>
+    <string name="replacement_delete">"Xóa phím tắt"</string>
+    <string name="replacement_empty">"Gõ phím tắt rồi nhấn phím cách để thay bằng cụm từ, email hoặc ký hiệu."</string>
+    <string name="replacement_invalid">"Hãy nhập cụm từ và phím tắt"</string>
+    <string name="replacement_space">"Phím tắt không được có dấu cách"</string>
+    <string name="replacement_save_failed">"Không lưu được thay đổi"</string>
+    <string name="replacement_search">"Tìm phím tắt"</string>
+    <string name="replacement_more">"Còn %1$d mục nữa. Hãy tìm để thấy."</string>
+    <string name="replacement_import">"Nhập từ tệp"</string>
+    <string name="replacement_export">"Xuất ra tệp"</string>
+    <string name="replacement_imported">"Đã nhập %1$d phím tắt"</string>
+    <string name="replacement_exported">"Đã xuất %1$d phím tắt"</string>
+    <string name="replacement_import_failed">"Không đọc được phím tắt từ tệp này"</string>
+    <string name="replacement_export_failed">"Không lưu được phím tắt vào tệp này"</string>
 </resources>

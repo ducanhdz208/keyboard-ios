@@ -178,4 +178,25 @@
     <string name="whats_new_in">"New in %1$s"</string>
     <string name="secret_save">"Save"</string>
     <string name="secret_change">"Change"</string>
+    <string name="text_replacement">"Text replacement"</string>
+    <string name="replacement_add">"Add shortcut"</string>
+    <string name="replacement_edit">"Edit shortcut"</string>
+    <string name="replacement_phrase">"Phrase"</string>
+    <string name="replacement_phrase_hint">"On my way!"</string>
+    <string name="replacement_shortcut">"Shortcut"</string>
+    <string name="replacement_shortcut_hint">"omw, @@"</string>
+    <string name="replacement_save">"Save"</string>
+    <string name="replacement_delete">"Delete shortcut"</string>
+    <string name="replacement_empty">"Type a shortcut and Space to expand it into a phrase, email or symbol."</string>
+    <string name="replacement_invalid">"Enter a phrase and a shortcut"</string>
+    <string name="replacement_space">"No spaces in the shortcut"</string>
+    <string name="replacement_save_failed">"Could not save the change"</string>
+    <string name="replacement_search">"Search shortcuts"</string>
+    <string name="replacement_more">"%1$d more. Search to find them."</string>
+    <string name="replacement_import">"Import"</string>
+    <string name="replacement_export">"Export"</string>
+    <string name="replacement_imported">"Shortcuts imported: %1$d"</string>
+    <string name="replacement_exported">"Shortcuts exported: %1$d"</string>
+    <string name="replacement_import_failed">"Could not read shortcuts from this file"</string>
+    <string name="replacement_export_failed">"Could not save shortcuts to this file"</string>
 </resources>
