@@ -26,6 +26,7 @@ public final class IosSheet extends Dialog {
   private final LinearLayout actions;
   private final ColorDrawable dim = new ColorDrawable(Color.BLACK);
   private boolean closing;
+  private boolean keepContentClear;
 
   public IosSheet(IosUi ui, String title, String closeLabel) {
     super(ui.activity, android.R.style.Theme_Translucent_NoTitleBar);
@@ -106,9 +107,11 @@ public final class IosSheet extends Dialog {
               keyboard > 0 && root.getHeight() > 0 && root.getHeight() - keyboard - bars.top < ui.dp(360);
           actions.setVisibility(cramped ? View.GONE : View.VISIBLE);
           int under = foot + ui.dp(8 + 62 * (cramped ? 0 : actions.getChildCount()));
-          // Above the soft keyboard the content ends over the actions, so that no field hides behind them.
-          ((FrameLayout.LayoutParams) scroll.getLayoutParams()).bottomMargin = keyboard > 0 ? under : 0;
-          content.setPadding(ui.dp(20), ui.dp(70), ui.dp(20), keyboard > 0 ? 0 : under);
+          FrameLayout.LayoutParams area = (FrameLayout.LayoutParams) scroll.getLayoutParams();
+          boolean reserveActions = keepContentClear || keyboard > 0;
+          area.topMargin = keepContentClear ? ui.dp(60) : 0;
+          area.bottomMargin = reserveActions ? (keepContentClear && cramped ? ui.dp(8) : under) : 0;
+          content.setPadding(ui.dp(20), ui.dp(keepContentClear ? 10 : 70), ui.dp(20), reserveActions ? 0 : under);
           card.requestLayout();
           return insets;
         });
@@ -123,6 +126,14 @@ public final class IosSheet extends Dialog {
                   card.setVisibility(View.VISIBLE);
                   slide(0, 460, null);
                 }));
+  }
+
+  /**
+   * For a sheet with text fields: what it holds scrolls between the close button and the actions instead of under
+   * them, where they would hide a field or its name on a low screen or above the soft keyboard. Call before showing.
+   */
+  public void keepContentClear() {
+    keepContentClear = true;
   }
 
   /**

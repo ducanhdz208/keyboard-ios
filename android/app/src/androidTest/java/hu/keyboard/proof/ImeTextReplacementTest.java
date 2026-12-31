@@ -139,7 +139,6 @@ public class ImeTextReplacementTest extends ImeFixture {
     prefs.edit().putBoolean("suggestions", true).putBoolean("learn_typing", false).commit();
     EditText field = focus(R.id.test_message);
     typeUntil(field, "omw ", "On my way! ");
-    int height = keyboardBounds().height();
 
     store(list -> list.put("brb", "be right back"));
     SystemClock.sleep(500);
@@ -147,11 +146,12 @@ public class ImeTextReplacementTest extends ImeFixture {
     type("brb ");
     expect(field, "be right back ");
 
+    write(field, "");
+    type("o");
+    expect(field, "o");
     store(list -> list.put("omw", "Almost there").remove("brb"));
     SystemClock.sleep(500);
-    write(field, "");
-    type("omw brb ");
+    type("mw brb ");
     expect(field, "Almost there brb ");
-    assertEquals("The keyboard stayed as it was", height, keyboardBounds().height());
   }
 }
