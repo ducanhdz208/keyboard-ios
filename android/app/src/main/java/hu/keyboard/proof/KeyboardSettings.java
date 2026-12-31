@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 import hu.keyboard.proof.clipboard.ClipboardFile;
+import hu.keyboard.proof.vietnamese.Telex;
 
 /** What the user has chosen, and what follows from it for the keyboard. Kept on this phone only. */
 public final class KeyboardSettings {
@@ -220,6 +221,22 @@ public final class KeyboardSettings {
     Languages.Language language = current();
     String usual = language.layouts().get(0), chosen = text("layout_" + language.code(), usual);
     return language.layouts().contains(chosen) ? chosen : usual;
+  }
+
+  /** The setting that says how Vietnamese marks are typed: "telex" or "vni". */
+  public static final String VI_INPUT = "vi_input";
+
+  public Telex.Mode vietnameseMode() {
+    return text(VI_INPUT, "telex").equals("vni") ? Telex.Mode.VNI : Telex.Mode.TELEX;
+  }
+
+  /** Whether the board has a row of numbers: chosen, or needed because VNI types its marks with them. */
+  public boolean showsNumberRow() {
+    return showsNumberRow(enabled("number_row", false), language(), vietnameseMode());
+  }
+
+  static boolean showsNumberRow(boolean numberRow, String language, Telex.Mode mode) {
+    return numberRow || language.equals("vi") && mode == Telex.Mode.VNI;
   }
 
   public boolean qwerty() {
