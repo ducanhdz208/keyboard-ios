@@ -1392,6 +1392,7 @@ public final class SettingsActivity extends Activity {
             ui,
             getString(old == null ? R.string.replacement_add : R.string.replacement_edit),
             getString(R.string.cancel));
+    sheet.keepContentClear();
     EditText first =
         sheetField(
             sheet,
