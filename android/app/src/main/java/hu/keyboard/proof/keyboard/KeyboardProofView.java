@@ -409,7 +409,7 @@ public final class KeyboardProofView extends View {
   }
 
   public static float boardUnits(KeyboardSettings settings, boolean landscape) {
-    return KeyboardLayoutMetrics.boardUnits(settings.enabled("number_row", false), landscape);
+    return KeyboardLayoutMetrics.boardUnits(settings.showsNumberRow(), landscape);
   }
 
   public static float boardBottom(boolean landscape) {
@@ -421,7 +421,7 @@ public final class KeyboardProofView extends View {
   }
 
   private float extra() {
-    return settings.enabled("number_row", false) ? NUMBER_ROW : 0;
+    return settings.showsNumberRow() ? NUMBER_ROW : 0;
   }
 
   /** Top of the key area; the strip sits above it. */
