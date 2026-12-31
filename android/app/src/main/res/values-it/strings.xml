@@ -171,7 +171,7 @@
     <string name="update_failed">"Riprova più tardi"</string>
     <string name="update_offline">"Nessuna connessione a GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new" formatted="false">"• Novità: il vietnamita si scrive anche con VNI. Sceglilo accanto a Telex nelle lingue, poi scrivi xin chao2.\n• La riga dei numeri appare da sola. Telex resta l’impostazione iniziale."</string>
+    <string name="whats_new" formatted="false">"• Novità: il vietnamita si scrive anche con VNI. Sceglilo accanto a Telex nelle lingue, poi scrivi xin chao2.\n• In orizzontale i tasti hanno lo stesso margine ai due lati e si raggiungono meglio."</string>
     <string name="whats_new_in">"Novità della versione %1$s"</string>
     <string name="secret_save">"Salva"</string>
     <string name="secret_change">"Modifica"</string>

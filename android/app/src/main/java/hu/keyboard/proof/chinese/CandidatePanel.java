@@ -14,6 +14,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import hu.keyboard.proof.R;
 import hu.keyboard.proof.chinese.PinyinDecoder.Candidate;
+import hu.keyboard.proof.keyboard.KeyboardLayoutMetrics;
 import hu.keyboard.proof.keyboard.KeyboardProofView;
 import java.util.List;
 import java.util.function.Consumer;
@@ -24,6 +25,7 @@ public final class CandidatePanel extends LinearLayout {
   private final Consumer<Candidate> pick;
   private final LinearLayout lines;
   private final ScrollView scroll;
+  private final View less;
   private List<Candidate> shown = List.of();
   private int linedUp;
 
@@ -42,16 +44,18 @@ public final class CandidatePanel extends LinearLayout {
     scroll.setPadding(0, 0, 0, dp(28)); // Above the line for gestures.
     scroll.setClipToPadding(false);
     scroll.addView(lines, new ScrollView.LayoutParams(-1, -2));
-    setPadding(dp(10), dp(8), 0, 0);
-    addView(scroll, new LayoutParams(0, -1, 1));
-    float scale = context.getResources().getDisplayMetrics().widthPixels / 1179f;
+    setPadding(0, dp(8), 0, 0); // The service sets the sides.
+    LayoutParams beside = new LayoutParams(0, -1, 1);
+    beside.leftMargin = dp(10);
+    addView(scroll, beside);
     // Where the arrow was that opened this, and like it.
-    View less =
+    less =
         new View(context) {
           private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
           @Override
           protected void onDraw(Canvas canvas) {
+            float scale = getWidth() / CandidateRow.ARROW;
             canvas.scale(scale, scale);
             paint.setColor(dark ? Color.WHITE : 0xff1c1c1e);
             CandidateRow.drawArrow(canvas, paint, CandidateRow.ARROW / 2, getHeight() / scale / 2, -8.5f);
@@ -59,7 +63,16 @@ public final class CandidatePanel extends LinearLayout {
         };
     less.setContentDescription(context.getString(R.string.cancel));
     less.setOnClickListener(view -> close.run());
-    addView(less, new LayoutParams(Math.round(CandidateRow.ARROW * scale), Math.round(120 * scale)));
+    addView(less, new LayoutParams(0, 0));
+  }
+
+  @Override
+  protected void onMeasure(int width, int height) {
+    // The arrow is as large as in the strip, which has the same room between the sides.
+    float scale = (MeasureSpec.getSize(width) - getPaddingLeft() - getPaddingRight()) / 1179f;
+    less.getLayoutParams().width = Math.round(CandidateRow.ARROW * scale);
+    less.getLayoutParams().height = Math.round(120 * scale);
+    super.onMeasure(width, height);
   }
 
   public void show(List<Candidate> candidates) {
@@ -132,7 +145,8 @@ public final class CandidatePanel extends LinearLayout {
     canvas.save();
     canvas.scale(scale, scale);
     int tint = KeyboardProofView.boardTint(dark, glass, blurred);
-    KeyboardProofView.drawSurface(canvas, 0, getHeight() / scale, tint, dark, false, 1f);
+    KeyboardProofView.drawSurface(canvas, 0, getHeight() / scale, tint, dark,
+        KeyboardLayoutMetrics.landscape(getResources()), 1f);
     canvas.restore();
   }
 }

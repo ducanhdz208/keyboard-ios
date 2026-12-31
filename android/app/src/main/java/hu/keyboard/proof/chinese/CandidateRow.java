@@ -145,6 +145,8 @@ public final class CandidateRow {
     glide();
     int ink = dark ? Color.WHITE : 0xff1c1c1e;
     float middle = (top + bottom) / 2;
+    // The strip is lower in landscape.
+    float size = Math.min(SIZE, (bottom - top) * stretch * 0.8f);
     c.save();
     c.clipRect(0, top, W - ARROW, bottom);
     c.translate(-offset, 0);
@@ -162,7 +164,7 @@ public final class CandidateRow {
         c.drawRoundRect(cell, round, round / stretch, paint);
         paint.setXfermode(null);
       }
-      write(c, one.text(), (starts[i] + starts[i + 1]) / 2, middle, ink, stretch);
+      write(c, one.text(), (starts[i] + starts[i + 1]) / 2, middle, ink, size, stretch);
     }
     c.restore();
     paint.setColor(dark ? 0x30ffffff : 0x383c3c43);
@@ -185,13 +187,13 @@ public final class CandidateRow {
     paint.setStyle(Paint.Style.FILL);
   }
 
-  private void write(Canvas c, String text, float x, float y, int ink, float stretch) {
+  private void write(Canvas c, String text, float x, float y, int ink, float size, float stretch) {
     paint.setColor(ink);
-    paint.setTextSize(SIZE);
+    paint.setTextSize(size);
     c.save();
     c.translate(x, y);
     c.scale(1, 1 / stretch);
-    c.drawText(text, -paint.measureText(text) / 2, SIZE * 0.36f, paint);
+    c.drawText(text, -paint.measureText(text) / 2, size * 0.36f, paint);
     c.restore();
   }
 }

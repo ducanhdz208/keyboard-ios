@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.10.1-beta.5 — 2027-01-02
+
+- **Landscape keyboard,** as in the stable app since 1.10.0. The keys and panels have equal side margins, and the keyboard surface fills the width with square top corners.
+- **Chinese in landscape.** The characters in the strip are no longer cut off at the top and bottom.
+
 ## 1.10.1-beta.4 — 2027-01-02
 
 - **Vietnamese with VNI,** as in the stable app since 1.10.0. Choose it under **Settings → Languages and layout → Vietnamese input** and type the marks with digits: `xin chao2` gives **xin chào**. The number row shows by itself while you type Vietnamese, and the same digit again writes the digit: `a44` gives **a4**. Suggestions, auto-correct and the emoji search work with it; the keys do not grow and the word before is not looked at again. Telex stays the default.

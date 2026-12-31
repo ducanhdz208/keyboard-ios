@@ -260,6 +260,7 @@ public abstract class ImeFixture {
 
   final Rect keyboardBounds() {
     Rect bounds = placeOf(context.getString(R.string.keyboard_description));
+    bounds.inset(KeyboardLayoutMetrics.landscapeSidePadding(context.getResources(), 0), 0);
     assertFalse("Empty IME window", bounds.isEmpty());
     return bounds;
   }
@@ -268,8 +269,8 @@ public abstract class ImeFixture {
     var resources = context.getResources();
     KeyboardSettings settings = new KeyboardSettings(context);
     boolean compact = KeyboardLayoutMetrics.compactLandscape(resources);
-    int height = KeyboardLayoutMetrics.boardPixels(rect.width(), resources.getDisplayMetrics().heightPixels,
-        settings, compact);
+    var display = resources.getDisplayMetrics();
+    int height = KeyboardLayoutMetrics.boardPixels(display.widthPixels, display.heightPixels, settings, compact);
     float fromBottom = KeyboardProofView.boardBottom(compact) - designY;
     return rect.bottom - fromBottom * height / KeyboardProofView.boardUnits(settings, compact);
   }

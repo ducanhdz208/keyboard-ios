@@ -170,7 +170,7 @@
     <string name="update_confirm">"Xác nhận trong hộp thoại Android"</string>
     <string name="update_failed">"Hãy thử lại sau"</string>
     <string name="update_offline">"Không kết nối được GitHub"</string>
-    <string name="whats_new" formatted="false">"• Mới: gõ tiếng Việt bằng VNI. Chọn VNI cạnh Telex trong phần ngôn ngữ, rồi gõ xin chao2.\n• Hàng phím số tự hiện. Mặc định vẫn là Telex."</string>
+    <string name="whats_new" formatted="false">"• Mới: gõ tiếng Việt bằng VNI. Chọn VNI cạnh Telex trong phần ngôn ngữ, rồi gõ xin chao2.\n• Xoay ngang máy, phím lùi vào đều hai bên nên dễ bấm hơn."</string>
     <string name="whats_new_in">"Có gì mới trong %1$s"</string>
     <string name="secret_save">"Lưu"</string>
     <string name="secret_change">"Đổi"</string>

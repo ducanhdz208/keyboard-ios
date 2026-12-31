@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package hu.keyboard.proof.keyboard;
 
+import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.text.InputType;
 import android.util.DisplayMetrics;
@@ -42,6 +43,16 @@ public final class KeyboardLayoutMetrics {
     DisplayMetrics dm = resources.getDisplayMetrics();
     return compactLandscape(
         dm.widthPixels, dm.heightPixels, resources.getConfiguration().smallestScreenWidthDp);
+  }
+
+  public static boolean landscape(Resources resources) {
+    return resources.getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+  }
+
+  public static int landscapeSidePadding(Resources resources, int sideInset) {
+    if (!landscape(resources)) return 0;
+    int width = resources.getDisplayMetrics().widthPixels;
+    return Math.min(width / 4, Math.max(Math.round(width * 0.05f), sideInset));
   }
 
   public static NumpadMode numpadMode(int inputType, boolean searching) {
@@ -111,8 +122,9 @@ public final class KeyboardLayoutMetrics {
 
   public static int surfaceRadiusPixels(
       int widthPixels, int boardPixels, boolean numberRow, boolean landscape) {
+    if (landscape) return 0;
     float minScale =
-        Math.min(widthPixels / DESIGN_WIDTH, boardPixels / boardUnits(numberRow, landscape));
+        Math.min(widthPixels / DESIGN_WIDTH, boardPixels / boardUnits(numberRow));
     return Math.round(SURFACE_RADIUS * Math.max(0.05f, minScale));
   }
 }

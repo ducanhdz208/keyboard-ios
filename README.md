@@ -112,7 +112,7 @@ No time for marks? Turn on **Settings → Keyboard → Add marks** and `hom nay 
 - Text replacement expands shortcuts into phrases, e-mail addresses or symbols in all typing languages but Chinese. Add them under **Settings → Keyboard → Text replacement**. Backspace restores the shortcut after a space or punctuation. The list supports import and export.
 - A typing score that shows whether you press Backspace less with a new version
 - Clipboard history with pinning, also for passwords and one-time codes, in a file that is encrypted as a whole
-- iOS-style numpad, compact landscape layout, optional number row (VNI brings its own)
+- iOS-style numpad, landscape keys inset from the sides, optional number row (VNI brings its own)
 - Light and dark, in Liquid Glass (the default) or Standard
 - Settings in English, Vietnamese, Spanish, French, German, Portuguese and Italian
 - New versions come to you: **Settings → Updates** finds them, and Android asks before it installs one
@@ -182,7 +182,7 @@ grow while you type, and another look at the word before.
 
 ## Install
 
-1. Download `Keyboard-iOS-1.10.1.apk`, or `Keyboard-iOS-1.10.1-beta.4.apk` for the multilingual beta, from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and open it. Android asks once whether your browser may install apps.
+1. Download `Keyboard-iOS-1.10.1.apk`, or `Keyboard-iOS-1.10.1-beta.5.apk` for the multilingual beta, from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and open it. Android asks once whether your browser may install apps.
 2. Open **Keyboard iOS**, tap the card at the top, and follow its two steps: enable the keyboard, then select it.
 
 It starts in Liquid Glass. If you prefer solid keys, choose Standard in **Settings → Keyboard → Theme &

@@ -14,6 +14,7 @@ import android.widget.TextView;
 import java.util.function.Consumer;
 import hu.keyboard.proof.KeyboardSettings;
 import hu.keyboard.proof.R;
+import hu.keyboard.proof.keyboard.KeyboardLayoutMetrics;
 import hu.keyboard.proof.keyboard.KeyboardProofView;
 
 /** The search field, cancel button and results between the editor and the letter keys. */
@@ -36,8 +37,7 @@ public final class EmojiSearchPanel extends LinearLayout {
     tint = KeyboardProofView.boardTint(dark, glass, blur);
     setOrientation(VERTICAL);
     setWillNotDraw(false);
-    int margin = px(12);
-    setPadding(margin, px(11), margin, 0);
+    setSideInset(0);
 
     field = new SearchField(context, dark);
     field.setSingleLine();
@@ -88,6 +88,11 @@ public final class EmojiSearchPanel extends LinearLayout {
     field.setText(text);
   }
 
+  public void setSideInset(int inset) {
+    int side = px(12) + inset;
+    setPadding(side, px(11), side, 0);
+  }
+
   public void show(EmojiCatalog.Found match) {
     showQuery(match.text());
     results.show(match.emoji());
@@ -103,7 +108,8 @@ public final class EmojiSearchPanel extends LinearLayout {
     if (scale <= 0) return;
     int previous = canvas.save();
     canvas.scale(scale, scale);
-    KeyboardProofView.drawSurface(canvas, 0, getHeight() / scale, tint, dark, false, 1f, false);
+    KeyboardProofView.drawSurface(
+        canvas, 0, getHeight() / scale, tint, dark, KeyboardLayoutMetrics.landscape(getResources()), 1f, false);
     canvas.restoreToCount(previous);
     if (cutout == null || field.getWidth() == 0) return;
     int x = controls.getLeft(), y = controls.getTop(), radius = px(20);

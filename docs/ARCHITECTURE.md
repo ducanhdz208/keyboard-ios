@@ -36,6 +36,8 @@ Android starts `KeyboardService` in `android/app` when an editor needs the keybo
 the keyboard, emoji and clipboard pages, dispatches gestures and controls dictation. `ActiveEditor`
 looks up the current input connection for each operation. A connection may change even if the keyboard
 stays on screen. The service class name stays stable so Android can keep the selected keyboard on update.
+In landscape, the IME frame insets all panels equally on both sides and extends their tint to the square
+edges of the window. The margins also clear a side navigation bar or display cutout.
 
 `KeyboardProofView` draws resting keys into a cached GPU picture. Only changed keys, the suggestion
 strip and popups need to be drawn over it. Include anything that changes a resting key in `Look` so that
