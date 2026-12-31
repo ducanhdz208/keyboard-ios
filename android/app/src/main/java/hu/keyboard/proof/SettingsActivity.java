@@ -6,12 +6,14 @@ import android.annotation.SuppressLint;
 import android.annotation.TargetApi;
 import android.app.*;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.*;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.LocaleList;
 import android.text.Editable;
+import android.text.InputFilter;
 import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.*;
@@ -23,16 +25,20 @@ import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 import hu.keyboard.proof.ui.IosPage.Accessory;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.IntConsumer;
+import java.util.function.UnaryOperator;
 import hu.keyboard.proof.dictation.Dictation;
 import hu.keyboard.proof.dictation.OnlineDictation;
 import hu.keyboard.proof.emoji.EmojiCatalog;
 import hu.keyboard.proof.keyboard.KeyboardPreview;
 import hu.keyboard.proof.typing.Tally;
+import hu.keyboard.proof.typing.TextReplacements;
 import hu.keyboard.proof.typing.TypingMemory;
 import hu.keyboard.proof.ui.IosPage;
 import hu.keyboard.proof.ui.IosSheet;
@@ -69,10 +75,21 @@ public final class SettingsActivity extends Activity {
   IosSheet donateDialog;
   /** For what takes too long on the main thread, one after the other. It goes on when the phone is turned meanwhile. */
   private static final ExecutorService WORK = Executors.newSingleThreadExecutor(task -> new Thread(task, "settings"));
-  private final android.content.SharedPreferences.OnSharedPreferenceChangeListener fontChanged =
+  private final android.content.SharedPreferences.OnSharedPreferenceChangeListener settingsChanged =
       (prefs, key) -> {
         if ("emoji_font_changed".equals(key) && screen.equals("keyboard")) refresh();
+        else if (TextReplacements.CHANGED_KEY.equals(key)) loadReplacements();
       };
+
+  /** The shortcuts, or null as long as they have not been read. */
+  private TextReplacements replacements;
+  /** The sheet in which a shortcut is added or changed; {@code old} is null for a new one. */
+  record Editing(IosSheet sheet, String old, EditText phrase, EditText shortcut) {}
+
+  Editing editing;
+  private String replacementSearch = "";
+  /** Where the page was before the phone was turned. Without its list it is too short to be scrolled there. */
+  private int restoredScroll;
 
   @Override
   public void onCreate(Bundle state) {
@@ -87,6 +104,8 @@ public final class SettingsActivity extends Activity {
       if (saved != null) stack = saved;
       ArrayList<Integer> positions = state.getIntegerArrayList("offsets");
       if (positions != null) offsets = positions;
+      replacementSearch = state.getString("search", "");
+      restoredScroll = state.getInt("scroll", 0);
     } else if ("dictation".equals(getIntent().getStringExtra(SCREEN))) screen = "dictation";
     stage = new FrameLayout(this);
     stage.setBackgroundColor(ui.ground);
@@ -99,7 +118,10 @@ public final class SettingsActivity extends Activity {
             | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
     if (controller != null) controller.setSystemBarsAppearance(ui.dark ? 0 : lightBars, lightBars);
     replace(state == null ? 0 : state.getInt("scroll", 0));
-    settings.prefs.registerOnSharedPreferenceChangeListener(fontChanged);
+    settings.prefs.registerOnSharedPreferenceChangeListener(settingsChanged);
+    loadReplacements();
+    String[] entry = state == null ? null : state.getStringArray("entry");
+    if (entry != null) stage.post(() -> showReplacementSheet(entry[0], entry[1], entry[2]));
     updates.listen(updated);
     Secret.dropToken(this);
     long last = settings.prefs.getLong("update_checked", 0), now = System.currentTimeMillis();
@@ -127,21 +149,30 @@ public final class SettingsActivity extends Activity {
   public void onSaveInstanceState(Bundle state) {
     super.onSaveInstanceState(state);
     state.putString(SCREEN, screen);
-    state.putInt("scroll", page.scroll.getScrollY());
+    state.putInt("scroll", page.position());
     state.putStringArrayList("stack", stack);
     state.putIntegerArrayList("offsets", offsets);
+    state.putString("search", replacementSearch);
+    // What was entered and not yet saved comes back with the sheet.
+    if (editing != null && !editing.sheet().isClosing())
+      state.putStringArray(
+          "entry",
+          new String[] {
+            editing.old(), editing.phrase().getText().toString(), editing.shortcut().getText().toString()
+          });
   }
 
   @Override
   protected void onDestroy() {
     updates.unlisten(updated);
-    settings.prefs.unregisterOnSharedPreferenceChangeListener(fontChanged);
+    settings.prefs.unregisterOnSharedPreferenceChangeListener(settingsChanged);
     if (sliding != null) {
       sliding.removeAllListeners(); // What comes after the slide would build a page that nobody sees.
       sliding.cancel();
       sliding = null;
     }
     if (donateDialog != null && donateDialog.isShowing()) donateDialog.dismissNow();
+    if (editing != null && editing.sheet().isShowing()) editing.sheet().dismissNow();
     if (backRegistered) {
       getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
       backRegistered = false;
@@ -332,7 +363,7 @@ public final class SettingsActivity extends Activity {
   void refresh() {
     settle();
     if (under != null) outdated = true;
-    else replace(page.scroll.getScrollY());
+    else replace(page.position());
   }
 
   /** Rebuilds whatever a back swipe has led to, if something has changed meanwhile. */
@@ -371,6 +402,7 @@ public final class SettingsActivity extends Activity {
         case "licenses" -> licenses();
         case "score" -> score();
         case "update" -> updateScreen();
+        case "replacements" -> replacementsScreen();
         default -> home();
       }
     made.scrollTo(scroll);
@@ -396,6 +428,7 @@ public final class SettingsActivity extends Activity {
           case "licenses" -> R.string.open_source_licenses;
           case "score" -> R.string.score;
           case "update" -> R.string.updates;
+          case "replacements" -> R.string.text_replacement;
           default -> R.string.settings;
         });
   }
@@ -726,6 +759,12 @@ public final class SettingsActivity extends Activity {
     toggle(R.string.auto_caps, "auto_caps", true);
     toggle(R.string.double_space, "double_space", true);
     toggle(R.string.key_preview, "key_preview", true);
+    page.row(
+        getString(R.string.text_replacement),
+        replacements == null ? "" : String.valueOf(replacements.size()),
+        "",
+        Accessory.PUSH,
+        () -> open("replacements"));
 
     page.section(null);
     toggle(R.string.swipe, "swipe", true);
@@ -899,6 +938,7 @@ public final class SettingsActivity extends Activity {
   private void dropDraft() {
     changing = false;
     draft = "";
+    replacementSearch = "";
   }
 
   public void secret(SecretEntry entry) {
@@ -1216,6 +1256,312 @@ public final class SettingsActivity extends Activity {
     }
   }
 
+  // ---- Text replacement ----
+
+  /** A list is searched from so many entries on. */
+  private static final int SEARCHED = 5;
+  /** More rows than these would hold up the page; the search still looks through all. */
+  private static final int MOST_ROWS = 100;
+  /** How much of a phrase its row shows. */
+  private static final int PREVIEW = 40;
+  /** Tell the answers to the pickers from others. */
+  private static final int IMPORT_REPLACEMENTS = 25, EXPORT_REPLACEMENTS = 26;
+
+  private void loadReplacements() {
+    TextReplacements.load(this).thenAcceptAsync(this::showReplacements, getMainExecutor());
+  }
+
+  /** Draws the pages that show the list anew, if it is another one than before. */
+  private void showReplacements(TextReplacements list) {
+    if (isDestroyed() || replacements != null && replacements.entries().equals(list.entries())) return;
+    boolean first = replacements == null;
+    replacements = list;
+    if (!screen.equals("replacements") && !screen.equals("keyboard")) return;
+    if (first) page.scrollTo(Math.max(page.position(), restoredScroll));
+    refresh();
+  }
+
+  private void replacementsScreen() {
+    page.placard("keyboard", IosUi.BLUE, getString(R.string.text_replacement));
+    page.section(null);
+    page.button(getString(R.string.replacement_add), () -> showReplacementSheet(null, "", ""));
+    page.button(getString(R.string.replacement_import), this::pickReplacements);
+    if (replacements == null) return; // The page is drawn again once they have been read.
+    if (replacements.isEmpty()) {
+      page.note(getString(R.string.replacement_empty));
+      return;
+    }
+    page.button(getString(R.string.replacement_export), this::createReplacementsFile);
+    EditText search = null;
+    if (replacements.size() >= SEARCHED) {
+      page.section(null);
+      search = searchField();
+      page.add(search);
+    } else replacementSearch = "";
+    page.section(null);
+    IosPage shown = page;
+    TextView note = shown.note("");
+    listReplacements(shown, note);
+    if (search != null)
+      search.addTextChangedListener(
+          new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+
+            @Override
+            public void onTextChanged(CharSequence text, int start, int before, int count) {}
+
+            @Override
+            public void afterTextChanged(Editable text) {
+              replacementSearch = text.toString();
+              // Only the list, so that the field stays where it is and keeps its focus.
+              shown.emptySection();
+              listReplacements(shown, note);
+            }
+          });
+  }
+
+  private EditText searchField() {
+    EditText field = new EditText(this);
+    field.setContentDescription(getString(R.string.replacement_search));
+    field.setHint(getString(R.string.replacement_search));
+    field.setHintTextColor(ui.chevron);
+    field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_FILTER);
+    field.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+    field.setSingleLine(true);
+    ui.style(field, 17, ui.ink, ui.regular);
+    field.setBackground(null);
+    field.setPadding(ui.dp(16), ui.dp(15), ui.dp(16), ui.dp(15));
+    field.setText(replacementSearch);
+    return field;
+  }
+
+  /** Fills the last section of a page with the entries that are searched for, and says below if some are not there. */
+  private void listReplacements(IosPage into, TextView note) {
+    String wanted = folded(replacementSearch);
+    int shown = 0, more = 0;
+    for (TextReplacements.Entry entry : replacements.entries()) {
+      if (!folded(entry.shortcut()).contains(wanted) && !folded(entry.phrase()).contains(wanted)) continue;
+      if (shown == MOST_ROWS) {
+        more++;
+        continue;
+      }
+      shown++;
+      into.row(
+          entry.shortcut(),
+          preview(entry.phrase()),
+          "",
+          Accessory.PUSH,
+          () -> showReplacementSheet(entry.shortcut(), entry.phrase(), entry.shortcut()));
+    }
+    note.setText(
+        shown == 0 ? getString(R.string.no_results) : more > 0 ? getString(R.string.replacement_more, more) : "");
+    note.setVisibility(shown == 0 || more > 0 ? View.VISIBLE : View.GONE);
+  }
+
+  private static String folded(String text) {
+    return Normalizer.normalize(text, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
+  }
+
+  /** The start of a phrase, on one line. */
+  private static String preview(String phrase) {
+    String line = phrase.replaceAll("\\s+", " ").strip();
+    if (line.codePointCount(0, line.length()) <= PREVIEW) return line;
+    return line.substring(0, line.offsetByCodePoints(0, PREVIEW)) + "…";
+  }
+
+  private void showReplacementSheet(String old, String phrase, String shortcut) {
+    if (isFinishing() || isDestroyed()) return;
+    if (editing != null && editing.sheet().isShowing()) editing.sheet().dismissNow();
+    IosSheet sheet =
+        new IosSheet(
+            ui,
+            getString(old == null ? R.string.replacement_add : R.string.replacement_edit),
+            getString(R.string.cancel));
+    EditText first =
+        sheetField(
+            sheet,
+            R.string.replacement_phrase,
+            R.string.replacement_phrase_hint,
+            InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES,
+            TextReplacements.MAX_PHRASE,
+            phrase);
+    // As in the field of a key: no suggestions, no capitals, and no shortcut is replaced while it is entered.
+    EditText second =
+        sheetField(
+            sheet,
+            R.string.replacement_shortcut,
+            R.string.replacement_shortcut_hint,
+            InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            TextReplacements.MAX_SHORTCUT,
+            shortcut);
+    Editing made = editing = new Editing(sheet, old, first, second);
+    View save = sheet.action(R.string.replacement_save, true, done -> saveReplacement(made, done));
+    if (old != null)
+      sheet.action(
+          R.string.replacement_delete,
+          false,
+          done -> changeReplacements(list -> list.remove(old), sheet, done));
+    second.setOnEditorActionListener(
+        (view, action, event) -> {
+          if (save.isEnabled()) save.performClick();
+          return true;
+        });
+    sheet.show();
+  }
+
+  /** A field of the sheet on a card of its own, under its name. */
+  private EditText sheetField(IosSheet sheet, int label, int hint, int type, int longest, String value) {
+    TextView name = ui.text(getString(label), 15, ui.secondary, ui.semibold);
+    name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO); // The field says it.
+    LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, -2);
+    np.setMargins(ui.dp(16), sheet.content.getChildCount() == 0 ? 0 : ui.dp(18), ui.dp(16), ui.dp(8));
+    sheet.content.addView(name, np);
+    EditText field = new EditText(this);
+    field.setContentDescription(getString(label));
+    field.setHint(getString(hint));
+    field.setHintTextColor(ui.chevron);
+    field.setInputType(type);
+    boolean lines = (type & InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0;
+    if (!lines) field.setSingleLine(true);
+    field.setImeOptions(
+        EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING | (lines ? 0 : EditorInfo.IME_ACTION_DONE));
+    field.setFilters(new InputFilter[] {new InputFilter.LengthFilter(longest)});
+    ui.style(field, 17, ui.ink, ui.regular);
+    // In the dark the sheet has the colour of a card.
+    field.setBackground(ui.shape(ui.dark ? 0xff2c2c2e : ui.card, 26));
+    field.setPadding(ui.dp(16), ui.dp(15), ui.dp(16), ui.dp(15));
+    field.setText(value);
+    sheet.content.addView(field, new LinearLayout.LayoutParams(-1, -2));
+    return field;
+  }
+
+  private void saveReplacement(Editing entry, IntConsumer done) {
+    String old = entry.old();
+    String shortcut = entry.shortcut().getText().toString().strip();
+    String phrase = entry.phrase().getText().toString();
+    try {
+      TextReplacements.empty().put(shortcut, phrase);
+    } catch (IllegalArgumentException unusable) {
+      done.accept(
+          shortcut.isEmpty() || phrase.isBlank() ? R.string.replacement_invalid : R.string.replacement_space);
+      return;
+    }
+    // One change, so that a new shortcut takes the old one's place or nothing happens.
+    changeReplacements(
+        list -> (old == null ? list : list.remove(old)).put(shortcut, phrase), entry.sheet(), done);
+  }
+
+  /** Writes a change that was made in the sheet, which stays open with what was entered if that fails. */
+  private void changeReplacements(UnaryOperator<TextReplacements> change, IosSheet sheet, IntConsumer done) {
+    TextReplacements.update(
+        this,
+        change,
+        written -> {
+          if (isDestroyed()) return;
+          if (written != null) {
+            sheet.dismiss();
+            showReplacements(written);
+          } else if (sheet.isShowing()) done.accept(R.string.replacement_save_failed);
+          else Toast.makeText(this, R.string.replacement_save_failed, Toast.LENGTH_LONG).show();
+        });
+  }
+
+  private void pickReplacements() {
+    // File managers disagree about the type of JSON and of lines with tabs, so every file may be picked.
+    Intent anyFile = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+    try {
+      startActivityForResult(anyFile, IMPORT_REPLACEMENTS);
+    } catch (ActivityNotFoundException noPicker) {
+      Toast.makeText(this, R.string.replacement_import_failed, Toast.LENGTH_LONG).show();
+    }
+  }
+
+  private void createReplacementsFile() {
+    Intent file =
+        new Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("application/json")
+            .putExtra(Intent.EXTRA_TITLE, "keyboard-ios-shortcuts.json");
+    try {
+      startActivityForResult(file, EXPORT_REPLACEMENTS);
+    } catch (ActivityNotFoundException noPicker) {
+      Toast.makeText(this, R.string.replacement_export_failed, Toast.LENGTH_LONG).show();
+    }
+  }
+
+  /** Adds what a file holds, also if the phone is turned meanwhile. */
+  private void importReplacements(android.net.Uri from) {
+    Context app = getApplicationContext();
+    WORK.execute(
+        () -> {
+          String text = readReplacements(app, from);
+          int[] imported = {0};
+          // Without text there is nothing to merge, and that fails like a file without shortcuts.
+          TextReplacements.update(
+              app,
+              list -> {
+                TextReplacements.ImportResult result = list.mergeImport(text);
+                imported[0] = result.imported();
+                return result.merged();
+              },
+              written -> {
+                boolean done = written != null;
+                Toast.makeText(
+                        app,
+                        done
+                            ? app.getString(R.string.replacement_imported, imported[0])
+                            : app.getString(R.string.replacement_import_failed),
+                        done ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG)
+                    .show();
+                if (done) showReplacements(written);
+              });
+        });
+  }
+
+  /** The text of a file that is not too large to be imported, else null. Not for the main thread. */
+  private static String readReplacements(Context app, android.net.Uri from) {
+    try (java.io.InputStream in = app.getContentResolver().openInputStream(from)) {
+      byte[] bytes = in.readNBytes((int) TextReplacements.MAX_IMPORT_BYTES + 1);
+      return bytes.length > TextReplacements.MAX_IMPORT_BYTES ? null : new String(bytes, StandardCharsets.UTF_8);
+    } catch (java.io.IOException | RuntimeException unreadable) {
+      return null;
+    }
+  }
+
+  private void exportReplacements(android.net.Uri to) {
+    Context app = getApplicationContext();
+    // Read anew: the page may have been drawn again meanwhile and not have its list yet.
+    TextReplacements.load(app)
+        .thenAcceptAsync(
+            list -> {
+              boolean done = !list.isEmpty() && writeReplacements(app, to, list);
+              app.getMainExecutor()
+                  .execute(
+                      () ->
+                          Toast.makeText(
+                                  app,
+                                  done
+                                      ? app.getString(R.string.replacement_exported, list.size())
+                                      : app.getString(R.string.replacement_export_failed),
+                                  done ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG)
+                              .show());
+            },
+            WORK);
+  }
+
+  private static boolean writeReplacements(Context app, android.net.Uri to, TextReplacements list) {
+    // "wt" cuts off what is left of an older, longer file.
+    try (java.io.OutputStream out = app.getContentResolver().openOutputStream(to, "wt")) {
+      out.write(list.toJson().getBytes(StandardCharsets.UTF_8));
+    } catch (java.io.IOException | RuntimeException failed) {
+      return false;
+    }
+    return true;
+  }
+
   // ---- Emoji font ----
 
   /** Tells the answer to {@link #pickFont} from others. */
@@ -1246,8 +1592,11 @@ public final class SettingsActivity extends Activity {
   @Override
   protected void onActivityResult(int code, int result, Intent data) {
     super.onActivityResult(code, result, data);
-    if (code != FONT || result != RESULT_OK || data == null || data.getData() == null) return;
+    if (result != RESULT_OK || data == null || data.getData() == null) return;
     android.net.Uri from = data.getData();
+    if (code == IMPORT_REPLACEMENTS) importReplacements(from);
+    else if (code == EXPORT_REPLACEMENTS) exportReplacements(from);
+    if (code != FONT) return;
     WORK.execute(
         () -> {
           boolean there = importFont(from);
