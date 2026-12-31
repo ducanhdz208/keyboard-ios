@@ -42,6 +42,7 @@ import hu.keyboard.proof.swipe.SwipeTyping;
 import hu.keyboard.proof.typing.CorrectionManager;
 import hu.keyboard.proof.typing.KeyTargets;
 import hu.keyboard.proof.typing.NextKeys;
+import hu.keyboard.proof.typing.TextReplacements;
 import hu.keyboard.proof.typing.TypingMemory;
 import hu.keyboard.proof.typing.TypingModels;
 import hu.keyboard.proof.update.Channel;
@@ -78,6 +79,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   private boolean offersEmoji;
   /** Whether this field is one to learn from. */
   private boolean learns;
+  /** Whether the keyboard is gone, so that what was still being read for it has no use. */
+  private boolean destroyed;
   /**
    * Whether the phone is locked. Calls, alarms and other apps show text fields over the lock screen, and whoever
    * types there may not be the owner. Such a field gets nothing that was copied or learned.
@@ -152,6 +155,11 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       };
 
   private void applyPreferenceChange(String key) {
+    // Only the shortcuts changed: the keys stay as they are, and so does the open word.
+    if (TextReplacements.CHANGED_KEY.equals(key)) {
+      loadReplacements();
+      return;
+    }
     // Whoever turns dictation off, or no longer agrees to it, means what is being said right now as well.
     if (!settings.enabled("dictation", true) || !settings.enabled(MicPermissionActivity.CONSENT_KEY, false))
       endDictation();
@@ -175,6 +183,15 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     } else {
       showLetters(false);
     }
+  }
+
+  private void loadReplacements() {
+    TextReplacements.load(this)
+        .thenAcceptAsync(
+            list -> {
+              if (!destroyed) composition.setReplacements(list);
+            },
+            getMainExecutor());
   }
 
   private void syncComposition(EditorInfo info) {
@@ -206,6 +223,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
           shown = value;
           refreshStrip();
         });
+    loadReplacements();
     clipboard = getSystemService(ClipboardManager.class);
     clipboard.addPrimaryClipChangedListener(clipListener);
     Dictation.Listener dictationListener = new Transcript();
@@ -302,6 +320,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
   @Override
   public void onDestroy() {
+    destroyed = true;
     inputViewActive = false;
     if (settings != null) settings.prefs.unregisterOnSharedPreferenceChangeListener(listener);
     if (clipboard != null) clipboard.removePrimaryClipChangedListener(clipListener);
@@ -705,6 +724,11 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     boolean secret() {
       return this == TEXT_PASSWORD || this == PIN;
     }
+
+    /** Where the user's shortcuts may be written out: also in an address, but never in a password or a number. */
+    boolean expandsShortcuts() {
+      return acceptsLetters() || this == EMAIL;
+    }
   }
 
   /** Whether the next letter is a capital one, as the app sees it. */
@@ -755,6 +779,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     boolean suggest = suggestionsEnabled();
     learns = words && !forgetful(info) && settings.enabled("learn_typing", true);
 
+    composition.setReplacementsAllowed(
+        info != null && !locked && !searching && Field.of(info.inputType).expandsShortcuts());
     composition.setAutocorrect(correct && (words || !vietnameseKeys));
     composition.setLearner(learns ? memory : null);
     composition.setTelex(vietnameseKeys);

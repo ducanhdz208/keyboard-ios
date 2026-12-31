@@ -9,6 +9,7 @@ import org.junit.Test;
 import hu.keyboard.proof.swipe.SwipeWords;
 import hu.keyboard.proof.typing.CorrectionManager;
 import hu.keyboard.proof.typing.Tally;
+import hu.keyboard.proof.typing.TextReplacements;
 import hu.keyboard.proof.typing.TypingData;
 import hu.keyboard.proof.typing.Typist;
 import hu.keyboard.proof.typing.WordMemory;
@@ -1240,5 +1241,525 @@ public class CompositionSessionTest {
     e.text = "ba em\u00a0";
     assertTrue(s.pickPrediction("yêu"));
     assertEquals("ba em\u00a0yêu ", e.text);
+  }
+
+  // ---- Text replacement ----
+
+  private static final String OMW = "On my way!";
+
+  /** Every shortcut of these tests with its phrase. */
+  private static TextReplacements shortcuts() {
+    TextReplacements list = TextReplacements.empty();
+    for (String[] pair :
+        new String[][] {
+          {"omw", OMW}, {"@@", "me@example.com"}, {"/sig", "Best regards, Ann"}, {"@me", "Ann Example"},
+          {";addr", "1 Long Road"}, {":brb", "be right back"}, {"sdt1", "0900 000 000"}, {"dd1", "Đường số 1"}
+        }) list = list.put(pair[0], pair[1]);
+    return list;
+  }
+
+  /** Notes everything that the session tells its learner. */
+  private static final class Heard implements CompositionSession.Learner {
+    final List<String> all = new ArrayList<>();
+
+    public boolean knows(String word) {
+      return false;
+    }
+
+    public void typed(String word, boolean inDictionary) {
+      all.add("typed " + word);
+    }
+
+    public void kept(String word) {
+      all.add("kept " + word);
+    }
+
+    public void chosen(String word) {
+      all.add("chosen " + word);
+    }
+
+    public void mistaken(String word) {
+      all.add("mistaken " + word);
+    }
+
+    public void taps(String keys, int[] x, int[] y) {
+      all.add("taps " + keys);
+    }
+
+    @Override
+    public void count(Tally.Event event) {
+      all.add("count " + event);
+    }
+  }
+
+  /** A field with shortcuts, and what its strip and its learner hear. */
+  private static final class Shorthand {
+    final Editor field = new Editor();
+    final Pending engine = new Pending();
+    final Strip strip = new Strip();
+    final Heard heard = new Heard();
+    final CompositionSession s = new CompositionSession(field, engine);
+
+    Shorthand(boolean telex, boolean composes, boolean allowed, TextReplacements list) {
+      s.setListener(strip);
+      s.setTelex(telex);
+      s.setApostrophes(!telex);
+      s.setLearner(heard);
+      s.setReplacements(list);
+      s.setReplacementsAllowed(allowed);
+      s.reset(composes);
+    }
+
+    Shorthand(boolean telex) {
+      this(telex, true, true, shortcuts());
+    }
+
+    Shorthand type(String keys) {
+      tap(s, keys);
+      return this;
+    }
+
+    /** Answers everything that was asked so far with a word that would be taken as a correction. */
+    void answerAll() {
+      for (int i = 0; i < engine.callbacks.size(); i++) engine.answer(i, "wrong");
+    }
+
+    void assertOffers(String typed, String phrase) {
+      assertEquals(typed, strip.now.typed());
+      assertEquals(phrase, strip.now.correction());
+    }
+  }
+
+  private static final boolean[] BOTH = {false, true};
+
+  @Test
+  public void aShortcutIsWrittenOutBySpace() {
+    for (boolean telex : BOTH) {
+      var f = new Shorthand(telex).type("omw");
+      f.assertOffers("omw", OMW);
+      f.type(" ");
+      assertEquals(OMW + " ", f.field.text);
+      assertFalse(f.s.composing());
+    }
+  }
+
+  @Test
+  public void aCommaWritesAShortcutOutToo() {
+    for (boolean telex : BOTH) assertEquals(OMW + ",", new Shorthand(telex).type("omw,").field.text);
+    for (boolean telex : BOTH) assertEquals("me@example.com,", new Shorthand(telex).type("@@,").field.text);
+  }
+
+  @Test
+  public void returnWritesAShortcutOutAndBackspaceTakesThatBack() {
+    for (boolean telex : BOTH)
+      for (String shortcut : List.of("omw", "@@")) {
+        var f = new Shorthand(telex).type(shortcut);
+        f.s.enter();
+        assertEquals(shortcuts().expand(shortcut), f.field.text);
+        assertTrue(f.s.delete());
+        assertEquals(shortcut, f.field.text);
+        f.s.enter();
+        assertEquals("It stays", shortcut, f.field.text);
+      }
+  }
+
+  @Test
+  public void backspaceBringsAShortcutBackAndItStaysUntilTypedAfresh() {
+    for (boolean telex : BOTH) {
+      var f = new Shorthand(telex).type("omw ");
+      assertTrue(f.s.delete());
+      assertEquals("omw", f.field.text);
+      f.type(" ");
+      assertEquals("omw ", f.field.text);
+      f.type("omw ");
+      assertEquals("omw " + OMW + " ", f.field.text);
+    }
+  }
+
+  @Test
+  public void theShortcutItselfCanBeChosenInTheStrip() {
+    for (boolean telex : BOTH) {
+      var f = new Shorthand(telex).type("omw");
+      assertTrue(f.s.pick("omw"));
+      assertEquals("omw ", f.field.text);
+      assertFalse(f.s.composing());
+      var g = new Shorthand(telex).type("@@");
+      assertTrue(g.s.pick("@@"));
+      assertEquals("@@ ", g.field.text);
+      g.type(" ");
+      assertEquals("It stays", "@@  ", g.field.text);
+    }
+  }
+
+  @Test
+  public void aChosenPhraseIsWrittenOnceWithASpace() {
+    for (boolean telex : BOTH)
+      for (String[] typed : new String[][] {{"omw", ""}, {"@@", ""}, {"/sig", ""}, {"@me", ""}, {"hi @@", "hi "}}) {
+        var f = new Shorthand(telex).type(typed[0]);
+        String phrase = shortcuts().expand(typed[0].substring(typed[1].length()));
+        assertTrue(f.s.pick(phrase));
+        assertEquals(typed[1] + phrase + " ", f.field.text);
+        f.type(" ");
+        assertEquals("Once", typed[1] + phrase + "  ", f.field.text);
+      }
+  }
+
+  @Test
+  public void telexShortcutsMatchTheKeysAndTheWordStaysWithinReach() {
+    var f = new Shorthand(true).type("omw");
+    assertEquals("ơm", f.field.text);
+    assertEquals(new CompositionSession.Suggestions("omw", OMW, List.of("ơm")), f.strip.now);
+    assertTrue(f.s.pick("ơm"));
+    assertEquals("ơm ", f.field.text);
+  }
+
+  @Test
+  public void shortcutsWithSignsAndDigitsAreOfferedWrittenOutAndTakenBack() {
+    for (boolean telex : BOTH)
+      for (String shortcut : List.of("@@", "/sig", "@me", ";addr", ":brb", "sdt1", "dd1")) {
+        String phrase = shortcuts().expand(shortcut);
+        var f = new Shorthand(telex).type("hi ").type(shortcut);
+        f.assertOffers(shortcut, phrase);
+        f.type(" ");
+        assertEquals("hi " + phrase + " ", f.field.text);
+        assertTrue(shortcut, f.s.delete());
+        assertEquals("hi " + shortcut, f.field.text);
+        f.type(" ");
+        assertEquals("hi " + shortcut + " ", f.field.text);
+      }
+  }
+
+  /** "dd1" is "đ1" in the text. */
+  @Test
+  public void aShortcutWithADigitIsKnownByItsKeys() {
+    var f = new Shorthand(true).type("dd1");
+    assertEquals("đ1", f.field.text);
+    assertEquals(new CompositionSession.Suggestions("dd1", "Đường số 1", List.of("đ1")), f.strip.now);
+    assertTrue(f.s.pick("đ1"));
+    assertEquals("đ1 ", f.field.text);
+  }
+
+  @Test
+  public void backspaceShortensWhatWasTypedSinceTheSpace() {
+    for (boolean telex : BOTH) {
+      var f = new Shorthand(telex).type("@@,");
+      assertEquals("me@example.com,", f.field.text);
+      f = new Shorthand(telex).type("@@4");
+      f.s.delete();
+      f.field.deleteBefore(1); // The app deletes.
+      f.assertOffers("@@", "me@example.com");
+      f.type(" ");
+      assertEquals("me@example.com ", f.field.text);
+      var g = new Shorthand(telex).type("dd1");
+      g.s.delete();
+      g.field.deleteBefore(1);
+      g.type("1 ");
+      assertEquals("Đường số 1 ", g.field.text);
+    }
+  }
+
+  @Test
+  public void aShortcutInsideSomethingElseStays() {
+    for (boolean telex : BOTH) {
+      for (String text : List.of("foo@@ ", "xomw ", "a.@@ ", "@omw ", "example.com "))
+        assertEquals(
+            "As without any shortcuts",
+            new Shorthand(telex, true, true, TextReplacements.empty()).type(text).field.text,
+            new Shorthand(telex, true, true, shortcuts().put("com", "company")).type(text).field.text);
+      var f = new Shorthand(telex).type("(omw");
+      f.assertOffers("omw", OMW);
+      f.type(" ");
+      assertEquals("(" + OMW + " ", f.field.text);
+    }
+  }
+
+  /** A shortcut that begins another one is not written out while that one may still come. */
+  @Test
+  public void aLongerShortcutMayGoOnAfterASign() {
+    for (boolean telex : BOTH) {
+      var list = shortcuts().put("e", "east").put("e.g", "for example");
+      assertEquals("for example ", new Shorthand(telex, true, true, list).type("e.g ").field.text);
+      assertEquals("east ", new Shorthand(telex, true, true, list).type("e ").field.text);
+    }
+  }
+
+  @Test
+  public void whereWordsAreNotComposedShortcutsStillWork() {
+    for (boolean telex : BOTH)
+      for (String shortcut : List.of("omw", "@@")) {
+        String phrase = shortcuts().expand(shortcut);
+        var f = new Shorthand(telex, false, true, shortcuts()).type(shortcut);
+        f.assertOffers(shortcut, phrase);
+        f.type(" ");
+        assertEquals(phrase + " ", f.field.text);
+        assertTrue(f.s.delete());
+        assertEquals(shortcut, f.field.text);
+        f.type(" ");
+        assertEquals("It stays", shortcut + " ", f.field.text);
+        f.type(shortcut + " ");
+        assertEquals(shortcut + " " + phrase + " ", f.field.text);
+        f.type("x");
+        assertFalse("Typed on: the app deletes", f.s.delete());
+        assertEquals(shortcut + " " + phrase + " x", f.field.text);
+      }
+    var f = new Shorthand(false, false, true, shortcuts()).type("foo@@ xomw ");
+    assertEquals("foo@@ xomw ", f.field.text);
+  }
+
+  @Test
+  public void whereShortcutsAreNotAllowedNothingIsWrittenOutOrShown() {
+    for (boolean telex : BOTH)
+      for (boolean composes : BOTH) {
+        var f = new Shorthand(telex, composes, false, shortcuts());
+        List<CompositionSession.Suggestions> shown = new ArrayList<>();
+        f.s.setListener(shown::add);
+        f.type("@@ dd1 omw");
+        f.s.enter();
+        assertFalse(f.field.text, f.field.text.contains("example") || f.field.text.contains(OMW));
+        for (var one : shown) assertFalse(one.toString(), one.toString().contains("example") || one.toString().contains(OMW));
+      }
+  }
+
+  @Test
+  public void textThatStoodThereBeforeIsNotWrittenOut() {
+    for (boolean telex : BOTH)
+      for (boolean composes : BOTH)
+        for (String there : List.of("omw", "@@", "/sig", "dd1")) {
+          var f = new Shorthand(telex, composes, true, shortcuts());
+          f.field.text = there;
+          f.s.reset(composes);
+          f.type(" ");
+          assertEquals(there + " ", f.field.text);
+        }
+  }
+
+  @Test
+  public void aCursorPutElsewhereForgetsWhatWasTyped() {
+    for (boolean telex : BOTH) {
+      var f = new Shorthand(telex).type("@@");
+      f.field.text = "other @@";
+      f.s.selectionChanged(8, 8, -1);
+      f.type(" ");
+      assertEquals("other @@ ", f.field.text);
+      // Without a report, the place of the cursor still tells.
+      var g = new Shorthand(telex).type("@@");
+      g.field.text = "other @@";
+      g.type(" ");
+      assertEquals("other @@ ", g.field.text);
+    }
+  }
+
+  @Test
+  public void aLongPhraseOfSeveralLinesIsWrittenOutAndTakenBack() {
+    String phrase = "1 Long Road\nOld Town\n".repeat(30).substring(0, 500);
+    for (boolean telex : BOTH)
+      for (boolean composes : BOTH)
+        for (String shortcut : List.of("adr", ";;")) {
+          var f = new Shorthand(telex, composes, true, TextReplacements.empty().put(shortcut, phrase));
+          f.type("hi " + shortcut + " ");
+          assertEquals("hi " + phrase + " ", f.field.text);
+          assertTrue(f.s.delete());
+          assertEquals("hi " + shortcut, f.field.text);
+        }
+  }
+
+  @Test
+  public void shortcutsTeachAndCountNothing() {
+    for (boolean telex : BOTH)
+      for (boolean composes : BOTH)
+        for (String shortcut : List.of("omw", "@@", "/sig", "@me", ";addr", ":brb", "sdt1", "dd1")) {
+          String phrase = shortcuts().expand(shortcut);
+          for (String path : List.of("space", "comma", "return", "literal", "phrase")) {
+            if (path.equals("comma") && !composes) continue;
+            var f = new Shorthand(telex, composes, true, shortcuts()).type(shortcut);
+            switch (path) {
+              case "space" -> f.type(" ");
+              case "comma" -> f.type(",");
+              case "return" -> f.s.enter();
+              case "literal" -> assertTrue(f.s.pick(shortcut));
+              default -> assertTrue(f.s.pick(phrase));
+            }
+            String at = telex + " " + composes + " " + shortcut + " " + path;
+            f.type(" ");
+            f.s.done();
+            assertEquals(at, List.of(), f.heard.all);
+          }
+          var f = new Shorthand(telex, composes, true, shortcuts()).type(shortcut + " ");
+          assertTrue(f.s.delete());
+          f.type(" ");
+          f.s.done();
+          assertEquals(telex + " " + composes + " " + shortcut + " undone", List.of(), f.heard.all);
+        }
+    var f = new Shorthand(true).type("omw");
+    assertTrue(f.s.pick("ơm"));
+    f.s.done();
+    assertEquals(List.of(), f.heard.all);
+  }
+
+  @Test
+  public void theWordAfterAPhraseIsLearnedAsUsual() {
+    for (boolean telex : BOTH) {
+      var f = new Shorthand(telex).type("omw home ");
+      f.s.done();
+      assertEquals(OMW + " home ", f.field.text);
+      assertEquals(List.of("count WORD", "typed home"), f.heard.all);
+    }
+  }
+
+  @Test
+  public void anAnswerThatComesAfterAShortcutChangesNothing() {
+    for (boolean telex : BOTH) {
+      var list = TextReplacements.empty().put("vn", "Viet vn");
+      var f = new Shorthand(telex, true, true, list).type("vn ");
+      f.answerAll();
+      assertEquals("Viet vn ", f.field.text);
+    }
+  }
+
+  @Test
+  public void aSwipeAfterAShortcutWritesItOut() {
+    for (boolean telex : BOTH)
+      for (String shortcut : List.of("omw", "@@", "/sig", "dd1")) {
+        String phrase = shortcuts().expand(shortcut);
+        var f = new Shorthand(telex).type("hi ").type(shortcut);
+        assertNull("The phrase does not change", f.s.beforeSwipeWord());
+        assertTrue("The phrase may end a sentence", f.s.bringsSpace());
+        assertEquals("hi " + phrase + " ", f.s.beforeSwipe());
+        assertTrue("Nothing is written yet", f.field.text.startsWith("hi ") && !f.field.text.contains(phrase));
+        f.s.swipe(words("van"), false, false, null);
+        assertEquals("hi " + phrase + " van", f.field.text);
+      }
+  }
+
+  @Test
+  public void aListThatComesLateStillServesTheOpenWord() {
+    var f = new Shorthand(false, true, true, TextReplacements.empty()).type("omw");
+    f.s.setReplacements(shortcuts());
+    f.assertOffers("omw", OMW);
+    f.s.setReplacements(TextReplacements.empty());
+    assertNull(f.strip.now.correction());
+    f.type(" ");
+    assertEquals("omw ", f.field.text);
+  }
+
+  @Test
+  public void shortcutsWorkInFieldsThatTakeNoComposingTextOrTellNoCursor() {
+    for (boolean telex : BOTH)
+      for (boolean composing : BOTH)
+        for (String shortcut : List.of("omw", "@@", "dd1")) {
+          Editor field =
+              new Editor() {
+                @Override
+                public boolean compose(String value) {
+                  return composing && super.compose(value);
+                }
+
+                @Override
+                public int cursor() {
+                  return composing ? -1 : super.cursor();
+                }
+              };
+          var s = new CompositionSession(field, new Pending());
+          s.setTelex(telex);
+          s.setReplacements(shortcuts());
+          s.setReplacementsAllowed(true);
+          s.reset(true);
+          tap(s, "hi " + shortcut + " ");
+          assertEquals("hi " + shortcuts().expand(shortcut) + " ", field.text);
+          assertTrue(s.delete());
+          assertEquals("hi " + shortcut, field.text);
+        }
+  }
+
+  /** Counts every question to the field and every change of it. */
+  private static final class Counting extends Editor {
+    final Map<String, Integer> calls = new TreeMap<>();
+
+    private void note(String call) {
+      calls.merge(call, 1, Integer::sum);
+    }
+
+    @Override
+    public boolean compose(String value) {
+      note("compose");
+      return super.compose(value);
+    }
+
+    @Override
+    public void commit(String value) {
+      note("commit");
+      super.commit(value);
+    }
+
+    @Override
+    public void finish() {
+      note("finish");
+      super.finish();
+    }
+
+    @Override
+    public String before(int length) {
+      note("before");
+      return super.before(length);
+    }
+
+    @Override
+    public String after(int length) {
+      note("after");
+      return super.after(length);
+    }
+
+    @Override
+    public int cursor() {
+      note("cursor");
+      return super.cursor();
+    }
+
+    @Override
+    public boolean hasSelection() {
+      note("selection");
+      return super.hasSelection();
+    }
+
+    @Override
+    public boolean deleteBefore(int length) {
+      note("delete");
+      return super.deleteBefore(length);
+    }
+
+    @Override
+    public void beginBatch() {
+      note("batch");
+    }
+  }
+
+  /** The numbers are those of the session before it knew of shortcuts. */
+  @Test
+  public void withoutShortcutsTheFieldIsAskedNoMoreThanBefore() {
+    String[] expected = {
+      "{batch=17, before=7, commit=16, compose=14, cursor=22, finish=17}",
+      "{batch=17, before=7, commit=16, compose=14, cursor=22, finish=17, selection=5}",
+      "{batch=2, before=2, commit=28, compose=1, cursor=2, finish=1}"
+    };
+    for (boolean listed : BOTH)
+      for (int kind = 0; kind < 3; kind++) {
+        Counting field = new Counting();
+        var s = new CompositionSession(field, new Pending());
+        s.setTelex(kind == 1);
+        // Either an empty list, or one that may not be used here.
+        s.setReplacements(listed ? shortcuts() : TextReplacements.empty());
+        s.setReplacementsAllowed(!listed);
+        s.reset(kind != 2);
+        tap(s, "omw teh @@ foo@@, (dd1 x");
+        for (int i = 0; i < 3; i++) s.delete();
+        s.selectionChanged(field.text.length(), field.text.length(), -1);
+        tap(s, " @@");
+        s.enter();
+        s.beforeSwipe();
+        s.swipe(words("one"), false, false, null);
+        tap(s, ",");
+        s.delete();
+        assertEquals(listed + " " + kind, expected[kind], field.calls.toString());
+      }
   }
 }

@@ -1366,8 +1366,15 @@ public final class KeyboardProofView extends View {
     }
   }
 
+  /** So many characters of a suggestion are measured at most. */
+  private static final int SHOWN = 64;
+
   /** Writes a suggestion. A long one gets smaller, but not too small to read: then it loses its end. */
   private void writeWord(Canvas c, String word, RectF cell, boolean dark) {
+    // A phrase may be long and have several lines; no more than this could be seen of it anyway.
+    word = word.replace('\r', ' ').replace('\n', ' ').replace('\t', ' ');
+    if (word.length() > SHOWN)
+      word = word.substring(0, Character.isHighSurrogate(word.charAt(SHOWN - 2)) ? SHOWN - 2 : SHOWN - 1) + "…";
     fill(dark ? Color.WHITE : 0xff404144); // iOS sets suggestions in a dark grey rather than black.
     paint.setTypeface(font);
     paint.setLetterSpacing(STRIP_LETTER_SPACING);
