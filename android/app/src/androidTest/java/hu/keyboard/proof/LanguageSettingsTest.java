@@ -270,11 +270,12 @@ public final class LanguageSettingsTest {
     InstrumentationRegistry.getInstrumentation().waitForIdleSync();
   }
 
-  /** Whether a text is on a page that is laid out in the window. */
+  /** Whether the exact label is laid out. Release notes can mention the label of another page. */
   private static boolean shows(SettingsActivity activity, String text) {
     ArrayList<View> matches = new ArrayList<>();
     activity.getWindow().getDecorView().findViewsWithText(matches, text, View.FIND_VIEWS_WITH_TEXT);
-    return matches.stream().anyMatch(view -> view.isAttachedToWindow() && view.getWidth() > 0);
+    return matches.stream().anyMatch(view -> view instanceof android.widget.TextView label
+        && text.contentEquals(label.getText()) && view.isAttachedToWindow() && view.getWidth() > 0);
   }
 
   @Test
