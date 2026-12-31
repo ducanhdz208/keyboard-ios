@@ -93,7 +93,7 @@ public final class KeyboardLayoutMetrics {
         widthPixels,
         heightPixels,
         settings.number("height", KeyboardSettings.DEFAULT_HEIGHT),
-        settings.enabled("number_row", false),
+        settings.showsNumberRow(),
         landscape);
   }
 
