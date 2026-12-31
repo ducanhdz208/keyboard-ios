@@ -76,7 +76,7 @@ model that runs on the phone reads the path, and the two words before help to ch
 | `gwri` | **gửi** | `w` helps, but you can leave it out: `guri` |
 | `vcl`, `bic`, `dc` | **vcl**, **bic**, **đc** | teencode is as good as any word |
 
-Forgot the tone? Tap its key right after the swipe.
+Forgot the tone? Tap its key right after the swipe, with VNI its digit.
 
 **It fixes typos, not slang**
 
@@ -95,7 +95,7 @@ Forgot the tone? Tap its key right after the swipe.
 | `sddt` | **sđt** | and so is this |
 
 It looks at the two words before to choose the right one, and at each word once more when the next one is
-there, in English and Vietnamese.
+there, in English and Vietnamese. Words typed with [VNI](#vietnamese) are not looked at again.
 
 Wrong guess? A changed word has a thin line under it for a moment. Press Backspace and your own word comes
 back, or tap any changed word later and pick yours in the strip. Names and slang then stay; misspellings of
@@ -110,18 +110,22 @@ No time for marks? Turn on **Settings → Keyboard → Add marks** and `hom nay 
 - Learns where your taps land and the words only you use, on the phone only
 - Next-word predictions after every space, from the two words before
 - Emoji in the strip while you type: ❤️ for `tim`, 🎂 for `sinh nhật`, 🍕 for `pizza`
+- Text replacement, as on the iPhone: save "On my way!" as `omw`, and `omw` with a space writes it out. Backspace right after brings `omw` back. Shortcuts may have signs and digits, such as `@@` for your e-mail address. Add them under **Settings → Keyboard → Text replacement**, or import and export the list
 - A typing score that shows whether you press Backspace less with a new version
 - Clipboard history with pinning, also for passwords and one-time codes, in a file that is encrypted as a whole
-- iOS-style numpad, compact landscape layout, optional number row
+- iOS-style numpad, compact landscape layout, optional number row (VNI brings its own)
 - Light and dark, in Liquid Glass (the default) or Standard
 - iOS 26-style settings, in English and Vietnamese
 - New versions come to you: **Settings → Updates** finds them, and Android asks before it installs one
 
 ## Vietnamese
 
-Full Telex, with marks anywhere in the word and classic tone placement (hòa, thúy).
-`xin chaof` gives **xin chào**. Typing without marks works too: `tieng` offers **tiếng**.
+Telex or VNI, with marks anywhere in the word and classic tone placement (hòa, thúy). Typing without marks
+works too: `tieng` offers **tiếng**. Choose under **Settings → Languages and layout → Vietnamese input**.
+
+**Full Telex** is how it starts. `xin chaof` gives **xin chào**.
 For an English word that Telex would change, type the mark key twice: `didd` gives **did**.
+The examples above are typed with Telex.
 
 | Type | Letter | | Type | Tone |
 | :-- | :-: | :-: | :-- | :-- |
@@ -132,6 +136,23 @@ For an English word that Telex would change, type the mark key twice: `didd` giv
 | `ow` or `[` | ơ | | `j` | nặng (ạ) |
 | `uw`, `w` or `]` | ư | | `z` | removes the tone |
 | `dd` | đ | | | |
+
+With **VNI** the marks are digits, and letters are only letters: `xin chao2` gives **xin chào**. The number row
+shows by itself while you type Vietnamese. The same digit again takes the mark back and writes the digit:
+`a44` gives **a4**.
+
+| Type (VNI) | Letter | | Type (VNI) | Tone |
+| :-- | :-: | :-: | :-- | :-- |
+| `a6` | â | | `1` | sắc (á) |
+| `a8` | ă | | `2` | huyền (à) |
+| `e6` | ê | | `3` | hỏi (ả) |
+| `o6` | ô | | `4` | ngã (ã) |
+| `o7` | ơ | | `5` | nặng (ạ) |
+| `u7` | ư | | `0` | removes the tone |
+| `d9` | đ | | | |
+
+Suggestions, auto-correct and the emoji search work with VNI too. Two things are for Telex only: keys that
+grow while you type, and another look at the word before.
 
 Tap the globe to switch between Vietnamese and English.
 
@@ -166,8 +187,9 @@ The one exception is **dictation**, which is optional and asks first:
 
 Besides that, the app only asks GitHub for a new version of itself, when you open the settings and once a day
 at most. **Settings → Updates → Check automatically** turns that off. Your API key is encrypted on the phone.
-While the phone is locked, the keyboard shows nothing that you copied or that it learned. None of its data goes into
-a cloud backup or along to a new phone.
+While the phone is locked, the keyboard shows nothing that you copied or that it learned, and writes out no
+shortcut. None of its data goes into a cloud backup or along to a new phone. A list of shortcuts that you export is a
+file of your own, wherever you save it.
 
 ## Known limitations
 

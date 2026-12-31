@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Text replacement, as on the iPhone.** Add your own shortcuts under **Settings → Keyboard → Text replacement**: save "On my way!" as `omw`, and `omw` with a space writes it out. Backspace right after brings `omw` back. A shortcut may have signs and digits, such as `@@` for your e-mail address. A phrase is written out at a space, punctuation or Return, also in e-mail and web address fields, never in password or number fields or on a locked phone, and nothing is learned from it. The list stays on your phone, in a file that is not encrypted, and leaves it only if you export it. You can import a list, too.
+- **Vietnamese with VNI.** Choose it under **Settings → Languages and layout → Vietnamese input** and type the marks with digits: `xin chao2` gives **xin chào**. The number row shows by itself while you type Vietnamese, and the same digit again writes the digit: `a44` gives **a4**. Suggestions, auto-correct and the emoji search work with it; the keys do not grow and the word before is not looked at again. Telex stays the default.
+
 ## 1.9.0 — 2026-12-30
 
 - **The stable release.** English and Vietnamese work just as in 1.8.3, which has settled. Nothing else has changed, and your settings and learned words stay.
