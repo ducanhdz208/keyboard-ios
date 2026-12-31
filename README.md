@@ -110,10 +110,10 @@ No time for marks? Turn on **Settings → Keyboard → Add marks** and `hom nay 
 - Learns where your taps land and the words only you use, on the phone only
 - Next-word predictions after every space, from the two words before
 - Emoji in the strip while you type: ❤️ for `tim`, 🎂 for `sinh nhật`, 🍕 for `pizza`
-- Text replacement, as on the iPhone: save "On my way!" as `omw`, and `omw` with a space writes it out. Backspace right after brings `omw` back. Shortcuts may have signs and digits, such as `@@` for your e-mail address. Add them under **Settings → Keyboard → Text replacement**, or import and export the list
+- Text replacement expands `omw` to "On my way!" at a space, punctuation or Return. Backspace restores the shortcut after a space or punctuation. Shortcuts can include symbols and digits, such as `@@` for your e-mail address. Add them under **Settings → Keyboard → Text replacement**, or import and export the list
 - A typing score that shows whether you press Backspace less with a new version
 - Clipboard history with pinning, also for passwords and one-time codes, in a file that is encrypted as a whole
-- iOS-style numpad, compact landscape layout, optional number row (VNI brings its own)
+- iOS-style numpad, landscape keys inset from the sides, optional number row (VNI brings its own)
 - Light and dark, in Liquid Glass (the default) or Standard
 - iOS 26-style settings, in English and Vietnamese
 - New versions come to you: **Settings → Updates** finds them, and Android asks before it installs one

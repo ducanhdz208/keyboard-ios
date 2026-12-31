@@ -388,11 +388,13 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   /** Holds the page that is shown. On a phone with navigation buttons it stands above them, and its colour goes on below. */
   private final class Frame extends LinearLayout {
     private final android.graphics.Paint foot = new android.graphics.Paint();
+    private int sidePadding, sideInset, bottomInset;
 
     Frame() {
       super(KeyboardService.this);
       setOrientation(VERTICAL);
       setWillNotDraw(false);
+      updatePadding();
     }
 
     void setFoot(int color) {
@@ -400,12 +402,36 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       invalidate();
     }
 
+    void updatePadding() {
+      int side = KeyboardLayoutMetrics.landscapeSidePadding(getResources(), sideInset);
+      if (side != sidePadding) {
+        sidePadding = side;
+        for (int i = 0; i < getChildCount(); i++) padContent(getChildAt(i));
+      }
+      if (bottomInset != getPaddingBottom()) setPadding(0, 0, 0, bottomInset);
+    }
+
+    @Override
+    public void onViewAdded(View child) {
+      super.onViewAdded(child);
+      padContent(child);
+    }
+
+    private void padContent(View child) {
+      // Each panel paints across its full width, including the space beside its contents.
+      if (child instanceof EmojiSearchPanel panel) panel.setSideInset(sidePadding);
+      else child.setPadding(sidePadding, child.getPaddingTop(), sidePadding, child.getPaddingBottom());
+      child.invalidate();
+    }
+
     @Override
     public WindowInsets onApplyWindowInsets(WindowInsets insets) {
+      var edges = insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars() | WindowInsets.Type.displayCutout());
+      sideInset = Math.max(edges.left, edges.right);
       // Up to Android 14 the window itself ends above the buttons.
       int bar = android.os.Build.VERSION.SDK_INT < 35 ? 0 : insets.getInsets(WindowInsets.Type.navigationBars()).bottom;
-      int buttons = bar > dp(36) && !steeredByGestures() ? bar : 0;
-      if (buttons != getPaddingBottom()) setPadding(0, 0, 0, buttons);
+      bottomInset = bar > dp(36) && !steeredByGestures() ? bar : 0;
+      updatePadding();
       return super.onApplyWindowInsets(insets);
     }
 
@@ -1028,7 +1054,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     // cross-window blur clips smoothly to the top corners while staying square at the bottom.
     final int radius =
         KeyboardLayoutMetrics.surfaceRadiusPixels(
-            width(), boardHeight(), settings.showsNumberRow(), compactLandscape());
+            width(), boardHeight(), settings.showsNumberRow(), KeyboardLayoutMetrics.landscape(getResources()));
     window.setBackgroundDrawable(
         new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT) {
           @Override
@@ -1072,6 +1098,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   public void onConfigurationChanged(android.content.res.Configuration newConfig) {
     KeyboardSettings.refreshPhoneLanguage();
     super.onConfigurationChanged(newConfig);
+    if (root != null) root.updatePadding();
     applyWindowTheme();
     if (root == null || root.getChildCount() == 0) return;
     if (keyboard != null && keyboard.getParent() == root) {

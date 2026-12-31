@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.function.Consumer;
 import hu.keyboard.proof.KeyboardSettings;
 import hu.keyboard.proof.R;
+import hu.keyboard.proof.keyboard.KeyboardLayoutMetrics;
 import hu.keyboard.proof.keyboard.KeyboardProofView;
 
 /** The emoji in place of the letters: the search field, the strip, its categories, and the globe and microphone. */
@@ -195,7 +196,8 @@ public final class EmbeddedEmojiView extends LinearLayout {
     canvas.save();
     canvas.scale(scale, scale);
     int tint = KeyboardProofView.boardTint(dark, glass, blurred);
-    KeyboardProofView.drawSurface(canvas, 0, getHeight() / scale, tint, dark, false, 1f);
+    KeyboardProofView.drawSurface(canvas, 0, getHeight() / scale, tint, dark,
+        KeyboardLayoutMetrics.landscape(getResources()), 1f);
     canvas.restore();
     if (glass && searchBar.getWidth() > 0 && searchBar.getHeight() > 0) {
       float r = dp(20);

@@ -36,6 +36,8 @@ Android starts `KeyboardService` in `android/app` when an editor needs the keybo
 the keyboard, emoji and clipboard pages, dispatches gestures and controls dictation. `ActiveEditor`
 looks up the current input connection for each operation. A connection may change even if the keyboard
 stays on screen. The service class name stays stable so Android can keep the selected keyboard on update.
+In landscape, the IME frame insets all panels equally on both sides and extends their tint to the square
+edges of the window. The margins also clear a side navigation bar or display cutout.
 
 `KeyboardProofView` draws resting keys into a cached GPU picture. Only changed keys, the suggestion
 strip and popups need to be drawn over it. Include anything that changes a resting key in `Look` so that
@@ -65,8 +67,10 @@ Text replacement: `TextReplacements` is a list that never changes; a change make
 written on one thread, every change goes through `update`, and `CHANGED_KEY` in the settings then tells the keyboard
 to read it again. `CompositionSession` keeps what was typed since the last space, as it stands and as keys, so that
 `@@`, `/sig` and a word that Telex changed can all be shortcuts, while text that stood there before is never taken for
-one. A space, punctuation or Return writes the phrase out, Backspace right after brings the shortcut back, and none of
-this is learned or counted. `KeyboardService` allows it in text, e-mail and web address fields.
+one. A space, punctuation or Return writes the phrase out. Backspace restores the shortcut after a space or
+punctuation. In a multiline field, Return inserts a newline and Backspace deletes that newline first. Shortcut
+expansions are excluded from learning and typing counts. `KeyboardService` allows them in text, e-mail and web
+address fields.
 
 Dynamic key areas: on touch down, `KeyTargets` scores the letters around the tap by distance and by
 how likely each is to come next, and the middle of a key always wins. `NextKeys` works out those

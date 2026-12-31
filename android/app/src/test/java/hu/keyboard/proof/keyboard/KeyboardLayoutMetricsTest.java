@@ -67,7 +67,7 @@ public final class KeyboardLayoutMetricsTest {
   }
 
   @Test
-  public void landscapeGlyphsFitInsideKeyHeightAndSurfaceCornersShrink() {
+  public void landscapeGlyphsFitInsideKeyHeightAndSurfaceCornersAreSquare() {
     int w = 2800, h = 1260;
     float scale = w / KeyboardLayoutMetrics.DESIGN_WIDTH;
     int boardPx = KeyboardLayoutMetrics.boardPixels(w, h, 100, false, true);
@@ -86,8 +86,8 @@ public final class KeyboardLayoutMetricsTest {
         KeyboardLayoutMetrics.surfaceRadiusPixels(
             1260, KeyboardLayoutMetrics.boardPixels(1260, 2800, 100, false, false), false, false);
     int landscapeRadius = KeyboardLayoutMetrics.surfaceRadiusPixels(w, boardPx, false, true);
-    assertTrue(landscapeRadius < portraitRadius);
-    assertTrue(landscapeRadius > 0);
+    assertTrue(portraitRadius > 0);
+    assertEquals(0, landscapeRadius);
   }
 
   @Test

@@ -578,11 +578,12 @@ public final class KeyboardProofView extends View {
   @Override
   protected void onDraw(Canvas c) {
     super.onDraw(c);
-    if (getWidth() <= 0 || getHeight() <= 0) return;
+    int keysWidth = getWidth() - getPaddingLeft() - getPaddingRight();
+    if (keysWidth <= 0 || getHeight() <= 0) return;
     boolean landscape = compactLandscape();
     float bottom = boardBottom(landscape);
     float units = boardUnits(settings, landscape);
-    scale = getWidth() / W;
+    scale = keysWidth / W;
     shiftY = getHeight() / scale - bottom;
     boardHeight =
         Math.max(
@@ -592,7 +593,7 @@ public final class KeyboardProofView extends View {
                 : settings.heightScale());
     c.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR);
     boardMatrix.setScale(scale, scale * boardHeight);
-    boardMatrix.postTranslate(0, scale * (shiftY + bottom * (1 - boardHeight)));
+    boardMatrix.postTranslate(getPaddingLeft(), scale * (shiftY + bottom * (1 - boardHeight)));
     if (accents != null) ensureLayout();
     Accents open = accents;
     long now = android.view.animation.AnimationUtils.currentAnimationTimeMillis();
@@ -998,8 +999,8 @@ public final class KeyboardProofView extends View {
   }
 
   // Coordinates use the same 1179-unit width on the keyboard, emoji and clipboard panels.
-  public static void drawSurface(Canvas c, float top, float bottom, int tint, boolean dark, boolean joined) {
-    drawSurface(c, top, bottom, tint, dark, joined, 1f);
+  public static void drawSurface(Canvas c, float top, float bottom, int tint, boolean dark, boolean squareTop) {
+    drawSurface(c, top, bottom, tint, dark, squareTop, 1f);
   }
 
   /**
@@ -1008,8 +1009,8 @@ public final class KeyboardProofView extends View {
    * stay circularly symmetric at every keyboard height.
    */
   public static void drawSurface(
-      Canvas c, float top, float bottom, int tint, boolean dark, boolean joined, float scaleY) {
-    drawSurface(c, top, bottom, tint, dark, joined, scaleY, true);
+      Canvas c, float top, float bottom, int tint, boolean dark, boolean squareTop, float scaleY) {
+    drawSurface(c, top, bottom, tint, dark, squareTop, scaleY, true);
   }
 
   /** The colour in which a surface ends at the bottom: when dark, a little darker and denser than its tint. */
@@ -1023,11 +1024,11 @@ public final class KeyboardProofView extends View {
 
   /** @param foot whether the surface ends here, rather than going on in the keys below it */
   public static void drawSurface(
-      Canvas c, float top, float bottom, int tint, boolean dark, boolean joined, float scaleY, boolean foot) {
+      Canvas c, float top, float bottom, int tint, boolean dark, boolean squareTop, float scaleY, boolean foot) {
     Path outline = new Path();
     float sy = Math.max(0.05f, scaleY);
     float cf = Math.min(1f, sy);
-    if (joined) {
+    if (squareTop) {
       outline.addRect(0, top, W, bottom, Path.Direction.CW);
     } else {
       // Exact G2 transition (30° cubic lead-in + 30° circular arc + 30° cubic lead-out):
@@ -1056,7 +1057,7 @@ public final class KeyboardProofView extends View {
       surface.setColor(tint);
     }
     c.drawPath(outline, surface);
-    if (joined) return;
+    if (squareTop) return;
     // Clip the subtle glass rim highlight strictly inside the surface so it never fringes outside.
     c.save();
     c.clipPath(outline);
@@ -1082,18 +1083,18 @@ public final class KeyboardProofView extends View {
 
   /** Everything the picture of the resting board depends on; a new look draws it again. */
   private record Look(
-      int width, int height, float boardHeight, float top, Wanted layout, String page,
+      int width, int height, int sidePadding, float boardHeight, float top, Wanted layout, String page,
       boolean upper, boolean caps, boolean dark, boolean glass, boolean blurred,
-      Enter enter, boolean privateEditor, boolean dictating) {}
+      Enter enter, boolean privateEditor, boolean dictating, boolean squareTop) {}
 
   private void drawKept(Canvas c, Callout callout) {
     ensureLayout();
     boolean dark = isDark();
     Look look =
         new Look(
-            getWidth(), getHeight(), boardHeight, surfaceTop(), laidOut, page,
+            getWidth(), getHeight(), getPaddingLeft(), boardHeight, surfaceTop(), laidOut, page,
             upper, caps, dark, glass(), blurred,
-            enter, privateEditor, dictation != null);
+            enter, privateEditor, dictation != null, squareTop());
     // The system drops the picture of a hidden keyboard, so a known look may still need drawing.
     if (!look.equals(restLook) || !rest.hasDisplayList() || !ground.hasDisplayList()) {
       restLook = look;
@@ -1168,9 +1169,17 @@ public final class KeyboardProofView extends View {
     return emojiSearch ? PANEL_TOP - extra() : boardTop() - (stripVisible() ? STRIP : 0);
   }
 
+  private boolean squareTop() {
+    return emojiSearch || compactLandscape() || KeyboardLayoutMetrics.landscape(getResources());
+  }
+
   private void drawGround(Canvas c, boolean dark) {
     int tint = boardTint(dark, glass(), blurred);
-    drawSurface(c, surfaceTop(), boardBottom(), tint, dark, emojiSearch, boardHeight);
+    int saved = c.save();
+    c.translate(-getPaddingLeft() / scale, 0);
+    c.scale(getWidth() / (W * scale), 1f);
+    drawSurface(c, surfaceTop(), boardBottom(), tint, dark, squareTop(), boardHeight);
+    c.restoreToCount(saved);
   }
 
   /** The key without its label. */
@@ -2134,13 +2143,17 @@ public final class KeyboardProofView extends View {
   }
 
   private void pass(float pixelX, float pixelY, long time, boolean guess) {
-    path.add(pixelX / scale, boardY(pixelY / scale) - PANEL_TOP, time, guess);
+    path.add(boardX(pixelX), boardY(pixelY / scale) - PANEL_TOP, time, guess);
     if (trailing) trail.add(pixelX, pixelY, time, guess);
   }
 
   /** From the height on the screen to that on the board, which is drawn stretched. */
   private float boardY(float screenY) {
     return (screenY - shiftY - boardBottom() * (1 - boardHeight)) / boardHeight;
+  }
+
+  private float boardX(float pixels) {
+    return (pixels - getPaddingLeft()) / scale;
   }
 
   /** Follows a finger that came down on a letter; from some way on it no longer presses that key. */
@@ -2157,7 +2170,7 @@ public final class KeyboardProofView extends View {
       lastTrail = trail;
       trail = dry;
       trail.start();
-      path.each((x, y, time) -> trail.add(x * scale, screenY(y + PANEL_TOP) * scale, time, false));
+      path.each((x, y, time) -> trail.add(getPaddingLeft() + x * scale, screenY(y + PANEL_TOP) * scale, time, false));
       invalidate();
     }
     if (!swiping && reach >= (pressTime - lastTap < HASTE_MS ? SWIPES_IN_HASTE : SWIPES)) {
@@ -2205,6 +2218,9 @@ public final class KeyboardProofView extends View {
     int action = e.getActionMasked(), finger = e.getPointerId(e.getActionIndex());
     switch (action) {
       case MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+        float x = e.getX(e.getActionIndex());
+        if (getPaddingLeft() > 0 && (x < getPaddingLeft() || x >= getWidth() - getPaddingRight()))
+          return action == MotionEvent.ACTION_POINTER_DOWN;
         if (action == MotionEvent.ACTION_POINTER_DOWN && !takesOver()) return true;
         activePointer = finger;
         locate(e);
@@ -2228,7 +2244,7 @@ public final class KeyboardProofView extends View {
   /** Notes where the finger that counts is, and tells its place in the event. */
   private int locate(MotionEvent e) {
     int index = Math.max(0, e.findPointerIndex(activePointer));
-    touchX = e.getX(index) / scale;
+    touchX = boardX(e.getX(index));
     touchY = boardY(e.getY(index) / scale);
     return index;
   }

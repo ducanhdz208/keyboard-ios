@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- **Text replacement, as on the iPhone.** Add your own shortcuts under **Settings → Keyboard → Text replacement**: save "On my way!" as `omw`, and `omw` with a space writes it out. Backspace right after brings `omw` back. A shortcut may have signs and digits, such as `@@` for your e-mail address. A phrase is written out at a space, punctuation or Return, also in e-mail and web address fields, never in password or number fields or on a locked phone, and nothing is learned from it. The list stays on your phone, in a file that is not encrypted, and leaves it only if you export it. You can import a list, too.
+- **Text replacement.** Add shortcuts under **Settings → Keyboard → Text replacement**. Save "On my way!" as `omw`, then type `omw` and press Space, punctuation or Return. Backspace restores the shortcut after a space or punctuation. Shortcuts can include symbols and digits, such as `@@` for your e-mail address. They work in text, e-mail and web address fields when the phone is unlocked. Shortcut expansions are excluded from typing history. The unencrypted list stays on your phone until you export it. You can import a list, too. The shortcut editor scrolls between its controls on short screens.
 - **Vietnamese with VNI.** Choose it under **Settings → Languages and layout → Vietnamese input** and type the marks with digits: `xin chao2` gives **xin chào**. The number row shows by itself while you type Vietnamese, and the same digit again writes the digit: `a44` gives **a4**. Suggestions, auto-correct and the emoji search work with it; the keys do not grow and the word before is not looked at again. Telex stays the default.
+- **Landscape keyboard.** The keys and panels have equal side margins, and the keyboard surface fills the width with square top corners.
 
 ## 1.9.0 — 2026-12-30
 

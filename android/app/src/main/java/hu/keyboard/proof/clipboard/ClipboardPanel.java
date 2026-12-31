@@ -17,6 +17,7 @@ import android.widget.*;
 import java.util.ArrayList;
 import java.util.List;
 import hu.keyboard.proof.R;
+import hu.keyboard.proof.keyboard.KeyboardLayoutMetrics;
 import hu.keyboard.proof.keyboard.KeyboardProofView;
 
 /**
@@ -154,7 +155,8 @@ public final class ClipboardPanel extends LinearLayout {
     canvas.save();
     canvas.scale(scale, scale);
     int tint = KeyboardProofView.boardTint(dark, glass, blurred);
-    KeyboardProofView.drawSurface(canvas, 0, getHeight() / scale, tint, dark, false, 1f);
+    KeyboardProofView.drawSurface(canvas, 0, getHeight() / scale, tint, dark,
+        KeyboardLayoutMetrics.landscape(getResources()), 1f);
     canvas.restore();
     if (!glass) return;
     glassPaint.setXfermode(KeyboardProofView.REPLACE);
