@@ -179,7 +179,7 @@
     <string name="update_failed">"Try again later"</string>
     <string name="update_offline">"No connection to GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new" formatted="false">"• Text replacement expands shortcuts into phrases, email addresses or symbols in all seven typing languages. Find it under Settings → Keyboard.\n• Import and export your shortcuts from the same screen."</string>
+    <string name="whats_new" formatted="false">"• Fast typing no longer turns into a swipe: a thumb that slips types its letter, also with both thumbs down at once.\n• Words can still be swiped right after a tap."</string>
     <string name="whats_new_in">"New in %1$s"</string>
     <string name="secret_save">"Save"</string>
     <string name="secret_change">"Change"</string>

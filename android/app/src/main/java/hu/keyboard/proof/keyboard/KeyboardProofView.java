@@ -304,18 +304,23 @@ public final class KeyboardProofView extends View {
   private float downX, downY;
   // The way of the finger from a letter key, which may become a swipe; null where none can start.
   private SwipePath path;
-  /** The trail follows the finger; from a little further on it is a word that the finger swipes. */
-  private boolean trailing, swiping;
+  /**
+   * The finger has left its key; the trail shows that, unless it may just have slipped; from a little further on it is a
+   * word that the finger swipes.
+   */
+  private boolean trailing, traced, swiping;
   private Key swipedFrom;
+  /** When a key was last tapped: let go of, or still held as the next finger came down. */
   private long lastTap;
   /** The trail of this swipe, and that of the last one, which may still run dry. */
   private SwipeTrail trail = new SwipeTrail(), lastTrail = new SwipeTrail();
   /**
    * How far a finger goes, in steps from key to key, until it leaves a trail, until it is no tap any
-   * more, and the same right after a tap, when a thumb may only have slipped.
+   * more, and the same right after a tap, when a thumb may only have slipped. A thumb that leaves for the next
+   * key too early slips further still, but no longer than a tap lasts: at first it takes {@link #FLICK} more.
    */
-  private static final float TRAILS = 0.6f, SWIPES = 0.85f, SWIPES_IN_HASTE = 1.3f;
-  private static final long HASTE_MS = 180;
+  private static final float TRAILS = 0.6f, SWIPES = 0.85f, SWIPES_IN_HASTE = 1.3f, FLICK = 1.2f;
+  private static final long HASTE_MS = 250, TAP_MS = 120;
   // Holding or dragging the space bar turns the whole board into a trackpad for the text cursor.
   private boolean trackpad, trackpadDragged;
   private float padX, padY;
@@ -2136,7 +2141,7 @@ public final class KeyboardProofView extends View {
 
   private void pass(float pixelX, float pixelY, long time, boolean guess) {
     path.add(pixelX / scale, boardY(pixelY / scale) - PANEL_TOP, time, guess);
-    if (trailing) trail.add(pixelX, pixelY, time, guess);
+    if (traced) trail.add(pixelX, pixelY, time, guess);
   }
 
   /** From the height on the screen to that on the board, which is drawn stretched. */
@@ -2144,24 +2149,40 @@ public final class KeyboardProofView extends View {
     return (screenY - shiftY - boardBottom() * (1 - boardHeight)) / boardHeight;
   }
 
+  /** How far the finger went from where it came down, in steps from key to key. */
+  private float reach() {
+    return path.reach(boardHeight) / targets.step();
+  }
+
+  /** How far a finger has to go by now to swipe a word in the middle of fast typing. */
+  private float reachInHaste(long time) {
+    return SWIPES_IN_HASTE + FLICK * Math.max(0, 1 - (time - pressTime) / (float) TAP_MS);
+  }
+
   /** Follows a finger that came down on a letter; from some way on it no longer presses that key. */
   private void followSwipe(MotionEvent e, int index) {
     follow(e, index);
-    float reach = path.reach(boardHeight) / targets.step();
+    long time = e.getEventTime();
+    float reach = reach();
+    boolean haste = pressTime - lastTap < HASTE_MS, word = reach >= (haste ? reachInHaste(time) : SWIPES);
     if (!trailing) {
       if (reach < TRAILS || longPressed || accents != null) return;
       handler.removeCallbacksAndMessages(null);
       trailing = true;
       swipedFrom = pressed;
       pressed = null;
+      invalidate();
+    }
+    if (!traced && (word || !haste || time - pressTime >= TAP_MS)) {
+      traced = true;
       SwipeTrail dry = lastTrail;
       lastTrail = trail;
       trail = dry;
       trail.start();
-      path.each((x, y, time) -> trail.add(x * scale, screenY(y + PANEL_TOP) * scale, time, false));
+      path.each((x, y, at) -> trail.add(x * scale, screenY(y + PANEL_TOP) * scale, at, false));
       invalidate();
     }
-    if (!swiping && reach >= (pressTime - lastTap < HASTE_MS ? SWIPES_IN_HASTE : SWIPES)) {
+    if (!swiping && word) {
       swiping = true;
       output.swipeStarted();
     }
@@ -2172,19 +2193,25 @@ public final class KeyboardProofView extends View {
     return boardY * boardHeight + shiftY + boardBottom() * (1 - boardHeight);
   }
 
-  /** The finger lifted, or another one came down: writes the word, or the key if it hardly moved. */
-  private void endSwipe() {
+  /**
+   * The finger lifted, or another one came down: writes the word, or the key if it hardly moved.
+   *
+   * @param typing whether another finger came down. Then two thumbs type, and this one may have slipped.
+   */
+  private void endSwipe(long time, boolean typing) {
     SwipePath done = path;
-    boolean word = swiping;
+    boolean word = swiping && !(typing && reach() < reachInHaste(time)), slipped = swiping && !word;
     Key from = swipedFrom;
     trail.release();
     dropSwipe();
+    if (slipped) output.swipeCancelled();
     if (!shifted) applyCapital(); // The editor may have said something while the finger was on its way.
     if (word) {
       askForCapital();
       output.swiped(done, boardHeight, upper, caps);
       lettersGoOn();
     } else if (from != null) {
+      lastTap = time;
       touchX = downX;
       touchY = downY;
       commit(from);
@@ -2194,7 +2221,7 @@ public final class KeyboardProofView extends View {
 
   private void dropSwipe() {
     path = null;
-    trailing = swiping = false;
+    trailing = traced = swiping = false;
     swipedFrom = null;
   }
 
@@ -2206,7 +2233,7 @@ public final class KeyboardProofView extends View {
     int action = e.getActionMasked(), finger = e.getPointerId(e.getActionIndex());
     switch (action) {
       case MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
-        if (action == MotionEvent.ACTION_POINTER_DOWN && !takesOver()) return true;
+        if (action == MotionEvent.ACTION_POINTER_DOWN && !takesOver(e.getEventTime())) return true;
         activePointer = finger;
         locate(e);
         fingerDown(e);
@@ -2239,7 +2266,7 @@ public final class KeyboardProofView extends View {
    *
    * @return whether the new finger counts from here on, as if it were the first
    */
-  private boolean takesOver() {
+  private boolean takesOver(long time) {
     if (accents != null || trackpad) return false;
     int before = removals;
     handler.removeCallbacksAndMessages(null);
@@ -2257,8 +2284,11 @@ public final class KeyboardProofView extends View {
       Place place = strip()[stripSlot];
       stripSlot = -1;
       if (place != null && (place.shows == Shows.WORD || place.shows == Shows.EMOJI)) tap(place);
-    } else if (trailing) endSwipe();
-    else if (pressed != null && !longPressed) commit(pressed);
+    } else if (trailing) endSwipe(time, true);
+    else if (pressed != null && !longPressed) {
+      lastTap = time;
+      commit(pressed);
+    }
     // The emoji have come in place of the keys, say. A Backspace that began now would go on for ever.
     if (removals != before) return false;
     path = null;
@@ -2401,7 +2431,7 @@ public final class KeyboardProofView extends View {
       invalidate();
     } else if (trailing) {
       follow(e, index);
-      endSwipe();
+      endSwipe(e.getEventTime(), false);
       activePointer = -1;
       performClick();
     } else liftKey(e, held);

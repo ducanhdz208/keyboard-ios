@@ -102,20 +102,21 @@ Changed words are committed with a `SuggestionSpan`, which apps draw as a thin l
 written. The session remembers the last 40 of a field (`Fixed`), so that putting the cursor into one offers in the
 strip what was typed.
 
-Swipes: `KeyboardProofView` records the finger's way from a letter key as a `SwipePath`, and `SwipeTrail`
-draws the trail over the kept picture of the board, one mesh for each frame. From 0.85 key widths on it is
-a word. `SwipeTyping` reads it on its own thread, now and then while the finger moves and once when it
-lifts; what the user does next waits for that answer (`settle`). While the word lists still load, swipes wait in
-line, and each is read once the word before it is written. First `SwipeEncoder`, a small convolution
-net in `swipe_net.h`, says for each of 32 moments which key is meant. The same path encoder serves all seven
-languages. Then `SwipeSearch` goes through the active language’s word tree and adds up every way
-to spread a word's keys over the moments, and `SwipeWords` weighs that against how likely the word is after
-the two before it. `VietnameseSwipes` knows the keys of each syllable, without shape marks and with the tone
-key last or before the last letter, chat words (`Teencode`) and English words. The keys as read are the last resort, for names.
-`CompositionSession` keeps a swiped word open: Backspace takes it back whole, the strip exchanges it, and the
-next word brings the space. A typed word before a swipe is finished only once the swipe has become a word, as Android
-may take the finger away: until then `beforeSwipe` works out how a space would leave it. The model is trained by
-`tools/swipe/`; see `data/swipe/`.
+Swipes: `KeyboardProofView` records the finger's way from a letter key as a `SwipePath`, and `SwipeTrail` draws
+the trail over the kept picture of the board, one mesh for each frame. From 0.85 key widths on it is a word.
+Within 250 ms of a tap, and when another finger comes down, it takes 1.3, and up to 1.2 more in the first 120
+ms: in fast typing a thumb slips, or leaves for the next key before it is lifted. `SwipeTyping` reads it on its
+own thread, now and then while the finger moves and once when it lifts; what the user does next waits for that
+answer (`settle`). While the word lists still load, swipes wait in line, and each is read once the word before
+it is written. First `SwipeEncoder`, a small convolution net in `swipe_net.h`, says for each of 32 moments which
+key is meant. The same path encoder serves all seven languages. Then `SwipeSearch` goes through the active
+language’s word tree and adds up every way to spread a word's keys over the moments, and `SwipeWords` weighs
+that against how likely the word is after the two before it. `VietnameseSwipes` knows the keys of each syllable,
+without shape marks and with the tone key last or before the last letter, chat words (`Teencode`) and English
+words. The keys as read are the last resort, for names. `CompositionSession` keeps a swiped word open: Backspace
+takes it back whole, the strip exchanges it, and the next word brings the space. A typed word before a swipe is
+finished only once the swipe has become a word, as Android may take the finger away: until then `beforeSwipe`
+works out how a space would leave it. The model is trained by `tools/swipe/`; see `data/swipe/`.
 
 Learning: `CompositionSession` reports a word once the user has typed on after it. `WordMemory`
 keeps those that no dictionary has, except what `EnglishFixer.misspelled` finds to be a misspelling and
