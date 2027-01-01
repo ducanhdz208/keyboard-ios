@@ -804,6 +804,96 @@ public class KeyboardRenderingTest {
     });
   }
 
+  /** From one letter key to the next, in units of the layout. */
+  private static final float STEP = 115.9f;
+
+  /** A finger comes down on S, slides to the right at an even pace and is lifted. */
+  private static String slide(Board board, float steps, int ms) {
+    float[] from = board.at(S[0], S[1]), to = board.at(S[0] + steps * STEP, S[1]);
+    board.send(MotionEvent.ACTION_DOWN, from);
+    for (int at = 8; at < ms; at += 8)
+      board.send(MotionEvent.ACTION_MOVE, new float[] {from[0] + (to[0] - from[0]) * at / ms, from[1]});
+    board.send(MotionEvent.ACTION_MOVE, to);
+    board.send(MotionEvent.ACTION_UP, to);
+    return board.out();
+  }
+
+  private static String tap(Board board, float[] place) {
+    board.send(MotionEvent.ACTION_DOWN, board.at(place[0], place[1]));
+    board.time += 50;
+    board.send(MotionEvent.ACTION_UP, board.at(place[0], place[1]));
+    return board.out();
+  }
+
+  /** In fast typing a thumb slips, or leaves for the next key before it is lifted. */
+  @Test
+  public void aThumbThatSlipsInFastTypingStillTaps() {
+    onMain(() -> {
+      Board board = new Board();
+      for (int pause : new int[] {40, 120, 220}) {
+        assertEquals("e", tap(board, E));
+        board.time += pause;
+        assertEquals("A slip after " + pause + " ms", "s", slide(board, 1.1f, 60));
+      }
+      assertEquals("e", tap(board, E));
+      board.time += 60;
+      assertEquals("Lifted only on the way to the next key", "s", slide(board, 1.8f, 50));
+      board.time += 60;
+      assertEquals("Also after a key that has slipped", "s", slide(board, 1.1f, 60));
+    });
+  }
+
+  /** The next key is down before the last one is let go of, so that nothing is lifted in between. */
+  @Test
+  public void aThumbThatSlipsWhileTheOtherIsDownStillTaps() {
+    int second = 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT;
+    onMain(() -> {
+      Board board = new Board();
+      float[] first = board.at(E[0], E[1]), from = board.at(S[0], S[1]);
+      board.send(MotionEvent.ACTION_DOWN, first);
+      board.time += 40;
+      board.send(MotionEvent.ACTION_POINTER_DOWN | second, first, from);
+      float[] slipped = from;
+      for (int i = 1; i <= 7; i++) {
+        slipped = board.at(S[0] + 1.1f * STEP * i / 7, S[1]);
+        board.send(MotionEvent.ACTION_MOVE, first, slipped);
+      }
+      board.send(MotionEvent.ACTION_POINTER_UP | second, first, slipped);
+      board.send(MotionEvent.ACTION_UP, first);
+      assertEquals("es", board.out());
+
+      board.time += 1000;
+      board.send(MotionEvent.ACTION_DOWN, from);
+      for (int i = 1; i <= 7; i++) board.send(MotionEvent.ACTION_MOVE, board.at(S[0] + 1.1f * STEP * i / 7, S[1]));
+      board.send(MotionEvent.ACTION_POINTER_DOWN | second, slipped, first);
+      board.send(MotionEvent.ACTION_POINTER_UP | second, slipped, first);
+      board.send(MotionEvent.ACTION_UP, slipped);
+      assertEquals("The first letter slips, and the other thumb goes on", "seswipe, swipe cancelled", board.out());
+    });
+  }
+
+  /** What keeps slips out must not keep words out. */
+  @Test
+  public void aWordIsStillSwipedRightAfterATap() {
+    onMain(() -> {
+      Board board = new Board();
+      assertEquals("After a rest one step is enough", "swipe, swiped", slide(board, 1, 130));
+      for (int pause : new int[] {40, 120, 220}) {
+        assertEquals("e", tap(board, E));
+        board.time += pause;
+        assertEquals("After " + pause + " ms", "swipe, swiped", slide(board, 1.5f, 150));
+        assertEquals("e", tap(board, E));
+        board.time += pause;
+        assertEquals("After " + pause + " ms, in a hurry", "swipe, swiped", slide(board, 4, 90));
+      }
+      board.time += 40;
+      assertEquals("A swipe is no tap", "swipe, swiped", slide(board, 1, 130));
+      assertEquals("e", tap(board, E));
+      board.time += 400;
+      assertEquals("Nobody types fast any more", "swipe, swiped", slide(board, 1, 130));
+    });
+  }
+
   /** A setting or another field takes the keys away from under a finger. Whoever made room for it has to hear of that. */
   @Test
   public void whatAFingerHasBegunEndsWithTheField() {

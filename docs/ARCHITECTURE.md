@@ -104,7 +104,8 @@ strip what was typed.
 
 Swipes: `KeyboardProofView` records the finger's way from a letter key as a `SwipePath`, and `SwipeTrail`
 draws the trail over the kept picture of the board, one mesh for each frame. From 0.85 key widths on it is
-a word. `SwipeTyping` reads it on its own thread, now and then while the finger moves and once when it
+a word. Within 250 ms of a tap, and when another finger comes down, it takes 1.3, and up to 1.2 more in the
+first 120 ms: in fast typing a thumb slips, or leaves for the next key before it is lifted. `SwipeTyping` reads it on its own thread, now and then while the finger moves and once when it
 lifts; what the user does next waits for that answer (`settle`). While the word lists still load, swipes wait in
 line, and each is read once the word before it is written. First `SwipeEncoder`, a small convolution
 net in `swipe_net.h`, says for each of 32 moments which key is meant. The same path encoder serves all seven
