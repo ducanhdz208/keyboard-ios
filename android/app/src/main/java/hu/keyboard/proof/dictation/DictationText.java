@@ -19,7 +19,8 @@ public final class DictationText {
     if (capital) value = Character.toString(Character.toUpperCase(first)) + value.substring(rest);
     else if (Character.isUpperCase(first) && inSentence(before) && !name(value, names))
       value = Character.toString(Character.toLowerCase(first)) + value.substring(rest);
-    return (spaced(before) && begins(first) ? " " : "") + value;
+    // Chinese is written without spaces.
+    return (spaced(before) && begins(first) && !Character.isIdeographic(first) ? " " : "") + value;
   }
 
   /** Whether something new begins with this sign: a word, a quotation, a price or an emoji, but no comma. */

@@ -51,6 +51,14 @@ lexical rules and `EnglishWords` reads that language’s word table. For Vietnam
 in `VietnameseModel`, and `NextSyllables` predicts what follows the previous two words. The counts in
 `data/vietnamese/` come from `tools/extract_vietnamese_counts.py`.
 
+Chinese has a session of its own, `chinese/PinyinSession`, and `KeyboardService` chooses between the two by the typing
+language. The open pinyin is the composing text. `PinyinEngine` asks `PinyinDecoder` on its own thread, which follows all
+ways to cut the keys into words of `PinyinWords` and ranks them with `phrases/zh.bin`; one more key only adds to what it
+knows. A space waits up to a second for the answer. `PinyinMemory` holds what the user chose by hand, stored by
+`TypingMemory` like the learned words. `CandidateRow` draws the strip that scrolls and `CandidatePanel` all answers. The
+tables come from `tools/chinese/build.py`, see `data/chinese/README.md`. The app itself is not translated into Chinese, so
+`Languages.interfaceLanguages()` is shorter than `Languages.ALL`.
+
 Text replacement: `TextReplacements` stores shortcut and phrase pairs in a private file. Changes use a single worker
 thread and notify the IME through `CHANGED_KEY`. `CompositionSession` looks up the token as written and as typed, so
 symbols, digits and shortcuts changed by Telex can all expand. A space, punctuation or Return expands the shortcut.
@@ -109,7 +117,7 @@ ms: in fast typing a thumb slips, or leaves for the next key before it is lifted
 own thread, now and then while the finger moves and once when it lifts; what the user does next waits for that
 answer (`settle`). While the word lists still load, swipes wait in line, and each is read once the word before
 it is written. First `SwipeEncoder`, a small convolution net in `swipe_net.h`, says for each of 32 moments which
-key is meant. The same path encoder serves all seven languages. Then `SwipeSearch` goes through the active
+key is meant. The same path encoder serves all languages but Chinese. Then `SwipeSearch` goes through the active
 language’s word tree and adds up every way to spread a word's keys over the moments, and `SwipeWords` weighs
 that against how likely the word is after the two before it. `VietnameseSwipes` knows the keys of each syllable,
 without shape marks and with the tone key last or before the last letter, chat words (`Teencode`) and English

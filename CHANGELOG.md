@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.10.1-beta.2 — 2027-01-01
+
+- **Chinese, a first trial.** Turn on 简体中文 under **Settings → Languages and layout** and type whole sentences in pinyin, without spaces or tones and without the Internet. Space takes the first answer, a tap takes another one, and the arrow shows all of them. The first letters are enough for common words (`nh` → 你好), Return keeps the letters, and Backspace right after a choice brings the pinyin back. The keys for signs have the Chinese ones.
+- **How good it is.** On 3,000 test sentences the first answer was right for about 75 of 100, and one of the first five for 87. Nobody who types Chinese every day has tried it yet, so reports are welcome.
+- **It learns what you choose,** with the same switch as the other languages, on the phone only.
+- **Not there yet:** slide to type, traditional characters, correction of slips and text replacement in Chinese.
+- The other languages work as before.
+
 ## 1.10.1-beta.1 — 2027-01-01
 
 - **Fast typing no longer turns into a swipe.** A thumb that slips, or leaves for the next key a moment too early, types its letter instead of a whole word, also when both thumbs are down at once, and a quick slip leaves no trail. Words can still be swiped right after a tap.

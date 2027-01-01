@@ -9,6 +9,7 @@ from pathlib import Path
 
 RES = Path(__file__).resolve().parents[1] / 'android/app/src/main/res'
 LANGUAGES = ('en', 'vi', 'es', 'fr', 'de', 'pt', 'it')
+TYPING = LANGUAGES + ('zh',)  # The app itself is not in Chinese.
 
 
 def require(condition, message):
@@ -50,7 +51,7 @@ for code in LANGUAGES[1:]:
 locales = listed('locales_config.xml', 'locale', 'name')
 require(Counter(locales) == Counter(LANGUAGES), f'Android is told of these languages for the app: {locales}')
 subtypes = listed('input_method.xml', 'subtype', 'languageTag')
-require(tuple(tag.split('-')[0] for tag in subtypes) == LANGUAGES,
+require(tuple(tag.split('-')[0] for tag in subtypes) == TYPING,
         f'Android is told of these languages for the keyboard: {subtypes}')
 print(f'Complete: {len(base)} translated strings in {len(LANGUAGES)} languages; '
       f'{len(subtypes)} Android input subtypes')

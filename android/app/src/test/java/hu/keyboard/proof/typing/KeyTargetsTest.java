@@ -116,6 +116,7 @@ public final class KeyTargetsTest {
   @Test
   public void everyTypingLanguageHasATable() throws Exception {
     for (Languages.Language language : Languages.ALL) {
+      if (language.code().equals(Languages.CHINESE)) continue; // Its keys keep their plain areas.
       double[] shares = letters(language.code()).after("a");
       double total = 0;
       for (double share : shares) total += share;

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
-# Builds and checks the public beta with seven typing languages. It publishes nothing: the APK and its update file
+# Builds and checks the public beta with eight typing languages. It publishes nothing: the APK and its update file
 # go into the GitHub release of the stable version.
 # Usage: tools/multilingual.sh <signing properties file> <number of the beta> [tag of the release]
 # (see docs/RELEASE.md, "Multilingual beta")

@@ -94,6 +94,10 @@ for folder, files in ((ROOT / "data/auto_correct", correction["files"]),
         require(entry["license"] and digest(folder / name) == entry["sha256"],
                 f"Auto-correct data differs from data/auto_correct/SOURCE.json: {name}")
 
+chinese = json.loads((ROOT / "data/chinese/SOURCE.json").read_text())
+require(all(len(entry["sha256"]) == 64 for entry in chinese["inputs"].values()), "Chinese inputs need pinned sources")
+for name, entry in chinese["files"].items():
+    require(digest(MAIN / "assets" / name) == entry["sha256"], f"Chinese asset differs from data/chinese/SOURCE.json: {name}")
 swipes = json.loads((ROOT / "data/swipe/SOURCE.json").read_text())
 require((ROOT / swipes["generator"]).is_file() and swipes["license"].startswith("MIT"),
         "The swipe model lost its generator or the license of its swipes")

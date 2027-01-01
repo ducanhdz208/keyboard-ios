@@ -22,6 +22,10 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.regex.*;
+import hu.keyboard.proof.chinese.CandidatePanel;
+import hu.keyboard.proof.chinese.PinyinDecoder;
+import hu.keyboard.proof.chinese.PinyinEngine;
+import hu.keyboard.proof.chinese.PinyinSession;
 import hu.keyboard.proof.clipboard.ClipboardFile;
 import hu.keyboard.proof.clipboard.ClipboardHistory;
 import hu.keyboard.proof.clipboard.ClipboardPanel;
@@ -74,6 +78,11 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   private String expectedAfter = "";
   private List<String> expectedWords = List.of();
   private CompositionSession composition;
+  /** Types Chinese in place of {@link #composition}. */
+  private PinyinSession pinyin;
+  private PinyinEngine pinyinEngine;
+  /** What the strip offers for the open pinyin. */
+  private List<PinyinDecoder.Candidate> candidates = List.of();
   /** Whether the field holds a password, whether letters go into the emoji search, and whether accents are open. */
   private boolean sensitive, searching, popupVisible;
   /** Whether the strip has emoji for the words in this field. */
@@ -200,10 +209,28 @@ public final class KeyboardService extends InputMethodService implements Keyboar
             getMainExecutor());
   }
 
+  /** Leaves the open word as it stands. */
+  private void finishWord() {
+    composition.finish();
+    pinyin.finish();
+  }
+
   private void syncComposition(EditorInfo info) {
     if (composition == null) return;
-    composition.finish();
+    finishWord();
     composition.reset(correctionAllowed(info));
+    pinyin.open(chineseAllowed(info));
+  }
+
+  /** Whether letters are pinyin in this field, and gets ready for that. In all others they are only letters. */
+  private boolean chineseAllowed(EditorInfo info) {
+    boolean chinese =
+        settings.language().equals(Languages.CHINESE) && info != null && !locked && !searching && !sensitive
+            && swipeAllowed(info) && helped(info.inputType);
+    pinyin.setMemory(learns ? memory.pinyin : null);
+    pinyin.setPredictions(suggestionsEnabled());
+    if (chinese) pinyinEngine.prepare();
+    return chinese;
   }
 
   @Override
@@ -223,6 +250,18 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     // Android starts the keyboard before it is needed, so the words are there for the first swipe.
     prepareSwipes();
     composition = new CompositionSession(editor, new WordRequests());
+    pinyinEngine = new PinyinEngine(models::chinese, memory.pinyin, getMainExecutor());
+    pinyin =
+        new PinyinSession(
+            editor,
+            pinyinEngine,
+            value -> {
+              candidates = value;
+              if (root != null && root.getChildAt(0) instanceof CandidatePanel panel && !value.isEmpty()) panel.show(value);
+              refreshStrip();
+            });
+    // Its words take longest to load.
+    if (settings.language().equals(Languages.CHINESE)) pinyinEngine.prepare();
     composition.setListener(
         value -> {
           if (guessing) return;
@@ -337,6 +376,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     if (correction != null) correction.close();
     if (swiping != null) swiping.close();
     if (vietnamese != null) vietnamese.close();
+    if (pinyinEngine != null) pinyinEngine.close();
     if (models != null) models.close();
     emojiWork.shutdownNow();
     // Android may hold on to this object, which must not keep the words in memory.
@@ -449,6 +489,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     if (!restarting || sensitive || locked || dictatedBefore() == 0) forgetDictation();
     editor.open();
     composition.open(correctionAllowed(info));
+    pinyin.open(chineseAllowed(info));
   }
 
   @Override
@@ -532,7 +573,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
   /** The strip holds suggestions and the clipboard button; it goes away only with both off. */
   private boolean stripEnabled() {
-    return suggestionsEnabled() || clipboardAllowed();
+    return suggestionsEnabled() || clipboardAllowed() || pinyin.enabled();
   }
 
   private boolean isLocked() {
@@ -680,6 +721,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     boolean words = !privateField && suggestionsEnabled();
     keyboard.setSuggestionStrip(stripEnabled());
     keyboard.showSuggestions(words ? shown : CompositionSession.Suggestions.NONE, clip);
+    keyboard.showCandidates(pinyin.enabled(), privateField ? List.of() : candidates);
     applyHeight();
   }
 
@@ -757,6 +799,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     return info != null
         && !searching
         && !sensitive
+        && !pinyin.enabled()
         && Field.of(info.inputType) != Field.EMAIL
         && ic != null
         && settings.enabled("auto_caps", true)
@@ -771,6 +814,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     inputViewActive = false;
     mainHandler.removeCallbacks(lockWatch);
     if (composition != null) composition.done();
+    if (pinyin != null) pinyin.finish();
     if (memory != null) memory.save();
     search(false);
     query.clear();
@@ -835,6 +879,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     super.onUpdateSelection(oldStart, oldEnd, newStart, newEnd, candidatesStart, candidatesEnd);
     if (speech != null && speech.active()) followDictation(newStart, newEnd, candidatesEnd);
     composition.selectionChanged(newStart, newEnd, candidatesEnd);
+    pinyin.selectionChanged(newStart, newEnd, candidatesEnd);
     updateShift();
     refreshStrip();
   }
@@ -848,6 +893,11 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       return;
     }
     followLanguage();
+    if (pinyin.enabled()) {
+      lastSpace = 0;
+      pinyin.type(value);
+      return;
+    }
     if (!value.equals(" ")) lastSpace = 0;
     else if (doubleSpacePeriod()) return;
     composition.type(value, x, y);
@@ -859,7 +909,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     String language = settings.language();
     boolean wantTelex = language.equals("vi");
     boolean wantApostrophes = LanguageProfile.of(language).apostrophes();
-    if (composition.isTelex() != wantTelex
+    if (!language.equals(Languages.CHINESE) && pinyin.enabled()
+        || composition.isTelex() != wantTelex
         || composition.isApostrophes() != wantApostrophes
         || (wantTelex && !composition.isEnabled() && info != null && telexAllowed(info.inputType, false)))
       syncComposition(info);
@@ -873,6 +924,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     List<String> languages = new ArrayList<>(settings.languages());
     languages.remove(settings.language());
     languages.add(0, settings.language());
+    languages.remove(Languages.CHINESE);
+    if (languages.isEmpty()) return;
     if (languages.size() > 2) languages = List.copyOf(languages.subList(0, 2));
     swiping.prepare(languages);
   }
@@ -889,6 +942,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     return !searching
         && !locked // Swipes are read with the learned words too.
         && settings.enabled("swipe", true)
+        && !settings.language().equals(Languages.CHINESE)
         && swipeAllowed(getCurrentInputEditorInfo())
         && swiping.available(settings.language());
   }
@@ -1010,7 +1064,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     // Only a word can end so, and only if the first space still stands there.
     if (before == null || before.length() < 2) return false;
     if (before.charAt(1) != ' ' || !Character.isLetterOrDigit(before.charAt(0))) return false;
-    composition.finish();
+    finishWord();
     ic.deleteSurroundingText(1, 0);
     ic.commitText(". ", 1);
     lastSpace = 0;
@@ -1114,7 +1168,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     android.view.ViewGroup.LayoutParams lp = child.getLayoutParams();
     if (lp == null) return;
     int wanted = lp.height;
-    if (child instanceof ClipboardPanel) {
+    if (child instanceof ClipboardPanel || child instanceof CandidatePanel) {
       int board = boardHeight();
       wanted = board + stripPixels(board);
     } else if (child instanceof EmbeddedEmojiView) {
@@ -1233,7 +1287,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       updateEmojiResults();
       return;
     }
-    composition.finish();
+    finishWord();
     editor.commit(value);
   }
 
@@ -1259,9 +1313,9 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     }
     if (getCurrentInputConnection() == null) return;
     if (editor.hasSelection()) {
-      composition.finish();
+      finishWord();
       editor.commit("");
-    } else if (!composition.delete()) {
+    } else if (pinyin.enabled() ? !pinyin.delete() : !composition.delete()) {
       String prefix = sensitive ? "" : editor.before(512);
       if (prefix.isEmpty()) sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
       else editor.deleteBefore(prefix.length() - removeLast(prefix).length());
@@ -1275,7 +1329,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       return;
     }
     finishGesture();
-    composition.finish();
+    finishWord();
     if (editor.hasSelection()) {
       editor.commit("");
       return;
@@ -1315,6 +1369,33 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   }
 
   @Override
+  public void pickCandidate(PinyinDecoder.Candidate value) {
+    endDictation();
+    pinyin.pick(value);
+  }
+
+  /** All that the pinyin may stand for, in place of the keys and as tall as they are with the strip. */
+  @Override
+  public void showAllCandidates() {
+    if (root == null || keyboard == null || candidates.isEmpty()) return;
+    int board = boardHeight(), height = board + stripPixels(board);
+    CandidatePanel panel =
+        new CandidatePanel(
+            this,
+            settings.dark(getResources()),
+            settings.liquidGlass(),
+            settings.blurActive(),
+            value -> {
+              pinyin.pick(value);
+              if (!pinyin.composing()) showLetters(true);
+            },
+            () -> showLetters(true));
+    panel.show(candidates);
+    root.removeAllViews();
+    root.addView(panel, new LinearLayout.LayoutParams(-1, height));
+  }
+
+  @Override
   public void pickEmoji() {
     finishGesture();
     String emoji = searching ? null : composition.pickEmoji();
@@ -1339,7 +1420,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   }
 
   private void showClipboard(ClipboardHistory history) {
-    composition.finish();
+    finishWord();
     if (popupVisible) {
       popupVisible = false;
       applyWindowTheme();
@@ -1393,6 +1474,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       showEmoji();
       return;
     }
+    if (pinyin.enter()) return; // As on iOS, this Return only leaves the pinyin as it is.
     composition.enter();
     EditorInfo info = getCurrentInputEditorInfo();
     InputConnection ic = getCurrentInputConnection();
@@ -1406,7 +1488,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     endDictation();
     swiping.settle();
     if (sensitive || locked) return;
-    composition.finish();
+    finishWord();
     query.clear();
     showEmoji();
   }
@@ -1462,6 +1544,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     query.clear();
     search(false);
     composition.reset(correctionAllowed(getCurrentInputEditorInfo()));
+    pinyin.open(chineseAllowed(getCurrentInputEditorInfo()));
     showLetters(true);
   }
 
@@ -1509,8 +1592,9 @@ public final class KeyboardService extends InputMethodService implements Keyboar
             this::delete,
             this::returnFromEmoji,
             () -> {
-              composition.finish();
+              finishWord();
               composition.reset(false);
+              pinyin.open(false);
               search(true);
               showLetters(true);
             },
@@ -1563,7 +1647,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
               .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
       return;
     }
-    composition.finish();
+    finishWord();
     dictationPlace();
     if (key.isEmpty()) dictateByPhone(List.of());
     else {
@@ -1772,7 +1856,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   public void cursor(int columns, int rows) {
     finishGesture();
     if (searching || getCurrentInputConnection() == null) return;
-    composition.finish();
+    finishWord();
     for (int i = textWithin(columns); i > 0; i--)
       sendDownUpKeyEvents(columns > 0 ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT);
     if (rows != 0 && multiline(getCurrentInputEditorInfo()) && textWithin(rows) > 0)

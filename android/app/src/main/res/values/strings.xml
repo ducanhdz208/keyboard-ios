@@ -9,6 +9,7 @@
     <string name="language_de" translatable="false">Deutsch</string>
     <string name="language_pt" translatable="false">Português</string>
     <string name="language_it" translatable="false">Italiano</string>
+    <string name="language_zh" translatable="false">简体中文</string>
     <string name="back_settings">"Back to settings"</string>
     <string name="settings">"Settings"</string>
     <string name="try_keyboard">"Try the keyboard"</string>
@@ -179,7 +180,7 @@
     <string name="update_failed">"Try again later"</string>
     <string name="update_offline">"No connection to GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new" formatted="false">"• Fast typing no longer turns into a swipe: a thumb that slips types its letter, also with both thumbs down at once.\n• Words can still be swiped right after a tap."</string>
+    <string name="whats_new" formatted="false">"• New: Chinese (simplified) with pinyin, as a trial. Turn on 简体中文 among the languages, type a whole sentence and press space.\n• It works offline. Mistakes are still to be expected, so please tell us about them."</string>
     <string name="whats_new_in">"New in %1$s"</string>
     <string name="secret_save">"Save"</string>
     <string name="secret_change">"Change"</string>

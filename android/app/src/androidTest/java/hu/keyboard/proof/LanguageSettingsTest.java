@@ -185,7 +185,7 @@ public final class LanguageSettingsTest {
     SharedPreferences prefs = target.getSharedPreferences(name, Context.MODE_PRIVATE);
     KeyboardSettings settings = new KeyboardSettings(new OwnSettings(target, prefs));
     Map<String, String> queries = Map.of("en", "smile", "vi", "cười", "es", "corazón", "fr", "cœur",
-        "de", "herz", "pt", "coração", "it", "cuore");
+        "de", "herz", "pt", "coração", "it", "cuore", "zh", "heart");
     try {
       assertEquals(Languages.ALL.size(), queries.size());
       for (Languages.Language language : Languages.ALL) {

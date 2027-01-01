@@ -171,7 +171,7 @@
     <string name="update_failed">"Versuche es später erneut"</string>
     <string name="update_offline">"Keine Verbindung zu GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new" formatted="false">"• Schnelles Tippen wird nicht mehr für Streichen gehalten: Rutscht ein Daumen ab, erscheint sein Buchstabe, auch wenn beide Daumen aufliegen.\n• Wörter lassen sich weiterhin direkt nach einem Tippen streichen."</string>
+    <string name="whats_new" formatted="false">"• Neu: vereinfachtes Chinesisch mit Pinyin, als Versuch. Schalte 简体中文 bei den Sprachen ein, tippe einen ganzen Satz und drücke die Leertaste.\n• Funktioniert offline. Fehler kommen noch vor, bitte melde sie."</string>
     <string name="whats_new_in">"Neu in %1$s"</string>
     <string name="secret_save">"Speichern"</string>
     <string name="secret_change">"Ändern"</string>

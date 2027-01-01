@@ -39,7 +39,19 @@ public final class Languages {
           Map.entry("+", "\u00B1"),
           Map.entry("=", "\u2260\u2248"),
           Map.entry("<", "\u2264"),
-          Map.entry(">", "\u2265"));
+          Map.entry(">", "\u2265"),
+          // What the keys of signs show while typing Chinese.
+          Map.entry("\uFF0C", ","),
+          Map.entry("\u3002", ".\u2026"),
+          Map.entry("\uFF1F", "?"),
+          Map.entry("\uFF01", "!"),
+          Map.entry("\uFF1A", ":"),
+          Map.entry("\uFF1B", ";"),
+          Map.entry("\uFF08", "(\u3010\u300A"),
+          Map.entry("\uFF09", ")\u3011\u300B"),
+          Map.entry("\u201C", "\"\u300C\u2018"),
+          Map.entry("\u300A", "<"),
+          Map.entry("\u300B", ">"));
 
   /**
    * One typing language.
@@ -130,6 +142,9 @@ public final class Languages {
     }
   }
 
+  /** Typed in pinyin, which {@link hu.keyboard.proof.chinese.PinyinSession} turns into characters. */
+  public static final String CHINESE = "zh";
+
   /** In the order of the settings. */
   public static final List<Language> ALL =
       List.of(
@@ -188,13 +203,23 @@ public final class Languages {
               List.of("QWERTY", "QWERTZ", "AZERTY"),
               "A ÀÁÂÄÆÃÅĀ|E ÈÉÊËĒĖĘ|I ÌÍÎÏĪĮ|O ÒÓÔÖŒØŌÕ|U ÙÚÛÜŪ|C ÇĆČ|N ÑŃ|S ßŚŠ",
               "\u20AC$\u00A3\u00A5\u20A9\u00A2\u20BD\u20AB",
-              List.of(".com", ".it", ".net", ".org", ".edu")));
+              List.of(".com", ".it", ".net", ".org", ".edu")),
+          new Language(
+              CHINESE,
+              "简体中文",
+              "zh-CN",
+              List.of("QWERTY"),
+              "U Ü",
+              "\u00A5$\u20AC\u00A3\u20A9\u00A2\u20BD\u20AB",
+              List.of(".com", ".cn", ".net", ".org", ".edu")));
 
   private Languages() {}
 
   /** Languages the settings and other interface text are translated into. */
   static List<Language> interfaceLanguages() {
-    return ALL;
+    List<Language> translated = new ArrayList<>(ALL);
+    translated.remove(get(CHINESE));
+    return translated;
   }
 
   /** The language with exactly this code, or null. */

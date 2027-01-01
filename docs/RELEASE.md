@@ -41,7 +41,7 @@ one in the release notes.
 
 ## Multilingual beta
 
-**Keyboard iOS Multilingual** is a public beta with seven typing languages. It is an app of its own
+**Keyboard iOS Multilingual** is a public beta with eight typing languages. It is an app of its own
 (`io.github.ducanhdz208.keyboardios.multilingual`), so it installs next to the released keyboard and has settings of its
 own. Commit, then build it with a number that goes up with every beta of a version:
 

@@ -28,6 +28,8 @@ import hu.keyboard.proof.vietnamese.NextSyllables;
 import hu.keyboard.proof.vietnamese.TelexFixer;
 import hu.keyboard.proof.vietnamese.TelexKeys;
 import hu.keyboard.proof.vietnamese.VietnameseModel;
+import hu.keyboard.proof.chinese.PinyinEngine;
+import hu.keyboard.proof.chinese.PinyinWords;
 
 /**
  * Loads what the key areas, the suggestions and the swipes know about each language from the app's
@@ -40,6 +42,12 @@ public final class TypingModels implements AutoCloseable {
   /** Everything for typing Vietnamese. */
   public record Vietnamese(
       VietnameseModel syllables, NextSyllables following, NextKeys next, TelexFixer fixer, EnglishFixer english) {}
+
+  /** Loads on first use, so for background threads only. Null when the data cannot be read. */
+  public PinyinEngine.Models chinese() {
+    Data open = data;
+    return open == null ? null : open.chinese();
+  }
 
   /** Everything for reading swipes in one language; whoever uses it locks the encoder. */
   public record Swipes(SwipeEncoder encoder, SwipeWords words) {}
@@ -351,6 +359,9 @@ public final class TypingModels implements AutoCloseable {
     private LetterModel novelLetters;
     private Vietnamese vietnamese;
     private boolean failed;
+    /** Guarded by a lock of its own, as Chinese need not wait for the words of the other languages. */
+    private PinyinEngine.Models chinese;
+    private final Object chineseLock = new Object();
     private Phrases syllablePhrases;
     private LoanWords loanWords;
     private LetterModel syllableLetters;
@@ -368,6 +379,11 @@ public final class TypingModels implements AutoCloseable {
       this.assets = assets;
     }
 
+    /** Whether a language is written in the letters of its keys, so that it has words to type and to swipe. */
+    private static boolean latin(String language) {
+      return Languages.get(language) != null && !language.equals(Languages.CHINESE);
+    }
+
     Set<String> residentLatin() {
       return latin.residentKeys();
     }
@@ -382,12 +398,25 @@ public final class TypingModels implements AutoCloseable {
       return data;
     }
 
+    PinyinEngine.Models chinese() {
+      synchronized (chineseLock) {
+        if (chinese == null)
+          try (var words = assets.open("chinese/words.bin");
+              var pairs = assets.open("phrases/zh.bin")) {
+            chinese = new PinyinEngine.Models(PinyinWords.load(words), Phrases.load(pairs));
+          } catch (IOException | OutOfMemoryError failure) {
+            report(failure);
+          }
+        return chinese;
+      }
+    }
+
     synchronized NextKeys next(String language) {
       if ("vi".equals(language)) {
         Vietnamese loaded = vietnamese();
         return loaded == null ? null : loaded.next();
       }
-      if (Languages.get(language) == null) return null;
+      if (!latin(language)) return null;
       LatinBundle bundle = latin.get(language);
       if (bundle != null) return new NextKeys(bundle.letters, bundle.words.words.tree);
       try {
@@ -429,7 +458,7 @@ public final class TypingModels implements AutoCloseable {
     }
 
     synchronized EnglishFixer fixer(String language) {
-      if ("vi".equals(language) || Languages.get(language) == null) return null;
+      if ("vi".equals(language) || !latin(language)) return null;
       LatinBundle bundle = latin.get(language);
       return bundle == null ? null : bundle.fixer;
     }
@@ -451,7 +480,7 @@ public final class TypingModels implements AutoCloseable {
                     en.swipes, loanWords, loaded.syllables(), syllablePhrases, loaded.next(), syllableLetters);
           return new Swipes(encoder, vietnameseSwipes);
         }
-        if (Languages.get(language) == null) return null;
+        if (!latin(language)) return null;
         LatinBundle bundle = latin.get(language);
         if (bundle == null) return null;
         if (bundle.swipes == null)
@@ -465,7 +494,7 @@ public final class TypingModels implements AutoCloseable {
     }
 
     private LatinBundle loadLatin(String language) {
-      if (Languages.get(language) == null || "vi".equals(language)) return null;
+      if (!latin(language) || "vi".equals(language)) return null;
       LanguageProfile profile = LanguageProfile.of(language);
       try {
         LetterModel langLetters = letters(language);

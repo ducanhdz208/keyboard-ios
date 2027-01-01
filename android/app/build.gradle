@@ -52,7 +52,7 @@ android {
             versionNameSuffix '-beta.' + providers.gradleProperty('beta').getOrElse('0')
             if (signingPath == null) signingConfig signingConfigs.debug // Only to test how it updates itself.
         }
-        // The public beta with seven typing languages: an app next to the released one, so that neither replaces the
+        // The public beta with eight typing languages: an app next to the released one, so that neither replaces the
         // other. It asks before it updates, like the released one; tools/multilingual.sh builds it.
         multilingual {
             initWith release

@@ -23,11 +23,12 @@ import org.w3c.dom.NodeList;
 
 public final class LanguagesAndDefaultsTest {
   @Test
-  public void allSevenLanguagesHaveValidMetadataAndSingleCharCurrencies() {
+  public void allLanguagesHaveValidMetadataAndSingleCharCurrencies() {
     assertEquals(
-        List.of("en", "vi", "es", "fr", "de", "pt", "it"),
+        List.of("en", "vi", "es", "fr", "de", "pt", "it", "zh"),
         Languages.ALL.stream().map(Languages.Language::code).toList());
-    assertEquals(Languages.ALL, Languages.interfaceLanguages());
+    assertEquals("One can type Chinese, but the app itself is not in it",
+        Languages.ALL.subList(0, 7), Languages.interfaceLanguages());
 
     for (Languages.Language lang : Languages.ALL) {
       assertFalse(lang.code(), lang.layouts().isEmpty());
@@ -137,7 +138,7 @@ public final class LanguagesAndDefaultsTest {
   }
 
   @Test
-  public void xmlConfigsAndSubtypeLabelsCoverAllSevenLanguages() throws Exception {
+  public void xmlConfigsAndSubtypeLabelsCoverAllLanguages() throws Exception {
     DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
     factory.setNamespaceAware(true);
     String androidNs = "http://schemas.android.com/apk/res/android";
@@ -150,12 +151,12 @@ public final class LanguagesAndDefaultsTest {
       locales.add(((Element) localeNodes.item(i)).getAttributeNS(androidNs, "name"));
     }
     assertEquals(
-        Languages.ALL.stream().map(Languages.Language::code).toList(), locales);
+        Languages.interfaceLanguages().stream().map(Languages.Language::code).toList(), locales);
 
     var imeDoc = factory.newDocumentBuilder().parse(new File("src/main/res/xml/input_method.xml"));
     NodeList subtypeNodes = imeDoc.getElementsByTagName("subtype");
     assertEquals(Languages.ALL.size(), subtypeNodes.getLength());
-    List<String> expectedSubtypes = List.of("en_US", "vi_VN", "es_ES", "fr_FR", "de_DE", "pt_BR", "it_IT");
+    List<String> expectedSubtypes = List.of("en_US", "vi_VN", "es_ES", "fr_FR", "de_DE", "pt_BR", "it_IT", "zh_CN");
     for (int i = 0; i < Languages.ALL.size(); i++) {
       Languages.Language lang = Languages.ALL.get(i);
       Element subtype = (Element) subtypeNodes.item(i);

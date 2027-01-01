@@ -4,9 +4,9 @@ import numpy as np, pickle, sys, time, re, unicodedata
 from paths import DOWNLOADS, ROOT, WORK
 B=1<<16
 class Model: pass
-FIRST={'en':3,'vi':3,'es':4,'fr':4,'de':4,'pt':4,'it':4}
+FIRST={'en':3,'vi':3,'zh':3,'es':4,'fr':4,'de':4,'pt':4,'it':4}
 def build(lang,n2,n3,D2=.8,D3=.8,adapt=.5,mix=.7,z=None,flat=1.,cont=0.):
-    z=z or np.load(WORK+f'{lang}_counts.npz'); special=3 if lang=='vi' else 4
+    z=z or np.load(WORK+f'{lang}_counts.npz'); special=3 if lang in ('vi','zh') else 4
     U=z['u'].astype(float); P=z['p']; n=len(P); m=Model(); m.special=special; m.lang=lang
     top=min(n,B); u=np.zeros(n); u[:top]=U[:top]; u[:special]=0; u/=u.sum()
     pc=P.copy(); pc[:special]=0; pc/=pc.sum(); m.p1=mix*pc+(1-mix)*u; m.p1=np.maximum(m.p1,1e-10); m.p1[:special]=1e-12; m.p1/=m.p1.sum()

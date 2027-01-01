@@ -15,6 +15,8 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import org.json.*;
+import hu.keyboard.proof.chinese.CandidateRow;
+import hu.keyboard.proof.chinese.PinyinDecoder;
 import hu.keyboard.proof.EnterKey;
 import hu.keyboard.proof.KeyboardService;
 import hu.keyboard.proof.KeyboardSettings;
@@ -107,6 +109,12 @@ public final class KeyboardProofView extends View {
     /** A suggestion strip slot was tapped; null (the idle middle) opens the clipboard list. */
     default void pick(String value) {}
 
+    /** One of the texts that pinyin may stand for was tapped. */
+    default void pickCandidate(PinyinDecoder.Candidate value) {}
+
+    /** All of them are to be shown. */
+    default void showAllCandidates() {}
+
     /** The emoji on the right of the strip was tapped. */
     default void pickEmoji() {}
 
@@ -182,6 +190,10 @@ public final class KeyboardProofView extends View {
   /** What dictation is at, or null. */
   private String dictation;
   private boolean blurred;
+  /** Whether letters are pinyin here; the keys of signs then have the Chinese ones. */
+  private boolean chinese;
+  /** What the pinyin may stand for, in a row that a finger can move. */
+  private final CandidateRow candidates;
   /** The place of the strip under the finger, or -1. */
   private int stripSlot = -1;
   private int deleteRepeats;
@@ -206,7 +218,7 @@ public final class KeyboardProofView extends View {
     if (compactLandscape()) {
       if (numericEditor) return false;
       return dictation != null
-          || (stripShown && !suggestions.equals(CompositionSession.Suggestions.NONE));
+          || (stripShown && (!suggestions.equals(CompositionSession.Suggestions.NONE) || !candidates.isEmpty()));
     }
     return dictation != null || stripShown;
   }
@@ -264,6 +276,14 @@ public final class KeyboardProofView extends View {
     suggestions = value == null ? CompositionSession.Suggestions.NONE : value;
     clipPreview = clip;
     if (suggestions.emoji() != null) emojiFont = EmojiCatalog.font(getContext()); // The user may have imported one.
+    invalidate();
+  }
+
+  /** @param chinese whether pinyin is typed here, and {@code values} what the open one may stand for */
+  public void showCandidates(boolean chinese, List<PinyinDecoder.Candidate> values) {
+    if (this.chinese == chinese && !chinese) return;
+    this.chinese = chinese;
+    candidates.show(values);
     invalidate();
   }
 
@@ -539,6 +559,26 @@ public final class KeyboardProofView extends View {
     keyFont = inter(context, 580, 20);
     mediumFont = inter(context, 540, 20);
     codeFont = inter(context, 560, 24);
+    candidates =
+        new CandidateRow(
+            new CandidateRow.Owner() {
+              @Override
+              public void pick(PinyinDecoder.Candidate value) {
+                unsure = true;
+                output.pickCandidate(value);
+              }
+
+              @Override
+              public void more() {
+                output.showAllCandidates();
+              }
+
+              @Override
+              public void redraw() {
+                postInvalidateOnAnimation();
+                stillRecorded = false;
+              }
+            });
     try (InputStream file = context.getAssets().open("geometry.json")) {
       JSONObject places = new JSONObject(new String(file.readAllBytes(), StandardCharsets.UTF_8));
       numberRowKeys.addAll(read(places.getJSONArray("numberRow")));
@@ -774,6 +814,7 @@ public final class KeyboardProofView extends View {
     handler.removeCallbacksAndMessages(null);
     globeDown = microphoneDown = slidingText = false;
     activePointer = stripSlot = -1;
+    candidates.letGo();
     pressed = null;
     accents = null;
     endTrackpad();
@@ -797,7 +838,7 @@ public final class KeyboardProofView extends View {
   /** What the places of the keys depend on. */
   private record Wanted(
       String language, String layout, boolean address, boolean numberRow, boolean emoji,
-      KeyboardLayoutMetrics.NumpadMode numpad, boolean landscape, boolean search) {}
+      KeyboardLayoutMetrics.NumpadMode numpad, boolean landscape, boolean search, boolean chinese) {}
 
   /** What the keys are laid out for, and the letters among them. */
   private Wanted laidOut;
@@ -809,7 +850,7 @@ public final class KeyboardProofView extends View {
     Wanted wanted =
         new Wanted(
             settings.current().code(), settings.layout(), addressKeys, numberRow, emoji,
-            numpadMode, landscape, emojiSearch);
+            numpadMode, landscape, emojiSearch, chinese);
     if (wanted.equals(laidOut)) return;
     laidOut = wanted;
     letters = bottomRow(lettersIn(ROWS.get(wanted.layout)), emoji, globe);
@@ -817,6 +858,7 @@ public final class KeyboardProofView extends View {
     buildTargets();
     for (String name : List.of("numbers", "symbols")) {
       List<Key> keys = bottomRow(states.get(name), emoji, globe);
+      if (chinese) keys.replaceAll(k -> new Key(chineseSign(name, k.label), k.rect));
       pages.put(name, numberRow ? stretched(keys) : keys);
     }
     pages.put("numpad", buildNumpad(numpadMode, numberRow, landscape));
@@ -827,6 +869,32 @@ public final class KeyboardProofView extends View {
         () -> {
           if (accents == null) output.popup(false);
         });
+  }
+
+  /** The sign that a key has while typing Chinese, as on iOS. */
+  private static String chineseSign(String page, String label) {
+    return switch (label) {
+      case ":" -> "：";
+      case ";" -> "；";
+      case "(" -> "（";
+      case ")" -> "）";
+      case "€" -> "¥";
+      case "¥" -> "€";
+      case "&" -> "@";
+      case "@" -> "“";
+      case "[" -> "【";
+      case "]" -> "】";
+      case "•" -> "·";
+      case "~" -> "～";
+      case "<" -> "《";
+      case ">" -> "》";
+      case "." -> page.equals("symbols") ? "…" : "。";
+      case "," -> "，";
+      case "?" -> "、";
+      case "!" -> "？";
+      case "\u2019" -> "！";
+      default -> label;
+    };
   }
 
   /** The letters row by row, and after them the other keys of their page. */
@@ -1332,6 +1400,10 @@ public final class KeyboardProofView extends View {
       writeWord(c, dictation, new RectF(150, middle - 40, W - 150, middle + 40), dark);
       return;
     }
+    if (!candidates.isEmpty()) {
+      candidates.draw(c, stripTop() + 12, stripTop() + STRIP + 52, cornerFactor(), boardHeight, dark, glass());
+      return;
+    }
     // Three equal cells, as on iOS, which also use the gap above the first key row.
     float top = stripTop() + 4, bottom = stripTop() + STRIP + 60, third = W / 3, cf = cornerFactor();
     Place[] places = strip();
@@ -1410,6 +1482,7 @@ public final class KeyboardProofView extends View {
   /** The place of the strip that a finger is on, or -1 where there is nothing to tap. */
   private int stripSlotAt(float x, float y) {
     if (!stripVisible() || y < stripTop() || y >= stripTop() + STRIP + 44) return -1;
+    if (dictation == null && !candidates.isEmpty()) return -1; // They have a way of their own.
     if (dictation != null) return 1; // It has the whole strip, so a finger never leaves it.
     int third = Math.max(0, Math.min(2, (int) (3 * x / W)));
     return strip()[third] == null ? -1 : third;
@@ -2278,7 +2351,8 @@ public final class KeyboardProofView extends View {
       return false;
     }
     microphoneDown = false;
-    if (stripSlot >= 0) {
+    if (candidates.held()) candidates.up();
+    else if (stripSlot >= 0) {
       // The next key is down before the finger has left the suggestion. Whatever else the strip has takes a
       // tap of its own.
       Place place = strip()[stripSlot];
@@ -2305,6 +2379,12 @@ public final class KeyboardProofView extends View {
     pressTime = e.getEventTime();
     longPressed = false;
     slidingText = false; // Only a finger that comes down on a letter slides on to others.
+    if (dictation == null && stripVisible() && y >= stripTop() && y < stripTop() + STRIP + 44 && candidates.down(x)) {
+      pressed = null;
+      tick();
+      invalidate();
+      return;
+    }
     stripSlot = stripSlotAt(x, y);
     if (stripSlot >= 0) {
       tick();
@@ -2372,7 +2452,10 @@ public final class KeyboardProofView extends View {
 
   private void fingerMoved(MotionEvent e, int index) {
     float x = touchX, y = touchY;
-    if (microphoneDown || globeDown && pressed == null) {
+    if (candidates.held()) {
+      candidates.move(x, slop(), e.getEventTime());
+      invalidate();
+    } else if (microphoneDown || globeDown && pressed == null) {
       // A finger that travels means something else, wherever it is lifted. In landscape the globe is a key like others.
       if (travel(x, y) <= 2 * slop()) return;
       microphoneDown = globeDown = false;
@@ -2412,7 +2495,11 @@ public final class KeyboardProofView extends View {
     boolean stayed = travel(touchX, touchY) <= 2 * slop(), held = e.getEventTime() - pressTime >= holdMs();
     handler.removeCallbacksAndMessages(null);
     slidingText = false;
-    if (globeDown) {
+    if (candidates.held()) {
+      activePointer = -1;
+      candidates.up();
+      invalidate();
+    } else if (globeDown) {
       boolean tapped = pressed != null || stayed;
       globeDown = false;
       pressed = null;

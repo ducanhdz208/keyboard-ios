@@ -7,7 +7,7 @@ enter it. The public release uses the network for optional dictation and to chec
 | --- | --- |
 | Typing, swiping, accent choices, correction, next-word predictions, emoji suggestions and emoji search | On the device; text is committed to the app in which you are typing |
 | Settings, recent emoji, optional imported font | Private application storage |
-| Learning from your typing | Words that no dictionary has, tap positions and a typing score in numbers, in private app storage on the device; on by default, turning it off deletes them |
+| Learning from your typing | Words that no dictionary has, the Chinese texts you choose by hand, tap positions and a typing score in numbers, in private app storage on the device; on by default, turning it off deletes them |
 | Text replacement | Your shortcuts and phrases in private app storage on the device; a file of your choice when you import or export them |
 | Clipboard history | Keeps copied text in private app storage on the device, encrypted, until you delete it; on by default, turning it off deletes it |
 | Optional dictation with your own API key | Google's Gemini API: your voice while the microphone is on, and the dictated text to correct it, after separate approval |
@@ -47,14 +47,16 @@ If an app presents a password as ordinary text, the usual typing rules apply.
 ## Stored on the device
 
 Settings, recent emoji and an optional imported emoji font live in private app storage.
-Word, phrase, letter and emoji tables for English, Vietnamese, Spanish, French, German, Portuguese and Italian ship with the app.
+Word, phrase, letter and emoji tables for English, Vietnamese, Spanish, French, German, Portuguese, Italian and Chinese ship with the app.
 
 **Learning.** It is on by default and can be turned off under Settings → Keyboard, which
-deletes everything it learned. Three small files in private, no-backup app storage hold it:
+deletes everything it learned. Four small files in private, no-backup app storage hold it:
 
 - Words that you typed and no dictionary has, such as names and slang, and words you kept by
   undoing a correction, each with how often you typed it: at most 1,500 single words. There
   are no sentences, times, apps or neighboring words.
+- Chinese texts that you chose by hand in the strip, with the pinyin you typed for them and how often: at most 2,000,
+  none for more than 30 letters. A whole sentence can be among them if you chose it as one.
 - How far your taps land from the middle of each letter key and how much they scatter, as
   running averages with a count per key. The single taps are not kept.
 - The typing score: for each of the last three versions of the app how many words you typed, how many

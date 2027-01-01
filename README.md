@@ -34,7 +34,7 @@
     </td>
     <td width="50%" valign="middle">
       <b>Slide to type</b><br />
-      Available in all seven typing languages, with a trail that follows your finger. A model trained for this keyboard reads the path on the phone. In FUTO's English test its first word is wrong about as often as FUTO Swipe's, and over a quarter less often than Gboard's or iOS's. <a href="CHANGELOG.md">How it was trained and measured</a>
+      Available in all typing languages but Chinese, with a trail that follows your finger. A model trained for this keyboard reads the path on the phone. In FUTO's English test its first word is wrong about as often as FUTO Swipe's, and over a quarter less often than Gboard's or iOS's. <a href="CHANGELOG.md">How it was trained and measured</a>
     </td>
   </tr>
   <tr>
@@ -58,7 +58,7 @@
     <td width="50%" valign="top">
       <img src="docs/images/emoji.png" alt="The emoji panel with search and categories" /><br />
       <b>One continuous emoji strip</b><br />
-      Recents, skin tones and search in all seven typing languages, in one scrolling strip.
+      Recents, skin tones and search in all typing languages, in one scrolling strip.
     </td>
   </tr>
 </table>
@@ -94,7 +94,7 @@ Forgot the tone? Tap its key right after the swipe.
 | `ko`, `ntn`, `hiur` | **ko**, **ntn**, **hỉu** | that's how people text |
 | `sddt` | **sđt** | and so is this |
 
-In all seven typing languages, it uses the two words before to choose a correction. It can revisit a word when you type the next one.
+In all typing languages but Chinese, it uses the two words before to choose a correction. It can revisit a word when you type the next one.
 
 Wrong guess? A changed word has a thin line under it for a moment. Press Backspace and your own word comes
 back, or tap any changed word later and pick yours in the strip. Names and slang then stay; misspellings of
@@ -105,11 +105,11 @@ No time for marks? Turn on **Settings → Keyboard → Add marks** and `hom nay 
 
 **Also in there**
 
-- Dictation that keeps listening through pauses and writes spoken punctuation in all seven languages, such as “phẩy”, “new line”, “nueva línea” or “point d’interrogation”. With your own Gemini API key, English and Vietnamese also support spoken corrections such as “Jimmy, not Gemini”
+- Dictation that keeps listening through pauses and writes spoken punctuation in all languages but Chinese, such as “phẩy”, “new line”, “nueva línea” or “point d’interrogation”. With your own Gemini API key, English and Vietnamese also support spoken corrections such as “Jimmy, not Gemini”
 - Learns where your taps land and the words only you use, on the phone only
 - Next-word predictions after every space, from the two words before
 - Emoji in the strip while you type: ❤️ for `tim`, 🎂 for `sinh nhật`, 🍕 for `pizza`
-- Text replacement expands shortcuts into phrases, e-mail addresses or symbols in all seven typing languages. Add them under **Settings → Keyboard → Text replacement**. Backspace restores the shortcut after a space or punctuation. The list supports import and export.
+- Text replacement expands shortcuts into phrases, e-mail addresses or symbols in all typing languages but Chinese. Add them under **Settings → Keyboard → Text replacement**. Backspace restores the shortcut after a space or punctuation. The list supports import and export.
 - A typing score that shows whether you press Backspace less with a new version
 - Clipboard history with pinning, also for passwords and one-time codes, in a file that is encrypted as a whole
 - iOS-style numpad, compact landscape layout, optional number row
@@ -119,7 +119,7 @@ No time for marks? Turn on **Settings → Keyboard → Add marks** and `hom nay 
 
 ## Languages
 
-The five additional languages described here are a beta: **Keyboard iOS Multilingual**, an app of its own that installs next to
+The six additional languages described here are a beta: **Keyboard iOS Multilingual**, an app of its own that installs next to
 the stable **Keyboard iOS**, which has English and Vietnamese. Both are in the [latest release](https://github.com/ducanhdz208/keyboard-ios/releases/latest).
 
 Choose your typing languages, layout and interface language in **Settings → Languages and layout**.
@@ -134,6 +134,15 @@ Tap the globe to cycle through your enabled typing languages. Each language reme
 | German | QWERTZ | `strasse` → Straße |
 | Portuguese | QWERTY | `voce` → você |
 | Italian | QWERTY | `perche` → perché |
+| Chinese (simplified), a trial | QWERTY with pinyin | `nihaoma` → 你好吗 |
+
+### Chinese pinyin
+
+Type whole sentences in pinyin without spaces or tones. Space takes the first answer, and a tap takes another one or just
+the first word of it. The first letters are enough for common words: `nh` → 你好. `v` stands for ü, Return keeps the
+letters, and the arrow in the strip shows everything there is. It works without the Internet. This is a first version:
+on test sentences about three in four came out right at once. It has no slide to type, traditional characters or
+correction of slips yet.
 
 ### Vietnamese Telex
 
@@ -153,7 +162,7 @@ For an English word that Telex would change, type the mark key twice: `didd` giv
 
 ## Install
 
-1. Download `Keyboard-iOS-1.10.1.apk`, or `Keyboard-iOS-1.10.1-beta.1.apk` for the multilingual beta, from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and open it. Android asks once whether your browser may install apps.
+1. Download `Keyboard-iOS-1.10.1.apk`, or `Keyboard-iOS-1.10.1-beta.2.apk` for the multilingual beta, from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and open it. Android asks once whether your browser may install apps.
 2. Open **Keyboard iOS**, tap the card at the top, and follow its two steps: enable the keyboard, then select it.
 
 It starts in Liquid Glass. If you prefer solid keys, choose Standard in **Settings → Keyboard → Theme &
@@ -206,7 +215,7 @@ The debug app installs next to the release one.
 
 **Designed and developed by Jimmy Truong ([@ducanhdz208](https://github.com/ducanhdz208)).**
 
-Keyboard iOS includes offline correction for all seven languages, its own swipe model, dynamic key
+Keyboard iOS includes offline correction for seven languages, pinyin for Chinese, its own swipe model, dynamic key
 targets, Liquid Glass interface and Android input service. The native library runs the swipe model.
 All word lookup and correction run on the phone. If a language’s data cannot load, you can still type in that language.
 

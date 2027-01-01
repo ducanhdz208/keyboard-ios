@@ -1,0 +1,88 @@
+{
+  "generator": "tools/chinese/build.py",
+  "inputs": {
+    "rime-ice/8105.dict.yaml": {
+      "url": "https://raw.githubusercontent.com/iDvel/rime-ice/main/cn_dicts/8105.dict.yaml",
+      "retrieved": "2027-01-01",
+      "license": "GPL-3.0-only",
+      "sha256": "1f9a42b91dea6982baee2551981780271aeffd78876662b9c9f324e56b37b120"
+    },
+    "rime-ice/base.dict.yaml": {
+      "url": "https://raw.githubusercontent.com/iDvel/rime-ice/main/cn_dicts/base.dict.yaml",
+      "retrieved": "2027-01-01",
+      "license": "GPL-3.0-only",
+      "sha256": "1de30492140ebe050d221f29af612f8ec3c1e8045487c8777c89c131c8e715cb"
+    },
+    "rime-ice/ext.dict.yaml": {
+      "url": "https://raw.githubusercontent.com/iDvel/rime-ice/main/cn_dicts/ext.dict.yaml",
+      "retrieved": "2027-01-01",
+      "license": "GPL-3.0-only",
+      "sha256": "028f95be1ebfbbcb7984d5bd8db593e47b754623a35371172e46e36f2d12da27"
+    },
+    "c4-zh.00000.json.gz": {
+      "url": "https://huggingface.co/datasets/allenai/c4/resolve/main/multilingual/c4-zh.tfrecord-00000-of-01024.json.gz",
+      "license": "ODC-BY-1.0",
+      "sha256": "b58e2bfa1b5319623877a479525affdab7e0e01c26216a7bc2f6c02ec2cca027"
+    },
+    "c4-zh.00001.json.gz": {
+      "url": "https://huggingface.co/datasets/allenai/c4/resolve/main/multilingual/c4-zh.tfrecord-00001-of-01024.json.gz",
+      "license": "ODC-BY-1.0",
+      "sha256": "112ba91bb1ff75d45d948245059d0879cf62d63d0a822cc7eacecc573cbaafc1"
+    },
+    "c4-zh.00002.json.gz": {
+      "url": "https://huggingface.co/datasets/allenai/c4/resolve/main/multilingual/c4-zh.tfrecord-00002-of-01024.json.gz",
+      "license": "ODC-BY-1.0",
+      "sha256": "3bdb2f59c24ee7443c15711549e95b75345b27f882bbfd02363e3ea67b4beeac"
+    },
+    "c4-zh.00003.json.gz": {
+      "url": "https://huggingface.co/datasets/allenai/c4/resolve/main/multilingual/c4-zh.tfrecord-00003-of-01024.json.gz",
+      "license": "ODC-BY-1.0",
+      "sha256": "c3fe7d3e1acf88e9d1a3db5b48eea6a3fae8d709605c2c61f74668def7ed342f"
+    },
+    "c4-zh.00004.json.gz": {
+      "url": "https://huggingface.co/datasets/allenai/c4/resolve/main/multilingual/c4-zh.tfrecord-00004-of-01024.json.gz",
+      "license": "ODC-BY-1.0",
+      "sha256": "1b0216f5fe15d3ea96942e184f8f54e7ef99b52994dee497295f33490bda0810"
+    },
+    "c4-zh.00005.json.gz": {
+      "url": "https://huggingface.co/datasets/allenai/c4/resolve/main/multilingual/c4-zh.tfrecord-00005-of-01024.json.gz",
+      "license": "ODC-BY-1.0",
+      "sha256": "4fc271d4eb3fa52ce302ab238109f95ad692027723f3c68409c7ac53308c2244"
+    },
+    "c4-zh.00006.json.gz": {
+      "url": "https://huggingface.co/datasets/allenai/c4/resolve/main/multilingual/c4-zh.tfrecord-00006-of-01024.json.gz",
+      "license": "ODC-BY-1.0",
+      "sha256": "a905de91b2a816293c5f49e1a6409c34b5e0ae296ef3383d3c27120217d85218"
+    },
+    "c4-zh.00007.json.gz": {
+      "url": "https://huggingface.co/datasets/allenai/c4/resolve/main/multilingual/c4-zh.tfrecord-00007-of-01024.json.gz",
+      "license": "ODC-BY-1.0",
+      "sha256": "c0492c1d06b601db00668df2502cb8cd1f4b5e352b49a499a4e2495a6ffcae80"
+    },
+    "c4-zh.00008.json.gz": {
+      "url": "https://huggingface.co/datasets/allenai/c4/resolve/main/multilingual/c4-zh.tfrecord-00008-of-01024.json.gz",
+      "license": "ODC-BY-1.0",
+      "sha256": "5582ad62c757380d28ca13b0d8eb304baea09c2c6be6c61ee52e2f0e1715d907"
+    },
+    "lccc_base_train.jsonl.gz": {
+      "url": "https://huggingface.co/datasets/silver/lccc/resolve/main/lccc_base_train.jsonl.gz",
+      "license": "MIT",
+      "sha256": "2162e0ed923fba62329cabf7e1493fbe59248afc94a62508e4abdea61e624627"
+    },
+    "opensubtitles_zh_cn.txt.gz": {
+      "url": "https://object.pouta.csc.fi/OPUS-OpenSubtitles/v2018/mono/zh_cn.txt.gz",
+      "license": "OPUS, with a link to opensubtitles.org asked for",
+      "sha256": "6714021a39b65d44b616d7eb1aba0b2f5127fe0ce4891ba908357c890ff0784e"
+    }
+  },
+  "files": {
+    "chinese/words.bin": {
+      "license": "GPL-3.0-only",
+      "sha256": "e19a8ccdb41a66264a0b7e2e0bec1c447c62d6b84c27c89c7d90add7e3bd7e19"
+    },
+    "phrases/zh.bin": {
+      "license": "GPL-3.0-only",
+      "sha256": "1ff7a756dd1a04e46e7c61d2b73938812a35d19bb86a9b2ed760cf6aaa020d6b"
+    }
+  }
+}

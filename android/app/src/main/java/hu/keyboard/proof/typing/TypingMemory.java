@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import hu.keyboard.proof.chinese.PinyinMemory;
 import hu.keyboard.proof.keyboard.CompositionSession;
 import hu.keyboard.proof.keyboard.KeyboardProofView;
 import hu.keyboard.proof.update.Updates;
@@ -21,7 +22,8 @@ import hu.keyboard.proof.vietnamese.Teencode;
  * wrong. It stays in private files that Android does not back up, and turning learning off deletes it.
  */
 public final class TypingMemory implements CompositionSession.Learner, AutoCloseable {
-  private static final String TALLY = "typing_score.txt", WORDS = "learned_words.txt", TAPS = "learned_taps.txt";
+  private static final String TALLY = "typing_score.txt", WORDS = "learned_words.txt", TAPS = "learned_taps.txt",
+      PINYIN = "learned_pinyin.txt";
 
   /**
    * Reads and writes the files. It is one for all keyboards that Android starts, so that the next one reads what the
@@ -36,9 +38,10 @@ public final class TypingMemory implements CompositionSession.Learner, AutoClose
   private static volatile int deletions;
 
   private final Context context;
-  private final File wordsFile, tapsFile, tallyFile;
+  private final File wordsFile, tapsFile, tallyFile, pinyinFile;
   private final Executor main;
   public final WordMemory words = new WordMemory();
+  public final PinyinMemory pinyin = new PinyinMemory();
   /** Phones are held differently on their side, so each way has a habit of its own. */
   private final TapHabit upright = new TapHabit(), sideways = new TapHabit();
   private KeyboardProofView keyboard;
@@ -56,6 +59,7 @@ public final class TypingMemory implements CompositionSession.Learner, AutoClose
     tallyFile = new File(context.getNoBackupFilesDir(), TALLY);
     wordsFile = new File(context.getNoBackupFilesDir(), WORDS);
     tapsFile = new File(context.getNoBackupFilesDir(), TAPS);
+    pinyinFile = new File(context.getNoBackupFilesDir(), PINYIN);
   }
 
   /** The score so far, for the settings. Reads a small file. */
@@ -76,7 +80,9 @@ public final class TypingMemory implements CompositionSession.Learner, AutoClose
         () -> {
           String savedWords = read(wordsFile), savedTaps = read(tapsFile), savedTally = read(tallyFile);
           if (savedWords != null) loadWords(savedWords, before);
-          String changedWords = null, changedTaps = null, changedTally = null;
+          String savedPinyin = read(pinyinFile);
+          if (savedPinyin != null) loadPinyin(savedPinyin, before);
+          String changedWords = null, changedTaps = null, changedTally = null, changedPinyin = null;
           int saveBefore = 0;
           synchronized (this) {
             if (deletions == before) add(savedTaps, savedTally);
@@ -85,6 +91,7 @@ public final class TypingMemory implements CompositionSession.Learner, AutoClose
             unsaved = -1;
             if (flush) {
               changedWords = words.save();
+              changedPinyin = pinyin.save();
               changedTaps = tapsChanged ? upright.save() + "\n" + sideways.save() : null;
               changedTally = tally.save();
               tapsChanged = false;
@@ -94,6 +101,7 @@ public final class TypingMemory implements CompositionSession.Learner, AutoClose
           // Write before the next keyboard's load() on WORK can read the files.
           if (changedTally != null) write(tallyFile, changedTally, saveBefore);
           if (changedWords != null) write(wordsFile, changedWords, saveBefore);
+          if (changedPinyin != null) write(pinyinFile, changedPinyin, saveBefore);
           if (changedTaps != null) write(tapsFile, changedTaps, saveBefore);
           main.execute(this::move);
         });
@@ -116,6 +124,17 @@ public final class TypingMemory implements CompositionSession.Learner, AutoClose
         words.load(new StringReader(saved));
       } catch (IOException damaged) {
         words.clear();
+      }
+    }
+  }
+
+  private void loadPinyin(String saved, int before) {
+    synchronized (pinyin) {
+      if (deletions != before) return;
+      try {
+        pinyin.load(new StringReader(saved));
+      } catch (IOException damaged) {
+        pinyin.clear();
       }
     }
   }
@@ -203,7 +222,7 @@ public final class TypingMemory implements CompositionSession.Learner, AutoClose
    * learned since then alone would take the place of all that they hold.
    */
   public void save() {
-    String changedWords, changedTaps, changedTally;
+    String changedWords, changedTaps, changedTally, changedPinyin;
     int before;
     synchronized (this) {
       if (loading) {
@@ -211,16 +230,18 @@ public final class TypingMemory implements CompositionSession.Learner, AutoClose
         return;
       }
       changedWords = words.save();
+      changedPinyin = pinyin.save();
       changedTaps = tapsChanged ? upright.save() + "\n" + sideways.save() : null;
       changedTally = tally.save();
       tapsChanged = false;
-      if (changedWords == null && changedTaps == null && changedTally == null) return;
+      if (changedWords == null && changedTaps == null && changedTally == null && changedPinyin == null) return;
       before = deletions;
     }
     WORK.execute(
         () -> {
           if (changedTally != null) write(tallyFile, changedTally, before);
           if (changedWords != null) write(wordsFile, changedWords, before);
+          if (changedPinyin != null) write(pinyinFile, changedPinyin, before);
           if (changedTaps != null) write(tapsFile, changedTaps, before);
         });
   }
@@ -231,7 +252,7 @@ public final class TypingMemory implements CompositionSession.Learner, AutoClose
    */
   public static synchronized void delete(Context context) {
     deletions++;
-    for (String name : new String[] {WORDS, TAPS, TALLY})
+    for (String name : new String[] {WORDS, TAPS, TALLY, PINYIN})
       new AtomicFile(new File(context.getNoBackupFilesDir(), name)).delete();
   }
 
@@ -243,6 +264,9 @@ public final class TypingMemory implements CompositionSession.Learner, AutoClose
         delete(context);
         words.clear();
         words.save();
+      }
+      synchronized (pinyin) {
+        pinyin.clear();
       }
       upright.clear();
       sideways.clear();

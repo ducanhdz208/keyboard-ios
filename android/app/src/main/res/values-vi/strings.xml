@@ -170,7 +170,7 @@
     <string name="update_confirm">"Xác nhận trong hộp thoại Android"</string>
     <string name="update_failed">"Hãy thử lại sau"</string>
     <string name="update_offline">"Không kết nối được GitHub"</string>
-    <string name="whats_new" formatted="false">"• Gõ nhanh không còn bị nhầm thành vuốt: ngón tay lỡ trượt vẫn ra đúng chữ, kể cả khi hai ngón cùng chạm.\n• Vẫn vuốt được từ ngay sau khi gõ phím."</string>
+    <string name="whats_new" formatted="false">"• Mới: gõ tiếng Trung giản thể bằng pinyin, bản thử nghiệm. Bật 简体中文 trong phần ngôn ngữ, gõ cả câu rồi bấm phím cách.\n• Chạy không cần mạng. Vẫn còn đoán sai, bạn góp ý giúp nhé."</string>
     <string name="whats_new_in">"Có gì mới trong %1$s"</string>
     <string name="secret_save">"Lưu"</string>
     <string name="secret_change">"Đổi"</string>
