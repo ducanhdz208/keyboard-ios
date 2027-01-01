@@ -1401,7 +1401,8 @@ public final class KeyboardProofView extends View {
       return;
     }
     if (!candidates.isEmpty()) {
-      candidates.draw(c, stripTop() + 12, stripTop() + STRIP + 52, cornerFactor(), boardHeight, dark, glass());
+      // As far from the edge of the keyboard as from the keys.
+      candidates.draw(c, stripTop() + 26, stripTop() + STRIP + 52, cornerFactor(), boardHeight, dark, glass());
       return;
     }
     // Three equal cells, as on iOS, which also use the gap above the first key row.

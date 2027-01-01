@@ -27,7 +27,10 @@ public final class CandidateRow {
     void redraw();
   }
 
-  private static final float W = 1179, ARROW = 132, SIDE = 34, START = 12, SIZE = 56;
+  private static final float W = 1179, SIDE = 40, SIZE = 52;
+  static final float ARROW = 132;
+  /** Where the first one starts: so far in that its round end follows the round corner of the keyboard. */
+  private static final float START = 36;
   /** How much of its speed the row keeps in each millisecond after the finger has left it. */
   private static final double GLIDE = 0.996;
   /** The place of the arrow among those that a finger can be on. */
@@ -61,7 +64,7 @@ public final class CandidateRow {
     starts[0] = START;
     paint.setTextSize(SIZE);
     for (int i = 0; i < values.size(); i++)
-      starts[i + 1] = starts[i] + Math.max(104, paint.measureText(values.get(i).text()) + 2 * SIDE);
+      starts[i + 1] = starts[i] + Math.max(112, paint.measureText(values.get(i).text()) + 2 * SIDE);
     offset = speed = 0;
     letGo();
   }
@@ -155,20 +158,25 @@ public final class CandidateRow {
                 : dark ? i == on ? 0xc0707070 : 0xa05b5b5b : i == on ? 0xe6d9d9dc : 0xe0ffffff);
         if (glass) paint.setXfermode(KeyboardProofView.REPLACE);
         RectF cell = new RectF(starts[i] + 4, top, starts[i + 1] - 4, bottom);
-        c.drawRoundRect(cell, 30 * corner, 30 * corner / stretch, paint);
+        float round = Math.min((bottom - top) * stretch / 2, 42 * corner);
+        c.drawRoundRect(cell, round, round / stretch, paint);
         paint.setXfermode(null);
       }
       write(c, one.text(), (starts[i] + starts[i + 1]) / 2, middle, ink, stretch);
     }
     c.restore();
-    float x = W - ARROW / 2, half = 17;
     paint.setColor(dark ? 0x30ffffff : 0x383c3c43);
     c.drawRect(W - ARROW, top + 18, W - ARROW + 2, bottom - 18, paint);
     paint.setColor(on == MORE ? dark ? 0xff9a9a9f : 0xff8e8e93 : ink);
+    drawArrow(c, paint, W - ARROW / 2, middle, 8.5f / stretch);
+  }
+
+  /** @param depth how far its point is below its middle; less than 0 where it points up */
+  static void drawArrow(Canvas c, Paint paint, float x, float y, float depth) {
     Path arrow = new Path();
-    arrow.moveTo(x - half, middle - half / 2 / stretch);
-    arrow.lineTo(x, middle + half / 2 / stretch);
-    arrow.lineTo(x + half, middle - half / 2 / stretch);
+    arrow.moveTo(x - 17, y - depth);
+    arrow.lineTo(x, y + depth);
+    arrow.lineTo(x + 17, y - depth);
     paint.setStyle(Paint.Style.STROKE);
     paint.setStrokeWidth(5.5f);
     paint.setStrokeCap(Paint.Cap.ROUND);

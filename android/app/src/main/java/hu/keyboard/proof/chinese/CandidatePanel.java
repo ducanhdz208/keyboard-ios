@@ -4,6 +4,7 @@ package hu.keyboard.proof.chinese;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.view.Gravity;
@@ -41,11 +42,24 @@ public final class CandidatePanel extends LinearLayout {
     scroll.setPadding(0, 0, 0, dp(28)); // Above the line for gestures.
     scroll.setClipToPadding(false);
     scroll.addView(lines, new ScrollView.LayoutParams(-1, -2));
+    setPadding(dp(10), dp(8), 0, 0);
     addView(scroll, new LayoutParams(0, -1, 1));
-    TextView less = cell("⌃", 32);
+    float scale = context.getResources().getDisplayMetrics().widthPixels / 1179f;
+    // Where the arrow was that opened this, and like it.
+    View less =
+        new View(context) {
+          private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+          @Override
+          protected void onDraw(Canvas canvas) {
+            canvas.scale(scale, scale);
+            paint.setColor(dark ? Color.WHITE : 0xff1c1c1e);
+            CandidateRow.drawArrow(canvas, paint, CandidateRow.ARROW / 2, getHeight() / scale / 2, -8.5f);
+          }
+        };
     less.setContentDescription(context.getString(R.string.cancel));
     less.setOnClickListener(view -> close.run());
-    addView(less, new LayoutParams(dp(48), dp(48)));
+    addView(less, new LayoutParams(Math.round(CandidateRow.ARROW * scale), Math.round(120 * scale)));
   }
 
   public void show(List<Candidate> candidates) {
@@ -62,26 +76,30 @@ public final class CandidatePanel extends LinearLayout {
     if (width > 0 && width != linedUp) post(() -> lineUp(width));
   }
 
-  /** Puts as many into each line as have room, and lets them fill it. */
+  /** The columns of a line. Each text takes as many as it needs, so that all lines stand in the same ones. */
+  private static final int COLUMNS = 6;
+
+  /** Puts as many into each line as have room. */
   private void lineUp(int width) {
     linedUp = width;
     lines.removeAllViews();
     LinearLayout line = null;
-    int room = 0;
+    int room = 0, column = width / COLUMNS;
     for (Candidate one : shown) {
-      TextView cell = cell(one.text(), 21);
-      int wanted = Math.min(width, Math.max(dp(52), (int) cell.getPaint().measureText(one.text()) + dp(26)));
+      TextView cell = cell(one.text(), 20);
+      int needed = (int) cell.getPaint().measureText(one.text()) + dp(18);
+      int wanted = Math.min(COLUMNS, (needed + column - 1) / column);
       if (line == null || wanted > room) {
         line = new LinearLayout(getContext());
-        lines.addView(line, new LayoutParams(-1, dp(46)));
+        lines.addView(line, new LayoutParams(-1, dp(50)));
         View rule = new View(getContext());
         rule.setBackgroundColor(dark ? 0x28ffffff : 0x18000000);
         lines.addView(rule, new LayoutParams(-1, 1));
-        room = width;
+        room = COLUMNS;
       }
       room -= wanted;
       cell.setOnClickListener(view -> pick.accept(one));
-      line.addView(cell, new LayoutParams(wanted, -1, wanted));
+      line.addView(cell, new LayoutParams(wanted * column, -1));
     }
   }
 

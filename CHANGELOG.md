@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.1-beta.3 — 2027-01-01
+
+- **A tidier strip for Chinese.** The first answer no longer runs into the round corner of the keyboard, and has round ends itself. The list behind the arrow stands in even columns with more room, and the arrow that closes it is where the one was that opened it.
+
 ## 1.10.1-beta.2 — 2027-01-01
 
 - **Chinese, a first trial.** Turn on 简体中文 under **Settings → Languages and layout** and type whole sentences in pinyin, without spaces or tones and without the Internet. Space takes the first answer, a tap takes another one, and the arrow shows all of them. The first letters are enough for common words (`nh` → 你好), Return keeps the letters, and Backspace right after a choice brings the pinyin back. The keys for signs have the Chinese ones.

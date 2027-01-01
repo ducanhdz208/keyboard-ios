@@ -162,7 +162,7 @@ For an English word that Telex would change, type the mark key twice: `didd` giv
 
 ## Install
 
-1. Download `Keyboard-iOS-1.10.1.apk`, or `Keyboard-iOS-1.10.1-beta.2.apk` for the multilingual beta, from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and open it. Android asks once whether your browser may install apps.
+1. Download `Keyboard-iOS-1.10.1.apk`, or `Keyboard-iOS-1.10.1-beta.3.apk` for the multilingual beta, from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and open it. Android asks once whether your browser may install apps.
 2. Open **Keyboard iOS**, tap the card at the top, and follow its two steps: enable the keyboard, then select it.
 
 It starts in Liquid Glass. If you prefer solid keys, choose Standard in **Settings → Keyboard → Theme &
