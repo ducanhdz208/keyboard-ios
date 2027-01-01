@@ -3,6 +3,7 @@
 ## 1.10.1-beta.1 — 2027-01-01
 
 - **Fast typing no longer turns into a swipe.** A thumb that slips, or leaves for the next key a moment too early, types its letter instead of a whole word, also when both thumbs are down at once, and a quick slip leaves no trail. Words can still be swiped right after a tap.
+- **Text replacement on Android 13** also works in the app's own text fields while suggestions and auto-correct are off, and in e-mail fields there.
 
 ## 1.10.0-beta.1 — 2027-01-01
 

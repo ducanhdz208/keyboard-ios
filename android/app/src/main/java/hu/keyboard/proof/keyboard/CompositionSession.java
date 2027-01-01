@@ -769,7 +769,14 @@ public final class CompositionSession {
     boolean noted = replacing() && !endsRun(value);
     if (noted) startRun();
     else clearRun();
-    editor.commit(value);
+    // The app may tell where the cursor is before this returns, and the run does not know of the value yet.
+    boolean outer = writing;
+    writing = true;
+    try {
+      editor.commit(value);
+    } finally {
+      writing = outer;
+    }
     if (noted) note(value);
   }
 
