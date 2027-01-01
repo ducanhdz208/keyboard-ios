@@ -54,6 +54,9 @@ stable version, and push the commit with a tag such as `v1.9.0-beta.1`, as the l
 for its updates in the newest release, so attach the two files to every later release as well, built again with its tag as
 the third argument if the beta itself has not changed.
 
+A release offers one multilingual APK. After attaching a newer beta, change its name, checksum and source link in the
+release text and in the README of `main`, then delete the older beta's APK from the release. Its tag stays.
+
 ## Developer beta
 
 **Keyboard iOS Beta** is an app of its own (`io.github.ducanhdz208.keyboardios.beta`, graphite icon), so a
