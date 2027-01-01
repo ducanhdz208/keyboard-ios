@@ -171,7 +171,7 @@
     <string name="update_failed">"Inténtalo más tarde"</string>
     <string name="update_offline">"No hay conexión con GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new" formatted="false">"• La sustitución de texto funciona en los siete idiomas del teclado. Crea atajos para frases, correos o símbolos en Ajustes → Teclado.\n• Desde esa pantalla puedes importar y exportar tus atajos."</string>
+    <string name="whats_new" formatted="false">"• Escribir rápido ya no se confunde con deslizar: si el pulgar resbala, se escribe su letra, también con los dos pulgares a la vez.\n• Puedes deslizar palabras justo después de pulsar una tecla."</string>
     <string name="whats_new_in">"Novedades de %1$s"</string>
     <string name="secret_save">"Guardar"</string>
     <string name="secret_change">"Cambiar"</string>

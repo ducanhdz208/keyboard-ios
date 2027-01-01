@@ -171,7 +171,7 @@
     <string name="update_failed">"Riprova più tardi"</string>
     <string name="update_offline">"Nessuna connessione a GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new" formatted="false">"• La sostituzione del testo funziona in tutte e sette le lingue della tastiera. Crea abbreviazioni per frasi, indirizzi e-mail e simboli in Impostazioni → Tastiera.\n• Puoi importare ed esportare le abbreviazioni dalla stessa schermata."</string>
+    <string name="whats_new" formatted="false">"• Scrivere in fretta non viene più scambiato per uno scorrimento: se il pollice scivola, esce la sua lettera, anche con entrambi i pollici sullo schermo.\n• Puoi ancora scorrere una parola subito dopo un tocco."</string>
     <string name="whats_new_in">"Novità della versione %1$s"</string>
     <string name="secret_save">"Salva"</string>
     <string name="secret_change">"Modifica"</string>
