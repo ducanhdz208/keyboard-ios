@@ -850,6 +850,7 @@ public class KeyboardRenderingTest {
     onMain(() -> {
       Board board = new Board();
       float[] first = board.at(E[0], E[1]), from = board.at(S[0], S[1]);
+      board.time = SystemClock.uptimeMillis() + 1000;
       board.send(MotionEvent.ACTION_DOWN, first);
       board.time += 40;
       board.send(MotionEvent.ACTION_POINTER_DOWN | second, first, from);
@@ -877,6 +878,7 @@ public class KeyboardRenderingTest {
   public void aWordIsStillSwipedRightAfterATap() {
     onMain(() -> {
       Board board = new Board();
+      board.time = SystemClock.uptimeMillis() + 1000;
       assertEquals("After a rest one step is enough", "swipe, swiped", slide(board, 1, 130));
       for (int pause : new int[] {40, 120, 220}) {
         assertEquals("e", tap(board, E));
