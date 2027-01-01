@@ -222,8 +222,9 @@ public abstract class ImeFixture {
     while (SystemClock.uptimeMillis() - start < 8000) {
       AccessibilityNodeInfo match = visible(type, label);
       if (match != null) return match;
-      if (Build.VERSION.SDK_INT >= 34 && SystemClock.uptimeMillis() >= refresh) {
-        ui.clearCache();
+      if (SystemClock.uptimeMillis() >= refresh) {
+        if (Build.VERSION.SDK_INT >= 34) ui.clearCache();
+        else ui.setServiceInfo(ui.getServiceInfo()); // Android 13 forgets the windows it knew with this.
         refresh += 2000;
       }
       SystemClock.sleep(40);
