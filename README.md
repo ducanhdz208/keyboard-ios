@@ -158,9 +158,9 @@ Tap the globe to switch between Vietnamese and English.
 
 ### More languages (beta)
 
-**Keyboard iOS Multilingual** adds Spanish, French, German, Portuguese and Italian. It is an app of its own that installs
-next to this one: get `Keyboard-iOS-1.10.1-beta.1.apk` from the same [release](https://github.com/ducanhdz208/keyboard-ios/releases/latest).
-Its [source](https://github.com/ducanhdz208/keyboard-ios/tree/v1.10.1-beta.1) is on a branch until it is done.
+**Keyboard iOS Multilingual** adds Spanish, French, German, Portuguese, Italian and, as a first trial, simplified Chinese
+in pinyin. It is an app of its own that installs next to this one: get `Keyboard-iOS-1.10.1-beta.3.apk` from the same [release](https://github.com/ducanhdz208/keyboard-ios/releases/latest).
+Its [source](https://github.com/ducanhdz208/keyboard-ios/tree/v1.10.1-beta.3) is on a branch until it is done.
 
 ## Install
 
