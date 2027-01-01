@@ -170,7 +170,7 @@
     <string name="update_confirm">"Xác nhận trong hộp thoại Android"</string>
     <string name="update_failed">"Hãy thử lại sau"</string>
     <string name="update_offline">"Không kết nối được GitHub"</string>
-    <string name="whats_new" formatted="false">"• Thay thế văn bản mở rộng phím tắt thành cụm từ, email hoặc ký hiệu. Mở trong Cài đặt → Bàn phím.\n• Tiếng Việt có thêm kiểu gõ VNI. Chọn trong Cài đặt → Ngôn ngữ và bố cục.\n• Bàn phím ngang có lề hai bên và hai góc trên vuông."</string>
+    <string name="whats_new" formatted="false">"• Gõ nhanh không còn bị nhầm thành vuốt: ngón tay lỡ trượt vẫn ra đúng chữ, kể cả khi hai ngón cùng chạm.\n• Vẫn vuốt được từ ngay sau khi gõ phím."</string>
     <string name="whats_new_in">"Có gì mới trong %1$s"</string>
     <string name="secret_save">"Lưu"</string>
     <string name="secret_change">"Đổi"</string>

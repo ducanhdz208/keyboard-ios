@@ -1336,6 +1336,28 @@ public class CompositionSessionTest {
 
   private static final boolean[] BOTH = {false, true};
 
+  /** In the app's own fields Android 13 tells where the cursor is while the text is still being written. */
+  @Test
+  public void aShortcutIsWrittenOutWhereTheCursorIsToldAtOnce() {
+    for (boolean composes : BOTH)
+      for (String shortcut : List.of("omw", "@@")) {
+        CompositionSession[] session = {null};
+        var field = new Editor() {
+          @Override
+          public void commit(String value) {
+            super.commit(value);
+            session[0].selectionChanged(cursor(), cursor(), -1);
+          }
+        };
+        var s = session[0] = new CompositionSession(field, new Pending());
+        s.setReplacements(shortcuts());
+        s.setReplacementsAllowed(true);
+        s.reset(composes);
+        tap(s, shortcut + " ");
+        assertEquals(shortcuts().expand(shortcut) + " ", field.text);
+      }
+  }
+
   @Test
   public void aShortcutIsWrittenOutBySpace() {
     for (boolean telex : BOTH) {

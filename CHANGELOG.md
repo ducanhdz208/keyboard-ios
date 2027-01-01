@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.10.1 — 2027-01-01
+
+- **Fast typing no longer turns into a swipe.** A thumb that slips, or leaves for the next key a moment too early, types its letter instead of a whole word, also when both thumbs are down at once, and a quick slip leaves no trail. Words can still be swiped right after a tap.
+- **Text replacement on Android 13** also works in the app's own text fields while suggestions and auto-correct are off, and in e-mail fields there.
+
 ## 1.10.0 — 2027-01-01
 
 - **Text replacement.** Add shortcuts under **Settings → Keyboard → Text replacement**. Save "On my way!" as `omw`, then type `omw` and press Space, punctuation or Return. Backspace restores the shortcut after a space or punctuation. Shortcuts can include symbols and digits, such as `@@` for your e-mail address. They work in text, e-mail and web address fields when the phone is unlocked. Shortcut expansions are excluded from typing history. The unencrypted list stays on your phone until you export it. You can import a list, too. The shortcut editor scrolls between its controls on short screens.

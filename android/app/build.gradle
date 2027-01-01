@@ -24,8 +24,8 @@ android {
         applicationId 'io.github.ducanhdz208.keyboardios'
         minSdk 33
         targetSdk 36
-        versionCode 57
-        versionName '1.10.0'
+        versionCode 58
+        versionName '1.10.1'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     testBuildType providers.gradleProperty('testBuildType').getOrElse('debug')
