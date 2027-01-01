@@ -110,10 +110,24 @@ public class ImeCompatibilityTest extends ImeFixture {
 
   private void restoreClipboard(ClipboardManager clipboard, ClipData previous) {
     prefs.edit().putBoolean("clipboard_suggest", false).commit();
-    instrumentation.runOnMainSync(() -> {
-      if (previous != null) clipboard.setPrimaryClip(previous);
-      else clipboard.clearPrimaryClip();
-    });
+    copy(clipboard, previous);
+  }
+
+  /**
+   * Copies, or clears the clipboard for null. Asks again while Android 13 refuses: now and then its clipboard looks up a
+   * setting of its own in the name of the app that copies.
+   */
+  private void copy(ClipboardManager clipboard, ClipData clip) {
+    await("the clipboard", () -> onUi(() -> {
+      try {
+        if (clip != null) clipboard.setPrimaryClip(clip);
+        else clipboard.clearPrimaryClip();
+        return true;
+      } catch (SecurityException refused) {
+        if (!String.valueOf(refused.getMessage()).startsWith("Package android does not belong")) throw refused;
+        return false;
+      }
+    }));
   }
 
   /** Browsers ask for this in private windows. */
@@ -133,9 +147,7 @@ public class ImeCompatibilityTest extends ImeFixture {
           | android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING));
       focus(R.id.test_message);
       assertEquals("The strip is there", offeredHeight, keyboardBounds().height());
-      instrumentation.runOnMainSync(
-          () -> clipboard.setPrimaryClip(ClipData.newPlainText("synthetic test", "SYNTHETIC_PRIVATE")));
-      SystemClock.sleep(300);
+      copy(clipboard, "SYNTHETIC_PRIVATE");
       tapStrip(1); // Where the clipboard list opens in other fields.
       SystemClock.sleep(300);
       assertEquals(offeredHeight, keyboardBounds().height());
@@ -172,17 +184,12 @@ public class ImeCompatibilityTest extends ImeFixture {
     prefs.edit().putBoolean("clipboard_suggest", true).commit();
     try {
       focus(R.id.test_message);
-      instrumentation.runOnMainSync(() -> {
-        clipboard.setPrimaryClip(ClipData.newPlainText("synthetic test", unmarked));
-      });
-      SystemClock.sleep(300);
-      instrumentation.runOnMainSync(() -> {
-        ClipData copied = ClipData.newPlainText("synthetic test", password);
-        PersistableBundle extras = new PersistableBundle();
-        extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true);
-        copied.getDescription().setExtras(extras);
-        clipboard.setPrimaryClip(copied);
-      });
+      copy(clipboard, unmarked);
+      ClipData copied = ClipData.newPlainText("synthetic test", password);
+      PersistableBundle extras = new PersistableBundle();
+      extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true);
+      copied.getDescription().setExtras(extras);
+      copy(clipboard, copied);
       SystemClock.sleep(300);
       tapStrip(1);
       AccessibilityNodeInfo item = imeNode(password);
@@ -272,7 +279,7 @@ public class ImeCompatibilityTest extends ImeFixture {
   }
 
   private void copy(ClipboardManager clipboard, String text) {
-    instrumentation.runOnMainSync(() -> clipboard.setPrimaryClip(ClipData.newPlainText("synthetic test", text)));
+    copy(clipboard, ClipData.newPlainText("synthetic test", text));
     SystemClock.sleep(300);
   }
 
