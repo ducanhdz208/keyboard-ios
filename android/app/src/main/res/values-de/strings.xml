@@ -171,7 +171,7 @@
     <string name="update_failed">"Versuche es später erneut"</string>
     <string name="update_offline">"Keine Verbindung zu GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new" formatted="false">"• Neu: vereinfachtes Chinesisch mit Pinyin, als Versuch. Schalte 简体中文 bei den Sprachen ein, tippe einen ganzen Satz und drücke die Leertaste.\n• Funktioniert offline. Fehler kommen noch vor, bitte melde sie."</string>
+    <string name="whats_new" formatted="false">"• Neu: Vietnamesisch lässt sich auch mit VNI tippen. Wähle es bei den Sprachen neben Telex und tippe xin chao2.\n• Die Zahlenreihe erscheint von selbst. Telex bleibt voreingestellt."</string>
     <string name="whats_new_in">"Neu in %1$s"</string>
     <string name="secret_save">"Speichern"</string>
     <string name="secret_change">"Ändern"</string>
@@ -196,4 +196,6 @@
     <string name="replacement_exported">"Exportierte Kürzel: %1$d"</string>
     <string name="replacement_import_failed">"Die Kürzel konnten nicht aus dieser Datei gelesen werden"</string>
     <string name="replacement_export_failed">"Die Kürzel konnten nicht in dieser Datei gespeichert werden"</string>
+    <string name="vi_input">"Vietnamesische Eingabe"</string>
+    <string name="vni_note">"Mit VNI erscheint die Zahlenreihe automatisch."</string>
 </resources>

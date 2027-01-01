@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.1-beta.4 — 2027-01-02
+
+- **Vietnamese with VNI,** as in the stable app since 1.10.0. Choose it under **Settings → Languages and layout → Vietnamese input** and type the marks with digits: `xin chao2` gives **xin chào**. The number row shows by itself while you type Vietnamese, and the same digit again writes the digit: `a44` gives **a4**. Suggestions, auto-correct and the emoji search work with it; the keys do not grow and the word before is not looked at again. Telex stays the default.
+
 ## 1.10.1-beta.3 — 2027-01-01
 
 - **A tidier strip for Chinese.** The first answer no longer runs into the round corner of the keyboard, and has round ends itself. The list behind the arrow stands in even columns with more room, and the arrow that closes it is where the one was that opened it.

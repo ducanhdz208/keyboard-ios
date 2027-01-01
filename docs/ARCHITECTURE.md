@@ -47,7 +47,7 @@ symbols, currencies and email domains) and dictation locales.
 Each language has its own `SuggestionQueue`. A newer word supersedes earlier queued lookups, while a
 prediction requested after a space leaves the last correction eligible to run. `CorrectionManager` uses
 `EnglishFixer` for English, Spanish, French, German, Portuguese and Italian. `LanguageProfile` supplies the
-lexical rules and `EnglishWords` reads that language’s word table. For Vietnamese, `Telex` composes the letters, `VietnameseSuggestions` uses syllable counts
+lexical rules and `EnglishWords` reads that language’s word table. For Vietnamese, `Telex` composes the letters, or in VNI the digits, `VietnameseSuggestions` uses syllable counts
 in `VietnameseModel`, and `NextSyllables` predicts what follows the previous two words. The counts in
 `data/vietnamese/` come from `tools/extract_vietnamese_counts.py`.
 
@@ -59,14 +59,20 @@ knows. A space waits up to a second for the answer. `PinyinMemory` holds what th
 tables come from `tools/chinese/build.py`, see `data/chinese/README.md`. The app itself is not translated into Chinese, so
 `Languages.interfaceLanguages()` is shorter than `Languages.ALL`.
 
+VNI: `KeyboardSettings.vietnameseMode` picks `Telex.Mode`, and `showsNumberRow` adds the number row while Vietnamese
+is typed with it. The taps, the word tables and the fixer work with letter keys, so a marked word gets the Telex keys
+of its letters; nobody typed those. `TelexFixer` therefore reads plain letters as letters only, so that `teen` is not
+taken for "tên", a marked word keeps the marks that were typed, and the made-up keys are never offered or learned as a
+word. What reads keys as Telex stays away: the dynamic key areas and `LookBack` for a typed word.
+
 Text replacement: `TextReplacements` stores shortcut and phrase pairs in a private file. Changes use a single worker
 thread and notify the IME through `CHANGED_KEY`. `CompositionSession` looks up the token as written and as typed, so
-symbols, digits and shortcuts changed by Telex can all expand. A space, punctuation or Return expands the shortcut.
+symbols, digits and shortcuts changed by Telex or VNI can all expand. A space, punctuation or Return expands the shortcut.
 Backspace restores it after a space or punctuation. Shortcut expansions are excluded from typing counts and learning.
 
 Passwords bypass corrections. While the phone is locked, `KeyboardService.locked` applies the same
-restrictions to all fields, including those shown over the lock screen: Telex goes on, and nobody is asked about the
-word. A field requesting no personalized learning can still receive corrections. `KeyboardService.forgetful` prevents
+restrictions to all fields, including those shown over the lock screen: Telex and VNI go on, and nobody is asked
+about the word. A field requesting no personalized learning can still receive corrections. `KeyboardService.forgetful` prevents
 learning and hides the clipboard, and `learns` tells the correction threads that they may only read `WordMemory` there.
 
 Dynamic key areas: on touch down, `KeyTargets` scores the letters around the tap by distance and by
@@ -148,7 +154,7 @@ If a table fails to load, the keyboard can still type literal input in that lang
 `tools/build_layout.py` computes key bounds from row widths and spacing. The keyboard uses Inter
 for labels and draws icons with Canvas and vector resources. `tools/build_emoji_catalog.py` combines
 Unicode and CLDR annotations in all seven languages with the terms in `data/unicode/vi-more.tsv`. `EmojiQuery` tracks both
-Telex input and the keys as typed. `EmojiCatalog.search` ranks whole words first. The service sends
+the Vietnamese word that Telex or VNI makes and the keys as typed. `EmojiCatalog.search` ranks whole words first. The service sends
 only the latest search result to `EmojiSearchPanel` above the letters or to the full emoji panel.
 The system or a user-selected font supplies the glyphs.
 

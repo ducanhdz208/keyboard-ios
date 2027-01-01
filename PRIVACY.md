@@ -36,7 +36,7 @@ Swipes are read on the phone, by a model that never changes; their paths are not
 
 Password fields have no suggestions, correction, text replacement, emoji, microphone or clipboard list.
 While the phone is locked, every field counts as one of them, as when an app shows
-a field over the lock screen to answer a call. Telex goes on there, but adds no marks by itself. Where an app asks
+a field over the lock screen to answer a call. Telex and VNI go on there, but no marks are added by themselves. Where an app asks
 keyboards not to learn, as private browsing does, words and emoji are suggested and corrected as usual, but nothing
 that you type, choose or copy there is kept, the words learned before are only read, and the clipboard list is not
 shown.

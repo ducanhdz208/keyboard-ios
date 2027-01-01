@@ -171,7 +171,7 @@
     <string name="update_failed">"Tente mais tarde"</string>
     <string name="update_offline">"Sem conexão com o GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new" formatted="false">"• Novo: chinês simplificado com pinyin, em teste. Ative 简体中文 nos idiomas, digite uma frase inteira e toque em espaço.\n• Funciona sem internet. Ainda pode errar: conte para nós."</string>
+    <string name="whats_new" formatted="false">"• Novo: o vietnamita também pode ser digitado com VNI. Escolha-o ao lado do Telex nos idiomas e digite xin chao2.\n• A fileira de números aparece sozinha. O Telex continua sendo o padrão."</string>
     <string name="whats_new_in">"Novidades da versão %1$s"</string>
     <string name="secret_save">"Salvar"</string>
     <string name="secret_change">"Alterar"</string>
@@ -196,4 +196,6 @@
     <string name="replacement_exported">"Atalhos exportados: %1$d"</string>
     <string name="replacement_import_failed">"Não foi possível ler os atalhos deste arquivo"</string>
     <string name="replacement_export_failed">"Não foi possível salvar os atalhos neste arquivo"</string>
+    <string name="vi_input">"Digitação em vietnamita"</string>
+    <string name="vni_note">"A fileira de números aparece automaticamente com VNI."</string>
 </resources>

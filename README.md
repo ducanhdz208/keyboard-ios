@@ -76,7 +76,7 @@ model that runs on the phone reads the path, and the two words before help to ch
 | `gwri` | **gửi** | `w` helps, but you can leave it out: `guri` |
 | `vcl`, `bic`, `dc` | **vcl**, **bic**, **đc** | teencode is as good as any word |
 
-Forgot the tone? Tap its key right after the swipe.
+Forgot the tone? Tap its key right after the swipe, with VNI its digit.
 
 **It fixes typos, not slang**
 
@@ -94,7 +94,7 @@ Forgot the tone? Tap its key right after the swipe.
 | `ko`, `ntn`, `hiur` | **ko**, **ntn**, **hỉu** | that's how people text |
 | `sddt` | **sđt** | and so is this |
 
-In all typing languages but Chinese, it uses the two words before to choose a correction. It can revisit a word when you type the next one.
+In all typing languages but Chinese, it uses the two words before to choose a correction. It can revisit a word when you type the next one, unless it was typed with [VNI](#vietnamese).
 
 Wrong guess? A changed word has a thin line under it for a moment. Press Backspace and your own word comes
 back, or tap any changed word later and pick yours in the strip. Names and slang then stay; misspellings of
@@ -112,7 +112,7 @@ No time for marks? Turn on **Settings → Keyboard → Add marks** and `hom nay 
 - Text replacement expands shortcuts into phrases, e-mail addresses or symbols in all typing languages but Chinese. Add them under **Settings → Keyboard → Text replacement**. Backspace restores the shortcut after a space or punctuation. The list supports import and export.
 - A typing score that shows whether you press Backspace less with a new version
 - Clipboard history with pinning, also for passwords and one-time codes, in a file that is encrypted as a whole
-- iOS-style numpad, compact landscape layout, optional number row
+- iOS-style numpad, compact landscape layout, optional number row (VNI brings its own)
 - Light and dark, in Liquid Glass (the default) or Standard
 - Settings in English, Vietnamese, Spanish, French, German, Portuguese and Italian
 - New versions come to you: **Settings → Updates** finds them, and Android asks before it installs one
@@ -128,7 +128,7 @@ Tap the globe to cycle through your enabled typing languages. Each language reme
 | Typing language | Default layout | Example |
 | :-- | :-- | :-- |
 | English | QWERTY | `atlk` → talk |
-| Vietnamese | QWERTY with Telex | `chaof` → chào |
+| Vietnamese | QWERTY with Telex or VNI | `chaof` → chào |
 | Spanish | QWERTY-Ñ | `nino` → niño |
 | French | AZERTY | `cest` → c'est |
 | German | QWERTZ | `strasse` → Straße |
@@ -144,11 +144,14 @@ letters, and the arrow in the strip shows everything there is. It works without 
 on test sentences about three in four came out right at once. It has no slide to type, traditional characters or
 correction of slips yet.
 
-### Vietnamese Telex
+### Vietnamese
 
-Full Telex, with marks anywhere in the word and classic tone placement (hòa, thúy).
-`xin chaof` gives **xin chào**. Typing without marks works too: `tieng` offers **tiếng**.
+Telex or VNI, with marks anywhere in the word and classic tone placement (hòa, thúy). Typing without marks
+works too: `tieng` offers **tiếng**. Choose under **Settings → Languages and layout → Vietnamese input**.
+
+**Full Telex** is how it starts. `xin chaof` gives **xin chào**.
 For an English word that Telex would change, type the mark key twice: `didd` gives **did**.
+The examples above are typed with Telex.
 
 | Type | Letter | | Type | Tone |
 | :-- | :-: | :-: | :-- | :-- |
@@ -160,9 +163,26 @@ For an English word that Telex would change, type the mark key twice: `didd` giv
 | `uw`, `w` or `]` | ư | | `z` | removes the tone |
 | `dd` | đ | | | |
 
+With **VNI** the marks are digits, and letters are only letters: `xin chao2` gives **xin chào**. The number row
+shows by itself while you type Vietnamese. The same digit again takes the mark back and writes the digit:
+`a44` gives **a4**.
+
+| Type (VNI) | Letter | | Type (VNI) | Tone |
+| :-- | :-: | :-: | :-- | :-- |
+| `a6` | â | | `1` | sắc (á) |
+| `a8` | ă | | `2` | huyền (à) |
+| `e6` | ê | | `3` | hỏi (ả) |
+| `o6` | ô | | `4` | ngã (ã) |
+| `o7` | ơ | | `5` | nặng (ạ) |
+| `u7` | ư | | `0` | removes the tone |
+| `d9` | đ | | | |
+
+Suggestions, auto-correct and the emoji search work with VNI too. Two things are for Telex only: keys that
+grow while you type, and another look at the word before.
+
 ## Install
 
-1. Download `Keyboard-iOS-1.10.1.apk`, or `Keyboard-iOS-1.10.1-beta.3.apk` for the multilingual beta, from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and open it. Android asks once whether your browser may install apps.
+1. Download `Keyboard-iOS-1.10.1.apk`, or `Keyboard-iOS-1.10.1-beta.4.apk` for the multilingual beta, from [Releases](https://github.com/ducanhdz208/keyboard-ios/releases/latest) and open it. Android asks once whether your browser may install apps.
 2. Open **Keyboard iOS**, tap the card at the top, and follow its two steps: enable the keyboard, then select it.
 
 It starts in Liquid Glass. If you prefer solid keys, choose Standard in **Settings → Keyboard → Theme &

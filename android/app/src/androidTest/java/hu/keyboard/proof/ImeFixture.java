@@ -36,7 +36,7 @@ public abstract class ImeFixture {
   private String previousIme, dialogs;
   private boolean enabled;
   private Map<String, ?> saved;
-  private JSONArray letters, digits;
+  private JSONArray letters, digits, numberRow;
   SharedPreferences prefs;
   TypingActivity activity;
 
@@ -62,12 +62,14 @@ public abstract class ImeFixture {
       optionsForTest.putBoolean(option, false);
     assertTrue(optionsForTest.commit());
 
-    JSONObject pages;
+    JSONObject geometry;
     try (var stream = context.getAssets().open("geometry.json")) {
-      pages = new JSONObject(new String(stream.readAllBytes(), StandardCharsets.UTF_8)).getJSONObject("states");
+      geometry = new JSONObject(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
     }
+    JSONObject pages = geometry.getJSONObject("states");
     letters = pages.getJSONArray("letters");
     digits = pages.getJSONArray("numpad");
+    numberRow = geometry.getJSONArray("numberRow");
     Intent screen = new Intent(context, TypingActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     activity = (TypingActivity) instrumentation.startActivitySync(screen);
     String enable = shell("ime enable " + argument(component));
@@ -334,6 +336,10 @@ public abstract class ImeFixture {
   final void key(String label, boolean numpad) throws JSONException {
     float[] point = numpad ? center(digits, label) : middle(label);
     tap(point[0], point[1]);
+  }
+
+  final void numberRowKey(char digit) throws JSONException {
+    key(numberRow, String.valueOf(digit));
   }
 
   final void expect(EditText field, String wanted) {
