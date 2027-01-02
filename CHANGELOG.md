@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Chinese in fields without suggestions.** Some apps and web pages, search boxes among them, ask keyboards for no suggestions. There a swipe in Chinese wrote a single letter and taps wrote only letters. Now pinyin, its answers and swipes work there as anywhere else. Nothing is learned there.
+- **Key areas that grow, in Chinese too.** The keys that fit next in the pinyin take more room, also in the middle of a sentence.
+- **Key areas in all languages without suggestions.** With suggestions and auto-correct off, or in such a field, only Vietnamese had them. Now the other languages have them from the second letter of a word on.
+
 ## 1.10.1-beta.6 — 2027-01-02
 
 - **Slide to type in Chinese.** Swipe the pinyin of a word, such as `nihao`, and go on with the next word or with taps. One Backspace takes the last swipe back. In a test with generated swipes the pinyin was right for about 92 of 100 words. Nobody has tried it with real Chinese swipes yet.

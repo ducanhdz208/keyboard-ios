@@ -356,11 +356,13 @@ public final class CompositionSession {
   /** The user's shortcuts, and whether they may be used in this field. */
   private TextReplacements replacements = TextReplacements.empty();
   private boolean replacementsAllowed;
+  /** Whether the key areas want to know the letters of a word that is not composed. */
+  private boolean keyAreas;
   /** The same shortcuts in small letters, to tell whether something may still grow into one. */
   private final TreeSet<String> shortcuts = new TreeSet<>();
   /**
    * What was typed here since the last space, without the open word. Kept only while shortcuts are looked for, so
-   * that text which stood there before is never taken for one.
+   * that text which stood there before is never taken for one, and where words are not composed for the key areas.
    */
   private final List<Piece> run = new ArrayList<>();
   /** Whether nothing or a space stands before the run, and where the cursor stood after it, or -1. */
@@ -486,14 +488,27 @@ public final class CompositionSession {
 
   /**
    * The letter keys typed so far in this word, "" where a new word starts, or null when that is not
-   * known or the field does not compose words. Reads only this session, never the editor, so a
+   * known or must not be, as in passwords. Reads only this session, never the editor, so a
    * touch can ask for it. Also null in VNI: what would be expected after these keys are Telex keys.
+   *
+   * <p>shortcut: where words are not composed the first letter of each gets plain areas; keep {@link #follows} there
+   * too if that bothers anybody.
    */
   public String typedKeys() {
-    if (!enabled || vni()) return null;
+    if (vni()) return null;
+    if (!enabled && !keyAreas) return null;
     if (swiped) return "";
+    if (!enabled) return looseKeys();
     if (composing()) return telex ? keys.toString() : LetterModel.keys(word.toString().replaceAll("['\u2019]", ""));
     return blocked || follows == null ? null : "";
+  }
+
+  /** The same for a word that is written letter by letter, or null if its beginning was not typed here. */
+  private String looseKeys() {
+    String typed = runText().replaceAll("['\u2019]", "");
+    int start = typed.length();
+    while (start > 0 && Character.isLetter(typed.charAt(start - 1))) start--;
+    return start == typed.length() || start == 0 && !runStarts ? null : LetterModel.keys(typed.substring(start));
   }
 
   /** The words likely to follow the previous one, best first; empty when nothing is known. */
@@ -736,9 +751,20 @@ public final class CompositionSession {
     lookAgain();
   }
 
+  /** Not in passwords, addresses and the emoji search, nor over the lock screen. */
+  public void setKeyAreas(boolean value) {
+    keyAreas = value;
+    if (!noting()) clearRun();
+  }
+
+  /** Whether what is typed outside of an open word is kept in {@link #run}. */
+  private boolean noting() {
+    return replacing() || keyAreas && !enabled;
+  }
+
   /** The strip may have to offer something else now. */
   private void lookAgain() {
-    if (!replacing()) clearRun();
+    if (!noting()) clearRun();
     if (composing()) publish();
     else offerShortcut();
   }
@@ -804,7 +830,7 @@ public final class CompositionSession {
   }
 
   private void commitNoted(String value) {
-    boolean noted = replacing() && !endsRun(value);
+    boolean noted = noting() && !endsRun(value);
     if (noted) startRun();
     else clearRun();
     // The app may tell where the cursor is before this returns, and the run does not know of the value yet.

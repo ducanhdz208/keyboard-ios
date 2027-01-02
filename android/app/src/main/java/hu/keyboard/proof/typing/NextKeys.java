@@ -41,6 +41,8 @@ public final class NextKeys {
   private static final double NOTHING_TYPED = 0.02;
   /** The chance that a word no list has ends after any of its letters. */
   private static final double NOVEL_ENDS = 0.25;
+  /** Chinese: what a word counts of which only the first letter is typed, and how often a text is over after a word. */
+  private static final double INITIALS = 0.3, TEXT_ENDS = 0.5;
 
   /** The chance of each letter key, and that the word ends here; does not change once made. */
   public static final class Odds {
@@ -87,6 +89,8 @@ public final class NextKeys {
 
   private final LetterModel letters;
   private final KeyTree english, loans;
+  /** The pinyin of Chinese words, which are typed without spaces; null for all other languages. */
+  private final KeyTree pinyin;
   private final VietnameseModel vietnamese;
   private final NextSyllables following;
   private final TelexKeys telex;
@@ -124,6 +128,17 @@ public final class NextKeys {
     this.vietnamese = vietnamese;
     this.following = following;
     this.telex = telex;
+    pinyin = null;
+  }
+
+  /** For typing Chinese. */
+  public NextKeys(KeyTree pinyin) {
+    this.pinyin = pinyin;
+    letters = null;
+    english = loans = null;
+    vietnamese = null;
+    following = null;
+    telex = null;
   }
 
   /** What tends to follow a text, with the words the English engine predicts, best first. */
@@ -181,6 +196,7 @@ public final class NextKeys {
    * word ends there. For one thread at a time.
    */
   public Odds after(String keys, Expected expected, List<WordMemory.Own> own) {
+    if (pinyin != null) return afterPinyin(keys);
     double[] next = new double[LetterModel.KEYS];
     if (own != ownWords) {
       List<TelexKeys.Way> ways = new ArrayList<>();
@@ -207,6 +223,34 @@ public final class NextKeys {
     for (int i = 0; i < next.length; i++) next[i] += novel * usually[i];
     ends += novel * NOVEL_ENDS;
     if (keys.isEmpty()) ends = NOTHING_TYPED * Arrays.stream(next).sum();
+    return new Odds(next, ends);
+  }
+
+  /** The same for pinyin, over all ways to part the keys into words, of which the last may still be open. */
+  private Odds afterPinyin(String keys) {
+    int n = keys.length();
+    double[] next = new double[LetterModel.KEYS], parted = new double[n + 1];
+    parted[0] = 1;
+    double ends = 0;
+    for (int from = 0; from <= n; from++) {
+      if (parted[from] == 0) continue;
+      int node = 0;
+      for (int at = from; at < n && node >= 0; at++) {
+        int letter = LetterModel.slot(keys.charAt(at));
+        node = letter < 0 ? -1 : pinyin.child(node, letter);
+        if (node < 0) break;
+        parted[at + 1] += parted[from] * (pinyin.word(node) + (at == from ? INITIALS * pinyin.mass(node) : 0));
+      }
+      if (node < 0) continue;
+      double share = parted[from];
+      if (from == n && n > 0) {
+        ends = share * TEXT_ENDS;
+        share -= ends;
+      }
+      for (int c = node + 1; c < pinyin.after(node); c = pinyin.after(c))
+        next[pinyin.letter(c)] += share * pinyin.mass(c);
+    }
+    if (n == 0) ends = NOTHING_TYPED;
     return new Odds(next, ends);
   }
 

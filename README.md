@@ -141,8 +141,8 @@ Tap the globe to cycle through your enabled typing languages. Each language reme
 Type whole sentences in pinyin without spaces or tones. Space takes the first answer, and a tap takes another one or just
 the first word of it. The first letters are enough for common words: `nh` → 你好. `v` stands for ü, Return keeps the
 letters, and the arrow in the strip shows everything there is. It works without the Internet. This is a first version:
-on test sentences about three in four came out right at once. It has no slide to type, traditional characters or
-correction of slips yet.
+on test sentences about three in four came out right at once. It has no traditional characters or correction of slips
+yet.
 
 ### Vietnamese
 

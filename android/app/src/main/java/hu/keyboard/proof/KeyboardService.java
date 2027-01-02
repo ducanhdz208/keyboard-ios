@@ -223,14 +223,19 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     pinyin.open(chineseAllowed(info));
   }
 
-  /** Whether letters are pinyin in this field, and gets ready for that. In all others they are only letters. */
+  /**
+   * Whether letters are pinyin in this field, and gets ready for that. In all others they are only letters. Like Telex
+   * it goes on where an app wants no suggestions: without the strip nobody could write Chinese there.
+   */
   private boolean chineseAllowed(EditorInfo info) {
     boolean chinese =
-        settings.language().equals(Languages.CHINESE) && info != null && !locked && !searching && !sensitive
-            && swipeAllowed(info) && helped(info.inputType);
+        settings.language().equals(Languages.CHINESE) && !locked && !searching && !sensitive && swipeAllowed(info);
     pinyin.setMemory(learns ? memory.pinyin : null);
-    pinyin.setPredictions(suggestionsEnabled());
-    if (chinese) pinyinEngine.prepare();
+    pinyin.setPredictions(suggestionsEnabled() && info != null && helped(info.inputType));
+    if (chinese) {
+      pinyinEngine.prepare();
+      prepareSwipes();
+    }
     return chinese;
   }
 
@@ -872,6 +877,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
     composition.setReplacementsAllowed(
         info != null && !locked && !searching && Field.of(info.inputType).expandsShortcuts());
+    composition.setKeyAreas(
+        !locked && !searching && swipeAllowed(info) && settings.enabled("dynamic_targets", true));
     composition.setAutocorrect(correct && (words || !vietnameseKeys));
     composition.setLearner(learns ? memory : null);
     composition.setTelex(vietnameseKeys);
@@ -1065,7 +1072,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   public NextKeys.Odds nextLetters() {
     if (sensitive || locked || searching || !settings.enabled("dynamic_targets", true)) return null;
     NextKeys next = models.next(settings.language());
-    String typed = composition.typedKeys(), before = composition.before();
+    String typed = pinyin.enabled() ? pinyin.keys() : composition.typedKeys(), before = composition.before();
     if (next == null || typed == null) return null;
     List<String> words = composition.expected();
     if (next != expectedBy || words != expectedWords || !before.equals(expectedAfter)) {

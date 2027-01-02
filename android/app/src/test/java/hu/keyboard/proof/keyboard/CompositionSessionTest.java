@@ -87,6 +87,35 @@ public class CompositionSessionTest {
   }
 
   @Test
+  public void keyAreasKnowAWordThatIsNotComposed() {
+    Editor e = new Editor();
+    var s = new CompositionSession(e, new Pending());
+    s.setKeyAreas(true);
+    s.reset(false);
+    for (String key : List.of("C", "a", "f", "é")) s.type(key, 0, 0);
+    assertEquals("cafe", s.typedKeys());
+    assertEquals("Nothing is composed for that", -1, e.start);
+    assertFalse(s.delete()); // The app deletes.
+    e.text = "Caf";
+    assertEquals("caf", s.typedKeys());
+    s.type(" ", 0, 0);
+    assertNull(s.typedKeys());
+    for (String key : List.of("d", "o", "n", "'", "t")) s.type(key, 0, 0);
+    assertEquals("dont", s.typedKeys());
+    s.type("-", 0, 0);
+    s.type("x", 0, 0);
+    assertEquals("x", s.typedKeys());
+    e.text = "hel";
+    s.selectionChanged(3, 3, -1);
+    assertNull("The cursor has moved", s.typedKeys());
+    s.type("l", 0, 0);
+    assertNull("Nobody knows how this word began", s.typedKeys());
+    s.setKeyAreas(false); // A password.
+    s.type("a", 0, 0);
+    assertNull(s.typedKeys());
+  }
+
+  @Test
   public void typedKeysFollowTheWordForTheDynamicKeyAreas() {
     Editor e = new Editor();
     var s = new CompositionSession(e, new Pending());

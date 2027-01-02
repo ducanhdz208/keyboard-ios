@@ -948,6 +948,52 @@ public class ImeCompatibilityTest extends ImeFixture {
     expect(field, "你好");
   }
 
+  /** Search boxes of web pages and some chats want no suggestions, but without its strip there is no Chinese. */
+  @Test
+  public void chineseGoesOnWhereAnAppWantsNoSuggestions() throws Exception {
+    prefs.edit().putString("languages", "en,zh").putString("language", "zh").commit();
+    EditText field = focusWithoutSuggestions();
+    swipe("nihao");
+    for (int i = 0; i < 100 && field.length() < 6; i++) SystemClock.sleep(100); // The words may still be loading.
+    expect(field, "ni hao");
+    type(" ");
+    expect(field, "你好");
+  }
+
+  private EditText focusWithoutSuggestions() {
+    instrumentation.runOnMainSync(
+        () ->
+            ((EditText) activity.findViewById(R.id.test_message))
+                .setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS));
+    EditText field = focus(R.id.test_message);
+    waitForSteadyKeyboard();
+    return field;
+  }
+
+  /** The tests have suggestions and corrections off, which is no reason for plain key areas. */
+  @Test
+  public void keysGrowInEveryLanguageAlsoWithoutSuggestions() throws Exception {
+    for (String[] word : new String[][] {{"en", "questio"}, {"es", "cuestio"}, {"zh", "zho"}}) {
+      prefs.edit().putString("languages", "en,es,zh").putString("language", word[0]).commit();
+      EditText field = focusWithoutSuggestions();
+      String wanted = word[1] + "n";
+      // Until the word lists are there, only the place of a tap counts.
+      for (int i = 0; i < 40 && !wanted.equals(letters(field)); i++) {
+        if (i > 0) SystemClock.sleep(500);
+        write(field, "");
+        type(word[1]);
+        tap(N, EDGE);
+        SystemClock.sleep(200);
+      }
+      assertEquals(word[0], wanted, letters(field));
+      write(field, "");
+    }
+  }
+
+  private String letters(EditText field) {
+    return onUi(() -> field.getText().toString()).replace(" ", "");
+  }
+
   private EditText focusInVni() {
     EditText field = focusInVietnamese();
     assertTrue(prefs.edit().putString(KeyboardSettings.VI_INPUT, "vni").commit());

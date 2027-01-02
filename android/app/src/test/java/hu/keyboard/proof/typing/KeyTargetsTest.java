@@ -9,6 +9,8 @@ import java.util.Map;
 import java.util.Random;
 import org.junit.Test;
 import hu.keyboard.proof.Languages;
+import hu.keyboard.proof.chinese.PinyinWords;
+import hu.keyboard.proof.swipe.PinyinSwipes;
 
 public final class KeyTargetsTest {
   private static NextKeys.Odds after(NextKeys next, String typed, String previous) {
@@ -91,6 +93,24 @@ public final class KeyTargetsTest {
       for (NextKeys next : new NextKeys[] {ENGLISH, VIETNAMESE})
         for (char letter : "zxcvbnm".toCharArray())
           for (float depth = 0.23f; depth < 1; depth += 0.05f) assertEquals(-1, below(letter, depth, after(next, typed, "")));
+  }
+
+  @Test
+  public void pinyinGoesOnWithoutSpaces() throws Exception {
+    NextKeys chinese = new NextKeys(new PinyinSwipes(PinyinWords.load(open("chinese/words.bin"))).keys);
+    String[][] goesOn = {{"zho", "n"}, {"zhongg", "u"}, {"wobuzhid", "a"}, {"nihaom", "a"}, {"woxihua", "n"}};
+    for (String[] typed : goesOn)
+      for (char other : LETTERS.toCharArray())
+        if (other != typed[1].charAt(0))
+          assertTrue(
+              typed[0] + " " + other,
+              after(chinese, typed[0], "").log(typed[1].charAt(0)) > after(chinese, typed[0], "").log(other));
+    assertEquals('n', hit(between('m', 'n', 0.48f), after(chinese, "zho", "")));
+    assertTrue(after(chinese, "zho", "").over < Math.log(0.05));
+    assertTrue(after(chinese, "nihao", "").over > after(chinese, "zhon", "").over);
+    assertTrue("Only the first letters: nh", after(chinese, "n", "").log('h') > after(chinese, "n", "").log('k'));
+    NextKeys.Odds unknown = after(chinese, "Xqk", "");
+    assertEquals("What is no pinyin favors no key", unknown.log('a'), unknown.log('p'), 0);
   }
 
   @Test

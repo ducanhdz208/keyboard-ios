@@ -81,11 +81,13 @@ Dynamic key areas: on touch down, `KeyTargets` scores the letters around the tap
 how likely each is to come next, and the middle of a key always wins. `NextKeys` works out those
 odds from every dictionary word that goes on from the keys typed so far (`KeyTree`), the words before
 and the user's own words; `LetterModel`, the odds of a letter after the last few, covers new
-words. `TypingModels` loads the offline tables on demand and shares them across keyboard service instances.
+words. Pinyin has no spaces, so there it adds up all ways to part the keys into words.
+`TypingModels` loads the offline tables on demand and shares them across keyboard service instances.
 It keeps up to two Latin bundles in access order, reserves English when Vietnamese needs it, and reloads
 evicted bundles when they are used again. A closed service releases its references. The word so far
-comes from `CompositionSession.typedKeys()`, so fields that do not compose words, such as passwords,
-keep the plain areas. Android reports the center of each touch; apps cannot read the raw capacitive
+comes from `CompositionSession.typedKeys()`, or from `PinyinSession`. Where words are not composed, as with suggestions
+and corrections off, the session only remembers the letters typed since the last space. Passwords keep the plain
+areas. Android reports the center of each touch; apps cannot read the raw capacitive
 grid. A tap on the top edge of the keys below the letters goes to the letter above where the word is not over yet
 (`KeyTargets.above`). `KeyAreas` turns the areas into lines for "Show key areas".
 

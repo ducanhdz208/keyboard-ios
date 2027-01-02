@@ -419,6 +419,15 @@ public final class TypingModels implements AutoCloseable {
         Vietnamese loaded = vietnamese();
         return loaded == null ? null : loaded.next();
       }
+      if (Languages.CHINESE.equals(language)) {
+        try {
+          PinyinSwipes loaded = pinyinSwipes();
+          return loaded == null ? null : new NextKeys(loaded.keys);
+        } catch (OutOfMemoryError failure) {
+          report(failure);
+          return null;
+        }
+      }
       if (!latin(language)) return null;
       LatinBundle bundle = latin.get(language);
       if (bundle != null) return new NextKeys(bundle.letters, bundle.words.words.tree);
@@ -484,10 +493,8 @@ public final class TypingModels implements AutoCloseable {
           return new Swipes(encoder, vietnameseSwipes);
         }
         if (Languages.CHINESE.equals(language)) {
-          PinyinEngine.Models loaded = chinese();
-          if (loaded == null) return null;
-          if (pinyinSwipes == null) pinyinSwipes = new PinyinSwipes(loaded.words());
-          return new Swipes(encoder, pinyinSwipes);
+          PinyinSwipes loaded = pinyinSwipes();
+          return loaded == null ? null : new Swipes(encoder, loaded);
         }
         if (!latin(language)) return null;
         LatinBundle bundle = latin.get(language);
@@ -500,6 +507,12 @@ public final class TypingModels implements AutoCloseable {
         report(failure);
         return null;
       }
+    }
+
+    private synchronized PinyinSwipes pinyinSwipes() {
+      PinyinEngine.Models loaded = chinese();
+      if (pinyinSwipes == null && loaded != null) pinyinSwipes = new PinyinSwipes(loaded.words());
+      return pinyinSwipes;
     }
 
     private LatinBundle loadLatin(String language) {

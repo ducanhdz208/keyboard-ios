@@ -16,6 +16,8 @@ import hu.keyboard.proof.typing.WordMemory;
  * the best few if similar syllables get mixed up too often.
  */
 public final class PinyinSwipes extends SwipeWords {
+  /** The pinyin of all words, which the key areas look at too. */
+  public final KeyTree keys;
   private final SwipeSearch.Tree tree;
   /** The pinyin that ends at each node, and what it costs. */
   private final String[] pinyin;
@@ -31,7 +33,7 @@ public final class PinyinSwipes extends SwipeWords {
       nodes[n] = builder.add(word.getKey(), word.getValue());
       alone[n++] = cost(word.getValue());
     }
-    KeyTree keys = builder.build();
+    keys = builder.build();
     pinyin = new String[keys.size()];
     costs = new float[pinyin.length];
     n = 0;
