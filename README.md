@@ -34,7 +34,7 @@
     </td>
     <td width="50%" valign="middle">
       <b>Slide to type</b><br />
-      Available in all typing languages but Chinese, with a trail that follows your finger. A model trained for this keyboard reads the path on the phone. In FUTO's English test its first word is wrong about as often as FUTO Swipe's, and over a quarter less often than Gboard's or iOS's. <a href="CHANGELOG.md">How it was trained and measured</a>
+      Available in all typing languages, in Chinese as the pinyin of a word, with a trail that follows your finger. A model trained for this keyboard reads the path on the phone. In FUTO's English test its first word is wrong about as often as FUTO Swipe's, and over a quarter less often than Gboard's or iOS's. <a href="CHANGELOG.md">How it was trained and measured</a>
     </td>
   </tr>
   <tr>

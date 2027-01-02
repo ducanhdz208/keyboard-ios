@@ -101,6 +101,31 @@ public final class LearningTest {
         java.io.IOException.class, () -> new WordMemory().load(new StringReader("12\nnonsense")));
   }
 
+  @Test
+  public void wordsStayWithTheLanguageTheyWereTypedIn() throws Exception {
+    WordMemory memory = new WordMemory();
+    for (String language : new String[] {"vi", "fr"}) {
+      memory.setLanguage(language);
+      memory.keep(language.equals("vi") ? "trui" : "Beaulieu");
+    }
+    WordMemory again = new WordMemory();
+    again.load(new StringReader(memory.save()));
+    for (WordMemory each : new WordMemory[] {memory, again}) {
+      assertEquals("English and Vietnamese share theirs", List.of("trui"), texts(each));
+      assertEquals(List.of(new WordMemory.Own("trui", 3 / 500.0)), each.own("vi"));
+      assertEquals(List.of(new WordMemory.Own("Beaulieu", 3 / 500.0)), each.own("fr"));
+      assertEquals(List.of(), each.own("de"));
+      each.sift("fr", "trui", word -> true);
+      assertTrue("French cannot tell what is wrong in a Vietnamese chat", each.knows("trui"));
+      assertFalse(each.knows("Beaulieu"));
+    }
+    WordMemory old = new WordMemory();
+    old.load(new StringReader("9\n5\ttrui\n4\tkhùm\t!\n"));
+    assertEquals("A file from before", List.of("trui", "khùm"), texts(old));
+    assertTrue(old.chose("khùm") && !old.chose("trui"));
+    assertEquals(List.of(), old.own("fr"));
+  }
+
   /** A file that something else has written to may hold what no keyboard would learn. */
   @Test
   public void onlyWordsAreReadBack() throws Exception {

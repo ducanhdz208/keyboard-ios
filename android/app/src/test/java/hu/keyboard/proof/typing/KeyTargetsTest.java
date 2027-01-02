@@ -40,6 +40,22 @@ public final class KeyTargetsTest {
     assertTrue(odds.log('n') > after(ENGLISH, "", "").log('n'));
   }
 
+  /** The swipe model takes the way over an AZERTY for one over a QWERTY if it is told so: "machine" came out as "mqchine". */
+  @Test
+  public void onlyAQwertyIsOne() {
+    assertTrue(TARGETS.qwerty());
+    for (String letters : new String[] {"azertyuiopqsdfghjklmwxcvbn", "qwertzuiopasdfghjklyxcvbnm"}) {
+      float[] x = new float[26], y = new float[26];
+      for (int i = 0; i < 26; i++) {
+        int row = i < 10 ? 0 : i < (letters.startsWith("a") ? 20 : 19) ? 1 : 2;
+        x[i] = 67.95f + STEP * (row == 0 ? i : row == 1 ? i - 10 : i - 18);
+        y[i] = 144 + row * ROW;
+      }
+      assertFalse(
+          letters, new KeyTargets(letters.toCharArray(), x, y, STEP, ROW, 300, 879, TapHabit.Shift.NONE).qwerty());
+    }
+  }
+
   @Test
   public void theMiddleOfAKeyAlwaysTypesIt() {
     for (String typed : new String[] {"", "ther", "q", "xqz", "equ", "nguye"})

@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import org.junit.Test;
+import hu.keyboard.proof.chinese.PinyinWords;
 import hu.keyboard.proof.typing.EnglishWords;
 import hu.keyboard.proof.typing.KeyTree;
 import hu.keyboard.proof.typing.LanguageProfile;
@@ -263,6 +264,13 @@ public final class SwipeWordsTest {
     for (String word : List.of("\u1e39a", "\u1e5da", "k\u1e39\u01b0", "\u01b0\u1e5d")) own.add(new WordMemory.Own(word, 0.001));
     assertEquals("không", VIETNAMESE.find(read("khong"), "", own, 5).get(0).text());
     assertEquals("chào", VIETNAMESE.find(read("chaof"), "", own, 5).get(0).text());
+  }
+
+  @Test
+  public void chineseIsSwipedAsThePinyinOfAWord() throws Exception {
+    PinyinSwipes chinese = new PinyinSwipes(PinyinWords.load(TypingData.open("chinese/words.bin")));
+    for (String keys : List.of("nihao", "women", "zhongguo", "xiexie", "ma", "shenme", "lve"))
+      assertEquals(keys, chinese.find(read(keys), "", List.of(), 5).get(0).text());
   }
 
   @Test

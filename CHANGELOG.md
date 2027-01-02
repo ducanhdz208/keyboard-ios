@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Slide to type in Chinese.** Swipe the pinyin of a word, such as `nihao`, and go on with the next word or with taps. One Backspace takes the last swipe back. In a test with generated swipes the pinyin was right for about 92 of 100 words. Nobody has tried it with real Chinese swipes yet.
+- **Chinese right after the globe key.** At the start of a text Shift stayed on, so the first letter was written as a capital and the strip had nothing to offer for the rest.
+- **Words learned in other languages stay there.** Spanish, French, German, Portuguese and Italian offered names and slang from English and Vietnamese chats, and a swipe could write them: `va` became "bả". Each of these languages now keeps to the words that you typed in it. What was learned before counts as English or Vietnamese.
+- **Swiping English on an AZERTY keyboard** no longer mixes up A and Q: `machine` came out as "mqchine".
+
 ## 1.10.1-beta.5 — 2027-01-02
 
 - **Landscape keyboard,** as in the stable app since 1.10.0. The keys and panels have equal side margins, and the keyboard surface fills the width with square top corners.

@@ -45,6 +45,9 @@ public final class PinyinSession {
   /** What was chosen so far for the first of the keys that were typed together, and those keys. */
   private String part = "", partKeys = "";
 
+  /** How many of the last keys were swiped as one word, which one Backspace takes back. */
+  private int swiped;
+
   /** What Backspace brings back right after a choice. */
   private record Undo(String text, String keys, String before, String part, String partKeys) {}
 
@@ -91,6 +94,7 @@ public final class PinyinSession {
   }
 
   private void forget() {
+    swiped = 0;
     keys = before = part = partKeys = lesson = lessonKeys = "";
     undo = null;
     pending = null;
@@ -116,18 +120,32 @@ public final class PinyinSession {
     return value.length() == 1 && (value.charAt(0) >= 'a' && value.charAt(0) <= 'z' || value.equals("ü"));
   }
 
+  /** Goes on with the pinyin of a swiped word. */
+  public void swipe(String letters) {
+    if (keys.length() + letters.length() > LONGEST) type(" ");
+    learn();
+    undo = null;
+    add(letters);
+    swiped = letters.length();
+  }
+
+  private void add(String letters) {
+    if (!composing()) {
+      before = editor.before(BEFORE);
+      part = partKeys = "";
+    }
+    keys += letters;
+    compose();
+    ask();
+  }
+
   public void type(String value) {
     learn();
     undo = null;
+    swiped = 0;
     boolean latin = value.length() == 1 && value.charAt(0) >= 'A' && value.charAt(0) <= 'Z';
     if (keys.length() < LONGEST && (letter(value) || latin && composing())) {
-      if (!composing()) {
-        before = editor.before(BEFORE);
-        part = partKeys = "";
-      }
-      keys += value.equals("ü") ? "v" : value;
-      compose();
-      ask();
+      add(value.equals("ü") ? "v" : value);
       return;
     }
     write(() -> {
@@ -192,6 +210,7 @@ public final class PinyinSession {
   }
 
   private void take(Candidate choice, boolean byHand) {
+    swiped = 0;
     if (!composing()) before = editor.before(BEFORE);
     String typed = keys.substring(0, choice.keys());
     undo = choice.keys() == 0 ? null : new Undo(choice.text(), keys, before, part, partKeys);
@@ -244,7 +263,8 @@ public final class PinyinSession {
       close();
       return false;
     }
-    keys = keys.substring(0, keys.length() - 1);
+    keys = keys.substring(0, keys.length() - Math.max(1, swiped));
+    swiped = 0;
     if (composing()) {
       compose();
       ask();

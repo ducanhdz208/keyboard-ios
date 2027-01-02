@@ -125,18 +125,20 @@ ms: in fast typing a thumb slips, or leaves for the next key before it is lifted
 own thread, now and then while the finger moves and once when it lifts; what the user does next waits for that
 answer (`settle`). While the word lists still load, swipes wait in line, and each is read once the word before
 it is written. First `SwipeEncoder`, a small convolution net in `swipe_net.h`, says for each of 32 moments which
-key is meant. The same path encoder serves all languages but Chinese. Then `SwipeSearch` goes through the active
+key is meant. The same path encoder serves all languages. Then `SwipeSearch` goes through the active
 language’s word tree and adds up every way to spread a word's keys over the moments, and `SwipeWords` weighs
 that against how likely the word is after the two before it. `VietnameseSwipes` knows the keys of each syllable,
 without shape marks and with the tone key last or before the last letter, chat words (`Teencode`) and English
-words. The keys as read are the last resort, for names. `CompositionSession` keeps a swiped word open: Backspace
+words. `PinyinSwipes` finds the pinyin of a Chinese word, which goes on in `PinyinSession` as if it were typed.
+The keys as read are the last resort, for names. `CompositionSession` keeps a swiped word open: Backspace
 takes it back whole, the strip exchanges it, and the next word brings the space. A typed word before a swipe is
 finished only once the swipe has become a word, as Android may take the finger away: until then `beforeSwipe`
 works out how a space would leave it. The model is trained by `tools/swipe/`; see `data/swipe/`.
 
 Learning: `CompositionSession` reports a word once the user has typed on after it. `WordMemory`
 keeps those that no dictionary has, except what `EnglishFixer.misspelled` finds to be a misspelling and
-the user did not choose by hand, `TapHabit` the average offset of the taps on each key, and
+the user did not choose by hand. English and Vietnamese share them, and each other language is only offered
+those typed in it. `TapHabit` keeps the average offset of the taps on each key, and
 `Tally` how many words, fixes, undone fixes and Backspaces there were with each version of the app.
 `TypingMemory` stores all three in no-backup files, on one thread for all keyboards in the process. It writes nothing
 before it has read them, and nothing that is older than their deletion. See

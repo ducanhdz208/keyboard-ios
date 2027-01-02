@@ -868,6 +868,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     boolean correct = settings.enabled("autocorrect", true);
     boolean suggest = suggestionsEnabled();
     learns = words && !forgetful(info) && settings.enabled("learn_typing", true);
+    memory.words.setLanguage(language);
 
     composition.setReplacementsAllowed(
         info != null && !locked && !searching && Field.of(info.inputType).expandsShortcuts());
@@ -952,9 +953,9 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     if (!settings.enabled("swipe", true)) return;
     List<String> languages = new ArrayList<>(settings.languages());
     languages.remove(settings.language());
-    languages.add(0, settings.language());
+    // Its word list is a large one, so it only loads for who types Chinese now.
     languages.remove(Languages.CHINESE);
-    if (languages.isEmpty()) return;
+    languages.add(0, settings.language());
     if (languages.size() > 2) languages = List.copyOf(languages.subList(0, 2));
     swiping.prepare(languages);
   }
@@ -971,7 +972,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     return !searching
         && !locked // Swipes are read with the learned words too.
         && settings.enabled("swipe", true)
-        && !settings.language().equals(Languages.CHINESE)
+        && (pinyin.enabled() || !settings.language().equals(Languages.CHINESE))
         && swipeAllowed(getCurrentInputEditorInfo())
         && swiping.available(settings.language());
   }
@@ -999,7 +1000,8 @@ public final class KeyboardService extends InputMethodService implements Keyboar
 
   @Override
   public void swipeMoved(SwipePath path, float stretch, boolean capital, boolean capitals) {
-    if (keyboard == null) return;
+    // For Chinese the strip holds texts, which are looked up once the finger lifts.
+    if (keyboard == null || pinyin.enabled()) return;
     swiping.guess(
         path,
         board(stretch),
@@ -1032,6 +1034,10 @@ public final class KeyboardService extends InputMethodService implements Keyboar
             return;
           }
           guessing = false;
+          if (pinyin.enabled()) {
+            pinyin.swipe(found.words().get(0).text());
+            return;
+          }
           boolean first = (waits ? capitalsAtCursor() : capital) || startsSentence();
           composition.swipe(found.words(), first, capitals, found.back());
         });
@@ -1068,7 +1074,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
       expectedWords = words;
       expectedAfter = before;
     }
-    return next.after(typed, expected, memory.words.own());
+    return next.after(typed, expected, memory.words.own(settings.language()));
   }
 
   static boolean sentences(EditorInfo info) {
@@ -1226,8 +1232,10 @@ public final class KeyboardService extends InputMethodService implements Keyboar
   @Override
   public void onCurrentInputMethodSubtypeChanged(InputMethodSubtype subtype) {
     super.onCurrentInputMethodSubtypeChanged(subtype);
-    if (subtype != null && settings.followAndroid(subtype.getLanguageTag()))
+    if (subtype != null && settings.followAndroid(subtype.getLanguageTag())) {
       syncComposition(getCurrentInputEditorInfo());
+      updateShift();
+    }
   }
 
   /**
@@ -1869,6 +1877,7 @@ public final class KeyboardService extends InputMethodService implements Keyboar
     String code = languages.get((languages.indexOf(settings.language()) + 1) % languages.size());
     settings.setLanguage(code);
     syncComposition(getCurrentInputEditorInfo());
+    updateShift(); // Pinyin takes no capitals, so the one that was due here would stand alone in the text.
     if (keyboard != null) keyboard.showLanguage(Languages.get(code).name());
   }
 

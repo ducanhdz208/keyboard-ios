@@ -7,6 +7,8 @@ import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.SortedMap;
+import java.util.TreeMap;
 
 /**
  * The Chinese words, how often each is used, and a tree of them by their syllables. Never changes, and
@@ -161,6 +163,30 @@ public final class PinyinWords {
 
   boolean isSyllable(int number, String letters) {
     return number < syllables.length && syllables[number].equals(letters);
+  }
+
+  /** Longer and rarer words than these are swiped in parts. */
+  private static final int SWIPED = 16;
+  private static final float SELDOM = 14;
+
+  /** The letters that spell each word, and how often that is typed; words that sound the same count together. */
+  public SortedMap<String, Double> spelled() {
+    SortedMap<String, Double> shares = new TreeMap<>();
+    spelled(0, "", shares);
+    return shares;
+  }
+
+  private void spelled(int node, String before, SortedMap<String, Double> shares) {
+    for (int child = children[node]; child < children[node + 1]; child++) {
+      String letters = before + syllables[syllable[child]];
+      if (letters.length() > SWIPED) continue;
+      double share = 0;
+      for (int entry = firstEntry[child]; entry < lastEntry[child]; entry++)
+        if (alone[entry] < SELDOM) share += Math.exp(-alone[entry]);
+      // No swipe is a single key.
+      if (share > 0 && letters.length() > 1) shares.merge(letters, share, Double::sum);
+      spelled(child, letters, shares);
+    }
   }
 
   /** The first child of a node whose syllable has at least this number. */

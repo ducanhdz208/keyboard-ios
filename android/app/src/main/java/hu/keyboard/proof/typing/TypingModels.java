@@ -21,6 +21,7 @@ import java.util.function.Predicate;
 import hu.keyboard.proof.Languages;
 import hu.keyboard.proof.emoji.EmojiWords;
 import hu.keyboard.proof.swipe.EnglishSwipes;
+import hu.keyboard.proof.swipe.PinyinSwipes;
 import hu.keyboard.proof.swipe.SwipeWords;
 import hu.keyboard.proof.swipe.VietnameseSwipes;
 import hu.keyboard.proof.vietnamese.LoanWords;
@@ -299,7 +300,8 @@ public final class TypingModels implements AutoCloseable {
   /** Whether a language is not in memory, be it that it never was or that another one needed the room. */
   public boolean absent(String language) {
     Data open = data;
-    return open != null && !("vi".equals(language) ? open.isEnglishPinned() : open.residentLatin().contains(language));
+    if (open == null || !Data.latin(language)) return false;
+    return !("vi".equals(language) ? open.isEnglishPinned() : open.residentLatin().contains(language));
   }
 
   /** Whether two languages fit into memory together. Vietnamese needs English as well, which leaves room for one more. */
@@ -367,6 +369,7 @@ public final class TypingModels implements AutoCloseable {
     private LetterModel syllableLetters;
     private SwipeEncoder encoder;
     private VietnameseSwipes vietnameseSwipes;
+    private PinyinSwipes pinyinSwipes;
     /** Guarded by a lock of its own, as this small table need not wait for all the words. */
     private Map<String, EmojiWords> emoji;
     private final Object emojiLock = new Object();
@@ -479,6 +482,12 @@ public final class TypingModels implements AutoCloseable {
                 new VietnameseSwipes(
                     en.swipes, loanWords, loaded.syllables(), syllablePhrases, loaded.next(), syllableLetters);
           return new Swipes(encoder, vietnameseSwipes);
+        }
+        if (Languages.CHINESE.equals(language)) {
+          PinyinEngine.Models loaded = chinese();
+          if (loaded == null) return null;
+          if (pinyinSwipes == null) pinyinSwipes = new PinyinSwipes(loaded.words());
+          return new Swipes(encoder, pinyinSwipes);
         }
         if (!latin(language)) return null;
         LatinBundle bundle = latin.get(language);

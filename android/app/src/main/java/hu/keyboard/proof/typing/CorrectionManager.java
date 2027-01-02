@@ -118,7 +118,7 @@ public final class CorrectionManager implements AutoCloseable {
     Taps taps = taps(word, x, y, targets, fixer.profile);
     // Someone who held a key for an accent meant it.
     if (taps == null) return AS_TYPED;
-    if (learns) memory.sift(word, own -> fixer.misspelled(own, targets));
+    if (learns) memory.sift(fixer.profile.code(), word, own -> fixer.misspelled(own, targets));
     List<WordMemory.Own> ownWords = ownWords(memory, fixer.profile);
     EnglishFixer.Fix fix = fixer.fix(word, taps, before, ownWords);
     for (String own : WordMemory.complete(ownWords, word, 1))
@@ -127,11 +127,14 @@ public final class CorrectionManager implements AutoCloseable {
     return new CompositionSession.Result(fix.known, List.copyOf(candidates), fix.word, null);
   }
 
-  /** The user's own words allowed for {@code profile}: plain ASCII for English, KeyTree-safe words for others. */
+  /**
+   * The user's own words allowed for {@code profile}: plain ASCII for English, and for the others those typed in that
+   * language whose keys the word tree has.
+   */
   public static List<WordMemory.Own> ownWords(WordMemory memory, LanguageProfile profile) {
     if ("en".equals(profile.code())) return memory.plain();
     List<WordMemory.Own> filtered = new ArrayList<>();
-    for (WordMemory.Own own : memory.own()) {
+    for (WordMemory.Own own : memory.own(profile.code())) {
       if (KeyTree.isKeySequence(LetterModel.keys(own.text()))) filtered.add(own);
     }
     return List.copyOf(filtered);

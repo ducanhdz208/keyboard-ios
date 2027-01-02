@@ -219,7 +219,9 @@ public final class KeyTargets {
   /** Whether the letters lie where the swipe model saw them. */
   public boolean qwerty() {
     float[] board = board();
+    // On AZERTY the Q is as far to the left, but a row lower, below the A.
     return Math.abs(board[2 * KeyTree.slot('q')] - 0.05f) < 0.01f
+        && board[2 * KeyTree.slot('q') + 1] < board[2 * KeyTree.slot('a') + 1]
         && Math.abs(board[2 * KeyTree.slot('y')] - 0.55f) < 0.01f;
   }
 

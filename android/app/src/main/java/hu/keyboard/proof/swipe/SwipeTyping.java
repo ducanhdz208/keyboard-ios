@@ -15,6 +15,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import hu.keyboard.proof.Languages;
 import hu.keyboard.proof.keyboard.CompositionSession;
 import hu.keyboard.proof.typing.CorrectionManager;
 import hu.keyboard.proof.typing.EnglishFixer;
@@ -236,11 +237,14 @@ public final class SwipeTyping implements AutoCloseable {
     TypingModels.Swipes loaded = points == null ? null : models.swipes(board.language());
     if (loaded == null) return List.of();
     float plain = board.keys().qwerty() ? loaded.words().plain() : 0;
-    // Words with marks were learned in Vietnamese, and English must never turn into it.
+    // Words with marks were learned in Vietnamese, and English must never turn into it. What was learned of Chinese is
+    // no single word to swipe.
     List<WordMemory.Own> own =
-        board.language().equals("vi")
-            ? memory.own()
-            : CorrectionManager.ownWords(memory, LanguageProfile.of(board.language()));
+        switch (board.language()) {
+          case "vi" -> memory.own();
+          case Languages.CHINESE -> List.of();
+          default -> CorrectionManager.ownWords(memory, LanguageProfile.of(board.language()));
+        };
     // The keyboard before this one may still be at its last swipe.
     synchronized (loaded.encoder()) {
       SwipeSearch read = new SwipeSearch(loaded.encoder().run(points, board.keys().board(), plain));

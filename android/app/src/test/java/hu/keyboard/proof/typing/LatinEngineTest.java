@@ -313,6 +313,10 @@ public final class LatinEngineTest {
         CorrectionManager.ownWords(memory, LanguageProfile.of("en")).stream().map(WordMemory.Own::text).toList();
     assertEquals(List.of("rizz"), enOwn);
 
+    assertEquals(
+        "Nor is another language offered them", List.of(), CorrectionManager.ownWords(memory, LanguageProfile.of("es")));
+    memory.setLanguage("es");
+    for (String word : List.of("rizz", "niño", "khôi", "đẹp")) memory.typed(word, false);
     List<String> esOwn =
         CorrectionManager.ownWords(memory, LanguageProfile.of("es")).stream().map(WordMemory.Own::text).toList();
     assertTrue(esOwn.containsAll(List.of("rizz", "niño", "khôi")));

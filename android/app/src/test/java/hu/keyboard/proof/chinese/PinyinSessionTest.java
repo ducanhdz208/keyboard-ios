@@ -135,6 +135,26 @@ public class PinyinSessionTest {
   }
 
   @Test
+  public void aSwipedWordGoesOnWithThePinyinAndGoesWithOneBackspace() {
+    session.swipe("nihao");
+    later.run();
+    assertEquals("ni hao", field.open);
+    assertEquals("你好", shown.get(0).text());
+    session.swipe("ma");
+    assertEquals("ni hao ma", field.open);
+    assertTrue(session.delete());
+    assertEquals("ni hao", field.open);
+    assertTrue(session.delete());
+    assertEquals("Only the last swipe goes as a whole", "ni ha", field.open);
+    type("o");
+    session.swipe("ma");
+    type(" ");
+    assertEquals("你好吗", field.text);
+    for (int i = 0; i < 20; i++) session.swipe("nihao");
+    assertTrue("What is too long for one text is chosen first", field.text.startsWith("你好吗你好你好"));
+  }
+
+  @Test
   public void aWordLeavesTheRestOpen() {
     type("nihaoma");
     pick("你好");

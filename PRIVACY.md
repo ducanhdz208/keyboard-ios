@@ -53,7 +53,8 @@ Word, phrase, letter and emoji tables for English, Vietnamese, Spanish, French, 
 deletes everything it learned. Four small files in private, no-backup app storage hold it:
 
 - Words that you typed and no dictionary has, such as names and slang, and words you kept by
-  undoing a correction, each with how often you typed it: at most 1,500 single words. There
+  undoing a correction, each with how often you typed it and, other than in English and Vietnamese, in
+  which language: at most 1,500 single words. There
   are no sentences, times, apps or neighboring words.
 - Chinese texts that you chose by hand in the strip, with the pinyin you typed for them and how often: at most 2,000,
   none for more than 30 letters. A whole sentence can be among them if you chose it as one.

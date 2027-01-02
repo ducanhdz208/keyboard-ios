@@ -930,6 +930,24 @@ public class ImeCompatibilityTest extends ImeFixture {
     expect(field, "chào không được vcl ");
   }
 
+  /** The globe comes to Chinese with Shift on, as at the start of any text, and pinyin has no capitals. */
+  @Test
+  public void chineseTakesTapsAndSwipesRightAfterTheGlobe() throws Exception {
+    EditText field = focus(R.id.test_message);
+    prefs.edit().putString("languages", "en,zh").putString("language", "en").commit();
+    waitForSteadyKeyboard();
+    tapGlobe();
+    await("Chinese", () -> "zh".equals(prefs.getString("language", "")));
+    waitForSteadyKeyboard();
+    type("ni");
+    expect(field, "ni");
+    swipe("hao");
+    for (int i = 0; i < 100 && field.length() < 6; i++) SystemClock.sleep(100); // The words may still be loading.
+    expect(field, "ni hao");
+    type(" ");
+    expect(field, "你好");
+  }
+
   private EditText focusInVni() {
     EditText field = focusInVietnamese();
     assertTrue(prefs.edit().putString(KeyboardSettings.VI_INPUT, "vni").commit());
