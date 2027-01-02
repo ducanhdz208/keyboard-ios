@@ -171,7 +171,7 @@
     <string name="update_failed">"Tente mais tarde"</string>
     <string name="update_offline">"Sem conexão com o GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new" formatted="false">"• Novo: o vietnamita também pode ser digitado com VNI. Escolha-o ao lado do Telex nos idiomas e digite xin chao2.\n• Na horizontal, as teclas têm a mesma margem dos dois lados e ficam mais fáceis de alcançar."</string>
+    <string name="whats_new" formatted="false">"• Novo: deslize para digitar em chinês. Trace o pinyin de uma palavra, como nihao.\n• As sugestões em chinês não somem mais depois da tecla do globo, e as palavras aprendidas em inglês e vietnamita não aparecem nos outros idiomas."</string>
     <string name="whats_new_in">"Novidades da versão %1$s"</string>
     <string name="secret_save">"Salvar"</string>
     <string name="secret_change">"Alterar"</string>

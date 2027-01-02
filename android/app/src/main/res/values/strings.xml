@@ -180,7 +180,7 @@
     <string name="update_failed">"Try again later"</string>
     <string name="update_offline">"No connection to GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new" formatted="false">"• New: Vietnamese can be typed with VNI as well. Turn it on next to Telex among the languages, then type xin chao2.\n• In landscape the keys stand in from both sides and are easier to reach."</string>
+    <string name="whats_new" formatted="false">"• New: slide to type in Chinese. Swipe the pinyin of a word, such as nihao.\n• Chinese suggestions no longer vanish after the globe key, and words learned in English and Vietnamese stay out of the other languages."</string>
     <string name="whats_new_in">"New in %1$s"</string>
     <string name="secret_save">"Save"</string>
     <string name="secret_change">"Change"</string>

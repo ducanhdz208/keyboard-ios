@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.10.1-beta.6 — 2027-01-02
 
 - **Slide to type in Chinese.** Swipe the pinyin of a word, such as `nihao`, and go on with the next word or with taps. One Backspace takes the last swipe back. In a test with generated swipes the pinyin was right for about 92 of 100 words. Nobody has tried it with real Chinese swipes yet.
 - **Chinese right after the globe key.** At the start of a text Shift stayed on, so the first letter was written as a capital and the strip had nothing to offer for the rest.
