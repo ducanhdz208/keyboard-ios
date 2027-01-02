@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.10.1-beta.7 — 2027-01-02
 
 - **Chinese in fields without suggestions.** Some apps and web pages, search boxes among them, ask keyboards for no suggestions. There a swipe in Chinese wrote a single letter and taps wrote only letters. Now pinyin, its answers and swipes work there as anywhere else. Nothing is learned there.
 - **Key areas that grow, in Chinese too.** The keys that fit next in the pinyin take more room, also in the middle of a sentence.

@@ -170,7 +170,7 @@
     <string name="update_confirm">"Xác nhận trong hộp thoại Android"</string>
     <string name="update_failed">"Hãy thử lại sau"</string>
     <string name="update_offline">"Không kết nối được GitHub"</string>
-    <string name="whats_new" formatted="false">"• Mới: vuốt để gõ tiếng Trung. Vuốt pinyin của một từ, ví dụ nihao.\n• Gợi ý tiếng Trung không còn biến mất sau khi bấm quả địa cầu, và từ đã học khi gõ tiếng Anh, tiếng Việt không còn lẫn vào các ngôn ngữ khác."</string>
+    <string name="whats_new" formatted="false">"• Tiếng Trung: gõ và vuốt pinyin nay chạy cả ở ô tìm kiếm và ứng dụng không cho hiện gợi ý.\n• Phím tự nở khi gõ nay có cả ở tiếng Trung, và ở mọi ngôn ngữ khi bạn tắt gợi ý."</string>
     <string name="whats_new_in">"Có gì mới trong %1$s"</string>
     <string name="secret_save">"Lưu"</string>
     <string name="secret_change">"Đổi"</string>

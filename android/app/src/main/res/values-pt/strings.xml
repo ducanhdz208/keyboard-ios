@@ -171,7 +171,7 @@
     <string name="update_failed">"Tente mais tarde"</string>
     <string name="update_offline">"Sem conexão com o GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new" formatted="false">"• Novo: deslize para digitar em chinês. Trace o pinyin de uma palavra, como nihao.\n• As sugestões em chinês não somem mais depois da tecla do globo, e as palavras aprendidas em inglês e vietnamita não aparecem nos outros idiomas."</string>
+    <string name="whats_new" formatted="false">"• Chinês: digitar e deslizar pinyin agora também funciona em campos de busca e apps que não querem sugestões.\n• As teclas que crescem enquanto você digita chegam ao chinês, e a todos os idiomas com as sugestões desativadas."</string>
     <string name="whats_new_in">"Novidades da versão %1$s"</string>
     <string name="secret_save">"Salvar"</string>
     <string name="secret_change">"Alterar"</string>

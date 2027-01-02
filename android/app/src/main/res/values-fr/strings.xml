@@ -171,7 +171,7 @@
     <string name="update_failed">"Réessayez plus tard"</string>
     <string name="update_offline">"Impossible de joindre GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new" formatted="false">"• Nouveau : la saisie par glissement en chinois. Tracez le pinyin d’un mot, par exemple nihao.\n• Les suggestions en chinois ne disparaissent plus après la touche globe, et les mots appris en anglais et en vietnamien n’apparaissent plus dans les autres langues."</string>
+    <string name="whats_new" formatted="false">"• Chinois : la saisie et le glissement du pinyin marchent aussi dans les champs de recherche et les applis qui refusent les suggestions.\n• Les touches qui s’agrandissent pendant la frappe arrivent en chinois, et dans toutes les langues quand les suggestions sont désactivées."</string>
     <string name="whats_new_in">"Nouveautés de la version %1$s"</string>
     <string name="secret_save">"Enregistrer"</string>
     <string name="secret_change">"Modifier"</string>

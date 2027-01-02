@@ -171,7 +171,7 @@
     <string name="update_failed">"Inténtalo más tarde"</string>
     <string name="update_offline">"No hay conexión con GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new" formatted="false">"• Nuevo: desliza para escribir en chino. Traza el pinyin de una palabra, por ejemplo nihao.\n• Las sugerencias en chino ya no desaparecen tras la tecla del globo, y las palabras aprendidas en inglés y vietnamita no aparecen en los demás idiomas."</string>
+    <string name="whats_new" formatted="false">"• Chino: escribir y deslizar pinyin ahora también funciona en buscadores y apps que no quieren sugerencias.\n• Las teclas que crecen al escribir llegan al chino, y a todos los idiomas con las sugerencias desactivadas."</string>
     <string name="whats_new_in">"Novedades de %1$s"</string>
     <string name="secret_save">"Guardar"</string>
     <string name="secret_change">"Cambiar"</string>

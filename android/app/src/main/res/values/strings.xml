@@ -180,7 +180,7 @@
     <string name="update_failed">"Try again later"</string>
     <string name="update_offline">"No connection to GitHub"</string>
     <!-- For whoever updates, so keep it short; the changelog has the details. Rewrite it for each version. -->
-    <string name="whats_new" formatted="false">"• New: slide to type in Chinese. Swipe the pinyin of a word, such as nihao.\n• Chinese suggestions no longer vanish after the globe key, and words learned in English and Vietnamese stay out of the other languages."</string>
+    <string name="whats_new" formatted="false">"• Chinese: typing and swiping pinyin now also work in search boxes and apps that ask for no suggestions.\n• Keys that grow while you type now come in Chinese too, and in every language when suggestions are off."</string>
     <string name="whats_new_in">"New in %1$s"</string>
     <string name="secret_save">"Save"</string>
     <string name="secret_change">"Change"</string>
